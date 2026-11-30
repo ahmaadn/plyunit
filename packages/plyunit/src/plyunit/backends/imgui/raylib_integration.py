@@ -193,10 +193,6 @@ class ImGui(ServiceUnit):
         self._last_focused = True
         self._modifier_state: list[bool] = [False] * len(_MODIFIER_MAP)
 
-    # ------------------------------------------------------------------
-    # Properties
-    # ------------------------------------------------------------------
-
     @property
     def context(self) -> Any | None:
         """The active imgui_bundle context (or ``None`` before attach)."""
@@ -206,10 +202,6 @@ class ImGui(ServiceUnit):
     def active(self) -> bool:
         """``True`` while the service is attached and active."""
         return self._active
-
-    # ------------------------------------------------------------------
-    # Panel callbacks (ImGuiPort)
-    # ------------------------------------------------------------------
 
     def add_draw(self, callback: DrawCallback) -> None:
         """Register an additional ImGui panel callback (called after NewFrame).
@@ -245,10 +237,6 @@ class ImGui(ServiceUnit):
         """Remove all ImGui panel callbacks."""
         self._draw_callbacks.clear()
 
-    # ------------------------------------------------------------------
-    # Input capture queries (ImGuiPort)
-    # ------------------------------------------------------------------
-
     def want_capture_mouse(self) -> bool:
         """Return ``True`` if ImGui wants to capture mouse events.
 
@@ -273,10 +261,6 @@ class ImGui(ServiceUnit):
         imgui.set_current_context(self._context)
         return bool(imgui.get_io().want_capture_keyboard)
 
-    # ------------------------------------------------------------------
-    # Service lifecycle
-    # ------------------------------------------------------------------
-
     def on_attach(self, app: App) -> None:
         """Registry hook — set up the ImGui context and OpenGL renderer.
 
@@ -296,10 +280,6 @@ class ImGui(ServiceUnit):
         self._destroy_context()
         self._active = False
         self._app = None
-
-    # ------------------------------------------------------------------
-    # Frame (ImGuiPort)
-    # ------------------------------------------------------------------
 
     def frame(self, dt: float | None = None) -> None:
         """Run one ImGui frame: NewFrame → draw callbacks → Render.
@@ -324,10 +304,6 @@ class ImGui(ServiceUnit):
         if self._app is None or self._app.window is None:
             return 0.0
         return float(self._app.window.dt)
-
-    # ------------------------------------------------------------------
-    # Context + renderer management
-    # ------------------------------------------------------------------
 
     def _create_context(self) -> None:
         """Create the imgui_bundle context and the OpenGL renderer.
@@ -375,10 +351,6 @@ class ImGui(ServiceUnit):
             self._renderer = None
         imgui.destroy_context(self._context)
         self._context = None
-
-    # ------------------------------------------------------------------
-    # Per-frame internals
-    # ------------------------------------------------------------------
 
     def _begin_frame(self, delta_time: float) -> None:
         """Start a new ImGui frame and feed input events from raylib.

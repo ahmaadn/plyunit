@@ -15,7 +15,6 @@ The runtime must NOT call this module synchronously.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
 
 from .map_data import (
     GID,
@@ -34,15 +33,7 @@ from .map_data import (
 )
 from .mesher import generate_merged_rectangles_grouped
 
-if TYPE_CHECKING:
-    pass
-
 logger = logging.getLogger(__name__)
-
-
-# ---------------------------------------------------------------------------
-# Internal helpers
-# ---------------------------------------------------------------------------
 
 
 def _physics_key(p: TilePhysicsData) -> tuple[object, ...]:
@@ -236,11 +227,6 @@ def _bake_layer(
         bodies.append(_make_per_tile_body(tile_wx, tile_wy, physics))
 
     return bodies
-
-
-# ---------------------------------------------------------------------------
-# Public API
-# ---------------------------------------------------------------------------
 
 
 def build_gid_physics_map(

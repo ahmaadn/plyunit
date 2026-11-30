@@ -28,10 +28,6 @@ from plyunit.tilemap.physics_baker import (
 from plyunit.tilemap.physics_bridge import TileMapPhysicsBridge
 from plyunit.tilemap.tilemap import TileMapNode
 
-# ---------------------------------------------------------------------------
-# Mesher
-# ---------------------------------------------------------------------------
-
 
 class TestMesher:
     def test_generate_merged_rectangles_basic(self):
@@ -51,11 +47,6 @@ class TestMesher:
         assert "a" in keys and "b" in keys
         a_rects = sorted(r for r in rects if r[4] == "a")
         assert a_rects[0][:4] == (0.0, 0.0, 20.0, 10.0)
-
-
-# ---------------------------------------------------------------------------
-# Baker
-# ---------------------------------------------------------------------------
 
 
 def _chunk(gid_arrays, chunk_x=0, chunk_y=0):
@@ -151,11 +142,6 @@ def _tset(gid, physics):
     from plyunit.tilemap.map_data import TilesetRuntime
 
     return TilesetRuntime(gid=gid, physics=physics)
-
-
-# ---------------------------------------------------------------------------
-# Bridge
-# ---------------------------------------------------------------------------
 
 
 def _box_body(world_pos, size=(32.0, 16.0), layer=1, mask=0xFFFFFFFF, one_way=False):
@@ -284,11 +270,6 @@ class TestBridge:
         below_y = physics.get_position(below)[1]
         # Solid platform stops the upward-moving actor → stays below platform.
         assert below_y > 110.0
-
-
-# ---------------------------------------------------------------------------
-# TileMapNode: MapConfig, get_gid_at O(1), mutation, streaming
-# ---------------------------------------------------------------------------
 
 
 def _make_tilemap(config_dict, mock_assets=None):

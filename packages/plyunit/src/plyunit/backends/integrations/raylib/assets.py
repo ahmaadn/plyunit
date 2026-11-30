@@ -1269,10 +1269,6 @@ class Assets(ServiceUnit):
             counter += 1
         return candidate
 
-    # ------------------------------------------------------------------
-    # Rendering
-    # ------------------------------------------------------------------
-
     def render(
         self,
         asset_id: str,

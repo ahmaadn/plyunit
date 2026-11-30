@@ -905,10 +905,6 @@ class IWindow(Protocol):
     fixed_steps: int
     """Total number of fixed steps consumed since the clock started."""
 
-    # ------------------------------------------------------------------
-    # Window lifecycle
-    # ------------------------------------------------------------------
-
     def init_window(self, width: int, height: int, title: str) -> None:
         """Open the native window.
 
@@ -930,9 +926,6 @@ class IWindow(Protocol):
         """Return True if the OS or user has requested the window close."""
         ...
 
-    # ------------------------------------------------------------------
-    # Drawing
-    # ------------------------------------------------------------------
 
     def set_target_fps(self, fps: int) -> None:
         """Set the render FPS cap; zero disables the limit.
@@ -986,10 +979,6 @@ class IWindow(Protocol):
         """FPS averaged over the most recent frame-time samples."""
         ...
 
-    # ------------------------------------------------------------------
-    # Screen / display queries
-    # ------------------------------------------------------------------
-
     def get_screen_width(self) -> int:
         """Return the current window width in pixels."""
         ...
@@ -1029,10 +1018,6 @@ class IWindow(Protocol):
     def is_resized(self) -> bool:
         """Return True if the window was resized on the last frame."""
         ...
-
-    # ------------------------------------------------------------------
-    # Frame clock / fixed timestep
-    # ------------------------------------------------------------------
 
     def start_frame(self) -> None:
         """Capture the backend delta and advance the frame clock."""

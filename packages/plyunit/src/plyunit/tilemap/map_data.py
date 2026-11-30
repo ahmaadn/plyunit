@@ -10,10 +10,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Literal, TypedDict
 
-# ---------------------------------------------------------------------------
-# Basic type aliases
-# ---------------------------------------------------------------------------
-
 type GID = int
 """Global Tile ID. The value ``0`` represents an empty tile."""
 
@@ -28,11 +24,6 @@ type Rect = tuple[float, float, float, float]
 
 type Vec2 = tuple[float, float]
 """A 2D vector ``(x, y)``."""
-
-
-# ---------------------------------------------------------------------------
-# Physics
-# ---------------------------------------------------------------------------
 
 PhysicsShapeKind = Literal["box", "polygon", "circle", "none"]
 """Literal of supported collision shape kinds."""
@@ -105,10 +96,6 @@ class TilePhysicsData(TypedDict, total=False):
     restitution: float
 
 
-# ---------------------------------------------------------------------------
-# Baked Collision Chunks
-# ---------------------------------------------------------------------------
-
 
 class BakedStaticBody(TypedDict):
     """A single static body merged from several adjacent tiles.
@@ -146,10 +133,6 @@ class BakedPhysicsChunk(TypedDict):
     bodies: list[BakedStaticBody]
 
 
-# ---------------------------------------------------------------------------
-# Tileset
-# ---------------------------------------------------------------------------
-
 
 class TilesetEntry(TypedDict, total=False):
     """A single tileset entry — maps a GID to an asset and physics data.
@@ -163,11 +146,6 @@ class TilesetEntry(TypedDict, total=False):
     gid: int
     asset_id: str
     physics: TilePhysicsData
-
-
-# ---------------------------------------------------------------------------
-# Layer metadata
-# ---------------------------------------------------------------------------
 
 
 RenderMode = Literal["auto", "baked", "tiles"]
@@ -204,11 +182,6 @@ class LayerMeta(TypedDict, total=False):
     render_mode: RenderMode
 
 
-# ---------------------------------------------------------------------------
-# Chunk data
-# ---------------------------------------------------------------------------
-
-
 class ChunkData(TypedDict, total=False):
     """Data for a single map chunk.
 
@@ -227,11 +200,6 @@ class ChunkData(TypedDict, total=False):
     encoding: str
 
 
-# ---------------------------------------------------------------------------
-# Object data
-# ---------------------------------------------------------------------------
-
-
 class ObjectData(TypedDict, total=False):
     """Custom object instantiation data within a map.
 
@@ -248,11 +216,6 @@ class ObjectData(TypedDict, total=False):
     properties: dict[str, object]
 
 
-# ---------------------------------------------------------------------------
-# Map settings
-# ---------------------------------------------------------------------------
-
-
 class MapSettings(TypedDict, total=False):
     """Fundamental map configuration.
 
@@ -267,11 +230,6 @@ class MapSettings(TypedDict, total=False):
     chunk_size: int
     encoding: str
     background_color: list[int]
-
-
-# ---------------------------------------------------------------------------
-# Root map config
-# ---------------------------------------------------------------------------
 
 
 MAP_TYPE_ORTHOGONAL: str = "orthogonal"
@@ -298,11 +256,6 @@ class MapConfigData(TypedDict, total=False):
     layers: dict[LayerID, LayerMeta]
     objects: list[ObjectData]
     chunks: dict[ChunkKey, ChunkData]
-
-
-# ---------------------------------------------------------------------------
-# Runtime dataclasses (strongly-typed, parsed once in load_map)
-# ---------------------------------------------------------------------------
 
 
 @dataclass

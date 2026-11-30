@@ -332,10 +332,6 @@ class TileMapNode(NodeUnit):
         # edge up while adding height.
         return (x, y - over_y, w + over_x, h + over_y)
 
-    # ------------------------------------------------------------------
-    # Load / decode
-    # ------------------------------------------------------------------
-
     def load_map(
         self,
         config_path: str | Path,
@@ -521,10 +517,6 @@ class TileMapNode(NodeUnit):
             result.extend(baked_chunk.get("bodies", []))
         return result
 
-    # ------------------------------------------------------------------
-    # Mutation
-    # ------------------------------------------------------------------
-
     def set_tile(
         self,
         world_x: float,
@@ -662,10 +654,6 @@ class TileMapNode(NodeUnit):
         store = self._chunk_tile
         if store is not None and store.is_loaded(key):
             self._spawn_chunk_physics(key, chunk)
-
-    # ------------------------------------------------------------------
-    # Physics bake / spawn
-    # ------------------------------------------------------------------
 
     def _ensure_baked_physics(self) -> None:
         """Ensures every chunk has baked_physics; performs a fallback bake if needed."""
@@ -805,10 +793,6 @@ class TileMapNode(NodeUnit):
             body["physics_mask"],
         )
         return None
-
-    # ------------------------------------------------------------------
-    # Render bake / submit
-    # ------------------------------------------------------------------
 
     def render_submit(self, renderer: Renderer, context=None) -> None:
         """Submits draws for every visible chunk to the renderer.

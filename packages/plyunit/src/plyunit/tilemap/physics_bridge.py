@@ -53,10 +53,6 @@ class TileMapPhysicsBridge:
         self._chunk_size = chunk_size
         self._one_way_installed = False
 
-    # ------------------------------------------------------------------
-    # Spawn / despawn
-    # ------------------------------------------------------------------
-
     def spawn_bodies(self, bodies: list[BakedStaticBody]) -> list[int]:
         """Converts and registers a batch of static bodies with Physics.
 
@@ -81,10 +77,6 @@ class TileMapPhysicsBridge:
         for sid in ids:
             self._physics.remove_static(sid)
 
-    # ------------------------------------------------------------------
-    # One-way platform
-    # ------------------------------------------------------------------
-
     def install_one_way_handler(self) -> None:
         """Installs the pre-solve handler for one-way platforms (idempotent).
 
@@ -94,10 +86,6 @@ class TileMapPhysicsBridge:
             return
         self._physics.install_one_way_handler()
         self._one_way_installed = True
-
-    # ------------------------------------------------------------------
-    # Conversion
-    # ------------------------------------------------------------------
 
     def _to_static(self, body: BakedStaticBody) -> Any:
         """Converts one baked body into a static body via the physics factory."""

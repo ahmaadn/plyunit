@@ -32,10 +32,6 @@ class Window(ServiceUnit, IWindow):
         self._scale_before_pause: float = 1.0
         self._frame_time_samples: deque[float] = deque(maxlen=60)
 
-    # ------------------------------------------------------------------
-    # Window lifecycle
-    # ------------------------------------------------------------------
-
     def init_window(self, width: int, height: int, title: str) -> None:
         """Open the native window.
 
@@ -60,10 +56,6 @@ class Window(ServiceUnit, IWindow):
     def window_should_close(self) -> bool:
         """Return True if the OS or user has requested the window close."""
         return bool(pr.window_should_close())
-
-    # ------------------------------------------------------------------
-    # Drawing
-    # ------------------------------------------------------------------
 
     def set_target_fps(self, fps: int) -> None:
         """Set the render FPS cap; zero disables the limit.
@@ -146,10 +138,6 @@ class Window(ServiceUnit, IWindow):
             return 0.0
         return 1.0 / mean_dt
 
-    # ------------------------------------------------------------------
-    # Screen / display queries
-    # ------------------------------------------------------------------
-
     def get_screen_width(self) -> int:
         """Return the current window width in pixels."""
         return int(pr.get_screen_width())
@@ -187,10 +175,6 @@ class Window(ServiceUnit, IWindow):
     def is_resized(self) -> bool:
         """Return True if the window was resized on the last frame."""
         return bool(pr.is_window_resized())
-
-    # ------------------------------------------------------------------
-    # Frame clock / fixed timestep
-    # ------------------------------------------------------------------
 
     def start_frame(self) -> None:
         """Capture the backend delta and advance the frame clock."""

@@ -117,10 +117,6 @@ class PhysicsBody(Component):
             raise RuntimeError("PhysicsBody must be attached to a NodeUnit")
         return self.unit.world_transform_lerp(alpha)
 
-    # ------------------------------------------------------------------
-    # Shape Management
-    # ------------------------------------------------------------------
-
     def add_shape(self, shape: PhysicsShape) -> PhysicsShape:
         """Add a collision shape to the body.
 
@@ -151,10 +147,6 @@ class PhysicsBody(Component):
         if self._registered and self._physics_service is not None:
             self._physics_service.sync_body_shapes(self)
 
-    # ------------------------------------------------------------------
-    # Force & Impulse API
-    # ------------------------------------------------------------------
-
     def apply_force(self, fx: float, fy: float) -> None:
         """Apply a continuous force to the body's center.
 
@@ -180,10 +172,6 @@ class PhysicsBody(Component):
         """Apply an impulse at a specific world point."""
         if self._pm_body is not None:
             self._pm_body.apply_impulse_at_world_point((ix, iy), (px, py))
-
-    # ------------------------------------------------------------------
-    # Velocity & State
-    # ------------------------------------------------------------------
 
     @property
     def velocity(self) -> tuple[float, float]:

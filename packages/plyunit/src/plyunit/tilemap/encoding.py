@@ -20,11 +20,6 @@ type EncoderFn = Callable[[list[int]], RawLayerData]
 """Encoder function type: takes a list of ints and returns :data:`RawLayerData`."""
 
 
-# ---------------------------------------------------------------------------
-# Decoders
-# ---------------------------------------------------------------------------
-
-
 def decode_array(data: RawLayerData) -> list[int]:
     """Array decoder — passthrough when data is already a list of ints.
 
@@ -76,11 +71,6 @@ def decode_base64_zlib(data: RawLayerData) -> list[int]:
     return list(struct.unpack(f"<{count}I", binary_data))
 
 
-# ---------------------------------------------------------------------------
-# Encoders
-# ---------------------------------------------------------------------------
-
-
 def encode_array(data: list[int]) -> list[int]:
     """Array encoder — passthrough, returns the list of integers unchanged.
 
@@ -118,10 +108,6 @@ def encode_base64_zlib(data: list[int]) -> str:
     compressed = zlib.compress(binary_data)
     return base64.b64encode(compressed).decode("utf-8")
 
-
-# ---------------------------------------------------------------------------
-# Registry
-# ---------------------------------------------------------------------------
 
 DECODER_REGISTRY: dict[str, DecoderFn] = {
     "array": decode_array,

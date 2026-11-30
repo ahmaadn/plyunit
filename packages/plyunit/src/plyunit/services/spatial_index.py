@@ -161,10 +161,6 @@ class SpatialIndex(ServiceUnit):
         """
         return self._hash.query(min_x, min_y, max_x, max_y)
 
-    # ------------------------------------------------------------------
-    # Full rebuild (debug / teleport)
-    # ------------------------------------------------------------------
-
     def clear(self) -> None:
         """Clear all entries and reset the bootstrap flag."""
         self._hash.clear()

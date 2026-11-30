@@ -1409,10 +1409,6 @@ class Physics(ServiceUnit):
             rotation - parent_world.rotation,
         )
 
-    # ------------------------------------------------------------------
-    # Query API
-    # ------------------------------------------------------------------
-
     @staticmethod
     def _pm_filter(filter: CollisionFilter | None) -> pymunk.ShapeFilter:
         """Convert a ``CollisionFilter`` to a ``pymunk.ShapeFilter``."""
@@ -1556,10 +1552,6 @@ class Physics(ServiceUnit):
             pm_body.each_arbiter(collect)
         return iter(points)
 
-    # ------------------------------------------------------------------
-    # Configuration API
-    # ------------------------------------------------------------------
-
     @property
     def gravity(self) -> tuple[float, float]:
         """The current world gravity ``(gx, gy)``."""
@@ -1618,10 +1610,6 @@ class Physics(ServiceUnit):
             self.spatial_hash_enabled = bool(enable_spatial_hash)
             if self.spatial_hash_enabled:
                 self._space.use_spatial_hash(spatial_hash_dim, spatial_hash_count)
-
-    # ------------------------------------------------------------------
-    # Introspection
-    # ------------------------------------------------------------------
 
     @property
     def body_count(self) -> int:
