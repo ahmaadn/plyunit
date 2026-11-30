@@ -4,9 +4,12 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from plyunit._lazy import create_lazy_loader
 from plyunit._version import __version__ as __version__
+from plyunit.backends.integrations.raylib.input.mouse import __name__
 
 if TYPE_CHECKING:
+    from plyunit import services
     from plyunit._bootstrap import create_app, init
     from plyunit.backends import ports as ports
     from plyunit.backends.integrations import Canvas2D, UnifiedBufferBatch
@@ -55,14 +58,14 @@ if TYPE_CHECKING:
         RenderPass as RenderPass,
         RenderState as RenderState,
     )
-    from plyunit.service.audio import Audio, VoiceId
     from plyunit.services.animations import (
         AnimationClip as AnimationClip,
         AnimationFrame as AnimationFrame,
         Animations as Animations,
     )
     from plyunit.services.assets import Assets
-    from plyunit.services.camera import Camera2D
+    from plyunit.services.audio import Audio, VoiceId
+    from plyunit.services.camera2d import Camera2D
     from plyunit.services.imgui import ImGui
     from plyunit.services.input import Gamepad, Input, Mouse, Touch
     from plyunit.services.physics import (
@@ -99,189 +102,7 @@ if TYPE_CHECKING:
     )
 
 
-_LAZY_MODULES = {
-    # Backend-neutral contracts
-    "ports": "plyunit.backends",
-    "IAudio": "plyunit.backends.ports.audio",
-    "FontHandle": "plyunit.backends.ports.handler",
-    "ImageHandle": "plyunit.backends.ports.handler",
-    "RenderTextureHandle": "plyunit.backends.ports.handler",
-    "StreamingTextureHandle": "plyunit.backends.ports.handler",
-    "Texture2DHandle": "plyunit.backends.ports.handler",
-    # Core components
-    "Component": "plyunit.core.components",
-    "ComponentNotFoundError": "plyunit.core.components",
-    "ComponentRegistry": "plyunit.core.components",
-    "UnitNotSetError": "plyunit.core.components",
-    "builtin": "plyunit.core.components",
-    "components": "plyunit.core.components",
-    "Transform2D": "plyunit.core.components.transform",
-    "TransformState": "plyunit.core.components.transform",
-    # Units and pools
-    "MultipleResultsFound": "plyunit.core.units",
-    "NodeUnit": "plyunit.core.units",
-    "NoResultFound": "plyunit.core.units",
-    "QueryScope": "plyunit.core.units",
-    "SceneUnit": "plyunit.core.units",
-    "ServiceUnit": "plyunit.core.units",
-    "TransformStore": "plyunit.core.units",
-    "Unit": "plyunit.core.units",
-    "UnitRegistry": "plyunit.core.units",
-    "units": "plyunit.core.units",
-    "EntityHandle": "plyunit.utils.pool",
-    "EntityPool": "plyunit.utils.pool",
-    "math": "plyunit.utils",
-    # App and engine services
-    "App": "plyunit.core.app",
-    "AppConfig": "plyunit.core.app",
-    "AudioConfig": "plyunit.core.app",
-    "ImGuiConfig": "plyunit.core.app",
-    "PhysicsConfig": "plyunit.core.app",
-    "Window": "plyunit.backends.integrations",
-    "configure_logging": "plyunit.core.logging",
-    "EventBus": "plyunit.events.event_bus",
-    "Signal": "plyunit.events.signal",
-    "on": "plyunit.events.signal",
-    "SceneManager": "plyunit.services.scene_manager",
-    "SpatialIndex": "plyunit.services.spatial_index",
-    "CoroutineHandle": "plyunit.services.timers",
-    "TimerHandle": "plyunit.services.timers",
-    "Timer": "plyunit.services.timers",
-    "WaitToken": "plyunit.services.timers",
-    "Tween": "plyunit.services.tween",
-    "TweenAnimation": "plyunit.services.tween",
-    "EASINGS": "plyunit.utils.math.easing",
-    "get_easing": "plyunit.utils.math.easing",
-    # Backend-specific services selected only at the facade boundary
-    "Gamepad": "plyunit.backends.integrations",
-    "Input": "plyunit.backends.integrations",
-    "Mouse": "plyunit.backends.integrations",
-    "Touch": "plyunit.backends.integrations",
-    "Audio": "plyunit.backends.integrations",
-    "VoiceId": "plyunit.services.audio._types",
-    "compute_spatial": "plyunit.services.audio.spatial",
-    # Assets, text, and shared data
-    "Animations": "plyunit.services.animations",
-    "Assets": "plyunit.backends.integrations",
-    "ImageProcessor": "plyunit.backends.integrations",
-    "AnimationClip": "plyunit.services.animations",
-    "AnimationFrame": "plyunit.services.animations",
-    "TemplateText": "plyunit.backends.ports.text",
-    "ShapedText": "plyunit.backends.ports.text",
-    "Shaders": "plyunit.backends.integrations",
-    "ShaderHandle": "plyunit.backends.ports.handler",
-    "ShaderUniform": "plyunit._enums",
-    "TextureFilter": "plyunit._enums",
-    "TextureWrap": "plyunit._enums",
-    "Text": "plyunit.backends.integrations",
-    # Rendering
-    "BlendMode": "plyunit.rendering",
-    "DrawScope": "plyunit.rendering",
-    "Layer": "plyunit.rendering",
-    "RenderContext": "plyunit.rendering",
-    "Renderer": "plyunit.rendering",
-    "RenderPass": "plyunit.rendering",
-    "RenderState": "plyunit.rendering",
-    # Tilemap
-    "TileMapNode": "plyunit.tilemap",
-    "AutotileProcessor": "plyunit.tilemap",
-    # _bootstrap
-    "init": "plyunit._bootstrap",
-    "create_app": "plyunit._bootstrap",
-    # Integration backend
-    "Camera2D": "plyunit.backends.integrations",
-    "Canvas2D": "plyunit.backends.integrations",
-    "UnifiedBufferBatch": "plyunit.backends.integrations",
-    "StreamingTexture": "plyunit.backends.integrations",
-    # Physics backend
-    "AABB": "plyunit.services.physics",
-    "DYNAMIC_ACTOR": "plyunit.services.physics",
-    "DYNAMIC_SENSOR_TARGET": "plyunit.services.physics",
-    "PROJECTILE": "plyunit.services.physics",
-    "SENSOR": "plyunit.services.physics",
-    "WORLD_STATIC": "plyunit.services.physics",
-    "BodyType": "plyunit.services.physics",
-    "BoxShape": "plyunit.services.physics",
-    "CircleShape": "plyunit.services.physics",
-    "CollisionFilter": "plyunit.services.physics",
-    "CollisionInfo": "plyunit.services.physics",
-    "PhysicsArea": "plyunit.services.physics",
-    "PhysicsBody": "plyunit.services.physics",
-    "PhysicsDebugDraw": "plyunit.services.physics",
-    "PhysicsHandle": "plyunit.services.physics",
-    "Physics": "plyunit.services.physics",
-    "PhysicsShape": "plyunit.services.physics",
-    "PolygonShape": "plyunit.services.physics",
-    "SegmentShape": "plyunit.services.physics",
-    "StaticBody": "plyunit.services.physics",
-    # ImGui backend
-    "ImGui": "plyunit.backends.imgui",
-}
-
-
-def __getattr__(name: str):
-    """Lazy attribute resolver for submodules / sub-facades.
-
-    Looks up ``name`` in ``_LAZY_MODULES``; if found, imports the target
-    module, fetches the attribute, caches it in ``globals()`` so subsequent
-    lookups are instant, and returns the attribute value.
-
-    If the name does not exist as an attribute of the target module, the
-    resolver tries importing it as a submodule (e.g. ``builtin`` →
-    ``…components.builtin``).
-
-    Args:
-        name: The requested attribute name (``Audio``, ``Input``, etc.).
-
-    Returns:
-        The resolved attribute from the target module.
-
-    Raises:
-        AttributeError: If ``name`` is not in ``_LAZY_MODULES``, or the
-            target module has neither that attribute nor a matching
-            submodule.
-    """
-    module_name = _LAZY_MODULES.get(name)
-    if module_name is None:
-        raise AttributeError(f"module 'plyunit' has no attribute {name!r}")
-    import importlib
-
-    module = importlib.import_module(module_name)
-    try:
-        value = getattr(module, name)
-    except AttributeError:
-        # The name may be a submodule not yet imported by the parent package.
-        try:
-            value = importlib.import_module(f"{module_name}.{name}")
-        except ImportError:
-            raise AttributeError(
-                f"module {module_name!r} has no attribute {name!r}"
-            ) from None
-    globals()[name] = value
-    return value
-
-
-def __dir__() -> list[str]:
-    """Full list of attributes available to ``dir(plyunit)``.
-
-    Combines the names already cached in ``globals()`` with all
-    ``_LAZY_MODULES`` entries (the lazy resolver). Useful for IDE
-    autocomplete and ``help()``.
-
-    Returns:
-        A sorted list of attribute names.
-    """
-    return sorted(set(globals()) | set(_LAZY_MODULES))
-
-
 __all__ = (
-    "AABB",
-    "DYNAMIC_ACTOR",
-    "DYNAMIC_SENSOR_TARGET",
-    "EASINGS",
-    "PROJECTILE",
-    "SENSOR",
-    "WORLD_STATIC",
     "AnimationClip",
     "AnimationFrame",
     "Animations",
@@ -303,17 +124,12 @@ __all__ = (
     "ComponentNotFoundError",
     "ComponentRegistry",
     "CoroutineHandle",
-    "DrawScope",
-    "EntityHandle",
-    "EntityPool",
     "EventBus",
-    "FontHandle",
+    "Font",
     "Gamepad",
-    "IAudio",
     "ImGui",
     "ImGuiConfig",
-    "ImageHandle",
-    "ImageProcessor",
+    "Image",
     "Input",
     "Layer",
     "Mouse",
@@ -332,33 +148,24 @@ __all__ = (
     "RenderContext",
     "RenderPass",
     "RenderState",
-    "RenderTextureHandle",
+    "RenderTexture",
     "Renderer",
     "SceneManager",
     "SceneUnit",
     "SegmentShape",
     "ServiceUnit",
-    "ShaderHandle",
-    "ShaderUniform",
+    "Shader",
     "Shaders",
-    "ShapedText",
     "Signal",
     "SpatialIndex",
     "StaticBody",
     "StreamingTexture",
-    "StreamingTextureHandle",
-    "TemplateText",
     "Text",
-    "Texture2DHandle",
-    "TextureFilter",
-    "TextureWrap",
+    "Texture2D",
     "TileMapNode",
     "Timer",
     "TimerHandle",
     "Touch",
-    "Transform2D",
-    "TransformState",
-    "TransformStore",
     "Tween",
     "TweenAnimation",
     "UnifiedBufferBatch",
@@ -368,15 +175,117 @@ __all__ = (
     "VoiceId",
     "WaitToken",
     "Window",
+    "__version__",
     "builtin",
     "components",
-    "compute_spatial",
     "configure_logging",
     "create_app",
-    "get_easing",
     "init",
-    "math",
     "on",
     "ports",
+    "services",
     "units",
+)
+
+__getattr__, __dir__ = create_lazy_loader(
+    package_name=__name__,
+    lazy_modules={
+        "services": "plyunit",
+        # _bootstrap
+        "create_app": "plyunit._bootstrap",
+        "init": "plyunit._bootstrap",
+        # Backends
+        "ports": "plyunit.backends",
+        "Canvas2D": "plyunit.backends.integrations",
+        "UnifiedBufferBatch": "plyunit.backends.integrations",
+        # App & Core Config
+        "App": "plyunit.core.app",
+        "AppConfig": "plyunit.core.app",
+        "AudioConfig": "plyunit.core.app",
+        "ImGuiConfig": "plyunit.core.app",
+        "PhysicsConfig": "plyunit.core.app",
+        # Core Components
+        "Component": "plyunit.core.components",
+        "ComponentNotFoundError": "plyunit.core.components",
+        "ComponentRegistry": "plyunit.core.components",
+        "UnitNotSetError": "plyunit.core.components",
+        "builtin": "plyunit.core.components",
+        "components": "plyunit.core.components",
+        # Core Logging
+        "configure_logging": "plyunit.core.logging",
+        # Core Units
+        "MultipleResultsFound": "plyunit.core.units",
+        "NoResultFound": "plyunit.core.units",
+        "NodeUnit": "plyunit.core.units",
+        "QueryScope": "plyunit.core.units",
+        "SceneUnit": "plyunit.core.units",
+        "ServiceUnit": "plyunit.core.units",
+        "Unit": "plyunit.core.units",
+        "UnitRegistry": "plyunit.core.units",
+        "units": "plyunit.core.units",
+        # Events
+        "EventBus": "plyunit.events.event_bus",
+        "Signal": "plyunit.events.signal",
+        "on": "plyunit.events.signal",
+        # Handlers
+        "Font": "plyunit.handler",
+        "Image": "plyunit.handler",
+        "RenderTexture": "plyunit.handler",
+        "Shader": "plyunit.handler",
+        "StreamingTexture": "plyunit.handler",
+        "Texture2D": "plyunit.handler",
+        # Rendering
+        "BlendMode": "plyunit.rendering",
+        "Layer": "plyunit.rendering",
+        "RenderContext": "plyunit.rendering",
+        "RenderPass": "plyunit.rendering",
+        "RenderState": "plyunit.rendering",
+        "Renderer": "plyunit.rendering",
+        # Audio Service
+        "Audio": "plyunit.services.audio",
+        "VoiceId": "plyunit.services.audio",
+        # Services
+        "AnimationClip": "plyunit.services.animations",
+        "AnimationFrame": "plyunit.services.animations",
+        "Animations": "plyunit.services.animations",
+        "Assets": "plyunit.services.assets",
+        "Camera2D": "plyunit.services.camera2d",
+        "ImGui": "plyunit.services.imgui",
+        "Gamepad": "plyunit.services.input",
+        "Input": "plyunit.services.input",
+        "Mouse": "plyunit.services.input",
+        "Touch": "plyunit.services.input",
+        # Physics Service
+        "BodyType": "plyunit.services.physics",
+        "BoxShape": "plyunit.services.physics",
+        "CircleShape": "plyunit.services.physics",
+        "CollisionFilter": "plyunit.services.physics",
+        "CollisionInfo": "plyunit.services.physics",
+        "Physics": "plyunit.services.physics",
+        "PhysicsArea": "plyunit.services.physics",
+        "PhysicsBody": "plyunit.services.physics",
+        "PhysicsDebugDraw": "plyunit.services.physics",
+        "PhysicsHandle": "plyunit.services.physics",
+        "PhysicsShape": "plyunit.services.physics",
+        "PolygonShape": "plyunit.services.physics",
+        "SegmentShape": "plyunit.services.physics",
+        "StaticBody": "plyunit.services.physics",
+        # Remaining Services
+        "SceneManager": "plyunit.services.scene_manager",
+        "Shaders": "plyunit.services.shaders",
+        "SpatialIndex": "plyunit.services.spatial_index",
+        "Text": "plyunit.services.text",
+        "CoroutineHandle": "plyunit.services.timers",
+        "Timer": "plyunit.services.timers",
+        "TimerHandle": "plyunit.services.timers",
+        "WaitToken": "plyunit.services.timers",
+        "Tween": "plyunit.services.tween",
+        "TweenAnimation": "plyunit.services.tween",
+        "Window": "plyunit.services.window",
+        # Tilemap
+        "AutotileProcessor": "plyunit.tilemap",
+        "TileMapNode": "plyunit.tilemap",
+    },
+    global_dict=globals(),
+    all_exports=__all__,
 )
