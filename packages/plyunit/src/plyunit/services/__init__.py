@@ -1,8 +1,9 @@
-"""Backend-neutral engine services and shared service data.
+"""Engine services and shared service data.
 
-Concrete backend services live under ``backends.integrations`` and implement
-contracts in ``backends.ports``. Services attach to the active application
-through the global unit registry.
+Services attach to the active application through the global unit registry.
+Optional ``physics`` services live behind ``plyunit.backends.physics`` (with
+contracts in ``plyunit.backends.ports.physics``), and optional ``imgui`` UI
+services load lazily on demand.
 """
 
 from . import (

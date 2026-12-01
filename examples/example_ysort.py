@@ -11,9 +11,7 @@ import pyray as pr
 from raylib import defines as rl_defs
 
 import plyunit as pu
-from plyunit._enums import TextureFilter
-from plyunit.backends.ports.handler import RenderTextureHandle
-from plyunit.backends.ports.renderer import ICanvas2D
+from plyunit import Canvas2D, RenderTexture, TextureFilter
 
 
 class Tree(pu.NodeUnit):
@@ -28,7 +26,7 @@ class Tree(pu.NodeUnit):
         self.y_sort_enabled = True
         self.layer = pu.Layer.ENTITIES
 
-    def draw(self, canvas: ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         wt = self.world_transform_lerp()
         x, y = wt.position
 
@@ -97,13 +95,13 @@ class Character(pu.NodeUnit):
         self.time = 0.0
         self.speed = 150.0
         self.blend_mode = pu.BlendMode.ALPHA_PREMULTIPLY
-        self._sprite: RenderTextureHandle | None = None
-        self._canvas: ICanvas2D | None = None
+        self._sprite: RenderTexture | None = None
+        self._canvas: Canvas2D | None = None
 
     def on_enter_tree(self) -> None:
         if self._sprite is not None:
             return
-        canvas: ICanvas2D = self.one("@Renderer").canvas
+        canvas: Canvas2D = self.one("@Renderer").canvas
         target = canvas.load_render_texture(*self.SPRITE_SIZE)
         try:
             canvas.begin_texture_mode(target)
@@ -164,7 +162,7 @@ class Character(pu.NodeUnit):
             new_y = base_y + math.sin(self.time * 0.8) * 30.0
             self.transform.set_position(cx, new_y)
 
-    def draw(self, canvas: ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         if self._sprite is None:
             return
         x, y = self.world_transform_lerp().position
@@ -176,7 +174,7 @@ class Character(pu.NodeUnit):
             dest=(x - ox, y - oy, width, height),
         )
 
-    def _draw_sprite(self, canvas: ICanvas2D, x: float, y: float) -> None:
+    def _draw_sprite(self, canvas: Canvas2D, x: float, y: float) -> None:
         canvas.draw_ellipse(
             center=(x, y + 2),
             radius_h=14.0,
@@ -212,7 +210,7 @@ class Ground(pu.NodeUnit):
         super().__init__(name="Ground")
         self.layer = pu.Layer.BACKGROUND
 
-    def draw(self, canvas: ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         # Grid
         for gx in range(0, 640, 40):
             canvas.draw_line(
@@ -239,7 +237,7 @@ class YSortInfo(pu.NodeUnit):
         self.entity_refs = entities
         self.layer = pu.Layer.UI
 
-    def draw(self, canvas: ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         canvas.draw_text(
             text="WASD: move player | Entities Y-sorted automatically",
             pos=(10, 10),

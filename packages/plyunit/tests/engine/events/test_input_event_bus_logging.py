@@ -9,9 +9,9 @@ from types import SimpleNamespace
 import pytest
 
 import plyunit as pu
-import plyunit.backends.integrations.raylib.input as input_module
-import plyunit.backends.integrations.raylib.input.input as keyboard_module
-import plyunit.backends.integrations.raylib.input.mouse as mouse_module
+import plyunit.services.input as input_module
+import plyunit.services.input.input as keyboard_module
+import plyunit.services.input.mouse as mouse_module
 from plyunit.core.logging import configure_logging
 from plyunit.events.event_bus import EventBus
 

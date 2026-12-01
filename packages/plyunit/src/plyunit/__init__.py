@@ -6,13 +6,16 @@ from typing import TYPE_CHECKING
 
 from plyunit._lazy import create_lazy_loader
 from plyunit._version import __version__ as __version__
-from plyunit.backends.integrations.raylib.input.mouse import __name__
 
 if TYPE_CHECKING:
     from plyunit import services
     from plyunit._bootstrap import create_app, init
+    from plyunit._enums import (
+        ShaderUniform as ShaderUniform,
+        TextureFilter as TextureFilter,
+        TextureWrap as TextureWrap,
+    )
     from plyunit.backends import ports as ports
-    from plyunit.backends.integrations import Canvas2D, UnifiedBufferBatch
     from plyunit.core.app import (
         App as App,
         AppConfig as AppConfig,
@@ -45,35 +48,49 @@ if TYPE_CHECKING:
     from plyunit.handler import (
         Font as Font,
         Image as Image,
+        PixelBuffer as PixelBuffer,
         RenderTexture as RenderTexture,
         Shader as Shader,
         StreamingTexture as StreamingTexture,
         Texture2D as Texture2D,
+        TextureTarget as TextureTarget,
     )
     from plyunit.rendering import (
         BlendMode as BlendMode,
+        Canvas2D as Canvas2D,
         Layer as Layer,
         RenderContext as RenderContext,
         Renderer as Renderer,
         RenderPass as RenderPass,
         RenderState as RenderState,
+        UnifiedBufferBatch as UnifiedBufferBatch,
     )
     from plyunit.services.animations import (
         AnimationClip as AnimationClip,
         AnimationFrame as AnimationFrame,
         Animations as Animations,
     )
-    from plyunit.services.assets import Assets
-    from plyunit.services.audio import Audio, VoiceId
-    from plyunit.services.camera2d import Camera2D
-    from plyunit.services.imgui import ImGui
-    from plyunit.services.input import Gamepad, Input, Mouse, Touch
+    from plyunit.services.assets import (
+        Assets as Assets,
+        ImageProcessor as ImageProcessor,
+    )
+    from plyunit.services.audio import Audio as Audio, VoiceId as VoiceId
+    from plyunit.services.camera2d import Camera2D as Camera2D
+    from plyunit.services.imgui import ImGui as ImGui
+    from plyunit.services.input import (
+        Gamepad as Gamepad,
+        Input as Input,
+        Mouse as Mouse,
+        Touch as Touch,
+    )
     from plyunit.services.physics import (
+        AABB as AABB,
         BodyType as BodyType,
         BoxShape as BoxShape,
         CircleShape as CircleShape,
         CollisionFilter as CollisionFilter,
         CollisionInfo as CollisionInfo,
+        IPhysics as IPhysics,
         Physics as Physics,
         PhysicsArea as PhysicsArea,
         PhysicsBody as PhysicsBody,
@@ -85,9 +102,13 @@ if TYPE_CHECKING:
         StaticBody as StaticBody,
     )
     from plyunit.services.scene_manager import SceneManager as SceneManager
-    from plyunit.services.shaders import Shaders
+    from plyunit.services.shaders import Shaders as Shaders
     from plyunit.services.spatial_index import SpatialIndex as SpatialIndex
-    from plyunit.services.text import Text
+    from plyunit.services.text import (
+        ShapedText as ShapedText,
+        TemplateText as TemplateText,
+        Text as Text,
+    )
     from plyunit.services.timers import (
         CoroutineHandle as CoroutineHandle,
         Timer as Timer,
@@ -95,7 +116,7 @@ if TYPE_CHECKING:
         WaitToken as WaitToken,
     )
     from plyunit.services.tween import Tween as Tween, TweenAnimation as TweenAnimation
-    from plyunit.services.window import Window
+    from plyunit.services.window import Window as Window
     from plyunit.tilemap import (
         AutotileProcessor as AutotileProcessor,
         TileMapNode as TileMapNode,
@@ -103,6 +124,7 @@ if TYPE_CHECKING:
 
 
 __all__ = (
+    "AABB",
     "AnimationClip",
     "AnimationFrame",
     "Animations",
@@ -127,9 +149,11 @@ __all__ = (
     "EventBus",
     "Font",
     "Gamepad",
+    "IPhysics",
     "ImGui",
     "ImGuiConfig",
     "Image",
+    "ImageProcessor",
     "Input",
     "Layer",
     "Mouse",
@@ -143,6 +167,7 @@ __all__ = (
     "PhysicsDebugDraw",
     "PhysicsHandle",
     "PhysicsShape",
+    "PixelBuffer",
     "PolygonShape",
     "QueryScope",
     "RenderContext",
@@ -155,13 +180,19 @@ __all__ = (
     "SegmentShape",
     "ServiceUnit",
     "Shader",
+    "ShaderUniform",
     "Shaders",
+    "ShapedText",
     "Signal",
     "SpatialIndex",
     "StaticBody",
     "StreamingTexture",
+    "TemplateText",
     "Text",
     "Texture2D",
+    "TextureFilter",
+    "TextureTarget",
+    "TextureWrap",
     "TileMapNode",
     "Timer",
     "TimerHandle",
@@ -194,10 +225,12 @@ __getattr__, __dir__ = create_lazy_loader(
         # _bootstrap
         "create_app": "plyunit._bootstrap",
         "init": "plyunit._bootstrap",
-        # Backends
+        # Shared enums
+        "ShaderUniform": "plyunit._enums",
+        "TextureFilter": "plyunit._enums",
+        "TextureWrap": "plyunit._enums",
+        # Physics backend ports
         "ports": "plyunit.backends",
-        "Canvas2D": "plyunit.backends.integrations",
-        "UnifiedBufferBatch": "plyunit.backends.integrations",
         # App & Core Config
         "App": "plyunit.core.app",
         "AppConfig": "plyunit.core.app",
@@ -230,17 +263,21 @@ __getattr__, __dir__ = create_lazy_loader(
         # Handlers
         "Font": "plyunit.handler",
         "Image": "plyunit.handler",
+        "PixelBuffer": "plyunit.handler",
         "RenderTexture": "plyunit.handler",
         "Shader": "plyunit.handler",
         "StreamingTexture": "plyunit.handler",
         "Texture2D": "plyunit.handler",
+        "TextureTarget": "plyunit.handler",
         # Rendering
         "BlendMode": "plyunit.rendering",
+        "Canvas2D": "plyunit.rendering.canvas",
         "Layer": "plyunit.rendering",
         "RenderContext": "plyunit.rendering",
         "RenderPass": "plyunit.rendering",
         "RenderState": "plyunit.rendering",
         "Renderer": "plyunit.rendering",
+        "UnifiedBufferBatch": "plyunit.rendering.ubr",
         # Audio Service
         "Audio": "plyunit.services.audio",
         "VoiceId": "plyunit.services.audio",
@@ -249,6 +286,7 @@ __getattr__, __dir__ = create_lazy_loader(
         "AnimationFrame": "plyunit.services.animations",
         "Animations": "plyunit.services.animations",
         "Assets": "plyunit.services.assets",
+        "ImageProcessor": "plyunit.services.assets",
         "Camera2D": "plyunit.services.camera2d",
         "ImGui": "plyunit.services.imgui",
         "Gamepad": "plyunit.services.input",
@@ -256,11 +294,13 @@ __getattr__, __dir__ = create_lazy_loader(
         "Mouse": "plyunit.services.input",
         "Touch": "plyunit.services.input",
         # Physics Service
+        "AABB": "plyunit.services.physics",
         "BodyType": "plyunit.services.physics",
         "BoxShape": "plyunit.services.physics",
         "CircleShape": "plyunit.services.physics",
         "CollisionFilter": "plyunit.services.physics",
         "CollisionInfo": "plyunit.services.physics",
+        "IPhysics": "plyunit.services.physics",
         "Physics": "plyunit.services.physics",
         "PhysicsArea": "plyunit.services.physics",
         "PhysicsBody": "plyunit.services.physics",
@@ -274,6 +314,8 @@ __getattr__, __dir__ = create_lazy_loader(
         "SceneManager": "plyunit.services.scene_manager",
         "Shaders": "plyunit.services.shaders",
         "SpatialIndex": "plyunit.services.spatial_index",
+        "ShapedText": "plyunit.services.text",
+        "TemplateText": "plyunit.services.text",
         "Text": "plyunit.services.text",
         "CoroutineHandle": "plyunit.services.timers",
         "Timer": "plyunit.services.timers",

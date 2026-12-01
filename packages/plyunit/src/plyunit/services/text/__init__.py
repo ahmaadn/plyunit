@@ -2,29 +2,37 @@ from typing import TYPE_CHECKING
 
 from plyunit._lazy import create_lazy_loader
 
-from .shape import ShapeCache
+from .shape import (
+    RESERVED_FONT_NAME,
+    ShapeCache,
+    ShapedText,
+    ShapeKey,
+    TemplateConfig,
+    TemplateText,
+)
 
 if TYPE_CHECKING:
-    from plyunit.backends.integrations import Font, Text
-    from plyunit.backends.integrations.raylib.text import (
-        ShapeCache,
-        ShapedText,
-        ShapeKey,
-        TemplateText,
-    )
+    from plyunit.handler import Font
 
-__all__ = ("Font", "ShapeCache", "ShapeKey", "ShapedText", "TemplateText", "Text")
+    from .service import Text
+
+__all__ = (
+    "RESERVED_FONT_NAME",
+    "Font",
+    "ShapeCache",
+    "ShapeKey",
+    "ShapedText",
+    "TemplateConfig",
+    "TemplateText",
+    "Text",
+)
 
 
 __getattr__, __dir__ = create_lazy_loader(
     package_name=__name__,
     lazy_modules={
-        "Font": "plyunit.backends.integrations",
-        "Text": "plyunit.backends.integrations",
-        "ShapeCache": "plyunit.backends.integrations.raylib.text",
-        "ShapedText": "plyunit.backends.integrations.raylib.text",
-        "ShapeKey": "plyunit.backends.integrations.raylib.text",
-        "TemplateText": "plyunit.backends.integrations.raylib.text",
+        "Font": "plyunit.handler",
+        "Text": "plyunit.services.text.service",
     },
     global_dict=globals(),
     all_exports=__all__,

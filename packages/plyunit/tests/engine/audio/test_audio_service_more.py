@@ -11,10 +11,10 @@ from types import SimpleNamespace
 import pytest
 from fake_raylib import FakeRaylib, make_listener
 
-from plyunit.backends.integrations.raylib.audio import Audio
 from plyunit.core.units.unit_registry import UnitRegistry
 from plyunit.events.signal import Signal
 from plyunit.services.audio import VoiceId
+from plyunit.services.audio.service import Audio
 
 
 @pytest.fixture(autouse=True)
@@ -60,10 +60,8 @@ def raylib(monkeypatch: pytest.MonkeyPatch) -> FakeRaylib:
         The native call test double.
     """
     fake = FakeRaylib()
-    module = importlib.import_module("plyunit.backends.integrations.raylib.audio")
+    module = importlib.import_module("plyunit.services.audio.service")
     monkeypatch.setattr(module, "pr", fake)
-    handler = importlib.import_module("plyunit.backends.integrations.raylib.handler")
-    monkeypatch.setattr(handler, "pr", fake)
     return fake
 
 

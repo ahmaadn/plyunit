@@ -15,9 +15,9 @@ from plyunit.rendering.enum import BlendMode, Layer
 from .unit import Unit
 
 if TYPE_CHECKING:
-    from plyunit.backends.ports.handler import ShaderHandle
-    from plyunit.backends.ports.renderer import ICanvas2D
     from plyunit.core.types import RectType
+    from plyunit.handler import Shader
+    from plyunit.rendering.canvas import Canvas2D
     from plyunit.rendering.render_context import RenderContext
     from plyunit.rendering.renderer import Renderer
 
@@ -117,7 +117,7 @@ class NodeUnit(Unit):
         self.blend_mode: BlendMode | None = None
 
         # Shader for this node. None = inherit from parent.
-        self.shader: ShaderHandle | None = None
+        self.shader: Shader | None = None
 
         # Y-sort: if True, z_index is ignored and the Y position is used as the
         # sort key.
@@ -546,7 +546,7 @@ class NodeUnit(Unit):
             screen_space=context.screen_space,
         )
 
-    def draw(self, canvas: ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         """Draw this unit on the canvas during the render phase.
 
         Render order is already arranged by ``z`` and ``layer`` at submit
@@ -576,7 +576,7 @@ class NodeUnit(Unit):
         """
         self.blend_mode = mode
 
-    def set_shader(self, shader: ShaderHandle | None) -> None:
+    def set_shader(self, shader: Shader | None) -> None:
         """Set the shader for this node and its subtree.
 
         Args:

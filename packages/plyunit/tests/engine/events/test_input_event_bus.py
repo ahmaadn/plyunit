@@ -5,11 +5,11 @@ from types import SimpleNamespace
 import pytest
 
 import plyunit as pu
-import plyunit.backends.integrations.raylib.input.input as input_module
-import plyunit.backends.integrations.raylib.input.mouse as mouse_module
+import plyunit.services.input.input as input_module
+import plyunit.services.input.mouse as mouse_module
 from plyunit.events.event_bus import EventBus
-from plyunit.backends.integrations.raylib.input.input import Input
-from plyunit.backends.integrations.raylib.input.mouse import Mouse
+from plyunit.services.input.input import Input
+from plyunit.services.input.mouse import Mouse
 
 unit_module = __import__("plyunit.core.units.unit", fromlist=["units"])
 

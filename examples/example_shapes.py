@@ -7,7 +7,7 @@ triangles, polygons, and thick or Bezier lines.
 import math
 
 import plyunit as pu
-from plyunit.backends.ports.handler import Texture2DHandle
+from plyunit import Texture2D
 
 
 class ShapeShowcase(pu.NodeUnit):
@@ -15,7 +15,7 @@ class ShapeShowcase(pu.NodeUnit):
         super().__init__(name="ShapeShowcase")
         self.time = 0.0
         self._text: pu.Text | None = None
-        self._sprites: dict[str, Texture2DHandle] = {}
+        self._sprites: dict[str, Texture2D] = {}
 
     def update(self, dt: float) -> None:
         self.time += dt

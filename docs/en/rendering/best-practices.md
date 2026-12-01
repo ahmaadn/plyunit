@@ -130,10 +130,11 @@ class BunnyLikeField(pu.NodeUnit):
         )
 ```
 
-`Canvas2D()` returns the module-backed drawing port, not a Canvas class.
-For dynamic geometry use `render_custom` with the supplied `ICanvas2D` and
-its `draw_rectangle` / `draw_circle` / `draw_line` methods. The former
-`Renderer` primitive-submit methods are removed, with no fallback aliases.
+`Canvas2D` is a concrete class (`Canvas2D()`) wrapping raylib drawing functions
+in `plyunit.rendering.canvas`. For dynamic geometry use `render_custom` with the
+supplied `Canvas2D` and its `draw_rectangle` / `draw_circle` / `draw_line`
+methods. The former `Renderer` primitive-submit methods are removed, with no
+fallback aliases.
 `SceneUnit` has no `render_submit`; put rendering in a node/system or the App.
 
 Details: [ubr.md](ubr.md).

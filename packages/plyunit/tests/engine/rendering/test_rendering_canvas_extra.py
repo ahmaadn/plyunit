@@ -2,8 +2,8 @@ from types import SimpleNamespace
 
 import pytest
 
-import plyunit.backends.integrations.raylib.renderer.canvas as canvas_module
-from plyunit.backends.integrations.raylib.handler import RenderTexture, Shader
+import plyunit.rendering.canvas as canvas_module
+from plyunit.handler import RenderTexture, Shader
 
 Canvas = canvas_module
 

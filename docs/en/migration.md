@@ -1,46 +1,61 @@
-# Migration: hexagonal architecture and App flow (breaking)
+# Migration: raylib direct layout and App flow (breaking)
 
-> **Breaking change — no compatibility path.** Backend-neutral code now
-> depends on `plyunit.backends.ports`, and concrete services/resources belong
-> to adapters. Removed imports, loaders, resource accessors, and primitive
-> submit methods have no aliases or shims. The App flow change also removes
-> `late_update` and the engine-owned render pipeline. Rewrite callers to the
-> current contracts; do not add a parallel legacy path.
+> **Breaking change — no compatibility path.** Raylib is now integrated
+> directly as plyunit's sole game-engine backend (`plyunit.handler`,
+> `plyunit.rendering`, `plyunit.services.*`), while **Physics** remains optional
+> and backend-switchable (`plyunit.backends.ports.physics`,
+> `plyunit.backends.physics`) and **ImGui** remains optional and lazy-loaded
+> (`plyunit.services.imgui`). Removed integration modules, non-physics ports,
+> `*Handle` aliases, `PLYUNIT_BACKEND`, `late_update`, and the engine-owned
+> render pipeline have no compatibility shims.
 
-## Hexagonal migration
+## Raylib-only engine simplification (current)
+
+| Removed / old usage | Current contract |
+| --- | --- |
+| `plyunit[raylib]` extra or `plyunit[raylib,native]` | `raylib` is a core dependency; use `plyunit` or `plyunit[native]` |
+| `PLYUNIT_BACKEND` env var / `backends._config.BACKEND` | Removed; raylib is built in (only `PLYUNIT_PHYSICS` remains for physics) |
+| `plyunit.backends.integrations.raylib` / `plyunit.backends.integrations` | Concrete modules in `plyunit.handler`, `plyunit.rendering.*`, `plyunit.services.*` |
+| `plyunit.backends.imgui.raylib_integration` / `plyunit.backends.imgui` | `plyunit.services.imgui` (optional `plyunit[imgui]`, lazy-loaded) |
+| Non-physics `plyunit.backends.ports.*` (`assets`, `audio`, `camera2d`, `handler`, `imgui`, `input`, `renderer`, `shaders`, `text`) | Only physics/unit contracts remain in `plyunit.backends.ports` (`IPhysics`, `BodyStateView`, `AreaStateView`, `IUnit`, `IServiceUnit`) |
+| `ICanvas2D`, `IWindow`, `IAssets`, `IImageProcessor`, `IAudio`, `ICamera2D`, `IText`, `ITextRenderer`, `IShaders`, `IInput`, `IMouse`, `IGamepad`, `ITouch`, `ImGuiPort`, `IUnifiedBufferBatch` | Concrete classes (`Canvas2D`, `Window`, `Assets`, `ImageProcessor`, `Audio`, `Camera2D`, `Text`, `Shaders`, `Input`, `Mouse`, `Gamepad`, `Touch`, `ImGui`, `UnifiedBufferBatch`) |
+| `Texture2DHandle`, `RenderTextureHandle`, `ShaderHandle`, `FontHandle`, `ImageHandle`, `StreamingTextureHandle` | Concrete handles in `plyunit.handler` / root `plyunit` (`Texture2D`, `RenderTexture`, `Shader`, `Font`, `Image`, `StreamingTexture`) |
+| `Canvas` class usage, `Canvas2D()` factory-module returning a port | Concrete `Canvas2D` class (`Canvas2D()`) in `plyunit.rendering.canvas` |
+
+## Earlier engine & resource changes
 
 | Removed usage | Current contract |
 | --- | --- |
-| `plyunit.backends.interfaces` | `plyunit.backends.ports` |
-| Neutral code importing concrete backends or backend selectors | Inject ports; select implementations only at composition/facade boundaries |
-| Old top-level asset/audio packages or service loader folders | Neutral data in `plyunit.services`; concrete services in `plyunit.backends.integrations.raylib` |
-| Raw native resources or `from_raw` constructors in ports/core | Opaque handle contracts; concrete resources stay inside adapters |
-| `get_texture_data(id).texture` | `Assets.get_asset(id)` / `Assets[id]`, which returns the handle directly |
-| Treating `Texture2D.texture_id` as a GPU integer | Logical string asset ID; `IUnifiedBufferBatch.texture_id(handle)` resolves the numeric batch ID |
+| `plyunit.backends.interfaces` | `plyunit.backends.ports` (physics/unit contracts) |
+| Old top-level `plyunit.assets` / `plyunit.audio` packages | `plyunit.services.assets`, `plyunit.services.audio`, etc. |
+| Raw native resources or constructing GPU wrappers before init | Handles in `plyunit.handler`; load/create GPU assets after `init()` in `on_load` |
+| `get_texture_data(id).texture` | `Assets.get_asset(id)` / `Assets[id]`, returning `Texture2D` directly |
+| Treating `Texture2D.texture_id` as a GPU integer | Logical string asset ID; `UnifiedBufferBatch.texture_id(handle)` resolves the numeric batch ID |
 | Adopting a render-target/font/stream attachment into `Assets` | Borrow the attachment and release its owner, never the attachment separately |
-| `Canvas` class usage or subclassing `Canvas2D` | `Canvas2D()` factory; annotate with `ICanvas2D` from ports |
 | `Input(gamepad=...)`, `map(..., buttons=...)`, pad fields in `map_axis` | Separate `Input` keyboard action map and `Gamepad` device service |
 | Implicit keyboard EventBus emission | Create `EventBus` first, then `Input(emit_to_bus=True)` and poll explicitly |
 | `Input.load` / `Input.save` | Application-owned binding serialization plus `map` / `map_axis` |
-| `build_physics_service` | Enable `PhysicsConfig` through `pu.init`, or inject a `PhysicsBackend` into `Physics` at the application boundary |
+| `build_physics_service` | Enable `PhysicsConfig` through `pu.init`, or instantiate `Physics` via `plyunit.backends.physics` |
 | `AppConfig.background_color` | Pass the application's clear color to `window.clear_background` in `App.update` |
 | `SceneUnit.render_submit` | Attach a `NodeUnit` with `render_submit(renderer, context)` to the scene root |
-| `Renderer.render_rect/circle/line/triangle` and their plural variants | Cached `canvas.create_*` textures + sprite submits, or queued custom Canvas drawing |
+| `Renderer.render_rect/circle/line/triangle` and their plural variants | Cached `canvas.create_*` textures + sprite submits, or queued custom Canvas2D drawing |
 
-Neutral services/data now include `services/animations.py`,
-`services/assets/schemas.py`, `services/spatial_index.py`, `services/text.py`,
-and `services/shaders.py`. Concrete raylib services live under
-`backends/integrations/raylib`; its `handler.py` defines `Image`, `Texture2D`,
-`RenderTexture`, `Shader`, `Font`, and `StreamingTexture`. Game/core code uses
-handle contracts from `backends.ports.handler`, not those classes' raw fields.
+Raylib resource handles `Image`, `Texture2D`, `RenderTexture`, `Shader`,
+`Font`, and `StreamingTexture` (plus `PixelBuffer` and `TextureTarget`) live in
+`plyunit.handler`. Concrete services live in `plyunit.services.*` (`window.py`,
+`camera2d.py`, `assets/service.py`, `audio/service.py`, `input/`,
+`shaders/service.py`, `text/service.py`, and optional lazy `imgui/service.py`).
+Physics remains switchable via `plyunit.backends.ports.physics.IPhysics` and
+`plyunit.backends.physics` (`PLYUNIT_PHYSICS`, default `"pymunk"`).
 
 ### Initialization and ownership
 
-`plyunit._bootstrap.init` injects adapters and services, then calls
-`app.init(cfg)` before constructing optional physics, ImGui, or audio services.
-`App.init` opens the window, sets up the injected default camera, and calls
-`Renderer.init()` only after a graphics context exists. The renderer
-constructor does not call `ubr.init()`.
+`plyunit._bootstrap.init` constructs `Window`, `Canvas2D()`,
+`UnifiedBufferBatch()`, `Renderer`, `SceneManager`, `Assets`, and `Animations`,
+then calls `app.init(cfg)` before constructing optional physics, ImGui, or audio
+services. `App.init` opens the window, sets up the default camera, and calls
+`Renderer.init()` only after a graphics context exists. The renderer constructor
+does not call `ubr.init()`.
 
 Load GPU assets and bake shapes in `on_load` / `on_ready`, after bootstrap.
 `Assets.store_texture` takes ownership only of standalone root textures;
@@ -72,7 +87,7 @@ self.renderer.render_sprite(
 ```
 
 For geometry whose outline changes every frame, or a debug overlay, queue a
-Canvas callback instead of baking a new texture each frame:
+`Canvas2D` callback instead of baking a new texture each frame:
 
 ```python
 self.renderer.render_custom(
@@ -105,13 +120,13 @@ Custom geometry does not participate in native sprite batching.
 ## The new contract
 
 During the main loop, `App` owns frame timing and fixed-step scheduling,
-not drawing. Initialization still opens the window and configures the injected
-camera and renderer through their ports. Two hooks define user-owned work:
+not drawing. Initialization still opens the window and configures the default
+camera and renderer. Two hooks define user-owned work:
 
 ```python
 class GameApp(pu.App):
     def on_load(self) -> None:
-        # Bootstrap already injected and set up the default camera.
+        # Bootstrap already constructed and configured the default camera.
         self.scene_manager.push(MainScene())
 
     def fixed_update(self, dt: float, step: int) -> None:

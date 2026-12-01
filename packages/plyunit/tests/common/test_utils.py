@@ -2,27 +2,26 @@ from __future__ import annotations
 
 import math
 
-import plyunit as pu
+from plyunit.core.components.transform import Transform2D, TransformState
+from plyunit.utils.math import clamp, lerp, lerp_vector2
 
 
 def test_math_helpers_clamp_and_lerp_vector2_behavior():
+    assert clamp(-3.0, 0.0, 1.0) == 0.0
+    assert clamp(0.5, 0.0, 1.0) == 0.5
+    assert clamp(4.0, 0.0, 1.0) == 1.0
 
-    assert pu.math.clamp(-3.0, 0.0, 1.0) == 0.0
-    assert pu.math.clamp(0.5, 0.0, 1.0) == 0.5
-    assert pu.math.clamp(4.0, 0.0, 1.0) == 1.0
+    assert math.isclose(lerp(0.0, 10.0, -1.0), 0.0)
+    assert math.isclose(lerp(0.0, 10.0, 0.25), 2.5)
+    assert math.isclose(lerp(0.0, 10.0, 2.0), 10.0)
 
-    assert math.isclose(pu.math.lerp(0.0, 10.0, -1.0), 0.0)
-    assert math.isclose(pu.math.lerp(0.0, 10.0, 0.25), 2.5)
-    assert math.isclose(pu.math.lerp(0.0, 10.0, 2.0), 10.0)
-
-    result = pu.math.lerp_vector2((0.0, 0.0), (8.0, 4.0), 0.25)
+    result = lerp_vector2((0.0, 0.0), (8.0, 4.0), 0.25)
     assert math.isclose(result[0], 2.0)
     assert math.isclose(result[1], 1.0)
 
 
 def test_transform2d_copy_and_combine_full_parent_transform():
-
-    local = pu.Transform2D(position=(1.0, 2.0), rotation=15.0, scale=(4.0, 5.0))
+    local = Transform2D(position=(1.0, 2.0), rotation=15.0, scale=(4.0, 5.0))
     copied = local.copy()
 
     assert copied is not local
@@ -32,7 +31,7 @@ def test_transform2d_copy_and_combine_full_parent_transform():
     assert math.isclose(copied.scale[0], 4.0)
     assert math.isclose(copied.scale[1], 5.0)
 
-    parent = pu.Transform2D(position=(10.0, 20.0), rotation=90.0, scale=(2.0, 3.0))
+    parent = Transform2D(position=(10.0, 20.0), rotation=90.0, scale=(2.0, 3.0))
     world = local.combine(parent)
 
     # local(1,2) -> scale parent => (2,6) -> rotate 90deg => (-6,2) -> translate => (4,22)
@@ -44,8 +43,7 @@ def test_transform2d_copy_and_combine_full_parent_transform():
 
 
 def test_transform_state_recalc_and_lerp_world():
-
-    state = pu.TransformState()
+    state = TransformState()
     assert state.dirty is True
 
     state.set_position(3.0, 4.0)
@@ -59,16 +57,16 @@ def test_transform_state_recalc_and_lerp_world():
     assert math.isclose(state.world.position[1], 4.0)
     assert math.isclose(state.world.rotation, 45.0)
 
-    parent = pu.Transform2D(position=(1.0, 1.0), rotation=0.0, scale=(2.0, 2.0))
+    parent = Transform2D(position=(1.0, 1.0), rotation=0.0, scale=(2.0, 2.0))
     state.mark_dirty()
     state.recalc_world(parent_world=parent)
     assert math.isclose(state.world.position[0], 7.0)
     assert math.isclose(state.world.position[1], 9.0)
 
-    state.previous_world = pu.Transform2D(
+    state.previous_world = Transform2D(
         position=(0.0, 0.0), rotation=0.0, scale=(1.0, 1.0)
     )
-    state.world = pu.Transform2D(position=(10.0, 20.0), rotation=90.0, scale=(3.0, 5.0))
+    state.world = Transform2D(position=(10.0, 20.0), rotation=90.0, scale=(3.0, 5.0))
 
     # t < 0 must clamp to previous_world
     lerp_prev = state.lerp_world(-1.0)

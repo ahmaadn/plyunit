@@ -14,7 +14,7 @@ import math
 import pyray as pr
 
 import plyunit as pu
-from plyunit.backends.ports.renderer import ICanvas2D
+from plyunit import Canvas2D
 
 
 class BouncingBall(pu.NodeUnit):
@@ -30,7 +30,7 @@ class BouncingBall(pu.NodeUnit):
     def update(self, dt: float) -> None:
         self.time += dt
 
-    def draw(self, canvas: ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         wt = self.world_transform_lerp()
         x, y = wt.position
 
@@ -130,7 +130,7 @@ class ScrollingText(pu.NodeUnit):
     def update(self, dt: float) -> None:
         self.time += dt
 
-    def draw(self, canvas: ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         wt = self.world_transform_lerp()
         x, y = wt.position
         ox = math.sin(self.time * 1.5) * 200.0

@@ -12,7 +12,7 @@ import pyray as pr
 
 import plyunit as pu
 from benchmarks.report_paths import resolve_report_path, write_text_report
-from plyunit.backends.ports.handler import Texture2DHandle
+from plyunit.handler import Texture2D
 from plyunit.rendering import Layer
 
 PROFILE_PASS_RATIO = {
@@ -173,9 +173,9 @@ class ShapesBenchmarkScene(pu.SceneUnit):
         self.size_wh = np.empty((0, 2), dtype=np.float32)
         self.rgba = np.empty((0, 4), dtype=np.uint8)
         self.shape_kind = np.empty((0,), dtype=np.int8)
-        self._shape_textures: list[Texture2DHandle] = []
+        self._shape_textures: list[Texture2D] = []
         self._shape_sources: list[tuple[float, float, float, float]] | None = None
-        self._entity_textures: list[Texture2DHandle] = []
+        self._entity_textures: list[Texture2D] = []
         self._entity_sources: list[tuple[float, float, float, float]] | None = None
         self._render_scales = np.empty((0,), dtype=np.float32)
         self._render_origins = np.empty((0, 2), dtype=np.float32)

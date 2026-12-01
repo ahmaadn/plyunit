@@ -82,13 +82,13 @@ Requirements: [uv](https://docs.astral.sh/uv/), Python ≥ 3.13, and a C
 compiler (MSVC Build Tools or MinGW-w64 `gcc` on `PATH`) for the native
 sprite-batching extension.
 
-Per-package extras (`uv sync --package plyunit` syncs only that package):
+Per-package extras (`uv sync --package plyunit` syncs only that package; raylib
+and numpy are core dependencies):
 
 ```bash
 uv sync --package plyunit --extra all
-#   raylib   window/render (typically always for games)
-#   physics  pymunk
-#   imgui    imgui-bundle + OpenGL
+#   physics  pymunk (optional, switchable backend)
+#   imgui    imgui-bundle + OpenGL (optional)
 #   native   C bulk sprite path
 ```
 

@@ -32,9 +32,9 @@ Fokus utamanya adalah menjaga kode tetap mudah dipakai tanpa menghilangkan perfo
 or submit app-level work in `App.update(dt)` before `flush_all`. `NodeUnit.update`
 is fixed-step work, while `App.update` runs once per render frame.
 
-Textures are `Texture2DHandle` objects from Assets or Canvas creation, not
-raw raylib structs. `Canvas2D()` is a factory returning the module-backed
-`ICanvas2D`; annotate Canvas callbacks with the port, not `pu.Canvas`.
+Textures adalah objek `Texture2D` dari `Assets` atau pembuatan via `Canvas2D`,
+bukan raw raylib struct. `Canvas2D` adalah concrete class (`Canvas2D()`) yang
+membungkus fungsi draw raylib; anotasi callback Canvas memakai `pu.Canvas2D`.
 
 - Jangan override `draw()` untuk node yang hanya menampilkan sprite; gunakan `SpriteRenderer`.
 - Jangan membuat ratusan node dengan `draw()` kosong; default `NodeUnit` tidak lagi submit custom draw.
@@ -233,7 +233,7 @@ class ManyCoins(pu.NodeUnit):
 `draw(canvas)` adalah escape hatch. Default `NodeUnit` tidak submit draw kosong. Jika ingin memakai `draw()`, aktifkan custom draw atau override `draw()` pada class.
 
 ```python
-from plyunit.backends.ports.renderer import ICanvas2D
+from plyunit import Canvas2D
 
 
 class HealthBar(pu.NodeUnit):
@@ -243,7 +243,7 @@ class HealthBar(pu.NodeUnit):
         self.enable_custom_draw()
         self.hp_ratio = 1.0
 
-    def draw(self, canvas: ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         canvas.draw_rectangle(
             rect=(20.0, 20.0, 200.0, 16.0),
             color=(40, 40, 40, 255),

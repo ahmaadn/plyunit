@@ -26,11 +26,7 @@ class TextureWrap(Enum):
 
 
 class ShaderUniform(IntEnum):
-    """Uniform type IDs shared by every backend.
-
-    The numeric values match the raylib ``SHADER_UNIFORM_*`` constants; other
-    backends map them to their own representation internally.
-    """
+    """Uniform type IDs matching raylib ``SHADER_UNIFORM_*`` constants."""
 
     FLOAT = 0  # Single float uniform.
     VEC2 = 1  # 2-component (float) vector uniform.

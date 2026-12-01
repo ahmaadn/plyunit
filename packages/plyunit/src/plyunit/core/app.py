@@ -22,12 +22,12 @@ from .schema_config import (
 )
 
 if TYPE_CHECKING:
-    from plyunit.backends.ports.assets import IAssets
-    from plyunit.backends.ports.camera2d import ICamera2D
-    from plyunit.backends.ports.renderer import ICanvas2D, IWindow
-    from plyunit.rendering import Renderer
+    from plyunit.rendering import Canvas2D, Renderer
     from plyunit.services.animations import Animations
+    from plyunit.services.assets import Assets
+    from plyunit.services.camera2d import Camera2D
     from plyunit.services.scene_manager import SceneManager
+    from plyunit.services.window import Window
 
 
 __all__ = (
@@ -81,13 +81,13 @@ class App(ServiceUnit):
         # Composition fills services before game hooks run. None marks services
         # that are uninitialized, explicitly disabled, or released by shutdown.
         self.config: AppConfig | None = None
-        self.window: IWindow = cast("IWindow", None)
-        self.canvas: ICanvas2D = cast("ICanvas2D", None)
+        self.window: Window = cast("Window", None)
+        self.canvas: Canvas2D = cast("Canvas2D", None)
         self.renderer: Renderer = cast("Renderer", None)
         self.scene_manager: SceneManager = cast("SceneManager", None)
-        self.assets: IAssets = cast("IAssets", None)
+        self.assets: Assets = cast("Assets", None)
         self.animations: Animations = cast("Animations", None)
-        self.camera: ICamera2D = cast("ICamera2D", None)
+        self.camera: Camera2D = cast("Camera2D", None)
 
         # Fixed-step catch-up bookkeeping (set each wall-clock frame).
         self._last_fixed_steps: int = 0
@@ -274,13 +274,13 @@ class App(ServiceUnit):
 
         # Release direct service fields after hooks and resource cleanup. The
         # registry is the sole owner for query-located services.
-        self.window = cast("IWindow", None)
-        self.canvas = cast("ICanvas2D", None)
+        self.window = cast("Window", None)
+        self.canvas = cast("Canvas2D", None)
         self.scene_manager = cast("SceneManager", None)
         self.animations = cast("Animations", None)
-        self.assets = cast("IAssets", None)
+        self.assets = cast("Assets", None)
         self.renderer = cast("Renderer", None)
-        self.camera = cast("ICamera2D", None)
+        self.camera = cast("Camera2D", None)
         self.global_units.unregister(self)
 
         if failures:

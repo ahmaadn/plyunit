@@ -39,19 +39,19 @@ is not a strict painter-order guarantee on those layers.
 | runs | int32 | `(run_count, 3)` → `(start, count, tex_id)` |
 
 Default capacity: **16384** (`MAX_SPRITES` / `max_sprites`).
-`tex_id` is the batch adapter's numeric GPU ID; a texture handle's
-`texture_id` is instead a logical string asset ID. `IUnifiedBufferBatch`
-resolves the numeric ID without exposing raw resources to the renderer.
+`tex_id` is `UnifiedBufferBatch`'s numeric GPU ID; a texture handle's
+`texture_id` is instead a logical string asset ID. `UnifiedBufferBatch.texture_id(handle)`
+resolves the numeric ID without coupling `FrameBuffer` to raw texture fields.
 
 ## C / plyunit-native
 
 - Package: **`plyunit-native`**
 - Module: `plyunit._plyunit_batch`
 - API: `ubr_init` / `ubr_submit_frame` / `ubr_shutdown` / `set_rlgl`
-- Wiring: `plyunit._bootstrap.init` selects adapters → `Renderer(canvas=…, ubr=…)` → `App.init` opens the window and sets up the camera → `Renderer.init` initializes UBR
+- Wiring: `plyunit._bootstrap.init` constructs `Window`, `Canvas2D()`, and `UnifiedBufferBatch()` → `Renderer(canvas=…, ubr=…)` → `App.init` opens the window and sets up the camera → `Renderer.init` initializes UBR
 
 ```bash
-uv sync --package plyunit --extra raylib --extra native
+uv sync --package plyunit --extra native
 ```
 
 | Condition | Path |

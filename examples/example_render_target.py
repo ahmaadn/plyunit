@@ -9,8 +9,7 @@ import math
 import pyray as pr
 
 import plyunit as pu
-from plyunit.backends.ports.handler import RenderTextureHandle
-from plyunit.backends.ports.renderer import ICanvas2D
+from plyunit import Canvas2D, RenderTexture
 
 
 class Player(pu.NodeUnit):
@@ -35,7 +34,7 @@ class Player(pu.NodeUnit):
                 cy + dy * self.speed * dt,
             )
 
-    def draw(self, canvas: ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         wt = self.world_transform_lerp()
         x, y = wt.position
 
@@ -71,7 +70,7 @@ class House(pu.NodeUnit):
         self.color = color
         self.layer = pu.Layer.WORLD
 
-    def draw(self, canvas: ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         wt = self.world_transform_lerp()
         x, y = wt.position
 
@@ -114,7 +113,7 @@ class WorldBorder(pu.NodeUnit):
     def get_render_bounds(self) -> tuple[float, float, float, float]:
         return (0.0, 0.0, float(self.WORLD_W), float(self.WORLD_H))
 
-    def draw(self, canvas: ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         # Grid
         for gx in range(0, self.WORLD_W + 1, 50):
             canvas.draw_line(
@@ -152,7 +151,7 @@ class MinimapRenderer(pu.NodeUnit):
         self.map_y = 10
         self.scale_x = self.map_w / WorldBorder.WORLD_W
         self.scale_y = self.map_h / WorldBorder.WORLD_H
-        self._target: RenderTextureHandle | None = None
+        self._target: RenderTexture | None = None
         self._renderer: pu.Renderer | None = None
 
     def on_ready(self) -> None:
@@ -173,7 +172,7 @@ class MinimapRenderer(pu.NodeUnit):
         renderer.render_custom(draw_func=self._draw_map, pass_name="minimap")
         super().render_submit(renderer, context)
 
-    def _draw_map(self, canvas: ICanvas2D) -> None:
+    def _draw_map(self, canvas: Canvas2D) -> None:
         """Draw map-local markers while the minimap target is active."""
         for house in self.house_refs:
             hx, hy = house.world_transform_lerp().position
@@ -188,7 +187,7 @@ class MinimapRenderer(pu.NodeUnit):
             color=(80, 200, 255, 255),
         )
 
-    def draw(self, canvas: ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         if self._target is None:
             return
         mx, my = self.map_x, self.map_y

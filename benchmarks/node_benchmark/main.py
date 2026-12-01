@@ -21,7 +21,7 @@ from benchmarks.report_paths import (
 from plyunit.core.components.builtin import SpriteRenderer
 
 if TYPE_CHECKING:
-    from plyunit.backends.integrations.raylib.handler import Texture2D
+    from plyunit.handler import Texture2D
 
 PROFILE_PASS_RATIO = {"strict": 0.95, "balanced": 0.90, "igpu": 0.80}
 _EPSILON = 1e-6
@@ -214,7 +214,7 @@ class NodeBenchmarkScene(pu.SceneUnit):
         self._engine_profile_frames = 0
 
     def on_load(self) -> None:
-        from plyunit.backends.integrations.raylib.handler import Texture2D
+        from plyunit.handler import Texture2D
 
         if self.config.seed is not None:
             random.seed(self.config.seed)

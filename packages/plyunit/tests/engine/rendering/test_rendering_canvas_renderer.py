@@ -6,9 +6,9 @@ from types import SimpleNamespace
 import pytest
 
 import plyunit as pu
+import plyunit.rendering.canvas as canvas_module
 import plyunit.rendering.renderer as renderer_module
-from plyunit.backends.integrations.raylib.handler import Font, Texture2D
-import plyunit.backends.integrations.raylib.renderer.canvas as canvas_module
+from plyunit.handler import Font, Texture2D
 
 unit_module = importlib.import_module("plyunit.core.units.unit")
 

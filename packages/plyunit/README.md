@@ -1,6 +1,6 @@
 # plyunit
 
-Lightweight 2D game engine units for Python (raylib / pymunk integrations).
+Lightweight 2D game engine units for Python (raylib + optional switchable pymunk physics & ImGui).
 
 ## Development
 
@@ -10,7 +10,7 @@ uv sync --package plyunit
 uv run --package plyunit pytest
 ```
 
-Optional extras: `raylib`, `physics`, `imgui`, `native`, `all`.
+Optional extras: `physics`, `imgui`, `native`, `all`. (`raylib` is a core dependency.)
 
 ## Examples & benchmarks (dev-only)
 

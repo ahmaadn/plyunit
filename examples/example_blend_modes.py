@@ -3,7 +3,7 @@
 import math
 
 import plyunit as pu
-from plyunit.backends.ports.renderer import ICanvas2D, IWindow
+from plyunit import Canvas2D, Window
 
 
 class GlowOrb(pu.NodeUnit):
@@ -113,7 +113,7 @@ class NormalRect(pu.NodeUnit):
     def update(self, dt: float) -> None:
         self.time += dt
 
-    def draw(self, canvas: ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         wt = self.world_transform_lerp()
         x, y = wt.position
 
@@ -142,7 +142,7 @@ class BlendPanel(pu.NodeUnit):
         self.height = height
         self.bg_color = bg_color
 
-    def draw(self, canvas: ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         wt = self.world_transform_lerp()
         x, y = wt.position
 
@@ -233,7 +233,7 @@ class MainScene(pu.SceneUnit):
 class BlendModeApp(pu.App):
     scene_manager: pu.SceneManager
     renderer: pu.Renderer
-    window: IWindow
+    window: Window
 
     def on_load(self) -> None:
         self.assets.store_texture(

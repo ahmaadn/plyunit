@@ -72,7 +72,7 @@ def generate_test_data(n: int):
 
 def bench_gpu_only(data, renderer):
     """GPU-only: Pre-convert once, then measure raw draw throughput."""
-    from plyunit.backends.integrations.raylib.renderer.canvas import to_color, to_vec2
+    from plyunit.rendering.canvas import to_color, to_vec2
 
     # Pre-convert all data once (amortized cost)
     v1_list = [to_vec2(data["v1"][i]) for i in range(SHAPES)]
@@ -112,7 +112,7 @@ def bench_gpu_only(data, renderer):
 
 def bench_cpu_only(data, renderer):
     """CPU-only: Full submit pipeline without actual GPU draw."""
-    from plyunit.backends.integrations.raylib.renderer.canvas import to_color, to_vec2
+    from plyunit.rendering.canvas import to_color, to_vec2
 
     gc.collect()
 

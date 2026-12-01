@@ -1,22 +1,21 @@
-"""Node-attached audio playback through the backend-independent audio port."""
+"""Node-attached audio playback via the registered Audio service."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Literal
 
-from plyunit.backends.ports.audio import IAudio
 from plyunit.core.components.component import Component
 
 if TYPE_CHECKING:
-    from plyunit.services.audio._types import VoiceId
+    from plyunit.services.audio import Audio, VoiceId
 
 
 class AudioSource(Component):
     """Play a sound or music stream attached to a node.
 
-    Discover the registered service structurally through ``IAudio``. Playback
-    tokens belong to the exact service that issued them, even if the registry
-    later contains a replacement service.
+    Discovers the registered :class:`~plyunit.services.audio.Audio` service.
+    Playback tokens belong to the exact service that issued them, even if the
+    registry later contains a replacement service.
     """
 
     updates = True
@@ -61,13 +60,13 @@ class AudioSource(Component):
         self._voice_id: VoiceId | None = None
         self._music_generation: int | None = None
         self._music_id: str | None = None
-        self._playback_audio: IAudio | None = None
+        self._playback_audio: Audio | None = None
 
-    def _audio(self) -> IAudio:
-        """Find the single registered service implementing the audio port.
+    def _audio(self) -> Audio:
+        """Find the single registered ``Audio`` service.
 
         Returns:
-            The audio service, regardless of its concrete class or name.
+            The active ``Audio`` service.
 
         Raises:
             RuntimeError: If the source is unattached, audio is missing, or
@@ -75,18 +74,18 @@ class AudioSource(Component):
         """
         if self.unit is None:
             raise RuntimeError("AudioSource must be attached to a node before playback")
-        # Registry type queries use exact classes, so protocols need a structural
-        # scan of the registry's service owners rather than a class/name query.
+        from plyunit.services.audio import Audio
+
         services = self.unit.global_units._service_order.values()
-        matches = [service for service in services if isinstance(service, IAudio)]
+        matches = [service for service in services if isinstance(service, Audio)]
         if not matches:
             raise RuntimeError(
-                "AudioSource requires a registered IAudio service "
-                "(enable AppConfig.audio or construct an audio service)"
+                "AudioSource requires a registered Audio service "
+                "(enable AppConfig.audio or construct an Audio service)"
             )
         if len(matches) != 1:
             raise RuntimeError(
-                "AudioSource requires exactly one registered IAudio service"
+                "AudioSource requires exactly one registered Audio service"
             )
         return matches[0]
 

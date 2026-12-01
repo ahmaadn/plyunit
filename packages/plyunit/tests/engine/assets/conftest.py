@@ -7,8 +7,8 @@ import importlib
 import pytest
 
 from asset_fakes import FakeGPU, FakeImages
-from plyunit.backends.integrations.raylib.assets import Assets
 from plyunit.core.units.unit_registry import UnitRegistry
+from plyunit.services.assets import Assets
 
 
 @pytest.fixture(autouse=True)
@@ -22,7 +22,7 @@ def isolated_registry(monkeypatch: pytest.MonkeyPatch) -> UnitRegistry:
 @pytest.fixture
 def gpu(monkeypatch: pytest.MonkeyPatch) -> FakeGPU:
     gpu = FakeGPU()
-    module = importlib.import_module("plyunit.backends.integrations.raylib.assets")
+    module = importlib.import_module("plyunit.services.assets.service")
     monkeypatch.setattr(module, "pr", gpu.native_module())
     return gpu
 

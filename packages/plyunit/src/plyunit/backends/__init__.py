@@ -1,1 +1,1 @@
-"""Backend discovery: registry of backend names known to plyunit."""
+"""Backend discovery: registry of switchable backend names (physics)."""

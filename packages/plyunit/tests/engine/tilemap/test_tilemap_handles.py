@@ -6,9 +6,14 @@ from types import SimpleNamespace
 from unittest.mock import MagicMock, call
 
 import pytest
-from engine.tilemap._fakes import FakeCanvas, make_assets, make_texture
+from engine.tilemap._fakes import (
+    FakeCanvas,
+    FakeRenderTexture,
+    FakeTexture2D,
+    make_assets,
+    make_texture,
+)
 
-from plyunit.backends.ports.handler import RenderTextureHandle, Texture2DHandle
 from plyunit.tilemap.map_data import ChunkRT, MapConfig, MapSettingsRT, TilesetRuntime
 from plyunit.tilemap.tilemap import TileMapNode
 
@@ -152,8 +157,8 @@ def test_destroy_unloads_only_owned_render_targets() -> None:
     target = node._baked_render[("0,0", "1")]
     assets.reset_mock()
 
-    assert isinstance(texture, Texture2DHandle)
-    assert isinstance(target, RenderTextureHandle)
+    assert isinstance(texture, FakeTexture2D)
+    assert isinstance(target, FakeRenderTexture)
     node.destroy()
 
     assert canvas.unloaded == [target]

@@ -9,7 +9,7 @@ plyunit is not published to PyPI — use the monorepo workspace:
 
 ```bash
 ./init.sh   # full setup after cloning, or:
-uv sync --package plyunit --extra raylib --extra native
+uv sync --package plyunit --extra native
 ```
 
 `plyunit-native` **attempts to compile automatically** at install time when
@@ -36,14 +36,16 @@ Without the extension → fatal `RuntimeError` at `Renderer` / `ubr.init()`.
 **Do not** call `app.use_native_rendering()`. Native is not an option — it is
 wired in:
 
-`plyunit._bootstrap.init` selects `Canvas2D()` and `UnifiedBufferBatch`, then
-injects them into `Renderer(canvas=…, ubr=…)`. Construction only prepares
-neutral CPU buffers. `app.init(cfg)` opens the window, sets up the default
+`plyunit._bootstrap.init` constructs `Canvas2D()` and `UnifiedBufferBatch()`,
+then injects them into `Renderer(canvas=…, ubr=…)`. Construction only prepares
+CPU buffers. `app.init(cfg)` opens the window, sets up the default
 camera, and then calls `Renderer.init()` → `ubr.init(max_sprites)` with a live
-GL context. Optional GPU services are constructed afterward, before `on_load`.
+GL context. Optional physics, ImGui, and audio services are constructed afterward,
+before `on_load`.
 
-The batch contract lives at `plyunit.backends.ports.renderer.IUnifiedBufferBatch`.
-Neutral renderer code never imports raylib or accesses raw texture fields.
+The raylib UBR implementation lives at `plyunit.rendering.ubr.UnifiedBufferBatch`.
+`Renderer` and `FrameBuffer` delegate GL texture resolution and frame submission
+to `UnifiedBufferBatch`.
 
 If the `.pyd` loads → it is used. Otherwise → a clear error, not a silent
 Python path.
@@ -52,9 +54,9 @@ Python path.
 
 | Layer | Role |
 |--------|--------|
-| Port | `IUnifiedBufferBatch.texture_id(handle)` / `submit_frame` |
+| API | `UnifiedBufferBatch.texture_id(handle)` / `submit_frame` |
 | Domain | `FrameBuffer` SoA + sort/runs (no trig/UV expansion) |
-| Adapter | `backends/integrations/raylib/renderer/ubr.py` binds rlgl → native |
+| Binding | `rendering/ubr.py` binds rlgl → native |
 | Native | `plyunit._plyunit_batch`: `ubr_init` / `ubr_submit_frame` |
 
 ## Flow
@@ -66,10 +68,11 @@ flush_all  → sort by texture (ordinary layers) / depth/y-sort
            → ubr_submit_frame(...) per flush group (expand+upload+draw in C)
 ```
 
-`Texture2DHandle.texture_id` is a logical string asset ID.
+`Texture2D.texture_id` is a logical string asset ID.
 `batch.texture_id(handle)` resolves the numeric GPU ID used by `tex_id` and
-native run arrays; regions share their parent's GPU ID. Core must not read
-`raw_texture.id` or use a logical ID as the numeric batch key.
+native run arrays; regions share their parent's GPU ID. `Renderer` delegates
+ID extraction to `UnifiedBufferBatch` rather than using a logical ID as the
+numeric batch key.
 Shaped text carries a borrowed font-atlas handle and enters the same SoA path.
 
 If a compiler was installed after an earlier sync left the extension missing:

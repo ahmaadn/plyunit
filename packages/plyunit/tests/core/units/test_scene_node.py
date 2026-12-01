@@ -578,9 +578,9 @@ def test_ysort_held_key_motion_stays_continuous_across_fixed_steps(
     isolated_registry, monkeypatch, render_hz, action, direction
 ):
     from examples.example_ysort import Character
-    from plyunit.backends.integrations.raylib.input import Input
-    from plyunit.backends.integrations.raylib.input import input as input_module
-    from plyunit.backends.integrations.raylib.window import Window
+    from plyunit.services.input import Input
+    from plyunit.services.input import input as input_module
+    from plyunit.services.window import Window
 
     keys = {
         "move_left": 65,

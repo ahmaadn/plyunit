@@ -13,7 +13,7 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
 
     from plyunit.backends.ports.physics import AreaStateView, BodyStateView
-    from plyunit.backends.ports.renderer import ICanvas2D
+    from plyunit.rendering.canvas import Canvas2D
     from plyunit.rendering.render_state import RenderContext
     from plyunit.rendering.renderer import Renderer
     from plyunit.services.physics._types import AABB, PhysicsShape, StaticBody
@@ -173,7 +173,7 @@ class PhysicsDebugDraw(Component):
         self._debug_shapes_submitted += count
         return True
 
-    def draw(self, canvas: ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         """Leave drawing to the queued debug primitives in ``render_submit``."""
         _ = canvas
 

@@ -13,7 +13,7 @@ plyunit is **not published to PyPI** — use the monorepo workspace:
 # one-liner from a fresh clone (setup + native build + verify):
 ./init.sh
 # or target the plyunit package + extras directly:
-uv sync --package plyunit --extra raylib --extra native
+uv sync --package plyunit --extra native
 ```
 
 On install, `setup.py` **attempts to compile** `plyunit._plyunit_batch` if
@@ -60,7 +60,7 @@ python setup.py build_ext --inplace --compiler=mingw32
 Native is **not** an optional toggle. Composition root already wires UBR:
 
 ```text
-bootstrap_app → get_batching_backend() → Renderer(ubr=…) → ubr.init()
+_bootstrap.init → UnifiedBufferBatch() → Renderer(canvas=…, ubr=…) → ubr.init()
 ```
 
 - Extension missing → **fail-fast** `RuntimeError` at init (clear message).

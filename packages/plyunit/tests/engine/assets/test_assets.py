@@ -12,28 +12,15 @@ import pytest
 
 from asset_fakes import FakeGPU, FakeImages, RawImage
 from plyunit._enums import TextureFilter, TextureWrap
-from plyunit.backends.integrations.raylib.assets import Assets, ImageProcessor
-from plyunit.backends.integrations.raylib.handler import (
-    Font,
-    Image,
-    RenderTexture,
-    Shader,
-)
-from plyunit.backends.ports.assets import IImageProcessor
-from plyunit.backends.ports.handler import (
-    FontHandle,
-    ImageHandle,
-    RenderTextureHandle,
-    ShaderHandle,
-    Texture2DHandle,
-)
+from plyunit.handler import Font, Image, RenderTexture, Shader, Texture2D
+from plyunit.services.assets import Assets, ImageProcessor
 from plyunit.services.assets.schemas import TextureProperty
 
 
 def test_image_handle_reads_live_size_and_format() -> None:
     raw = RawImage(8, 4)
     image = Image(raw)
-    assert isinstance(image, ImageHandle)
+    assert isinstance(image, Image)
     raw.width, raw.height, raw.format = 4, 8, 3
     assert (image.width, image.height, image.format_id) == (4, 8, 3)
 
@@ -43,7 +30,7 @@ def test_render_texture_attachment_is_cached_and_raw_accessor_is_safe(
 ) -> None:
     raw = gpu.texture("target", 32, 16).raw_texture
     target = RenderTexture(SimpleNamespace(texture=raw))
-    assert isinstance(target, RenderTextureHandle)
+    assert isinstance(target, RenderTexture)
     assert target.raw_texture is raw
     assert target.texture is target.texture
     assert target.texture.raw_texture is raw
@@ -56,7 +43,7 @@ def test_shader_exposes_only_canonical_fields() -> None:
     raw = object()
     first = Shader.from_raw(raw)
     second = Shader.from_raw(raw)
-    assert isinstance(first, ShaderHandle)
+    assert isinstance(first, Shader)
     assert first.raw_shader is raw
     first.locations["time"] = 4
     assert second.locations == {}
@@ -65,29 +52,17 @@ def test_shader_exposes_only_canonical_fields() -> None:
     assert not hasattr(first, "_locations")
 
 
-@pytest.mark.parametrize("missing", ["texture", "base_size", "glyph_count"])
-def test_font_protocol_requires_portable_metrics_and_atlas(missing: str) -> None:
-    attributes = {
-        "texture": object(),
-        "base_size": 16,
-        "glyph_count": 96,
-    }
-    assert isinstance(SimpleNamespace(**attributes), FontHandle)
-    del attributes[missing]
-    assert not isinstance(SimpleNamespace(**attributes), FontHandle)
-
-
 def test_font_exposes_canonical_resource_and_stable_borrowed_atlas(
     manager: Assets, gpu: FakeGPU,
 ) -> None:
     raw_texture = gpu.texture("font-atlas", 32, 16).raw_texture
     raw_font = SimpleNamespace(texture=raw_texture, baseSize=16, glyphCount=96)
     font = Font.from_raw(raw_font, texture_id="font:default")
-    assert isinstance(font, FontHandle)
+    assert isinstance(font, Font)
     assert font.raw_font is raw_font
     assert font.base_size == 16
     assert font.glyph_count == 96
-    assert isinstance(font.texture, Texture2DHandle)
+    assert isinstance(font.texture, Texture2D)
     assert font.texture is font.texture
     assert font.texture.raw_texture is raw_texture
     assert font.texture.texture_id == font.texture.parent_id == "font:default"
@@ -304,11 +279,11 @@ def test_update_rejects_incompatible_or_invalid_pixels(
 def test_image_processor_unwraps_handles_and_runs_operations_in_order(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    module = importlib.import_module("plyunit.backends.integrations.raylib.assets")
+    module = importlib.import_module("plyunit.services.assets.service")
     native = MagicMock()
     monkeypatch.setattr(module, "pr", native)
     processor = ImageProcessor()
-    assert isinstance(processor, IImageProcessor)
+    assert isinstance(processor, ImageProcessor)
     raw = RawImage(8, 4)
     mask = Image(RawImage(8, 4))
     image = Image(raw)
@@ -321,7 +296,8 @@ def test_image_processor_unwraps_handles_and_runs_operations_in_order(
         rotate_deg=450,
         to_pot=True,
     )
-    assert [call[0] for call in native.method_calls] == [
+    image_calls = [call for call in native.method_calls if call[0].startswith("image_")]
+    assert [call[0] for call in image_calls] == [
         "image_crop",
         "image_resize",
         "image_flip_horizontal",
@@ -329,7 +305,7 @@ def test_image_processor_unwraps_handles_and_runs_operations_in_order(
         "image_rotate_cw",
         "image_to_pot",
     ]
-    for call in native.method_calls:
+    for call in image_calls:
         assert call.args[0] is raw
     native.reset_mock()
     processor.apply_filters(
@@ -342,7 +318,8 @@ def test_image_processor_unwraps_handles_and_runs_operations_in_order(
         grayscale=True,
         blur=1,
     )
-    assert [call[0] for call in native.method_calls] == [
+    image_calls = [call for call in native.method_calls if call[0].startswith("image_")]
+    assert [call[0] for call in image_calls] == [
         "image_color_replace",
         "image_color_tint",
         "image_color_invert",
@@ -359,7 +336,8 @@ def test_image_processor_unwraps_handles_and_runs_operations_in_order(
         crop_threshold=0.2,
         mask_image=mask,
     )
-    assert [call[0] for call in native.method_calls] == [
+    image_calls = [call for call in native.method_calls if call[0].startswith("image_")]
+    assert [call[0] for call in image_calls] == [
         "image_alpha_premultiply",
         "image_alpha_clear",
         "image_alpha_crop",
@@ -379,17 +357,19 @@ def test_image_processor_unwraps_handles_and_runs_operations_in_order(
 def test_image_processor_resize_modes(
     monkeypatch: pytest.MonkeyPatch, mode: str, operation: str
 ) -> None:
-    module = importlib.import_module("plyunit.backends.integrations.raylib.assets")
+    module = importlib.import_module("plyunit.services.assets.service")
     native = MagicMock()
     monkeypatch.setattr(module, "pr", native)
     ImageProcessor().transform(Image(RawImage(8, 4)), resize=(16, 8), resize_mode=mode)
-    assert [call[0] for call in native.method_calls] == [operation]
+    assert [
+        call[0] for call in native.method_calls if call[0].startswith("image_")
+    ] == [operation]
 
 
 def test_image_processor_rejects_bad_resize_mode(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    module = importlib.import_module("plyunit.backends.integrations.raylib.assets")
+    module = importlib.import_module("plyunit.services.assets.service")
     native = MagicMock()
     monkeypatch.setattr(module, "pr", native)
     with pytest.raises(ValueError, match="resize mode"):

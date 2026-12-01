@@ -8,7 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
-from plyunit.backends.integrations.raylib.handler import Image, Texture2D
+from plyunit.handler import Image, Texture2D
 
 
 @dataclass(eq=False)

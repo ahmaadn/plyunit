@@ -1,9 +1,4 @@
-"""Backend-agnostic primitive dispatcher + primitive item.
-
-Lives in the engine so ``Renderer`` does not need to import integration
-modules at load time. Raylib-specific batching stays in
-``integrations/raylib/batching``.
-"""
+"""Primitive dispatcher for queued primitive render items."""
 
 from __future__ import annotations
 
@@ -12,16 +7,15 @@ from typing import TYPE_CHECKING
 from .enum import PrimitiveKind
 
 if TYPE_CHECKING:
-    from plyunit.backends.ports.renderer import ICanvas2D
-
+    from .canvas import Canvas2D
     from .queue import PrimitiveItem
 
 
-def draw_primitive(canvas: ICanvas2D, item: PrimitiveItem) -> None:
+def draw_primitive(canvas: Canvas2D, item: PrimitiveItem) -> None:
     """Draws a single ``PrimitiveItem`` onto ``canvas``.
 
     Args:
-        canvas: Backend canvas providing the ``draw_*`` methods.
+        canvas: Raylib 2D canvas providing the ``draw_*`` methods.
         item: The item to draw; its payload is unpacked as kwargs.
     """
     payload = item.payload

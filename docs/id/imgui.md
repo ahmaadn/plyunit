@@ -2,7 +2,7 @@
 
 Immediate-mode UI via **imgui-bundle**, di-render **setelah** pass game, masih di dalam `begin_drawing` / `end_drawing`.
 
-**Deps:** `uv sync --package plyunit --extra raylib --extra imgui` (workspace; belum di PyPI)
+**Deps:** `uv sync --package plyunit --extra imgui` (workspace; belum di PyPI)
 **Contoh:** `uv run --package plyunit plyunit-imgui` · `examples/example_imgui.py`
 
 ## 1. Enable
@@ -25,7 +25,9 @@ app.run()
 ```
 
 Bootstrap membuat `ImGui` → registry retention → setup context dan renderer.
-Service mengimplementasikan `plyunit.backends.ports.imgui.ImGuiPort` secara struktural.
+Service opsional `ImGui` berada di `plyunit.services.imgui` dan di-load
+secara lazy (import `plyunit` atau `plyunit.services.imgui` tidak meng-import
+`imgui_bundle` atau `OpenGL` sampai `ImGui` diakses).
 
 ## 2. Draw callbacks
 
@@ -120,7 +122,7 @@ Tanpa gate, klik UI juga memicu game actions.
 
 | Issue | Fix |
 | --- | --- |
-| ImportError imgui | Install extra `imgui` + `raylib` |
+| ImportError imgui | Install extra `imgui` |
 | Blank UI | `enabled=True` + `add_draw` di `on_load` + panggil `frame()` di `update` |
 | UI di belakang game | Panggil `frame()` setelah `flush_all`, sebelum `end_drawing` |
 | Menyimpan layout | `no_ini=False` jika ingin `imgui.ini` |

@@ -1,16 +1,63 @@
-"""Backend-neutral text template and shaping-cache helpers.
-
-The concrete text service belongs to its integration adapter; this module does
-not select or wrap a backend.
-"""
+"""Text templates, shaped glyph data, and shaping-cache helpers."""
 
 from __future__ import annotations
 
 import math
 from collections import OrderedDict
 from collections.abc import Mapping
+from dataclasses import dataclass
+from typing import TYPE_CHECKING, Final
 
-from plyunit.backends.ports.text import RESERVED_FONT_NAME, ShapedText, TemplateText
+if TYPE_CHECKING:
+    import numpy as np
+    import numpy.typing as npt
+
+    from plyunit.handler import Texture2D
+
+RESERVED_FONT_NAME: Final = "default"
+"""Name of the borrowed built-in font; cannot be overridden."""
+
+
+@dataclass(frozen=True)
+class ShapedText:
+    """Reusable glyph quads relative to the pen origin.
+
+    Attributes:
+        offsets_xy: Read-only float32 glyph positions with shape ``(n, 2)``.
+        sizes_wh: Read-only float32 glyph sizes with shape ``(n, 2)``.
+        uv_rects: Read-only normalized atlas UVs with shape ``(n, 4)``.
+        texture: Borrowed font-atlas handle. The font must remain loaded while
+            these quads are queued or drawn.
+        total_width: Maximum line advance, excluding trailing letter spacing.
+        total_height: Line count multiplied by the requested font size.
+    """
+
+    offsets_xy: npt.NDArray[np.float32]
+    sizes_wh: npt.NDArray[np.float32]
+    uv_rects: npt.NDArray[np.float32]
+    texture: Texture2D
+    total_width: float
+    total_height: float
+
+
+@dataclass(frozen=True)
+class TemplateText:
+    """Font and layout settings for a named text style.
+
+    Attributes:
+        font_name: Registered font name.
+        spacing: Extra pixels between characters, or ``None`` for size-derived
+            spacing.
+        font_size: Positive target font size in pixels.
+    """
+
+    font_name: str
+    spacing: float | None
+    font_size: int
+
+
+type TemplateConfig = Mapping[str, Mapping[str, str | int | float | None]]
+"""JSON-compatible template settings, keyed by template name."""
 
 BASE_TEMPLATE_NAME = "base"
 DEFAULT_TEMPLATE_SIZE = 16
@@ -119,8 +166,12 @@ class ShapeCache:
 __all__ = (
     "BASE_TEMPLATE_NAME",
     "DEFAULT_TEMPLATE_SIZE",
+    "RESERVED_FONT_NAME",
     "ShapeCache",
     "ShapeKey",
+    "ShapedText",
+    "TemplateConfig",
+    "TemplateText",
     "build_default_templates",
     "resolve_spacing",
     "validate_font_size",

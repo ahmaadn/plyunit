@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, Any
 from .enum import PrimitiveKind, RenderKind
 
 if TYPE_CHECKING:
-    from plyunit.backends.ports.renderer import ICanvas2D
+    from .canvas import Canvas2D
 
 
 @dataclass(slots=True)
@@ -40,7 +40,7 @@ class TextItem:
 class CustomItem:
     """Custom draw call payload; ``draw_func`` is invoked at flush time."""
 
-    draw_func: Callable[[ICanvas2D], None]
+    draw_func: Callable[[Canvas2D], None]
 
 
 @dataclass(slots=True)

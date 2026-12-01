@@ -4,26 +4,23 @@ from __future__ import annotations
 
 import importlib
 from types import SimpleNamespace
-from typing import get_protocol_members
 from unittest.mock import MagicMock
 
 import pytest
 
-from plyunit.backends.ports.audio import IAudio
 from plyunit.core.components.builtin.audio_source import AudioSource
 from plyunit.core.components.transform import TransformState
-from plyunit.core.units.service_unit import ServiceUnit
 from plyunit.core.units.unit_registry import UnitRegistry
-from plyunit.services.audio import VoiceId
+from plyunit.services.audio import Audio, VoiceId
 
 
 def _audio() -> MagicMock:
-    """Build an active audio port mock with default playback responses.
+    """Build an active Audio mock with default playback responses.
 
     Returns:
         The canonical service mock.
     """
-    audio = MagicMock(spec=IAudio)
+    audio = MagicMock(spec=Audio)
     audio.active = True
     audio.play_sound.return_value = VoiceId(1)
     audio.play_sound_at.return_value = VoiceId(9)
@@ -33,7 +30,7 @@ def _audio() -> MagicMock:
     return audio
 
 
-def _make_unit(audio: IAudio | None = None) -> SimpleNamespace:
+def _make_unit(audio: Audio | None = None) -> SimpleNamespace:
     """Create a transform owner with a structural service registry.
 
     Args:
@@ -187,29 +184,28 @@ def test_cleanup_failure_still_clears_source_state() -> None:
     assert source._playback_audio is None
 
 
-def test_nonconcrete_structural_service_uses_real_registry(
+def test_audio_subclass_uses_real_registry(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    """Discover a renamed audio service without concrete backend inheritance."""
+    """Discover an Audio subclass registered in a live UnitRegistry."""
     registry = UnitRegistry()
     monkeypatch.setattr(
         importlib.import_module("plyunit.core.units.unit"), "units", registry
     )
     contract = _audio()
 
-    class SilentAudio(ServiceUnit):
-        """Provide the audio surface structurally, with a different service name."""
-
+    class CustomAudio(Audio):
         def __init__(self) -> None:
-            """Populate audio methods before ServiceUnit finalizes registration."""
-            super().__init__("SilentAudio")
-            for name in get_protocol_members(IAudio):
-                if not hasattr(self, name):
-                    setattr(self, name, getattr(contract, name))
-            self.active = True
+            super().__init__()
+            self._active = True
 
-    service = SilentAudio()
-    assert isinstance(service, IAudio)
+        def play_sound(self, sound_id: str, *, volume: float = 1.0, pitch: float = 1.0, pan: float = 0.5) -> VoiceId:
+            return contract.play_sound(sound_id, volume=volume, pitch=pitch)
+
+        def stop_voice(self, voice_id: VoiceId) -> None:
+            contract.stop_voice(voice_id)
+
+    service = CustomAudio()
     unit = _make_unit()
     unit.global_units = registry
     source = AudioSource("jump")

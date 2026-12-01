@@ -6,9 +6,9 @@ Two input paths: **polling** (directly in `fixed_update`) and **events** (EventB
 **Services (opt-in in `on_load`):** `Input`, `Mouse`, `Gamepad`, `Touch`
 
 `Input` is a keyboard action map. `Gamepad` is a separate device service;
-combine their values in gameplay code. Neutral code types against `IInput`,
-`IMouse`, `IGamepad`, and `ITouch` in `plyunit.backends.ports.input`, while
-the root facade selects concrete adapters.
+combine their values in gameplay code. Keempat service input berbasis raylib
+berada di `plyunit.services.input` dan di-reexport secara lazy oleh root facade
+`plyunit`.
 
 ## 1. Poll path (sederhana)
 

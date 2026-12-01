@@ -14,9 +14,9 @@ from plyunit.rendering.render_context import RenderContext
 logger = logging.getLogger(__name__)
 
 if TYPE_CHECKING:
-    from plyunit.backends.ports.assets import IAssets
-    from plyunit.backends.ports.handler import Texture2DHandle
+    from plyunit.handler import Texture2D
     from plyunit.rendering.renderer import Renderer
+    from plyunit.services.assets import Assets
 
 
 class SpriteRenderer(Component):
@@ -44,7 +44,7 @@ class SpriteRenderer(Component):
     def __init__(
         self,
         asset_key: str | None = None,
-        texture: Texture2DHandle | None = None,
+        texture: Texture2D | None = None,
         *,
         source_rect: RectType | None = None,
         pivot: Vec2Type = (0.0, 0.0),
@@ -86,7 +86,7 @@ class SpriteRenderer(Component):
         # frame per sprite is a full registry query (render hot path). The weakref
         # is automatically invalidated when the service is replaced/destroyed
         # (e.g. in the editor).
-        self._assets_ref: weakref.ref[IAssets] | None = None
+        self._assets_ref: weakref.ref[Assets] | None = None
 
         self.layer = layer
         self.pivot = pivot
@@ -103,7 +103,7 @@ class SpriteRenderer(Component):
         if self._asset_key is None and self._texture is None:
             raise ValueError("Either asset_key or texture must be provided")
 
-    def _assets(self) -> IAssets | None:
+    def _assets(self) -> Assets | None:
         """Resolves the Assets service with a weakref cache (see ``_assets_ref``)."""
         ref = self._assets_ref
         if ref is not None:
@@ -116,7 +116,7 @@ class SpriteRenderer(Component):
         self._assets_ref = weakref.ref(assets)
         return assets
 
-    def texture(self) -> Texture2DHandle:
+    def texture(self) -> Texture2D:
         """Gets the current texture.
 
         If using asset_key, fetch it from the AssetManager.
@@ -139,7 +139,7 @@ class SpriteRenderer(Component):
         return self._texture
 
     def set_texture(
-        self, *, asset_key: str | None = None, texture: Texture2DHandle | None = None
+        self, *, asset_key: str | None = None, texture: Texture2D | None = None
     ) -> None:
         """Changes the sprite's texture.
 

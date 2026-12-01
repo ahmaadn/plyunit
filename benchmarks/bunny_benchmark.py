@@ -16,7 +16,7 @@ from benchmarks.report_paths import resolve_report_path, write_text_report
 from plyunit.rendering import Layer
 
 if TYPE_CHECKING:
-    from plyunit.backends.integrations.raylib.handler import Texture2D
+    from plyunit.handler import Texture2D
 
 PROFILE_PASS_RATIO = {
     "strict": 0.95,
@@ -305,7 +305,7 @@ class BunnyBenchmarkScene(pu.SceneUnit):
         )
 
     def _create_texture(self) -> None:
-        from plyunit.backends.integrations.raylib.handler import Image, Texture2D
+        from plyunit.handler import Image, Texture2D
 
         image = Image(
             pr.gen_image_color(

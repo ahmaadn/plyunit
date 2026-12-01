@@ -7,17 +7,16 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from plyunit.backends.ports.audio import IAudio
 from plyunit.core.components.builtin.audio_source import AudioSource
 from plyunit.core.components.transform import TransformState
-from plyunit.services.audio import VoiceId
+from plyunit.services.audio import Audio, VoiceId
 
 
-def _make_unit(audio_service: IAudio | None = None) -> SimpleNamespace:
+def _make_unit(audio_service: Audio | None = None) -> SimpleNamespace:
     """Create a node with a service registry and mutable world transform.
 
     Args:
-        audio_service: Optional structural audio service.
+        audio_service: Optional audio service.
 
     Returns:
         A node-shaped component owner.
@@ -33,12 +32,12 @@ def _make_unit(audio_service: IAudio | None = None) -> SimpleNamespace:
 
 
 def _audio() -> MagicMock:
-    """Create a mock constrained to the canonical audio service protocol.
+    """Create a mock constrained to the canonical Audio service surface.
 
     Returns:
-        An active structural audio service with deterministic playback tokens.
+        An active audio service mock with deterministic playback tokens.
     """
-    audio = MagicMock(spec=IAudio)
+    audio = MagicMock(spec=Audio)
     audio.active = True
     audio.play_sound.return_value = VoiceId(1)
     audio.play_sound_at.return_value = VoiceId(7)
@@ -121,10 +120,10 @@ def test_music_ownership_on_destroy() -> None:
 
 
 def test_missing_service_raises() -> None:
-    """Playback requires a registered structural audio service."""
+    """Playback requires a registered Audio service."""
     source = AudioSource("jump")
     source.unit = _make_unit()
-    with pytest.raises(RuntimeError, match="IAudio"):
+    with pytest.raises(RuntimeError, match="Audio"):
         source.play()
 
 

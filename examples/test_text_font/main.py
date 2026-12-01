@@ -8,7 +8,7 @@ import os
 from typing import cast
 
 import plyunit as pu
-from plyunit import ICanvas2D, IText, ShapedText
+from plyunit import Canvas2D, ShapedText, Text
 
 
 class TextShowcase(pu.NodeUnit):
@@ -16,7 +16,7 @@ class TextShowcase(pu.NodeUnit):
         super().__init__(name="TextShowcase")
 
     def on_ready(self):
-        self.text = cast(IText, self.one("@Text"))
+        self.text = cast(Text, self.one("@Text"))
 
         # Resolve font paths relative to this example, not the working directory.
         font_dir = os.path.join(os.path.dirname(__file__), "assets", "IBM_Plex_Mono")
@@ -37,7 +37,7 @@ class TextShowcase(pu.NodeUnit):
         self._queued_text: ShapedText = self.text["title"].shape("Queued glyphs (Z=0)")
         self._font = self.text.get_font("ibm_bold")
 
-    def draw(self, canvas: ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         # Template selection is shared service state; select it for each call.
         self.text["title"].draw(
             "Plyunit Text & Font Showcase",

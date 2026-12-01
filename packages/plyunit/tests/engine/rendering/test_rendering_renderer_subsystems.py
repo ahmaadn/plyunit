@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import plyunit.backends.integrations.raylib.renderer.canvas as canvas_module
+import plyunit.rendering.canvas as canvas_module
 import plyunit.rendering.renderer as renderer_module
 from plyunit.rendering.enum import BlendMode
 from rendering_fakes import FakeShader, FakeRenderTexture, TextureIdAdapter, make_texture

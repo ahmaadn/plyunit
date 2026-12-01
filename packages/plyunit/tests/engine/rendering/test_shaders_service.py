@@ -8,12 +8,12 @@ from unittest.mock import Mock, call
 
 import pytest
 
-import plyunit.backends.integrations.raylib.shader as shader_mod
+import plyunit.services.shaders.service as shader_mod
 from plyunit._enums import ShaderUniform
-from plyunit.backends.integrations.raylib.handler import Shader
-from plyunit.backends.integrations.raylib.shader import Shaders
 from plyunit.core.units.service_unit import ServiceUnit
 from plyunit.core.units.unit_registry import UnitRegistry
+from plyunit.handler import Shader
+from plyunit.services.shaders import Shaders
 
 
 @pytest.fixture()

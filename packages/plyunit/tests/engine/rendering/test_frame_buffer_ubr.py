@@ -69,7 +69,7 @@ def test_renderer_requires_ubr():
 
     from plyunit.rendering.renderer import Renderer
 
-    with pytest.raises(RuntimeError, match="requires an IUnifiedBufferBatch"):
+    with pytest.raises(RuntimeError, match="requires a UnifiedBufferBatch"):
         Renderer(canvas=SimpleNamespace())
 
 
@@ -189,8 +189,8 @@ def test_submit_text_shaped_writes_frame_buffer():
     """Shaped text glyphs land in FrameBuffer like sprites (UBR)."""
     from types import SimpleNamespace
 
-    from plyunit.backends.ports.text import ShapedText
     from plyunit.rendering.renderer import Renderer
+    from plyunit.services.text import ShapedText
 
     class FakeUbr(TextureIdAdapter):
         capacity = 64

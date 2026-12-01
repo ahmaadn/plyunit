@@ -166,7 +166,7 @@ Examples: `plyunit-example --tilemap`, `--scissor-camera`.
 | `plyunit-stencil` | Stencil masks |
 | `plyunit-streaming-texture` | PBO streaming |
 
-Engine: `Shaders`, `ShaderHandle`, typed `render_*` + state shader.
+Engine: `Shaders`, `Shader`, typed `render_*` + state shader.
 
 ## 6. Text / fonts
 

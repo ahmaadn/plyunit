@@ -9,7 +9,7 @@ import math
 import pyray as pr
 
 import plyunit as pu
-from plyunit.backends.ports.renderer import ICanvas2D
+from plyunit import Canvas2D
 
 
 class AnimatedChild(pu.NodeUnit):
@@ -21,7 +21,7 @@ class AnimatedChild(pu.NodeUnit):
     def update(self, dt: float) -> None:
         self.time += dt
 
-    def draw(self, canvas: ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         world_transform = self.world_transform_lerp()
         x, y = world_transform.position
 
@@ -44,7 +44,7 @@ class ScrollingTextChild(pu.NodeUnit):
     def update(self, dt: float) -> None:
         self.time += dt
 
-    def draw(self, canvas: ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         world_transform = self.world_transform_lerp()
         x, y = world_transform.position
 
@@ -67,7 +67,7 @@ class MovingCircleChild(pu.NodeUnit):
     def update(self, dt: float) -> None:
         self.time += dt
 
-    def draw(self, canvas: ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         world_transform = self.world_transform_lerp()
         x, y = world_transform.position
 
@@ -88,7 +88,7 @@ class CustomDrawChild(pu.NodeUnit):
     def update(self, dt: float) -> None:
         self.time += dt
 
-    def draw(self, canvas: ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         world_transform = self.world_transform_lerp()
         x, y = world_transform.position
 
@@ -139,7 +139,7 @@ class ScissorContainer(pu.NodeUnit):
         x, y = world_transform.position
         self.set_scissor((x, y, self.width, self.height))
 
-    def draw(self, canvas: ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         world_transform = self.world_transform_lerp()
         x, y = world_transform.position
 

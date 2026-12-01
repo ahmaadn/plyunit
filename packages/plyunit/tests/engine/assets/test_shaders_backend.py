@@ -8,13 +8,11 @@ from unittest.mock import Mock
 
 import pytest
 
-import plyunit.backends.integrations.raylib.shader as shader_mod
+import plyunit.services.shaders.service as shader_mod
 from plyunit._enums import ShaderUniform
-from plyunit.backends.integrations.raylib.handler import Shader
-from plyunit.backends.integrations.raylib.shader import Shaders
-from plyunit.backends.ports.handler import ShaderHandle
-from plyunit.backends.ports.shaders import IShaders
 from plyunit.core.units.unit_registry import UnitRegistry
+from plyunit.handler import Shader
+from plyunit.services.shaders import Shaders
 
 
 @pytest.fixture()
@@ -45,7 +43,7 @@ def env(monkeypatch: pytest.MonkeyPatch):
 
 def test_shader_service_constructs_without_loading_backend_resources(env) -> None:
     service = env.service
-    assert isinstance(service, IShaders)
+    assert isinstance(service, Shaders)
     assert service.tags == {"service", "shaders", "custom"}
     assert env.registry.one("@Shaders") is service
     env.pr.load_shader.assert_not_called()
@@ -57,7 +55,6 @@ def test_load_uses_concrete_shader_handle_and_uniform_buffer(env) -> None:
     service = env.service
     handle = service.load("a.vs", "b.fs")
     assert isinstance(handle, Shader)
-    assert isinstance(handle, ShaderHandle)
     assert handle.raw_shader is env.disk
     assert service.get_shader(handle) is handle
     assert service.is_valid(handle)
@@ -97,8 +94,3 @@ def test_backend_api_annotations_use_concrete_handles() -> None:
     assert get_type_hints(Shaders.get_shader)["return"] is Shader
     assert get_type_hints(Shaders.set_value)["handle"] is Shader
     assert get_type_hints(Shaders.unload)["handle"] == Shader | None
-
-
-def test_core_port_returns_generic_handles_not_raw_shader_objects() -> None:
-    assert IShaders.get_shader.__annotations__["return"] == "ShaderHandle"
-    assert IShaders.load.__annotations__["return"] == "ShaderHandle"

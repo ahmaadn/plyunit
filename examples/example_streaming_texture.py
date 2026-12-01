@@ -14,11 +14,11 @@ import numpy as np
 import plyunit as pu
 
 if TYPE_CHECKING:
-    from plyunit.backends.ports.handler import StreamingTextureHandle
+    from plyunit import StreamingTexture
 
 
 class StreamingApp(pu.App):
-    _stream: StreamingTextureHandle | None = None
+    _stream: StreamingTexture | None = None
 
     def on_load(self) -> None:
         self._t0 = time.perf_counter()

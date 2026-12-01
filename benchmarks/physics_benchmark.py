@@ -11,7 +11,7 @@ import pyray as pr
 
 import plyunit as pu
 from benchmarks.report_paths import resolve_report_path, write_text_report
-from plyunit.backends.ports.handler import Texture2DHandle
+from plyunit.handler import Texture2D
 from plyunit.rendering import Layer
 
 PROFILE_PASS_RATIO = {
@@ -106,7 +106,7 @@ class BodyRecord:
 
 class BenchmarkBodyRenderer(pu.Component):
     def __init__(
-        self, record: BodyRecord, texture: Texture2DHandle | None = None
+        self, record: BodyRecord, texture: Texture2D | None = None
     ) -> None:
         super().__init__(name="BenchmarkBodyRenderer")
         self.record = record
@@ -282,7 +282,7 @@ class PhysicsBenchmarkScene(pu.SceneUnit):
         self._debug_draw: pu.PhysicsDebugDraw | None = None
         self._debug_node: pu.NodeUnit | None = None
         self._text: pu.Text | None = None
-        self._shape_textures: dict[str, Texture2DHandle] = {}
+        self._shape_textures: dict[str, Texture2D] = {}
 
         self._bodies: list[BodyRecord] = []
         self._static_rects: list[tuple[float, float, float, float]] = []

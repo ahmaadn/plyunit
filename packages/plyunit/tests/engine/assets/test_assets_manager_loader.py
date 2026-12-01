@@ -9,9 +9,8 @@ from types import MappingProxyType
 import pytest
 
 from asset_fakes import FakeGPU, FakeImages
-from plyunit.backends.integrations.raylib.assets import Assets
-from plyunit.backends.ports.assets import IAssets, IImageProcessor
-from plyunit.backends.ports.handler import Texture2DHandle
+from plyunit.handler import Texture2D
+from plyunit.services.assets import Assets
 from plyunit.utils.paths import resolve_config_resource, resolve_inside
 
 
@@ -19,13 +18,12 @@ def write_config(path: Path, data: dict) -> None:
     path.write_text(json.dumps(data), encoding="utf-8")
 
 
-def test_asset_manager_conforms_to_ports(
+def test_asset_manager_all_assets_view(
     manager: Assets, images: FakeImages, gpu: FakeGPU
 ) -> None:
-    assert isinstance(manager, IAssets)
-    assert isinstance(images, IImageProcessor)
+    assert isinstance(manager, Assets)
     manager.store_texture("asset", gpu.texture("asset", 8, 8))
-    assert isinstance(manager["asset"], Texture2DHandle)
+    assert isinstance(manager["asset"], Texture2D)
     view = manager.all_assets
     with pytest.raises(TypeError):
         view["other"] = manager["asset"]

@@ -35,20 +35,12 @@ from .render_state import (
 )
 
 if TYPE_CHECKING:
-    from plyunit.backends.ports.camera2d import ICamera2D
-    from plyunit.backends.ports.handler import (
-        FontHandle,
-        RenderTextureHandle,
-        ShaderHandle,
-        Texture2DHandle,
-    )
-    from plyunit.backends.ports.renderer import (
-        FrameArray,
-        ICanvas2D,
-        IUnifiedBufferBatch,
-    )
-    from plyunit.backends.ports.text import ShapedText
     from plyunit.core.components.transform import Transform2D
+    from plyunit.handler import Font, RenderTexture, Shader, Texture2D
+    from plyunit.rendering.canvas import Canvas2D
+    from plyunit.rendering.ubr import FrameArray, UnifiedBufferBatch
+    from plyunit.services.camera2d import Camera2D
+    from plyunit.services.text.shape import ShapedText
 
 __all__ = [
     "_Y_SORT_LAYERS",
@@ -106,17 +98,17 @@ class Renderer(ServiceUnit):
 
     def __init__(
         self,
-        canvas: ICanvas2D,
+        canvas: Canvas2D,
         *,
-        ubr: IUnifiedBufferBatch | None = None,
+        ubr: UnifiedBufferBatch | None = None,
         frame_buffer: FrameBuffer | None = None,
         max_sprites: int = MAX_SPRITES,
     ) -> None:
         """Initializes the renderer with a canvas + UBR.
 
         Args:
-            canvas: Immediate drawing surface implementing ``ICanvas2D``.
-            ubr: Native sprite batch implementing ``IUnifiedBufferBatch``,
+            canvas: Immediate drawing surface (``Canvas2D``).
+            ubr: Native sprite batch (``UnifiedBufferBatch``),
                 injected by the composition root.
             frame_buffer: SoA frame buffer; created new when ``None``.
             max_sprites: FrameBuffer / UBR capacity.
@@ -129,7 +121,7 @@ class Renderer(ServiceUnit):
         self.state_cache = RenderStateCache()
         if ubr is None:
             raise RuntimeError(
-                "Renderer requires an IUnifiedBufferBatch adapter "
+                "Renderer requires a UnifiedBufferBatch "
                 "(Renderer(ubr=...)); native sprite rendering has no Python fallback."
             )
         self._ubr = ubr
@@ -202,7 +194,7 @@ class Renderer(ServiceUnit):
         *,
         scissor: RectType | None = None,
         blend_mode: BlendMode | int = BlendMode.ALPHA,
-        shader: ShaderHandle | None = None,
+        shader: Shader | None = None,
     ) -> int:
         """Interns a render state combination and returns its unique id.
 
@@ -227,7 +219,7 @@ class Renderer(ServiceUnit):
         z: float,
         scissor: RectType | None,
         blend_mode: BlendMode | int,
-        shader: ShaderHandle | None,
+        shader: Shader | None,
         y_sort: bool,
         y_sort_origin: float,
         world_transform: Transform2D | None = None,
@@ -282,7 +274,7 @@ class Renderer(ServiceUnit):
         pass_name: str | None = None,
         scissor: RectType | None = None,
         blend_mode: BlendMode | int = BlendMode.ALPHA,
-        shader: ShaderHandle | None = None,
+        shader: Shader | None = None,
         state_id: int | None = None,
         y_sort: bool = False,
         y_sort_origin: float = 0.0,
@@ -358,7 +350,7 @@ class Renderer(ServiceUnit):
     def render_sprite(
         self,
         *,
-        texture: Texture2DHandle | None,
+        texture: Texture2D | None,
         z: float = 0.0,
         layer: int = Layer.WORLD,
         pos: Vec2Type = (0.0, 0.0),
@@ -371,7 +363,7 @@ class Renderer(ServiceUnit):
         pass_name: str | None = None,
         scissor: RectType | None = None,
         blend_mode: BlendMode | int = BlendMode.ALPHA,
-        shader: ShaderHandle | None = None,
+        shader: Shader | None = None,
         state_id: int | None = None,
         y_sort: bool = False,
         y_sort_origin: float = 0.0,
@@ -463,7 +455,7 @@ class Renderer(ServiceUnit):
     def render_batch(
         self,
         *,
-        texture: Texture2DHandle | None,
+        texture: Texture2D | None,
         positions: Sequence[Vec2Type] | FrameArray | None = None,
         z: float = 0.0,
         layer: int = Layer.WORLD,
@@ -475,7 +467,7 @@ class Renderer(ServiceUnit):
         pass_name: str | None = None,
         scissor: RectType | None = None,
         blend_mode: BlendMode | int = BlendMode.ALPHA,
-        shader: ShaderHandle | None = None,
+        shader: Shader | None = None,
         state_id: int | None = None,
         y_sort: bool = False,
         y_sort_origin: float = 0.0,
@@ -572,7 +564,7 @@ class Renderer(ServiceUnit):
     def render_sprites(
         self,
         *,
-        textures: Sequence[Texture2DHandle | None] | None,
+        textures: Sequence[Texture2D | None] | None,
         positions: Sequence[Vec2Type] | FrameArray | None = None,
         z: float = 0.0,
         layer: int = Layer.WORLD,
@@ -584,7 +576,7 @@ class Renderer(ServiceUnit):
         pass_name: str | None = None,
         scissor: RectType | None = None,
         blend_mode: BlendMode | int = BlendMode.ALPHA,
-        shader: ShaderHandle | None = None,
+        shader: Shader | None = None,
         state_id: int | None = None,
         y_sort: bool = False,
         y_sort_origin: float = 0.0,
@@ -771,7 +763,7 @@ class Renderer(ServiceUnit):
         pos: Vec2Type = (0.0, 0.0),
         font_size: float = 20.0,
         color: ColorType | None = None,
-        font: FontHandle | None = None,
+        font: Font | None = None,
         spacing: float | None = None,
         origin: Vec2Type | None = None,
         rotation: float = 0.0,
@@ -782,7 +774,7 @@ class Renderer(ServiceUnit):
         pass_name: str | None = None,
         scissor: RectType | None = None,
         blend_mode: BlendMode | int = BlendMode.ALPHA,
-        shader: ShaderHandle | None = None,
+        shader: Shader | None = None,
         state_id: int | None = None,
         y_sort: bool = False,
         y_sort_origin: float = 0.0,
@@ -856,7 +848,7 @@ class Renderer(ServiceUnit):
         pass_name: str | None = None,
         scissor: RectType | None = None,
         blend_mode: BlendMode | int = BlendMode.ALPHA,
-        shader: ShaderHandle | None = None,
+        shader: Shader | None = None,
         state_id: int | None = None,
         screen_space: bool | None = None,
     ) -> None:
@@ -978,7 +970,7 @@ class Renderer(ServiceUnit):
     def render_custom(
         self,
         *,
-        draw_func: Callable[[ICanvas2D], None],
+        draw_func: Callable[[Canvas2D], None],
         z: float = 0.0,
         layer: int = Layer.WORLD,
         pass_name: str | None = None,
@@ -1301,8 +1293,8 @@ class Renderer(ServiceUnit):
         self,
         name: str,
         *,
-        target: RenderTextureHandle | None = None,
-        camera: ICamera2D | None = None,
+        target: RenderTexture | None = None,
+        camera: Camera2D | None = None,
         clear_color: ColorType | None = None,
         viewport_scissor: RectType | None = None,
         order: int = 0,
@@ -1363,7 +1355,7 @@ class Renderer(ServiceUnit):
             return
         self._render_passes.pop(name, None)
 
-    def flush_all(self, camera: ICamera2D | None = None) -> None:
+    def flush_all(self, camera: Camera2D | None = None) -> None:
         """Flush every enabled render pass in order, then reset the frame.
 
         Convention: ``flush_all(camera=...)`` is the single owner of

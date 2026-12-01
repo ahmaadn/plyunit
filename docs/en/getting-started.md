@@ -11,8 +11,6 @@ plyunit is **not published to PyPI** — install it from the repository.
 - A **C compiler** for the native sprite-batching extension
   (`plyunit._plyunit_batch`): MSVC Build Tools **or** MinGW-w64
   (`gcc` on `PATH`, e.g. [MSYS2](https://www.msys2.org/))
-- For 2D raylib games: the **raylib** extra (window + Canvas + Renderer) —
-  included by the setup below
 
 ## 2. Install
 
@@ -38,10 +36,12 @@ uv run python scripts/verify_install.py
 Extras (already covered by the root setup; shown for `--package` usage):
 
 ```bash
-uv sync --package plyunit --extra all   # raylib + physics + imgui + native
+uv sync --package plyunit --extra all   # physics + imgui + native
 ```
 
-Base dependency: `numpy`. Host backends (raylib, pymunk, imgui) are **optional** via extras.
+Base dependencies: `numpy` and `raylib` (window + Canvas + Renderer). Optional
+features (`physics` via `pymunk`, `imgui` via `imgui-bundle`/`PyOpenGL`, and
+`native` C batching) are enabled via extras.
 
 ## 3. Create a new project
 
@@ -53,7 +53,7 @@ uv run python projects/my_project/main.py
 ```
 
 This creates a runnable skeleton — a virtual uv workspace member depending
-on `plyunit[raylib,native]` (engine edits apply immediately). All Python
+on `plyunit[native]` (engine edits apply immediately). All Python
 scripts live in `scripts/`:
 
 ```
@@ -192,7 +192,7 @@ projects/my_project/
   data/                   # assets
     images/
     maps/
-  pyproject.toml          # virtual workspace member; deps: plyunit[raylib,native]
+  pyproject.toml          # virtual workspace member; deps: plyunit[native]
 ```
 
 Isolated plyunit setup (`./new_project.sh my_project --isolated`) additionally

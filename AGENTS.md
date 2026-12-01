@@ -1,13 +1,14 @@
 # plyunit
 
-uv workspace monorepo for a 2D game engine (Python >=3.13; raylib/pymunk backends)
-plus a native C sprite-batching extension. Windows is a first-class dev platform
-(MSVC or MinGW-w64 gcc); bootstrap scripts are bash.
+uv workspace monorepo for a 2D game engine (Python >=3.13; raylib core +
+optional switchable pymunk physics backend) plus a native C sprite-batching
+extension. Windows is a first-class dev platform (MSVC or MinGW-w64 gcc);
+bootstrap scripts are bash.
 
 ## Layout
 
 - `packages/plyunit` — the engine, src layout. `plyunit/__init__.py` is a lazy
-  facade (`__getattr__`): optional deps (raylib, pymunk, imgui) are not loaded
+  facade (`__getattr__`): optional deps (`pymunk`, `imgui`) are not loaded
   by a plain `import plyunit`.
 - `packages/plyunit-native` — builds `plyunit._plyunit_batch` / `plyunit._fb_fast`.
   Its setup.py copies the built `.pyd`/`.so` into `packages/plyunit/src/plyunit/`
@@ -64,5 +65,10 @@ plus a native C sprite-batching extension. Windows is a first-class dev platform
   `fixed_update(dt, step)`, `render_submit(queue)`, `draw(canvas)`. The `on_`
   prefix is only for one-time/event callbacks (`on_load`, `on_enter_tree`, ...).
   Never add synonyms such as `on_update`.
-- Hexagonal architecture: engine core must not import backends; backends sit
-  behind interfaces (`docs/en/architecture-*.md`).
+- Raylib is the sole game-engine backend and lives directly in `handler.py`,
+  `rendering/` (`Canvas2D`, `UnifiedBufferBatch`), and `services/` (`Window`,
+  `Camera2D`, `Assets`, `Audio`, `Input`/`Mouse`/`Gamepad`/`Touch`, `Shaders`,
+  `Text`). ImGui (`services/imgui/`) is optional and lazy-loaded.
+- Physics port/adapter boundary: optional switchable physics backends (currently
+  `pymunk`) sit behind `backends/ports/physics.py` (`IPhysics`) and
+  `backends/physics/` (`docs/en/architecture-*.md`).
