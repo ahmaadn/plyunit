@@ -107,7 +107,7 @@ class _TimerEntry:
 class _CoroEntry:
     """Internal record of a single coroutine entry."""
 
-    gen: Generator[Any, None, None]
+    gen: Generator[Any]
     wait_handle: TimerHandle | None = None
     playable: Any | None = None
     alive: bool = True
@@ -237,7 +237,7 @@ class Timer(ServiceUnit):
             raise ValueError("wait seconds must be >= 0")
         return WaitToken(seconds=float(seconds), time_base=time_base)
 
-    def run(self, gen: Generator[Any, None, None]) -> CoroutineHandle:
+    def run(self, gen: Generator[Any]) -> CoroutineHandle:
         """Run a generator, resuming automatically on ``WaitToken`` or playable yields.
 
         Args:
