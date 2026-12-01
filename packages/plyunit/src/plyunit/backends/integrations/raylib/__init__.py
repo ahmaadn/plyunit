@@ -1,5 +1,6 @@
 """Raylib service adapters and their backend-owned resource handles."""
 
+from . import enums as enums
 from .assets import Assets, ImageProcessor
 from .audio import Audio
 from .camera2d import Camera2D
@@ -30,4 +31,5 @@ __all__ = (
     "Touch",
     "UnifiedBufferBatch",
     "Window",
+    "enums",
 )

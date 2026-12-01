@@ -156,8 +156,8 @@ def test_shared_exports_do_not_point_to_backend_implementations() -> None:
     from plyunit.services.animations import Animations
     from plyunit.services.spatial_index import SpatialIndex
 
-    assert plyunit.ShaderHandle is ShaderHandle
-    assert plyunit.TemplateText is TemplateText
+    assert plyunit.ports.ShaderHandle is ShaderHandle
+    assert plyunit.services.text.TemplateText is TemplateText
     assert plyunit.Animations is Animations
     assert plyunit.SpatialIndex is SpatialIndex
     assert plyunit.ShaderUniform is ShaderUniform

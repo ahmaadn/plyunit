@@ -196,6 +196,35 @@ def test_noninstant_teleport_keeps_current_position(
     assert camera.pos == pytest.approx([25.0, 12.5])
 
 
+def test_camera2d_follows_interpolated_render_position(
+    camera_rl: dict[str, object], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """The follow target uses the drawn (lerped) position, not raw simulation."""
+    camera = camera2d_module.Camera2D(
+        size=(320, 240), position=(0.0, 0.0), slowness=0.0
+    )
+    camera.setup(640, 480)
+    node = NodeUnit(name="TargetNode")
+    node.transform.previous_world.position = (0.0, 0.0)
+    node.transform.world.position = (10.0, 20.0)
+
+    class FakeWindow:
+        alpha = 0.5
+
+    window = FakeWindow()
+    monkeypatch.setattr(
+        node,
+        "one_or_none",
+        lambda ref, scope="mixed": window if ref == "Window" else None,
+    )
+
+    camera.set_target(node)
+
+    assert camera.target == pytest.approx((5.0, 10.0))
+    camera.update(0.016)
+    assert camera.pos == pytest.approx([5.0, 10.0])
+
+
 def test_virtual_size_can_change_before_setup(camera_rl: dict[str, object]) -> None:
     """Virtual-size changes do not dereference an uninitialized native camera."""
     camera = camera2d_module.Camera2D(size=(320, 240))

@@ -4,8 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from plyunit.backends.integrations.raylib.handler import Shader, Texture2D
 import plyunit.backends.integrations.raylib.renderer.canvas as Canvas
+from plyunit.backends.integrations.raylib.handler import Shader, Texture2D
 
 
 @pytest.fixture()
@@ -44,7 +44,9 @@ def fake_pr(monkeypatch: pytest.MonkeyPatch):
         draw_circle_lines=lambda *a: calls.append(("circle_lines", a)),
         draw_circle_lines_v=lambda *a: calls.append(("circle_lines_v", a)),
         draw_ellipse=lambda *a: calls.append(("ellipse", a)),
+        draw_ellipse_v=lambda *a: calls.append(("ellipse_v", a)),
         draw_ellipse_lines=lambda *a: calls.append(("ellipse_lines", a)),
+        draw_ellipse_lines_v=lambda *a: calls.append(("ellipse_lines_v", a)),
         draw_ring=lambda *a: calls.append(("ring", a)),
         draw_ring_lines=lambda *a: calls.append(("ring_lines", a)),
         draw_rectangle=lambda *a: calls.append(("rect", a)),
@@ -88,9 +90,7 @@ def test_canvas_draw_primitives(fake_pr):
     Canvas.draw_circle(center=(5, 5), radius=3, color=(0, 0, 255, 255))
     Canvas.draw_ellipse(center=(5, 5), radius_h=4, radius_v=2, color=(1, 1, 1, 255))
     Canvas.draw_rectangle(rect=(0, 0, 10, 10), color=(9, 9, 9, 255))
-    Canvas.draw_triangle(
-        v1=(0, 0), v2=(1, 0), v3=(0, 1), color=(2, 2, 2, 255)
-    )
+    Canvas.draw_triangle(v1=(0, 0), v2=(1, 0), v3=(0, 1), color=(2, 2, 2, 255))
     Canvas.draw_poly(center=(0, 0), sides=5, radius=10, color=(3, 3, 3, 255))
     assert len(calls) >= 5
 

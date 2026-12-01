@@ -379,13 +379,18 @@ def draw_ellipse(
     color: ColorLike | None = None,
     outline_only: bool = False,
 ) -> None:
-    """Wrap the DrawEllipse functions (filled or outline)."""
-    cx, cy = _xy(center)
+    """Wrap the DrawEllipse functions (filled or outline).
+
+    The center stays fractional: the integer ``DrawEllipse`` overload
+    truncates it, which makes an interpolated node visibly stutter against
+    its float-positioned siblings.
+    """
+    center_v = to_vec2(center)
     col = to_color(color)
     if outline_only:
-        pr.draw_ellipse_lines(int(cx), int(cy), radius_h, radius_v, col)
+        pr.draw_ellipse_lines_v(center_v, radius_h, radius_v, col)
     else:
-        pr.draw_ellipse(int(cx), int(cy), radius_h, radius_v, col)
+        pr.draw_ellipse_v(center_v, radius_h, radius_v, col)
 
 
 def draw_ring(
@@ -1115,11 +1120,6 @@ def draw_text(
         pr.draw_text_ex(fnt, text, pos, font_size, sp, col)
 
 
-# ------------------------------------------------------------------
-# Conversion Helpers
-# ------------------------------------------------------------------
-
-
 def _batch_len(*seqs: object) -> int:
     """Parallel length of batch sequences; 0 if any is empty."""
     n: int | None = None
@@ -1200,11 +1200,6 @@ def draw_triangle_batch(
     draw_fn = pr.draw_triangle
     for i in range(count):
         draw_fn(v1s[i], v2s[i], v3s[i], colors[i])
-
-
-# ------------------------------------------------------------------
-# Texture Creation (bake primitive -> Texture2D)
-# ------------------------------------------------------------------
 
 
 def _bake_to_texture(

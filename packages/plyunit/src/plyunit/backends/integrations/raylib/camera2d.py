@@ -121,9 +121,15 @@ class Camera2D(ServiceUnit, ICamera2D):
 
     @property
     def target(self) -> tuple[float, float]:
-        """Desired world focus = follow target + pivot."""
+        """Desired world focus = follow target + pivot.
+
+        A node target is sampled at the interpolated render position so the
+        camera frame and the drawn sprite advance together; sampling the raw
+        simulation position makes the subject drift inside the viewport in a
+        sawtooth whenever render and fixed-update rates differ.
+        """
         if self.target_node is not None:
-            x, y = self.target_node.transform.world.position
+            x, y = self.target_node.world_transform_lerp().position
             return (x + self.pivot[0], y + self.pivot[1])
         if self.target_position is not None:
             return (

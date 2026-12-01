@@ -296,6 +296,22 @@ class NodeUnit(Unit):
         """Set the local ``visible`` flag (draw is called)."""
         self.visible = bool(value)
 
+    @property
+    def render_alpha(self) -> float:
+        """Current render interpolation factor from ``Window.alpha``.
+
+        ``1.0`` when the Window service is unavailable.
+        """
+        # Weakref cache: the Window service is a global singleton — a
+        # registry query per node per frame is too costly on the render hot path.
+        window = self._window_ref() if self._window_ref is not None else None
+        if window is None:
+            window = self.one_or_none("Window", scope="global")
+            if window is not None:
+                self._window_ref = weakref.ref(window)
+        alpha = None if window is None else window.alpha
+        return 1.0 if alpha is None else float(alpha)
+
     def world_transform_lerp(self, alpha: float | None = None):
         """Interpolated world transform for smooth rendering.
 
@@ -307,20 +323,7 @@ class NodeUnit(Unit):
         Returns:
             Transform2D: The interpolated world transform.
         """
-        render_alpha = alpha
-        if render_alpha is None:
-            # Weakref cache: the Window service is a global singleton — a
-            # registry query per node per frame is too costly on the render hot path.
-            window = self._window_ref() if self._window_ref is not None else None
-            if window is None:
-                window = self.one_or_none("Window", scope="global")
-                if window is not None:
-                    self._window_ref = weakref.ref(window)
-            if window is not None:
-                render_alpha = window.alpha
-        if render_alpha is None:
-            render_alpha = 1.0
-        return self.transform.lerp_world(render_alpha)
+        return self.transform.lerp_world(self.render_alpha if alpha is None else alpha)
 
     def get_render_bounds(self) -> RectType | None:
         """Return world-space bounding box (x, y, w, h) or None if unknown.
@@ -515,7 +518,7 @@ class NodeUnit(Unit):
             return
 
         if context is None:
-            world_tf = self.world_transform_lerp(1.0)
+            world_tf = self.world_transform_lerp()
             y_sort_origin = world_tf.position[1] if self.y_sort_enabled else 0.0
             context = renderer.context_for_node(
                 pass_name="ui" if self.layer >= Layer.UI else "world",
@@ -551,10 +554,6 @@ class NodeUnit(Unit):
         position/orientation computed in :meth:`render_submit`.
         """
         pass
-
-    # ------------------------------------------------------------------
-    # Render State API
-    # ------------------------------------------------------------------
 
     def set_scissor(self, rect: RectType | None) -> None:
         """Enable or disable scissor clipping for this node.

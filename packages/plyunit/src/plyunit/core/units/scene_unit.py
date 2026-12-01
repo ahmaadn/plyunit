@@ -283,10 +283,7 @@ class SceneUnit(Unit):
             needs_node_submit = (
                 node._has_render_submit_override or node._should_submit_custom_draw()
             )
-            # Alpha is always 1.0 on this path — identical to
-            # ``transform.world`` without allocating a Transform2D per node
-            # per frame.
-            render_transform = node.transform.world
+            render_transform = node.world_transform_lerp()
             if not needs_node_submit:
                 handled_fast = self._submit_fast_render_components(
                     node,

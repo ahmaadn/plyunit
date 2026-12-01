@@ -5,12 +5,12 @@ from typing import Any
 
 import pytest
 
+import plyunit.backends.integrations.raylib.renderer.canvas as Canvas
 from plyunit.backends.integrations.raylib.handler import (
     RenderTexture,
     Shader,
     Texture2D,
 )
-import plyunit.backends.integrations.raylib.renderer.canvas as Canvas
 
 
 @pytest.fixture()
@@ -55,7 +55,9 @@ def fake_pr(monkeypatch: pytest.MonkeyPatch):
         draw_circle_lines=rec,
         draw_circle_lines_v=rec,
         draw_ellipse=rec,
+        draw_ellipse_v=rec,
         draw_ellipse_lines=rec,
+        draw_ellipse_lines_v=rec,
         draw_ring=rec,
         draw_ring_lines=rec,
         draw_rectangle=rec,

@@ -304,12 +304,16 @@ class RenderTargetApp(pu.App):
 
 
 def main():
+    pr.set_config_flags(
+        pr.ConfigFlags.FLAG_VSYNC_HINT | pr.ConfigFlags.FLAG_MSAA_4X_HINT
+    )
     app = pu.init(
         RenderTargetApp(),
         pu.AppConfig(
             title="Render Target (Minimap) Example",
             window_width=640,
             window_height=500,
+            target_fps=0,
         ),
     )
     app.run()

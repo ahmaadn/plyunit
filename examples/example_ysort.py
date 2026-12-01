@@ -8,8 +8,11 @@ Use WASD to move the player.
 import math
 
 import pyray as pr
+from raylib import defines as rl_defs
 
 import plyunit as pu
+from plyunit._enums import TextureFilter
+from plyunit.backends.ports.handler import RenderTextureHandle
 from plyunit.backends.ports.renderer import ICanvas2D
 
 
@@ -75,7 +78,10 @@ class Tree(pu.NodeUnit):
 
 
 class Character(pu.NodeUnit):
-    """Draw a moving character, sorted by the Y coordinate at its feet."""
+    """Move a filtered, cached character image, Y-sorted at its feet."""
+
+    SPRITE_SIZE = (40, 68)
+    SPRITE_ORIGIN = (20, 58)
 
     def __init__(
         self,
@@ -90,6 +96,47 @@ class Character(pu.NodeUnit):
         self.layer = pu.Layer.ENTITIES
         self.time = 0.0
         self.speed = 150.0
+        self.blend_mode = pu.BlendMode.ALPHA_PREMULTIPLY
+        self._sprite: RenderTextureHandle | None = None
+        self._canvas: ICanvas2D | None = None
+
+    def on_enter_tree(self) -> None:
+        if self._sprite is not None:
+            return
+        canvas: ICanvas2D = self.one("@Renderer").canvas
+        target = canvas.load_render_texture(*self.SPRITE_SIZE)
+        try:
+            canvas.begin_texture_mode(target)
+            try:
+                canvas.clear_background((0, 0, 0, 0))
+                pr.rl_set_blend_factors_separate(
+                    rl_defs.RL_SRC_ALPHA,
+                    rl_defs.RL_ONE_MINUS_SRC_ALPHA,
+                    rl_defs.RL_ONE,
+                    rl_defs.RL_ONE_MINUS_SRC_ALPHA,
+                    rl_defs.RL_FUNC_ADD,
+                    rl_defs.RL_FUNC_ADD,
+                )
+                canvas.begin_blend_mode(pu.BlendMode.CUSTOM_SEPARATE)
+                try:
+                    self._draw_sprite(canvas, *self.SPRITE_ORIGIN)
+                finally:
+                    canvas.end_blend_mode()
+            finally:
+                canvas.end_texture_mode()
+            canvas.set_texture_filter(target, TextureFilter.LINEAR)
+        except BaseException:
+            canvas.unload_render_texture(target)
+            raise
+        self._canvas = canvas
+        self._sprite = target
+
+    def on_exit_tree(self) -> None:
+        if self._canvas is not None and self._sprite is not None:
+            self._canvas.unload_render_texture(self._sprite)
+            self._sprite = None
+            self._canvas = None
+        super().on_exit_tree()
 
     def update(self, dt: float) -> None:
         self.time += dt
@@ -118,26 +165,30 @@ class Character(pu.NodeUnit):
             self.transform.set_position(cx, new_y)
 
     def draw(self, canvas: ICanvas2D) -> None:
-        wt = self.world_transform_lerp()
-        x, y = wt.position
+        if self._sprite is None:
+            return
+        x, y = self.world_transform_lerp().position
+        width, height = self.SPRITE_SIZE
+        ox, oy = self.SPRITE_ORIGIN
+        canvas.draw_texture(
+            texture=self._sprite.texture,
+            source=(0, 0, width, -height),
+            dest=(x - ox, y - oy, width, height),
+        )
 
-        # Shadow
+    def _draw_sprite(self, canvas: ICanvas2D, x: float, y: float) -> None:
         canvas.draw_ellipse(
             center=(x, y + 2),
             radius_h=14.0,
             radius_v=5.0,
             color=(0, 0, 0, 60),
         )
-
-        # Body
         canvas.draw_rectangle(
             rect=(x - 10, y - 30, 20, 30),
             color=self.body_color,
             roundness=0.3,
             segments=6,
         )
-
-        # Head
         head_color = (
             min(255, self.body_color[0] + 40),
             min(255, self.body_color[1] + 40),
@@ -145,8 +196,6 @@ class Character(pu.NodeUnit):
             255,
         )
         canvas.draw_circle(center=(x, y - 38), radius=10.0, color=head_color)
-
-        # Label
         if self.is_player:
             canvas.draw_text(
                 text="YOU",
@@ -201,7 +250,7 @@ class YSortInfo(pu.NodeUnit):
         # Display the Y-sort order.
         sorted_entities = sorted(
             self.entity_refs,
-            key=lambda e: e.transform.world.position[1],
+            key=lambda e: e.world_transform_lerp().position[1],
         )
 
         y_offset = 30
@@ -213,7 +262,7 @@ class YSortInfo(pu.NodeUnit):
         )
         y_offset += 18
         for i, entity in enumerate(sorted_entities):
-            ey = entity.transform.world.position[1]
+            ey = entity.world_transform_lerp().position[1]
             name = entity.name
             color = (
                 (255, 255, 100, 255)
@@ -304,12 +353,16 @@ class YSortApp(pu.App):
 
 
 def main():
+    pr.set_config_flags(
+        pr.ConfigFlags.FLAG_VSYNC_HINT | pr.ConfigFlags.FLAG_MSAA_4X_HINT
+    )
     app = pu.init(
         YSortApp(),
         pu.AppConfig(
             title="Y-Sort Top-Down Example",
             window_width=640,
             window_height=500,
+            target_fps=0,
         ),
     )
     app.run()

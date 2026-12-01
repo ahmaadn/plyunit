@@ -2,8 +2,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from plyunit.backends.integrations.raylib.handler import RenderTexture, Shader
 import plyunit.backends.integrations.raylib.renderer.canvas as canvas_module
+from plyunit.backends.integrations.raylib.handler import RenderTexture, Shader
 
 Canvas = canvas_module
 
@@ -152,8 +152,8 @@ def test_canvas_draw_ellipse_ring_triangle_poly(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     calls: dict[str, list] = {
-        "draw_ellipse_lines": [],
-        "draw_ellipse": [],
+        "draw_ellipse_lines_v": [],
+        "draw_ellipse_v": [],
         "draw_ring_lines": [],
         "draw_ring": [],
         "draw_triangle_lines": [],
@@ -169,8 +169,8 @@ def test_canvas_draw_ellipse_ring_triangle_poly(
         Color=FakeColor,
         Rectangle=FakeRectangle,
         Vector2=FakeVector2,
-        draw_ellipse_lines=lambda *args: calls["draw_ellipse_lines"].append(args),
-        draw_ellipse=lambda *args: calls["draw_ellipse"].append(args),
+        draw_ellipse_lines_v=lambda *args: calls["draw_ellipse_lines_v"].append(args),
+        draw_ellipse_v=lambda *args: calls["draw_ellipse_v"].append(args),
         draw_ring_lines=lambda *args: calls["draw_ring_lines"].append(args),
         draw_ring=lambda *args: calls["draw_ring"].append(args),
         draw_triangle_lines=lambda *args: calls["draw_triangle_lines"].append(args),
@@ -184,10 +184,13 @@ def test_canvas_draw_ellipse_ring_triangle_poly(
     canvas = Canvas
 
     # Ellipse
-    canvas.draw_ellipse(center=(0, 0), radius_h=10, radius_v=5, outline_only=True)
-    canvas.draw_ellipse(center=(0, 0), radius_h=10, radius_v=5)
-    assert len(calls["draw_ellipse_lines"]) == 1
-    assert len(calls["draw_ellipse"]) == 1
+    canvas.draw_ellipse(center=(5.5, 5.25), radius_h=10, radius_v=5, outline_only=True)
+    canvas.draw_ellipse(center=(5.5, 5.25), radius_h=10, radius_v=5)
+    assert len(calls["draw_ellipse_lines_v"]) == 1
+    assert len(calls["draw_ellipse_v"]) == 1
+    center_arg = calls["draw_ellipse_v"][0][0]
+    assert isinstance(center_arg, FakeVector2)
+    assert (center_arg.x, center_arg.y) == (5.5, 5.25)
 
     # Ring
     canvas.draw_ring(center=(0, 0), outline_only=True)
