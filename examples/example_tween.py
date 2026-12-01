@@ -8,7 +8,7 @@
 
 from __future__ import annotations
 
-import pyray as pr
+import raylib as rl
 
 import plyunit as pu
 
@@ -19,8 +19,8 @@ class TweenApp(pu.App):
         pu.TweenAnimation()
 
         self.input = pu.Input()
-        self.input.map("replay", pr.KeyboardKey.KEY_SPACE)
-        self.input.map("pause", pr.KeyboardKey.KEY_P)
+        self.input.map("replay", rl.KEY_SPACE)
+        self.input.map("pause", rl.KEY_P)
 
         self.box_a = pu.TransformState()
         self.box_b = pu.TransformState()

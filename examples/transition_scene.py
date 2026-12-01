@@ -24,7 +24,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import partial
 
-import pyray as pr
+import raylib as rl
 
 import plyunit as pu
 from plyunit import Assets, Canvas2D, Image, ImageProcessor
@@ -678,9 +678,9 @@ class HeavyScene(pu.SceneUnit):
 class TransitionApp(pu.App):
     def on_load(self) -> None:
         self.input = pu.Input()
-        self.input.map("push_light", pr.KeyboardKey.KEY_SPACE)
-        self.input.map("load_heavy", pr.KeyboardKey.KEY_ENTER)
-        self.input.map("back", pr.KeyboardKey.KEY_BACKSPACE)
+        self.input.map("push_light", rl.KEY_SPACE)
+        self.input.map("load_heavy", rl.KEY_ENTER)
+        self.input.map("back", rl.KEY_BACKSPACE)
 
         self.scene_manager.push(MenuScene())
         self.scene_manager.apply_pending()

@@ -5,13 +5,14 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import pyray as pr
+import raylib as rl
 
 from plyunit._enums import ShaderUniform
 from plyunit.core.types import UniformValue
 from plyunit.core.units.service_unit import ServiceUnit
 from plyunit.handler import Shader
 from plyunit.services.shaders.uniform import uniform_components
+from plyunit.utils.text import bstr
 
 if TYPE_CHECKING:
     from plyunit.core.app import App
@@ -23,7 +24,7 @@ def _to_uniform_buffer(value: UniformValue, uniform_type: ShaderUniform) -> obje
     """Build a correctly sized CFFI buffer for one validated numeric uniform."""
     values = uniform_components(value, uniform_type)
     storage = "float[]" if uniform_type <= ShaderUniform.VEC4 else "int[]"
-    return pr.ffi.new(storage, values)
+    return rl.ffi.new(storage, values)
 
 
 class Shaders(ServiceUnit):
@@ -61,14 +62,17 @@ class Shaders(ServiceUnit):
             RuntimeError: If loading fails, including raylib's default fallback
                 after a requested shader fails to compile.
         """
-        vs = str(vs_path) if vs_path else None
-        fs = str(fs_path) if fs_path else None
-        # Pyray accepts None for nullable C strings despite its str-only stubs.
-        raw = pr.load_shader(vs, fs)  # pyrefly: ignore [bad-argument-type]
+        vs = bstr(str(vs_path)) if vs_path else rl.ffi.NULL
+        fs = bstr(str(fs_path)) if fs_path else rl.ffi.NULL
+        # raylib CFFI accepts ffi.NULL for nullable C strings despite bytes stubs.
+        raw = rl.LoadShader(vs, fs)  # pyrefly: ignore [bad-argument-type]
         return self._register(
             raw,
-            stages_requested=bool(vs or fs),
-            source=f"files {vs!r}, {fs!r}",
+            stages_requested=bool(vs_path or fs_path),
+            source=(
+                f"files {str(vs_path) if vs_path else None!r}, "
+                f"{str(fs_path) if fs_path else None!r}"
+            ),
         )
 
     def load_from_memory(
@@ -87,12 +91,13 @@ class Shaders(ServiceUnit):
         Raises:
             RuntimeError: If compilation fails or no valid shader is returned.
         """
-        vs, fs = vs_code or None, fs_code or None
-        # Pyray accepts None for nullable C strings despite its str-only stubs.
-        raw = pr.load_shader_from_memory(vs, fs)  # pyrefly: ignore [bad-argument-type]
+        vs = bstr(vs_code) if vs_code else rl.ffi.NULL
+        fs = bstr(fs_code) if fs_code else rl.ffi.NULL
+        # raylib CFFI accepts ffi.NULL for nullable C strings despite bytes stubs.
+        raw = rl.LoadShaderFromMemory(vs, fs)  # pyrefly: ignore [bad-argument-type]
         return self._register(
             raw,
-            stages_requested=bool(vs or fs),
+            stages_requested=bool(vs_code or fs_code),
             source="in-memory source",
         )
 
@@ -110,7 +115,7 @@ class Shaders(ServiceUnit):
             return
         raw = handle.raw_shader
         if raw is not None and id(handle) in self._owned:
-            pr.unload_shader(raw)
+            rl.UnloadShader(raw)
         handle.raw_shader = None
         handle._valid = False
         handle.locations.clear()
@@ -138,7 +143,7 @@ class Shaders(ServiceUnit):
             return False
         raw = handle.raw_shader
         return bool(
-            handle._valid and raw is not None and raw.id > 0 and pr.is_shader_valid(raw)
+            handle._valid and raw is not None and raw.id > 0 and rl.IsShaderValid(raw)
         )
 
     def get_shader(self, handle: Shader) -> Shader:
@@ -188,17 +193,17 @@ class Shaders(ServiceUnit):
         buffer = _to_uniform_buffer(value, uniform)
         raw = handle.raw_shader
         if raw is not None:
-            pr.set_shader_value(raw, loc, buffer, int(uniform))
+            rl.SetShaderValue(raw, loc, buffer, int(uniform))
 
     def _register(
-        self, raw: pr.Shader | None, *, stages_requested: bool, source: str
+        self, raw: rl.Shader | None, *, stages_requested: bool, source: str
     ) -> Shader:
         """Validate a load result and track only resources this service may own."""
-        default_id = int(pr.rl_get_shader_id_default())
+        default_id = int(rl.rlGetShaderIdDefault())
         borrowed = default_id > 0 and raw is not None and int(raw.id) == default_id
-        if raw is None or raw.id <= 0 or not pr.is_shader_valid(raw):
+        if raw is None or raw.id <= 0 or not rl.IsShaderValid(raw):
             if raw is not None and not borrowed:
-                pr.unload_shader(raw)
+                rl.UnloadShader(raw)
             raise RuntimeError(f"failed to load shader from {source}")
         if borrowed and stages_requested:
             raise RuntimeError(
@@ -209,7 +214,7 @@ class Shaders(ServiceUnit):
             handle = Shader.from_raw(raw)
         except BaseException:
             if not borrowed:
-                pr.unload_shader(raw)
+                rl.UnloadShader(raw)
             raise
         self._handles[id(handle)] = handle
         if not borrowed:
@@ -224,7 +229,7 @@ class Shaders(ServiceUnit):
         raw = handle.raw_shader
         if raw is None:
             return -1
-        loc = int(pr.get_shader_location(raw, name))
+        loc = int(rl.GetShaderLocation(raw, bstr(name)))
         handle.locations[name] = loc
         return loc
 

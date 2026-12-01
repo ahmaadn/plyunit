@@ -6,7 +6,7 @@ import logging
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
-import pyray as pr
+import raylib as rl
 
 if TYPE_CHECKING:
     from plyunit.core.types import RectType, TextureID
@@ -31,35 +31,35 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True, slots=True, eq=False)
 class Image:
-    """CPU image backed by a ``pyray.Image``.
+    """CPU image backed by a ``raylib.Image``.
 
     Size and format are read from the struct on every access because raylib
     edits images in place (crop / resize / rotate change them).
     """
 
-    raw_image: pr.Image
+    raw_image: rl.Image
 
     @property
     def width(self) -> int:
         """Current width in pixels."""
-        return int(self.raw_image.width)
+        return self.raw_image.width
 
     @property
     def height(self) -> int:
         """Current height in pixels."""
-        return int(self.raw_image.height)
+        return self.raw_image.height
 
     @property
     def format_id(self) -> int:
         """Raylib ``PixelFormat`` of the image."""
-        return int(self.raw_image.format)
+        return self.raw_image.format
 
 
 @dataclass(frozen=True, slots=True, eq=False)
 class Texture2D:
-    """GPU texture (or a region of one) backed by a ``pyray.Texture``."""
+    """GPU texture (or a region of one) backed by a ``raylib.Texture``."""
 
-    raw_texture: pr.Texture
+    raw_texture: rl.Texture
     texture_id: TextureID
     parent_id: TextureID
     source_rect: RectType
@@ -69,7 +69,7 @@ class Texture2D:
     @classmethod
     def from_raw(
         cls,
-        raw_texture: pr.Texture,
+        raw_texture: rl.Texture,
         *,
         texture_id: TextureID = "",
         metadata: TextureProperty | None = None,
@@ -139,21 +139,21 @@ class Shader:
         locations: Resolved uniform locations keyed by name.
     """
 
-    raw_shader: pr.Shader | None
+    raw_shader: rl.Shader | None
     locations: dict[str, int] = field(default_factory=dict, repr=False)
     _valid: bool = field(default=True, repr=False)
 
     @classmethod
-    def from_raw(cls, raw_shader: pr.Shader) -> Shader:
+    def from_raw(cls, raw_shader: rl.Shader) -> Shader:
         """Wrap a newly loaded raylib shader with an empty location cache."""
         return cls(raw_shader)
 
 
 @dataclass(frozen=True, slots=True, eq=False)
 class RenderTexture:
-    """Offscreen render target backed by a ``pyray.RenderTexture``."""
+    """Offscreen render target backed by a ``raylib.RenderTexture``."""
 
-    raw_render_texture: pr.RenderTexture
+    raw_render_texture: rl.RenderTexture
     _texture_cache: Texture2D | None = field(default=None, init=False, repr=False)
 
     @property
@@ -168,7 +168,7 @@ class RenderTexture:
         return texture
 
     @property
-    def raw_texture(self) -> pr.Texture:
+    def raw_texture(self) -> rl.Texture:
         """Return the raylib color attachment, initializing its handle if needed."""
         return self.texture.raw_texture
 
@@ -287,12 +287,12 @@ class Font:
     mutate the native struct, which may belong to raylib's built-in font.
     """
 
-    raw_font: pr.Font | None = field()
+    raw_font: rl.Font | None = field()
     _texture: Texture2D = field(repr=False)
     _valid: bool = field(default=True, repr=False)
 
     @classmethod
-    def from_raw(cls, raw_font: pr.Font, *, texture_id: TextureID = "") -> Font:
+    def from_raw(cls, raw_font: rl.Font, *, texture_id: TextureID = "") -> Font:
         """Wrap a loaded font and give its atlas a logical texture identity.
 
         Args:
@@ -310,7 +310,7 @@ class Font:
             ),
         )
 
-    def _resource(self) -> pr.Font:
+    def _resource(self) -> rl.Font:
         """Return a live raylib font for internal service use."""
         if not self._valid or self.raw_font is None:
             raise ValueError("font handle has been released")

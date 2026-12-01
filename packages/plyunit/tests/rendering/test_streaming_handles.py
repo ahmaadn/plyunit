@@ -31,24 +31,19 @@ def test_blank_texture_converts_pixel_data_not_just_format_metadata(
     raw = SimpleNamespace(id=73, width=2, height=2, format=6)
     fake = SimpleNamespace(
         BLANK=(0, 0, 0, 0),
-        gen_image_color=MagicMock(return_value=image),
-        image_format=MagicMock(),
-        load_texture_from_image=MagicMock(return_value=raw),
-        unload_image=MagicMock(),
+        PIXELFORMAT_UNCOMPRESSED_R8G8B8=6,
+        PIXELFORMAT_UNCOMPRESSED_R8G8B8A8=7,
+        GenImageColor=MagicMock(return_value=image),
+        ImageFormat=MagicMock(),
+        LoadTextureFromImage=MagicMock(return_value=raw),
+        UnloadImage=MagicMock(),
+        ffi=SimpleNamespace(addressof=lambda x: x),
     )
-    monkeypatch.setattr(module, "pr", fake)
-    monkeypatch.setattr(
-        module,
-        "rl",
-        SimpleNamespace(
-            PIXELFORMAT_UNCOMPRESSED_R8G8B8=6,
-            PIXELFORMAT_UNCOMPRESSED_R8G8B8A8=7,
-        ),
-    )
+    monkeypatch.setattr(module, "rl", fake)
     texture = module._load_blank_texture(2, 2, 3)
-    fake.image_format.assert_called_once_with(image, 6)
-    fake.load_texture_from_image.assert_called_once_with(image)
-    fake.unload_image.assert_called_once_with(image)
+    fake.ImageFormat.assert_called_once_with(image, 6)
+    fake.LoadTextureFromImage.assert_called_once_with(image)
+    fake.UnloadImage.assert_called_once_with(image)
     assert isinstance(texture, Texture2D)
     assert texture.raw_texture is raw
 
@@ -60,15 +55,14 @@ def test_blank_texture_always_releases_cpu_image(
     image = SimpleNamespace(format=7)
     fake = SimpleNamespace(
         BLANK=(0, 0, 0, 0),
-        gen_image_color=MagicMock(return_value=image),
-        image_format=MagicMock(),
-        load_texture_from_image=MagicMock(side_effect=RuntimeError("upload failed")),
-        unload_image=MagicMock(),
+        PIXELFORMAT_UNCOMPRESSED_R8G8B8A8=7,
+        GenImageColor=MagicMock(return_value=image),
+        ImageFormat=MagicMock(),
+        LoadTextureFromImage=MagicMock(side_effect=RuntimeError("upload failed")),
+        UnloadImage=MagicMock(),
+        ffi=SimpleNamespace(addressof=lambda x: x),
     )
-    monkeypatch.setattr(module, "pr", fake)
-    monkeypatch.setattr(
-        module, "rl", SimpleNamespace(PIXELFORMAT_UNCOMPRESSED_R8G8B8A8=7)
-    )
+    monkeypatch.setattr(module, "rl", fake)
     with pytest.raises(RuntimeError, match="upload failed"):
         module._load_blank_texture(2, 2, 4)
-    fake.unload_image.assert_called_once_with(image)
+    fake.UnloadImage.assert_called_once_with(image)

@@ -27,18 +27,19 @@ def isolated_registry(monkeypatch: pytest.MonkeyPatch) -> UnitRegistry:
 def native(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     module = importlib.import_module("plyunit.services.assets.service")
     native = MagicMock()
-    native.load_image.side_effect = lambda path: SimpleNamespace(
+    native.ffi.addressof.side_effect = lambda x: x
+    native.LoadImage.side_effect = lambda path: SimpleNamespace(
         width=64, height=32, format=7, data=b"pixels"
     )
-    native.is_image_valid.return_value = True
-    native.is_texture_valid.return_value = True
-    native.load_texture_from_image.side_effect = lambda image: SimpleNamespace(
-        id=native.load_texture_from_image.call_count,
+    native.IsImageValid.return_value = True
+    native.IsTextureValid.return_value = True
+    native.LoadTextureFromImage.side_effect = lambda image: SimpleNamespace(
+        id=native.LoadTextureFromImage.call_count,
         width=image.width,
         height=image.height,
         format=7,
     )
-    monkeypatch.setattr(module, "pr", native)
+    monkeypatch.setattr(module, "rl", native)
     return native
 
 
@@ -71,8 +72,8 @@ def test_assets_load_spritesheet(
     assert manager["left"].parent_id == "sheet"
     assert manager["left"].source_rect == (0.0, 0.0, 32.0, 32.0)
     assert manager.get_config_path_for("left") == config
-    native.load_texture_from_image.assert_called_once()
-    native.unload_image.assert_called_once()
+    native.LoadTextureFromImage.assert_called_once()
+    native.UnloadImage.assert_called_once()
 
 
 def test_spritesheet_does_not_load_embedded_animations(
@@ -155,8 +156,8 @@ def test_invalid_regions_do_not_replace_or_allocate(
     )
     manager.load_spritesheet(str(config))
     old = manager["sheet"]
-    native.load_texture_from_image.reset_mock()
-    native.unload_texture.reset_mock()
+    native.LoadTextureFromImage.reset_mock()
+    native.UnloadTexture.reset_mock()
     write_config(
         tmp_path, {"id": "sheet", "image_path": "image.png", "regions": regions}
     )
@@ -164,8 +165,8 @@ def test_invalid_regions_do_not_replace_or_allocate(
         manager.load_spritesheet(str(config))
     assert manager["sheet"] is old
     assert "old" in manager.all_assets
-    native.load_texture_from_image.assert_not_called()
-    native.unload_texture.assert_not_called()
+    native.LoadTextureFromImage.assert_not_called()
+    native.UnloadTexture.assert_not_called()
 
 
 def test_region_name_cannot_overwrite_an_unrelated_owner(
@@ -205,4 +206,4 @@ def test_reloading_sheet_removes_old_frames(
     manager.load_spritesheet(str(config))
     assert set(manager.all_assets) == {"sheet", "new"}
     assert manager["new"].raw_texture is manager["sheet"].raw_texture
-    native.unload_texture.assert_called_once_with(old_raw)
+    native.UnloadTexture.assert_called_once_with(old_raw)

@@ -250,13 +250,13 @@ Lihat [node-rendering-guide.md](node-rendering-guide.md) dan [rendering/index.md
 ## 9. Input cepat (poll)
 
 ```python
-import pyray as pr
+import raylib as rl
 
 
 class GameApp(pu.App):
     def on_load(self) -> None:
         self.input = pu.Input()  # service name "@Input"
-        self.input.map("jump", pr.KEY_SPACE)
+        self.input.map("jump", rl.KEY_SPACE)
         self.scene_manager.push(MainScene())
 
     def fixed_update(self, dt: float, step: int) -> None:

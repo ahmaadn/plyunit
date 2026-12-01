@@ -8,7 +8,7 @@ Controls:
 
 from __future__ import annotations
 
-import pyray as pr
+import raylib as rl
 
 import plyunit as pu
 
@@ -21,11 +21,11 @@ class EventBusInputApp(pu.App):
         self.input = pu.Input(emit_to_bus=True)
         self.mouse = pu.Mouse()
 
-        self.input.map("move_up", pr.KeyboardKey.KEY_W, pr.KeyboardKey.KEY_UP)
-        self.input.map("move_down", pr.KeyboardKey.KEY_S, pr.KeyboardKey.KEY_DOWN)
-        self.input.map("move_left", pr.KeyboardKey.KEY_A, pr.KeyboardKey.KEY_LEFT)
-        self.input.map("move_right", pr.KeyboardKey.KEY_D, pr.KeyboardKey.KEY_RIGHT)
-        self.input.map("jump", pr.KeyboardKey.KEY_SPACE)
+        self.input.map("move_up", rl.KEY_W, rl.KEY_UP)
+        self.input.map("move_down", rl.KEY_S, rl.KEY_DOWN)
+        self.input.map("move_left", rl.KEY_A, rl.KEY_LEFT)
+        self.input.map("move_right", rl.KEY_D, rl.KEY_RIGHT)
+        self.input.map("jump", rl.KEY_SPACE)
 
         self._log: list[str] = []
         self._pos = [200.0, 200.0]

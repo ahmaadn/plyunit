@@ -14,7 +14,7 @@ Controls:
 import math
 import random
 
-import pyray as pr
+import raylib as rl
 
 import plyunit as pu
 from plyunit import Canvas2D
@@ -522,9 +522,9 @@ class PhysicsApp(pu.App):
     def on_load(self) -> None:
         self.input = pu.Input()
         self.mouse = pu.Mouse()
-        self.input.map("toggle_gravity", pr.KeyboardKey.KEY_SPACE)
-        self.input.map("toggle_debug", pr.KeyboardKey.KEY_D)
-        self.input.map("reset", pr.KeyboardKey.KEY_R)
+        self.input.map("toggle_gravity", rl.KEY_SPACE)
+        self.input.map("toggle_debug", rl.KEY_D)
+        self.input.map("reset", rl.KEY_R)
         self.scene_manager.push(PhysicsScene())
 
     def fixed_update(self, dt: float, step: int) -> None:

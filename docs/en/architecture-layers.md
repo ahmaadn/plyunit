@@ -22,11 +22,11 @@ The source root is `packages/plyunit/src/plyunit/`; the old
 
 | Boundary | May depend on | Must not depend on |
 | --- | --- | --- |
-| `core`, `events`, `rendering`, `tilemap`, `utils` | Domain modules, `raylib`/`pyray` (in rendering), `handler`, `backends.ports`, stdlib/numpy | Optional vendors (`pymunk`, `imgui`, `imgui_bundle`, `OpenGL`), `backends.physics.*`, `services.imgui.*` |
-| `services` (excluding `services/imgui`) | Domain data, `raylib`/`pyray`, `handler`, `backends.ports`, stdlib/numpy | Optional vendors (`pymunk`, `imgui`, `imgui_bundle`, `OpenGL`), `backends.physics.pymunk.*` |
-| `backends.ports` | Backend-neutral physics/unit contracts (`IPhysics`, `BodyStateView`, `AreaStateView`, `IUnit`, `IServiceUnit`) | Concrete physics backends, `pymunk`, `raylib`/`pyray`, `imgui`, `OpenGL` |
+| `core`, `events`, `rendering`, `tilemap`, `utils` | Domain modules, `raylib` (in rendering), `handler`, `backends.ports`, stdlib/numpy | Optional vendors (`pymunk`, `imgui`, `imgui_bundle`, `OpenGL`), `backends.physics.*`, `services.imgui.*` |
+| `services` (excluding `services/imgui`) | Domain data, `raylib`, `handler`, `backends.ports`, stdlib/numpy | Optional vendors (`pymunk`, `imgui`, `imgui_bundle`, `OpenGL`), `backends.physics.pymunk.*` |
+| `backends.ports` | Backend-neutral physics/unit contracts (`IPhysics`, `BodyStateView`, `AreaStateView`, `IUnit`, `IServiceUnit`) | Concrete physics backends, `pymunk`, `raylib`, `imgui`, `OpenGL` |
 | `backends.physics.*` | `backends.ports`, domain types, physics vendor library (`pymunk`) | Hard domain dependency on concrete physics vendor |
-| `services.imgui` | Optional `imgui_bundle`, `OpenGL`, `raylib`/`pyray` | Eager import from `plyunit` or `plyunit.services.imgui` |
+| `services.imgui` | Optional `imgui_bundle`, `OpenGL`, `raylib` | Eager import from `plyunit` or `plyunit.services.imgui` |
 | `plyunit._bootstrap` | Concrete raylib services, `Canvas2D`/`UnifiedBufferBatch`, optional `Physics`/`ImGui`/`Audio` | Moving optional backend instantiation into eager root imports |
 | `plyunit.__init__` | Lazy export maps (`create_lazy_loader`) | Eagerly importing `pymunk`, `imgui_bundle`, or `OpenGL` on plain `import plyunit` |
 
@@ -77,7 +77,7 @@ directly via `staticmethod` bindings (`__slots__ = ()`).
 modules, non-optional services, and `backends.ports` never import optional
 vendors (`pymunk`, `imgui`, `imgui_bundle`, `OpenGL`) or concrete optional
 adapter paths (`backends.physics.*`, `services.imgui.*`), and that
-`backends.ports` stays free of `raylib`/`pyray`. The import checks cover
+`backends.ports` stays free of `raylib`. The import checks cover
 typing-only, relative, and literal dynamic imports.
 
 See [architecture-hexagonal-audit.md](architecture-hexagonal-audit.md) for the

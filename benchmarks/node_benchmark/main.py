@@ -10,7 +10,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import pyray as pr
+import raylib as rl
 
 import plyunit as pu
 from benchmarks.report_paths import (
@@ -19,6 +19,7 @@ from benchmarks.report_paths import (
     write_text_report,
 )
 from plyunit.core.components.builtin import SpriteRenderer
+from plyunit.utils.text import bstr
 
 if TYPE_CHECKING:
     from plyunit.handler import Texture2D
@@ -218,7 +219,9 @@ class NodeBenchmarkScene(pu.SceneUnit):
 
         if self.config.seed is not None:
             random.seed(self.config.seed)
-        self.texture = Texture2D.from_raw(pr.load_texture(self.config.texture_path))
+        self.texture = Texture2D.from_raw(
+            rl.LoadTexture(bstr(self.config.texture_path))
+        )
         if self.config.overlay:
             self._text = pu.Text()
         self.profile_enabled = self.config.profile_engine
@@ -239,7 +242,7 @@ class NodeBenchmarkScene(pu.SceneUnit):
 
     def on_unload(self) -> None:
         if self.texture is not None:
-            pr.unload_texture(self.texture.raw_texture)
+            rl.UnloadTexture(self.texture.raw_texture)
             self.texture = None
         gc.unfreeze()
 

@@ -9,13 +9,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
 
-import pyray as pr
+import raylib as rl
 
 from plyunit.core.schema_config import AudioConfig
 from plyunit.core.units.service_unit import ServiceUnit
 from plyunit.services.audio._types import VoiceId
 from plyunit.services.audio.spatial import compute_spatial
 from plyunit.utils.io import read_json
+from plyunit.utils.text import bstr
 
 if TYPE_CHECKING:
     from plyunit.core.app import App
@@ -30,7 +31,7 @@ __all__ = ["Audio"]
 class _Sound:
     """Own a sound's shared sample buffer and its loading defaults."""
 
-    raw: pr.Sound
+    raw: rl.Sound
     path: Path
     default_volume: float = 1.0
     group: str | None = None
@@ -42,7 +43,7 @@ class _Sound:
             return True
         if device_ready:
             try:
-                pr.unload_sound(self.raw)
+                rl.UnloadSound(self.raw)
             except Exception:
                 logger.warning("Failed to unload sound %s", self.path, exc_info=True)
                 return False
@@ -54,7 +55,7 @@ class _Sound:
 class _Music:
     """Own a music decoder and its stream-loading defaults."""
 
-    raw: pr.Music
+    raw: rl.Music
     path: Path
     default_volume: float = 1.0
     default_loop: bool = True
@@ -64,7 +65,7 @@ class _Music:
     def stop(self) -> None:
         """Stop a live stream without releasing its decoder."""
         try:
-            pr.stop_music_stream(self.raw)
+            rl.StopMusicStream(self.raw)
         except Exception:
             logger.debug("Failed to stop music %s", self.path, exc_info=True)
 
@@ -74,7 +75,7 @@ class _Music:
             return True
         if device_ready:
             try:
-                pr.unload_music_stream(self.raw)
+                rl.UnloadMusicStream(self.raw)
             except Exception:
                 logger.warning("Failed to unload music %s", self.path, exc_info=True)
                 return False
@@ -87,7 +88,7 @@ class _Voice:
     """Own an independent alias, never its source sound's shared samples."""
 
     voice_id: VoiceId
-    voice_raw: pr.Sound
+    voice_raw: rl.Sound
     sound_id: str
     instance_volume: float
     pitch: float
@@ -106,11 +107,11 @@ class _Voice:
             self._released = True
             return True
         try:
-            pr.stop_sound(self.voice_raw)
+            rl.StopSound(self.voice_raw)
         except Exception:
             logger.debug("Failed to stop voice %s", self.voice_id, exc_info=True)
         try:
-            pr.unload_sound_alias(self.voice_raw)
+            rl.UnloadSoundAlias(self.voice_raw)
         except Exception:
             logger.warning("Failed to unload voice %s", self.voice_id, exc_info=True)
             return False
@@ -165,7 +166,7 @@ def _native_pan(pan: float) -> float:
         The native stereo position for the installed raylib version.
     """
     # The native binding exports this constant but its stub omits it.
-    if int(pr.RAYLIB_VERSION_MAJOR) >= 6:  # pyrefly: ignore [missing-attribute]
+    if int(rl.RAYLIB_VERSION_MAJOR) >= 6:  # pyrefly: ignore [missing-attribute]
         return 2.0 * pan - 1.0
     return 1.0 - pan
 
@@ -272,7 +273,7 @@ class Audio(ServiceUnit):
         """Return whether this attached service has a live audio device."""
         if not self._active:
             return False
-        if pr.is_audio_device_ready():
+        if rl.IsAudioDeviceReady():
             return True
         self._active = False
         self._owns_device = False
@@ -297,15 +298,15 @@ class Audio(ServiceUnit):
             return
         self._app = app
         try:
-            if not pr.is_audio_device_ready():
+            if not rl.IsAudioDeviceReady():
                 self._owns_device = True
-                pr.init_audio_device()
-            self._active = bool(pr.is_audio_device_ready())
+                rl.InitAudioDevice()
+            self._active = bool(rl.IsAudioDeviceReady())
             if not self._active:
                 self._owns_device = False
                 logger.warning("Audio device is not ready after initialization")
                 return
-            pr.set_master_volume(self._master_volume)
+            rl.SetMasterVolume(self._master_volume)
             app.on_start_frame.connect(self._on_start_frame)
         except Exception:
             logger.exception("Audio device initialization failed")
@@ -313,8 +314,8 @@ class Audio(ServiceUnit):
                 app.on_start_frame.disconnect(self._on_start_frame)
             if self._owns_device:
                 with contextlib.suppress(Exception):
-                    if pr.is_audio_device_ready():
-                        pr.close_audio_device()
+                    if rl.IsAudioDeviceReady():
+                        rl.CloseAudioDevice()
             self._owns_device = False
             self._active = False
 
@@ -332,14 +333,14 @@ class Audio(ServiceUnit):
         try:
             self.clear_all()
         finally:
-            if self._owns_device and pr.is_audio_device_ready():
+            if self._owns_device and rl.IsAudioDeviceReady():
                 try:
-                    pr.close_audio_device()
+                    rl.CloseAudioDevice()
                 except Exception:
                     logger.exception("Audio device close failed")
             self._active = False
             self._owns_device = False
-            if not pr.is_audio_device_ready():
+            if not rl.IsAudioDeviceReady():
                 self.clear_all()
             self._app = None
 
@@ -349,8 +350,8 @@ class Audio(ServiceUnit):
             return
         entry = self._active_music_entry()
         if entry is not None and not self._music_paused:
-            pr.update_music_stream(entry.raw)
-            if not pr.is_music_stream_playing(entry.raw):
+            rl.UpdateMusicStream(entry.raw)
+            if not rl.IsMusicStreamPlaying(entry.raw):
                 self.stop_music()
         self._prune_finished_voices()
         self._refresh_tracked_voices()
@@ -420,7 +421,7 @@ class Audio(ServiceUnit):
         """
         self._master_volume = _clamp_volume(volume)
         if self.active:
-            pr.set_master_volume(self._master_volume)
+            rl.SetMasterVolume(self._master_volume)
 
     def set_sfx_volume(self, volume: float) -> None:
         """Set the SFX bus volume and re-apply it to all voices.
@@ -436,7 +437,7 @@ class Audio(ServiceUnit):
             if rec.tracked:
                 self._apply_spatial(rec)
             else:
-                pr.set_sound_volume(
+                rl.SetSoundVolume(
                     rec.voice_raw,
                     self._sfx_gain(rec.instance_volume, rec.attenuation),
                 )
@@ -479,7 +480,7 @@ class Audio(ServiceUnit):
             return
         entry = self._music.get(self._active_music_id)
         if entry is not None:
-            pr.set_music_volume(
+            rl.SetMusicVolume(
                 entry.raw, self._music_gain(self._active_music_instance_volume)
             )
 
@@ -600,8 +601,8 @@ class Audio(ServiceUnit):
         )
         rec.attenuation = att
         rec.pan = pan
-        pr.set_sound_volume(rec.voice_raw, self._sfx_gain(rec.instance_volume, att))
-        pr.set_sound_pan(rec.voice_raw, _native_pan(pan))
+        rl.SetSoundVolume(rec.voice_raw, self._sfx_gain(rec.instance_volume, att))
+        rl.SetSoundPan(rec.voice_raw, _native_pan(pan))
 
     def _refresh_tracked_voices(self) -> None:
         """Re-apply spatial attenuation + pan for all ``tracked`` voices."""
@@ -611,8 +612,6 @@ class Audio(ServiceUnit):
         for rec in self._voices.values():
             if rec.tracked:
                 self._apply_spatial(rec)
-
-    # --- load / unload -----------------------------------------------------
 
     def load_sound(
         self,
@@ -642,10 +641,10 @@ class Audio(ServiceUnit):
         if not resolved.is_file():
             raise FileNotFoundError(f"Sound file not found: {resolved}")
         default_volume = _finite_float(default_volume, "default_volume")
-        raw = pr.load_sound(str(resolved))
+        raw = rl.LoadSound(bstr(str(resolved)))
         owner = _Sound(raw, resolved, default_volume, group)
         try:
-            if not pr.is_sound_valid(raw):
+            if not rl.IsSoundValid(raw):
                 raise RuntimeError(f"Failed to load sound: {resolved}")
         except BaseException:
             self._release_or_defer(owner)
@@ -689,10 +688,10 @@ class Audio(ServiceUnit):
         if not resolved.is_file():
             raise FileNotFoundError(f"Music file not found: {resolved}")
         default_volume = _finite_float(default_volume, "default_volume")
-        raw = pr.load_music_stream(str(resolved))
+        raw = rl.LoadMusicStream(bstr(str(resolved)))
         owner = _Music(raw, resolved, default_volume, default_loop, group)
         try:
-            if not pr.is_music_valid(raw):
+            if not rl.IsMusicValid(raw):
                 raise RuntimeError(f"Failed to load music: {resolved}")
         except BaseException:
             self._release_or_defer(owner)
@@ -947,7 +946,7 @@ class Audio(ServiceUnit):
 
     def _start_voice(
         self, entry: _Sound, sound_id: str, volume: float, pitch: float, pan: float
-    ) -> pr.Sound:
+    ) -> rl.Sound:
         """Start a raylib sound alias so one sound can overlap itself.
 
         Args:
@@ -960,15 +959,15 @@ class Audio(ServiceUnit):
         Returns:
             The raylib sound alias playing as the voice.
         """
-        voice = pr.load_sound_alias(entry.raw)
+        voice = rl.LoadSoundAlias(entry.raw)
         owner = _Voice(VoiceId(0), voice, sound_id, volume, pitch, pan)
         try:
-            if not pr.is_sound_valid(voice):
+            if not rl.IsSoundValid(voice):
                 raise RuntimeError("Failed to create sound alias")
-            pr.set_sound_volume(voice, volume)
-            pr.set_sound_pitch(voice, pitch)
-            pr.set_sound_pan(voice, _native_pan(pan))
-            pr.play_sound(voice)
+            rl.SetSoundVolume(voice, volume)
+            rl.SetSoundPitch(voice, pitch)
+            rl.SetSoundPan(voice, _native_pan(pan))
+            rl.PlaySound(voice)
         except BaseException:
             if not owner.release(device_ready=self.active):
                 # Failed startup aliases must still keep their samples alive.
@@ -1013,7 +1012,7 @@ class Audio(ServiceUnit):
         rec = self._voices.get(voice_id)
         if rec is None or not self.active:
             return False
-        return bool(pr.is_sound_playing(rec.voice_raw))
+        return bool(rl.IsSoundPlaying(rec.voice_raw))
 
     def set_voice_position(self, voice_id: VoiceId, x: float, y: float) -> None:
         """Update the world position of a ``tracked`` voice (re-applies spatial).
@@ -1033,7 +1032,7 @@ class Audio(ServiceUnit):
 
     def _register_voice(
         self,
-        voice_raw: pr.Sound,
+        voice_raw: rl.Sound,
         *,
         sound_id: str,
         instance_volume: float,
@@ -1092,7 +1091,7 @@ class Audio(ServiceUnit):
         finished = [
             vid
             for vid, rec in self._voices.items()
-            if not pr.is_sound_playing(rec.voice_raw)
+            if not rl.IsSoundPlaying(rec.voice_raw)
         ]
         for vid in finished:
             self.stop_voice(vid)
@@ -1131,8 +1130,8 @@ class Audio(ServiceUnit):
             self.stop_music()
         try:
             entry.raw.looping = entry.default_loop if loop is None else loop
-            pr.set_music_volume(entry.raw, self._music_gain(inst))
-            pr.play_music_stream(entry.raw)
+            rl.SetMusicVolume(entry.raw, self._music_gain(inst))
+            rl.PlayMusicStream(entry.raw)
         except BaseException:
             entry.stop()
             raise
@@ -1164,14 +1163,14 @@ class Audio(ServiceUnit):
         """Pause the active music stream (no-op if there is none)."""
         entry = self._active_music_entry()
         if entry is not None and self.active and not self._music_paused:
-            pr.pause_music_stream(entry.raw)
+            rl.PauseMusicStream(entry.raw)
             self._music_paused = True
 
     def resume_music(self) -> None:
         """Resume the active music stream (no-op if there is none)."""
         entry = self._active_music_entry()
         if entry is not None and self.active and self._music_paused:
-            pr.resume_music_stream(entry.raw)
+            rl.ResumeMusicStream(entry.raw)
             self._music_paused = False
 
     def is_music_playing(self) -> bool:
@@ -1181,7 +1180,7 @@ class Audio(ServiceUnit):
             self.active
             and entry is not None
             and not self._music_paused
-            and bool(pr.is_music_stream_playing(entry.raw))
+            and bool(rl.IsMusicStreamPlaying(entry.raw))
         )
 
     @property

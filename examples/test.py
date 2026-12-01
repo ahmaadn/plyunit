@@ -1,4 +1,4 @@
-"""Service layar raylib (pyray) dalam satu file. Butuh raylib >= 5.0.
+"""Service layar raylib dalam satu file. Butuh raylib >= 5.0.
 
 Isi (berurutan):
     1. Tata letak murni  : DisplayMode, ScaleMode, Size, Viewport, compute_viewport
@@ -23,7 +23,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from enum import Enum, auto
 
-import pyray as rl
+import raylib as rl
 
 logger = logging.getLogger(__name__)
 
@@ -152,7 +152,7 @@ class FixedTimestep:
 
     Contoh:
         stepper = FixedTimestep()
-        for _ in range(stepper.advance(rl.get_frame_time())):
+        for _ in range(stepper.advance(rl.GetFrameTime())):
             update(stepper.step)
     """
 
@@ -236,21 +236,21 @@ class DisplayService:
         flags = rl.FLAG_WINDOW_RESIZABLE
         if s.vsync:
             flags |= rl.FLAG_VSYNC_HINT
-        rl.set_config_flags(flags)
-        rl.init_window(s.window_size.width, s.window_size.height, title)
-        rl.set_window_min_size(s.min_window_size.width, s.min_window_size.height)
+        rl.SetConfigFlags(flags)
+        rl.InitWindow(s.window_size.width, s.window_size.height, title.encode("utf-8"))
+        rl.SetWindowMinSize(s.min_window_size.width, s.min_window_size.height)
         if (
             not s.vsync
         ):  # vsync + target fps yang berbeda dari refresh rate memicu judder
-            rl.set_target_fps(s.target_fps)
+            rl.SetTargetFPS(s.target_fps)
         self._refresh_layout(force=True)
         self.set_display_mode(s.display_mode)
 
     def close(self) -> None:
         if self._target is not None:
-            rl.unload_render_texture(self._target)
+            rl.UnloadRenderTexture(self._target)
             self._target = None
-        rl.close_window()
+        rl.CloseWindow()
 
     # ---- perintah publik ----------------------------------------------------
     def update(self) -> None:
@@ -286,7 +286,7 @@ class DisplayService:
         """Ubah ukuran window. Di mode non-windowed, disimpan untuk nanti."""
         self._windowed_size = size
         if self._mode is DisplayMode.WINDOWED:
-            rl.set_window_size(size.width, size.height)
+            rl.SetWindowSize(size.width, size.height)
             self._center_window()
         self._refresh_layout()
 
@@ -296,23 +296,24 @@ class DisplayService:
 
     # ---- menggambar ---------------------------------------------------------
     def begin_frame(self) -> None:
-        rl.begin_texture_mode(self._require_target())
+        rl.BeginTextureMode(self._require_target())
 
     def end_frame(self) -> None:
         """Akhiri kanvas virtual lalu gambar ke window sesuai viewport."""
         target = self._require_target()
-        rl.end_texture_mode()
+        rl.EndTextureMode()
         vp = self._viewport
-        source = rl.Rectangle(
-            0, 0, self._virtual.width, -self._virtual.height
+        source = (
+            0.0,
+            0.0,
+            float(self._virtual.width),
+            float(-self._virtual.height),
         )  # RT terbalik
-        dest = rl.Rectangle(vp.x, vp.y, vp.width, vp.height)
-        rl.begin_drawing()
-        rl.clear_background(rl.BLACK)
-        rl.draw_texture_pro(
-            target.texture, source, dest, rl.Vector2(0, 0), 0.0, rl.WHITE
-        )
-        rl.end_drawing()
+        dest = (vp.x, vp.y, vp.width, vp.height)
+        rl.BeginDrawing()
+        rl.ClearBackground(rl.BLACK)
+        rl.DrawTexturePro(target.texture, source, dest, (0.0, 0.0), 0.0, rl.WHITE)
+        rl.EndDrawing()
 
     # ---- internal -----------------------------------------------------------
     def _require_target(self) -> rl.RenderTexture:
@@ -322,32 +323,32 @@ class DisplayService:
 
     def _leave_mode(self, previous: DisplayMode) -> None:
         if previous is DisplayMode.FULLSCREEN:
-            rl.toggle_fullscreen()
+            rl.ToggleFullscreen()
         elif previous is DisplayMode.BORDERLESS:
-            rl.toggle_borderless_windowed()
+            rl.ToggleBorderlessWindowed()
 
     def _enter_mode(self, mode: DisplayMode) -> None:
         if mode is DisplayMode.WINDOWED:
-            rl.set_window_size(self._windowed_size.width, self._windowed_size.height)
+            rl.SetWindowSize(self._windowed_size.width, self._windowed_size.height)
             self._center_window()
         elif mode is DisplayMode.BORDERLESS:
-            rl.toggle_borderless_windowed()
+            rl.ToggleBorderlessWindowed()
         else:
-            monitor = rl.get_current_monitor()
-            rl.set_window_size(
-                rl.get_monitor_width(monitor), rl.get_monitor_height(monitor)
+            monitor = rl.GetCurrentMonitor()
+            rl.SetWindowSize(
+                rl.GetMonitorWidth(monitor), rl.GetMonitorHeight(monitor)
             )
-            rl.toggle_fullscreen()
+            rl.ToggleFullscreen()
 
     def _center_window(self) -> None:
-        monitor = rl.get_current_monitor()
-        origin = rl.get_monitor_position(monitor)
-        x = origin.x + (rl.get_monitor_width(monitor) - rl.get_screen_width()) // 2
-        y = origin.y + (rl.get_monitor_height(monitor) - rl.get_screen_height()) // 2
-        rl.set_window_position(int(x), int(max(y, 0)))
+        monitor = rl.GetCurrentMonitor()
+        origin = rl.GetMonitorPosition(monitor)
+        x = origin.x + (rl.GetMonitorWidth(monitor) - rl.GetScreenWidth()) // 2
+        y = origin.y + (rl.GetMonitorHeight(monitor) - rl.GetScreenHeight()) // 2
+        rl.SetWindowPosition(int(x), int(max(y, 0)))
 
     def _refresh_layout(self, force: bool = False) -> None:
-        width, height = rl.get_screen_width(), rl.get_screen_height()
+        width, height = rl.GetScreenWidth(), rl.GetScreenHeight()
         if width <= 0 or height <= 0:  # window sedang minimize
             return
         size = Size(width, height)
@@ -371,19 +372,19 @@ class DisplayService:
 
     def _rebuild_target(self) -> None:
         if self._target is not None:
-            rl.unload_render_texture(self._target)
-        self._target = rl.load_render_texture(self._virtual.width, self._virtual.height)
+            rl.UnloadRenderTexture(self._target)
+        self._target = rl.LoadRenderTexture(self._virtual.width, self._virtual.height)
 
     def _apply_texture_filter(self) -> None:
         crisp = self._scale_mode in (ScaleMode.INTEGER, ScaleMode.EXPAND)
         mode = rl.TEXTURE_FILTER_POINT if crisp else rl.TEXTURE_FILTER_BILINEAR
-        rl.set_texture_filter(self._require_target().texture, mode)
+        rl.SetTextureFilter(self._require_target().texture, mode)
 
     def _apply_mouse_mapping(self) -> None:
         """Agar get_mouse_position() mengembalikan koordinat kanvas virtual."""
         vp = self._viewport
-        rl.set_mouse_offset(-int(vp.x), -int(vp.y))
-        rl.set_mouse_scale(1.0 / vp.scale_x, 1.0 / vp.scale_y)
+        rl.SetMouseOffset(-int(vp.x), -int(vp.y))
+        rl.SetMouseScale(1.0 / vp.scale_x, 1.0 / vp.scale_y)
 
 
 # =============================================================================
@@ -583,26 +584,26 @@ class GameState:
 
 
 def handle_hotkeys(display: DisplayService) -> None:
-    if rl.is_key_pressed(rl.KEY_F11):
+    if rl.IsKeyPressed(rl.KEY_F11):
         display.toggle_borderless()
-    if rl.is_key_pressed(rl.KEY_F10):
+    if rl.IsKeyPressed(rl.KEY_F10):
         display.toggle_fullscreen()
     for key, mode in SCALE_KEYS.items():
-        if rl.is_key_pressed(key):
+        if rl.IsKeyPressed(key):
             display.set_scale_mode(mode)
     for key, size in SIZE_KEYS.items():
-        if rl.is_key_pressed(key):
+        if rl.IsKeyPressed(key):
             display.set_window_size(size)
 
 
 def read_direction() -> rl.Vector2:
-    dx = int(rl.is_key_down(rl.KEY_RIGHT) or rl.is_key_down(rl.KEY_D)) - int(
-        rl.is_key_down(rl.KEY_LEFT) or rl.is_key_down(rl.KEY_A)
+    dx = int(rl.IsKeyDown(rl.KEY_RIGHT) or rl.IsKeyDown(rl.KEY_D)) - int(
+        rl.IsKeyDown(rl.KEY_LEFT) or rl.IsKeyDown(rl.KEY_A)
     )
-    dy = int(rl.is_key_down(rl.KEY_DOWN) or rl.is_key_down(rl.KEY_S)) - int(
-        rl.is_key_down(rl.KEY_UP) or rl.is_key_down(rl.KEY_W)
+    dy = int(rl.IsKeyDown(rl.KEY_DOWN) or rl.IsKeyDown(rl.KEY_S)) - int(
+        rl.IsKeyDown(rl.KEY_UP) or rl.IsKeyDown(rl.KEY_W)
     )
-    return rl.Vector2(dx, dy)
+    return rl.ffi.new("Vector2 *", (float(dx), float(dy)))[0]
 
 
 def move_player(
@@ -616,7 +617,7 @@ def move_player(
         max(position.y + direction.y * PLAYER_SPEED * delta, 0),
         WORLD_SIZE - PLAYER_SIZE,
     )
-    return rl.Vector2(x, y)
+    return rl.ffi.new("Vector2 *", (float(x), float(y)))[0]
 
 
 def snap(value: float) -> int:
@@ -630,19 +631,20 @@ def build_camera(virtual: Size, player: rl.Vector2) -> rl.Camera2D:
     Target dan offset dibulatkan ke integer: player tetap diam di tengah layar
     dan dunia bergeser dalam kelipatan piksel utuh (tidak ada 'lompat 1 piksel').
     """
-    center = rl.Vector2(
-        snap(player.x) + PLAYER_SIZE // 2, snap(player.y) + PLAYER_SIZE // 2
+    center = (
+        float(snap(player.x) + PLAYER_SIZE // 2),
+        float(snap(player.y) + PLAYER_SIZE // 2),
     )
-    offset = rl.Vector2(virtual.width // 2, virtual.height // 2)
-    return rl.Camera2D(offset, center, 0.0, 1.0)
+    offset = (float(virtual.width // 2), float(virtual.height // 2))
+    return rl.ffi.new("Camera2D *", (offset, center, 0.0, 1.0))[0]
 
 
 def draw_world(player: rl.Vector2) -> None:
     for i in range(0, WORLD_SIZE + 1, GRID_STEP):
-        rl.draw_line(i, 0, i, WORLD_SIZE, rl.LIGHTGRAY)
-        rl.draw_line(0, i, WORLD_SIZE, i, rl.LIGHTGRAY)
-    rl.draw_rectangle_lines(0, 0, WORLD_SIZE, WORLD_SIZE, rl.RED)
-    rl.draw_rectangle(snap(player.x), snap(player.y), PLAYER_SIZE, PLAYER_SIZE, rl.BLUE)
+        rl.DrawLine(i, 0, i, WORLD_SIZE, rl.LIGHTGRAY)
+        rl.DrawLine(0, i, WORLD_SIZE, i, rl.LIGHTGRAY)
+    rl.DrawRectangleLines(0, 0, WORLD_SIZE, WORLD_SIZE, rl.RED)
+    rl.DrawRectangle(snap(player.x), snap(player.y), PLAYER_SIZE, PLAYER_SIZE, rl.BLUE)
 
 
 def draw_hud(display: DisplayService, raw_delta: float) -> None:
@@ -654,21 +656,21 @@ def draw_hud(display: DisplayService, raw_delta: float) -> None:
         f"Raw dt  : {raw_delta * 1000:.1f} ms (dipakai: {clamp_delta(raw_delta) * 1000:.1f} ms)",
     ]
     for index, line in enumerate(lines):
-        rl.draw_text(line, 10, 10 + index * 22, 20, rl.DARKGRAY)
+        rl.DrawText(line.encode("utf-8"), 10, 10 + index * 22, 20, rl.DARKGRAY)
 
 
 def run_frame(display: DisplayService, state: GameState) -> None:
     """Satu frame penuh. Dipanggil dari loop utama DAN dari hook loop modal."""
-    raw_delta = rl.get_frame_time()
+    raw_delta = rl.GetFrameTime()
     display.update()
     handle_hotkeys(display)
     state.player = move_player(state.player, read_direction(), clamp_delta(raw_delta))
 
     display.begin_frame()
-    rl.clear_background(rl.RAYWHITE)
-    rl.begin_mode_2d(build_camera(display.virtual_size, state.player))
+    rl.ClearBackground(rl.RAYWHITE)
+    rl.BeginMode2D(build_camera(display.virtual_size, state.player))
     draw_world(state.player)
-    rl.end_mode_2d()
+    rl.EndMode2D()
     draw_hud(display, raw_delta)
     display.end_frame()
 
@@ -680,17 +682,17 @@ def install_modal_hook(
     if sys.platform != "win32" or NO_MODAL_HOOK_FLAG in sys.argv:
         return None
     hook = Win32ModalHook(lambda: run_frame(display, state))
-    hook.install(int(rl.ffi.cast("uintptr_t", rl.get_window_handle())))
+    hook.install(int(rl.ffi.cast("uintptr_t", rl.GetWindowHandle())))
     return hook
 
 
 def main() -> None:
     display = DisplayService(DisplaySettings())
     display.open("Display Service Demo")
-    state = GameState(rl.Vector2(WORLD_SIZE / 2, WORLD_SIZE / 2))
+    state = GameState(rl.ffi.new("Vector2 *", (WORLD_SIZE / 2, WORLD_SIZE / 2))[0])
     hook = install_modal_hook(display, state)
     try:
-        while not rl.window_should_close():
+        while not rl.WindowShouldClose():
             run_frame(display, state)
     finally:
         if hook is not None:

@@ -81,7 +81,7 @@ uv sync --reinstall-package plyunit-native
 
 ## API native
 
-- `set_rlgl(dict)` — pointer rlgl dari proses pyray
+- `set_rlgl(dict)` — pointer rlgl dari proses raylib
 - `ubr_init(max_sprites)`
 - `ubr_submit_frame(pos, size, origin, rot, rgba, uv, starts, counts, tex, n, n_runs)`
 - `ubr_shutdown()`

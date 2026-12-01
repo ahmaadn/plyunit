@@ -48,7 +48,7 @@ def test_update_map_failure(monkeypatch: pytest.MonkeyPatch) -> None:
 
     def fake_get(name: str, signature: str):
         if name == "glMapBuffer":
-            return lambda *a: stream_mod.pr.ffi.NULL
+            return lambda *a: stream_mod.rl.ffi.NULL
         return lambda *a: None
 
     monkeypatch.setattr(stream_mod, "get_gl_func", fake_get)
@@ -82,7 +82,7 @@ def test_update_success_swaps_pbo(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(stream_mod, "get_gl_func", fake_get)
     monkeypatch.setattr(stream_mod, "flush_render_batch", lambda: None)
     monkeypatch.setattr(
-        stream_mod.pr,
+        stream_mod.rl,
         "ffi",
         SimpleNamespace(
             NULL=None,
@@ -119,14 +119,14 @@ def test_destroy_marks_dead(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(stream_mod, "get_gl_func", fake_get)
     monkeypatch.setattr(stream_mod, "flush_render_batch", lambda: None)
     monkeypatch.setattr(
-        stream_mod.pr,
+        stream_mod.rl,
         "ffi",
         SimpleNamespace(new=lambda *a, **k: [0, 0]),
         raising=False,
     )
     monkeypatch.setattr(
-        stream_mod.pr,
-        "unload_texture",
+        stream_mod.rl,
+        "UnloadTexture",
         lambda t: unloaded.append(t),
         raising=False,
     )
@@ -149,10 +149,10 @@ def test_init_streaming_idempotent(monkeypatch: pytest.MonkeyPatch) -> None:
 
     fake_addr = object()
     monkeypatch.setattr(
-        gl_ffi.pr, "rl_get_proc_address", lambda name: fake_addr, raising=False
+        gl_ffi.rl, "rlGetProcAddress", lambda name: fake_addr, raising=False
     )
     monkeypatch.setattr(
-        gl_ffi.pr,
+        gl_ffi.rl,
         "ffi",
         SimpleNamespace(NULL=None, cast=lambda signature, addr: 1234 if signature == "uintptr_t" else lambda *a, **k: None),
         raising=False,

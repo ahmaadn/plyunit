@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import pyray as pr
+import raylib as rl
 
 import plyunit as pu
 from plyunit import Canvas2D, ShaderUniform
@@ -83,11 +83,11 @@ class ShaderSprite(pu.NodeUnit):
         shaders: Shaders = self.one("@Shaders")
         self.shaders = shaders
 
-        image = Image(pr.gen_image_checked(200, 200, 25, 25, pr.WHITE, pr.DARKGRAY))
+        image = Image(rl.GenImageChecked(200, 200, 25, 25, rl.WHITE, rl.DARKGRAY))
         try:
-            self.tex = Texture2D.from_raw(pr.load_texture_from_image(image.raw_image))
+            self.tex = Texture2D.from_raw(rl.LoadTextureFromImage(image.raw_image))
         finally:
-            pr.unload_image(image.raw_image)
+            rl.UnloadImage(image.raw_image)
 
         if self.use_shader:
             self.shader_handle = shaders.load_from_memory(VS_CODE, FS_CODE)
@@ -119,7 +119,7 @@ class ShaderSprite(pu.NodeUnit):
     def on_exit_tree(self) -> None:
         """Release node-owned GPU resources when the scene removes this node."""
         if self.tex is not None:
-            pr.unload_texture(self.tex.raw_texture)
+            rl.UnloadTexture(self.tex.raw_texture)
             self.tex = None
         if self.shaders is not None and self.shader_handle is not None:
             self.set_shader(None)

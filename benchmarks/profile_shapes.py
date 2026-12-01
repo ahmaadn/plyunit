@@ -17,7 +17,7 @@ import time
 from io import StringIO
 
 import numpy as np
-import pyray as pr
+import raylib as rl
 
 import plyunit as pu
 from plyunit.rendering import Layer
@@ -29,8 +29,8 @@ MEASURE_FRAMES = 300
 
 def setup_app():
     """Minimal app setup for profiling."""
-    pr.init_window(1280, 720, "Profile Shapes")
-    pr.set_target_fps(0)  # Uncapped
+    rl.InitWindow(1280, 720, b"Profile Shapes")
+    rl.SetTargetFPS(0)  # Uncapped
 
     try:
         canvas = pu.Canvas2D()
@@ -38,7 +38,7 @@ def setup_app():
         renderer = pu.Renderer(canvas=canvas, ubr=ubr, max_sprites=4096)
         renderer.init()
     except BaseException:
-        pr.close_window()
+        rl.CloseWindow()
         raise
     return renderer
 
@@ -48,7 +48,7 @@ def teardown_app(renderer: pu.Renderer) -> None:
     try:
         renderer.shutdown()
     finally:
-        pr.close_window()
+        rl.CloseWindow()
 
 
 def generate_test_data(n: int):
@@ -84,20 +84,20 @@ def bench_gpu_only(data, renderer):
 
     # Warmup
     for _ in range(WARMUP_FRAMES):
-        pr.begin_drawing()
-        pr.clear_background(pr.RAYWHITE)
+        rl.BeginDrawing()
+        rl.ClearBackground(rl.RAYWHITE)
         for i in range(SHAPES):
-            pr.draw_triangle(v1_list[i], v2_list[i], v3_list[i], col_list[i])
-        pr.end_drawing()
+            rl.DrawTriangle(v1_list[i], v2_list[i], v3_list[i], col_list[i])
+        rl.EndDrawing()
 
     # Measure
     start = time.perf_counter()
     for _ in range(MEASURE_FRAMES):
-        pr.begin_drawing()
-        pr.clear_background(pr.RAYWHITE)
+        rl.BeginDrawing()
+        rl.ClearBackground(rl.RAYWHITE)
         for i in range(SHAPES):
-            pr.draw_triangle(v1_list[i], v2_list[i], v3_list[i], col_list[i])
-        pr.end_drawing()
+            rl.DrawTriangle(v1_list[i], v2_list[i], v3_list[i], col_list[i])
+        rl.EndDrawing()
     elapsed = time.perf_counter() - start
 
     avg_fps = MEASURE_FRAMES / elapsed
@@ -123,7 +123,7 @@ def bench_cpu_only(data, renderer):
             to_vec2(data["v2"][i])
             to_vec2(data["v3"][i])
             to_color(data["rgba"][i])
-            # Intentionally skip pr.draw_triangle
+            # Intentionally skip rl.DrawTriangle
 
     # Measure
     start = time.perf_counter()
@@ -151,8 +151,8 @@ def bench_full_pipeline(data, renderer):
 
     # Warmup
     for _ in range(WARMUP_FRAMES):
-        pr.begin_drawing()
-        pr.clear_background(pr.RAYWHITE)
+        rl.BeginDrawing()
+        rl.ClearBackground(rl.RAYWHITE)
         for i in range(SHAPES):
             renderer.render_triangle(
                 z=0,
@@ -163,13 +163,13 @@ def bench_full_pipeline(data, renderer):
                 color=data["rgba"][i],
             )
         renderer.flush_all()
-        pr.end_drawing()
+        rl.EndDrawing()
 
     # Measure
     start = time.perf_counter()
     for _ in range(MEASURE_FRAMES):
-        pr.begin_drawing()
-        pr.clear_background(pr.RAYWHITE)
+        rl.BeginDrawing()
+        rl.ClearBackground(rl.RAYWHITE)
         for i in range(SHAPES):
             renderer.render_triangle(
                 z=0,
@@ -180,7 +180,7 @@ def bench_full_pipeline(data, renderer):
                 color=data["rgba"][i],
             )
         renderer.flush_all()
-        pr.end_drawing()
+        rl.EndDrawing()
     elapsed = time.perf_counter() - start
 
     avg_fps = MEASURE_FRAMES / elapsed
@@ -199,8 +199,8 @@ def run_cprofile_full(data, renderer):
 
     profiler.enable()
     for _ in range(100):  # Shorter for profiling
-        pr.begin_drawing()
-        pr.clear_background(pr.RAYWHITE)
+        rl.BeginDrawing()
+        rl.ClearBackground(rl.RAYWHITE)
         for i in range(SHAPES):
             renderer.render_triangle(
                 z=0,
@@ -211,7 +211,7 @@ def run_cprofile_full(data, renderer):
                 color=data["rgba"][i],
             )
         renderer.flush_all()
-        pr.end_drawing()
+        rl.EndDrawing()
     profiler.disable()
 
     # Extract stats

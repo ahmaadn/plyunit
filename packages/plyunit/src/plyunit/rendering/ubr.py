@@ -15,7 +15,6 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, cast
 
 import numpy as np
-import pyray as pr
 import raylib as rl
 
 from plyunit._constants import MAX_SPRITES
@@ -188,7 +187,7 @@ def _resolve_shader_state() -> _ShaderState:
     """Resolve default shader id and uniform locations (needs a GL context)."""
     shader_id = int(rl.rlGetShaderIdDefault())
     locs = [
-        int(v) for v in pr.ffi.unpack(rl.rlGetShaderLocsDefault(), _SHADER_LOC_COUNT)
+        int(v) for v in rl.ffi.unpack(rl.rlGetShaderLocsDefault(), _SHADER_LOC_COUNT)
     ]
     return _ShaderState(
         shader_id=shader_id,

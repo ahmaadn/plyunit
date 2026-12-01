@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 
-import pyray as pr
+import raylib as rl
 
 from plyunit.core.units.service_unit import ServiceUnit
 
@@ -80,10 +80,10 @@ class Touch(ServiceUnit):
                 used directly; raylib polling is frame-based.
         """
         self._prev_down = self._down
-        self.count = pr.get_touch_point_count()
+        self.count = rl.GetTouchPointCount()
         self._down = self.count > 0
         if self._down:
-            pos = pr.get_touch_position(0)
+            pos = rl.GetTouchPosition(0)
             self.position = (pos.x, pos.y)
 
         # Idle frames (no touch now or before) can never fire an event,

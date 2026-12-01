@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Self, cast
 
 import numpy as np
-import pyray as pr
+import raylib as rl
 
 from plyunit.core.types import ColorType
 from plyunit.core.units.service_unit import ServiceUnit
@@ -28,6 +28,7 @@ from plyunit.services.text.shape import (
     validate_font_size,
 )
 from plyunit.utils.io import read_json
+from plyunit.utils.text import bstr
 
 if TYPE_CHECKING:
     from plyunit.core.app import App
@@ -46,7 +47,7 @@ type Quad = tuple[
 ]  # (offset_xy, size_wh, uv_rect)
 
 
-def _font_is_valid(font: pr.Font | None) -> bool:
+def _font_is_valid(font: rl.Font | None) -> bool:
     """Check the metrics and atlas needed for safe glyph access."""
     return bool(
         font is not None
@@ -55,7 +56,7 @@ def _font_is_valid(font: pr.Font | None) -> bool:
         and font.texture.id > 0
         and font.texture.width > 0
         and font.texture.height > 0
-        and pr.is_font_valid(font)
+        and rl.IsFontValid(font)
     )
 
 
@@ -82,12 +83,12 @@ def _to_array(rows: Sequence[Sequence[float]], columns: int) -> np.ndarray:
     return array
 
 
-def _glyph_index(font: pr.Font, ch: str, glyph_index_cache: dict[int, int]) -> int:
+def _glyph_index(font: rl.Font, ch: str, glyph_index_cache: dict[int, int]) -> int:
     """Look up a glyph index through the per-font cache."""
     codepoint = ord(ch)
     glyph_idx = glyph_index_cache.get(codepoint)
     if glyph_idx is None:
-        glyph_idx = int(pr.get_glyph_index(font, codepoint))
+        glyph_idx = int(rl.GetGlyphIndex(font, codepoint))
         glyph_index_cache[codepoint] = glyph_idx
     if not 0 <= glyph_idx < int(font.glyphCount):
         glyph_index_cache.pop(codepoint, None)
@@ -96,7 +97,7 @@ def _glyph_index(font: pr.Font, ch: str, glyph_index_cache: dict[int, int]) -> i
 
 
 def _glyph_quad(
-    font: pr.Font, glyph_idx: int, pen: tuple[float, float], scale: float
+    font: rl.Font, glyph_idx: int, pen: tuple[float, float], scale: float
 ) -> Quad:
     """Compute offset, size and UV rect of one glyph at the pen position."""
     rec = font.recs[glyph_idx]
@@ -118,7 +119,7 @@ def _glyph_quad(
     return offset, size, uv
 
 
-def _glyph_advance(font: pr.Font, glyph_idx: int, scale: float) -> float:
+def _glyph_advance(font: rl.Font, glyph_idx: int, scale: float) -> float:
     """Horizontal pen advance of a glyph (falls back to its rect width)."""
     glyph = font.glyphs[glyph_idx]
     advance = glyph.advanceX if glyph.advanceX != 0 else font.recs[glyph_idx].width
@@ -185,19 +186,19 @@ def shape_glyphs(
     )
 
 
-def _load_font_resource(path: str, color_key: ColorType, first_char: int) -> pr.Font:
+def _load_font_resource(path: str, color_key: ColorType, first_char: int) -> rl.Font:
     """Load a font, releasing bitmap-image memory even if font creation fails."""
+    encoded_path = bstr(path)
     if Path(path).suffix.lower() != _PNG_SUFFIX:
-        return pr.load_font(path)
+        return rl.LoadFont(encoded_path)
 
-    key = pr.Color(*color_key)
-    font_image = Image(pr.load_image(path))
+    font_image = Image(rl.LoadImage(encoded_path))
     try:
-        if not pr.is_image_valid(font_image.raw_image):
+        if not rl.IsImageValid(font_image.raw_image):
             raise OSError(f"failed to load bitmap font image {path!r}")
-        return pr.load_font_from_image(font_image.raw_image, key, first_char)
+        return rl.LoadFontFromImage(font_image.raw_image, color_key, first_char)
     finally:
-        pr.unload_image(font_image.raw_image)
+        rl.UnloadImage(font_image.raw_image)
 
 
 class Text(ServiceUnit):
@@ -307,7 +308,7 @@ class Text(ServiceUnit):
             return self._default_font()
 
         raw = _load_font_resource(str(path), color_key, first_char)
-        default = pr.get_font_default()
+        default = rl.GetFontDefault()
         if int(default.texture.id) > 0 and int(raw.texture.id) == int(
             default.texture.id
         ):
@@ -316,16 +317,16 @@ class Text(ServiceUnit):
                 "raylib returned the default font"
             )
         if not _font_is_valid(raw):
-            pr.unload_font(raw)
+            rl.UnloadFont(raw)
             raise OSError(f"failed to load font {name!r} from {str(path)!r}")
 
         try:
             font = self._wrap_font(name, raw)
             previous = self._fonts.get(name)
             if previous is not None and previous.raw_font is not None:
-                pr.unload_font(previous.raw_font)
+                rl.UnloadFont(previous.raw_font)
         except BaseException:
-            pr.unload_font(raw)
+            rl.UnloadFont(raw)
             raise
 
         if previous is not None:
@@ -351,7 +352,7 @@ class Text(ServiceUnit):
         """
         return self._resolve(name)[1]
 
-    def _wrap_font(self, name: str, raw: pr.Font) -> Font:
+    def _wrap_font(self, name: str, raw: rl.Font) -> Font:
         """Create a handle with a unique logical identity for its borrowed atlas."""
         self._font_generation += 1
         return Font.from_raw(
@@ -363,7 +364,7 @@ class Text(ServiceUnit):
         """Release owned fonts and caches after queued text has been rendered.
 
         Every font is attempted. Failed unloads remain tracked for retry; the
-        built-in default is only forgotten, never passed to ``unload_font``.
+        built-in default is only forgotten, never passed to ``UnloadFont``.
         """
         self._glyph_index_caches.clear()
         self._shape_cache.clear()
@@ -371,7 +372,7 @@ class Text(ServiceUnit):
         for name, font in list(self._fonts.items()):
             try:
                 if name != RESERVED_FONT_NAME and font.raw_font is not None:
-                    pr.unload_font(font.raw_font)
+                    rl.UnloadFont(font.raw_font)
             except Exception as exc:
                 errors.append(exc)
                 continue
@@ -395,7 +396,7 @@ class Text(ServiceUnit):
                 font.raw_font = None
                 font._valid = False
                 del self._fonts[RESERVED_FONT_NAME]
-            raw = pr.get_font_default()
+            raw = rl.GetFontDefault()
             if not _font_is_valid(raw):
                 raise RuntimeError(
                     "raylib default font is unavailable; initialize the window first"

@@ -22,11 +22,11 @@ letak layer `common` / `engine` / `api` lama tidak lagi digunakan.
 
 | Boundary | Boleh bergantung pada | Tidak boleh bergantung pada |
 | --- | --- | --- |
-| `core`, `events`, `rendering`, `tilemap`, `utils` | Modul domain, `raylib`/`pyray` (di rendering), `handler`, `backends.ports`, stdlib/numpy | Vendor opsional (`pymunk`, `imgui`, `imgui_bundle`, `OpenGL`), `backends.physics.*`, `services.imgui.*` |
-| `services` (selain `services/imgui`) | Data domain, `raylib`/`pyray`, `handler`, `backends.ports`, stdlib/numpy | Vendor opsional (`pymunk`, `imgui`, `imgui_bundle`, `OpenGL`), `backends.physics.pymunk.*` |
-| `backends.ports` | Kontrak physics/unit netral-backend (`IPhysics`, `BodyStateView`, `AreaStateView`, `IUnit`, `IServiceUnit`) | Backend physics konkret, `pymunk`, `raylib`/`pyray`, `imgui`, `OpenGL` |
+| `core`, `events`, `rendering`, `tilemap`, `utils` | Modul domain, `raylib` (di rendering), `handler`, `backends.ports`, stdlib/numpy | Vendor opsional (`pymunk`, `imgui`, `imgui_bundle`, `OpenGL`), `backends.physics.*`, `services.imgui.*` |
+| `services` (selain `services/imgui`) | Data domain, `raylib`, `handler`, `backends.ports`, stdlib/numpy | Vendor opsional (`pymunk`, `imgui`, `imgui_bundle`, `OpenGL`), `backends.physics.pymunk.*` |
+| `backends.ports` | Kontrak physics/unit netral-backend (`IPhysics`, `BodyStateView`, `AreaStateView`, `IUnit`, `IServiceUnit`) | Backend physics konkret, `pymunk`, `raylib`, `imgui`, `OpenGL` |
 | `backends.physics.*` | `backends.ports`, tipe domain, library vendor physics (`pymunk`) | Ketergantungan domain langsung ke vendor physics konkret |
-| `services.imgui` | `imgui_bundle`, `OpenGL`, `raylib`/`pyray` opsional | Import eager dari `plyunit` atau `plyunit.services.imgui` |
+| `services.imgui` | `imgui_bundle`, `OpenGL`, `raylib` opsional | Import eager dari `plyunit` atau `plyunit.services.imgui` |
 | `plyunit._bootstrap` | Service raylib konkret, `Canvas2D`/`UnifiedBufferBatch`, `Physics`/`ImGui`/`Audio` opsional | Memindahkan inisialisasi backend opsional ke root import eager |
 | `plyunit.__init__` | Peta export lazy (`create_lazy_loader`) | Meng-import `pymunk`, `imgui_bundle`, atau `OpenGL` secara eager saat `import plyunit` |
 
@@ -77,7 +77,7 @@ gambar raylib melalui binding `staticmethod` (`__slots__ = ()`).
 service non-opsional, dan `backends.ports` tidak pernah meng-import vendor
 opsional (`pymunk`, `imgui`, `imgui_bundle`, `OpenGL`) ataupun path adapter
 opsional konkret (`backends.physics.*`, `services.imgui.*`), serta memastikan
-`backends.ports` bebas dari `raylib`/`pyray`. Aturan import ini memeriksa import
+`backends.ports` bebas dari `raylib`. Aturan import ini memeriksa import
 biasa, typing-only, relatif, maupun dynamic import literal.
 
 Lihat [architecture-hexagonal-audit.md](architecture-hexagonal-audit.md) untuk

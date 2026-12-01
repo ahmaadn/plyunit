@@ -10,30 +10,30 @@ import plyunit.services.input.mouse as mouse_mod
 
 
 def test_mouse_properties_and_buttons(monkeypatch: pytest.MonkeyPatch):
-    # MAP_BUTTON_MOUSE is built at import from real pyray; patch methods only.
+    # MAP_BUTTON_MOUSE is built at import from raylib; patch methods only.
     fake = SimpleNamespace(
-        get_mouse_x=lambda: 12,
-        get_mouse_y=lambda: 34,
-        get_mouse_position=lambda: SimpleNamespace(x=12.0, y=34.0),
-        get_mouse_delta=lambda: SimpleNamespace(x=1.0, y=2.0),
-        get_mouse_wheel_move=lambda: 1.5,
-        get_mouse_wheel_move_v=lambda: SimpleNamespace(x=0.1, y=0.2),
-        is_mouse_button_pressed=lambda b: True,
-        is_mouse_button_down=lambda b: False,
-        is_mouse_button_released=lambda b: False,
-        is_mouse_button_up=lambda b: True,
-        set_mouse_position=lambda x, y: None,
-        set_mouse_offset=lambda x, y: None,
-        set_mouse_scale=lambda x, y: None,
-        set_mouse_cursor=lambda c: None,
-        show_cursor=lambda: None,
-        hide_cursor=lambda: None,
-        is_cursor_hidden=lambda: False,
-        enable_cursor=lambda: None,
-        disable_cursor=lambda: None,
-        is_cursor_on_screen=lambda: True,
+        GetMouseX=lambda: 12,
+        GetMouseY=lambda: 34,
+        GetMousePosition=lambda: SimpleNamespace(x=12.0, y=34.0),
+        GetMouseDelta=lambda: SimpleNamespace(x=1.0, y=2.0),
+        GetMouseWheelMove=lambda: 1.5,
+        GetMouseWheelMoveV=lambda: SimpleNamespace(x=0.1, y=0.2),
+        IsMouseButtonPressed=lambda b: True,
+        IsMouseButtonDown=lambda b: False,
+        IsMouseButtonReleased=lambda b: False,
+        IsMouseButtonUp=lambda b: True,
+        SetMousePosition=lambda x, y: None,
+        SetMouseOffset=lambda x, y: None,
+        SetMouseScale=lambda x, y: None,
+        SetMouseCursor=lambda c: None,
+        ShowCursor=lambda: None,
+        HideCursor=lambda: None,
+        IsCursorHidden=lambda: False,
+        EnableCursor=lambda: None,
+        DisableCursor=lambda: None,
+        IsCursorOnScreen=lambda: True,
     )
-    monkeypatch.setattr(mouse_mod, "pr", fake)
+    monkeypatch.setattr(mouse_mod, "rl", fake)
     # Avoid set_cursor in __init__ needing real MAP
     monkeypatch.setattr(
         mouse_mod.Mouse,
@@ -66,15 +66,15 @@ def test_mouse_properties_and_buttons(monkeypatch: pytest.MonkeyPatch):
 
 def test_input_properties(monkeypatch: pytest.MonkeyPatch):
     fake = SimpleNamespace(
-        is_key_pressed=lambda k: True,
-        is_key_down=lambda k: False,
-        is_key_released=lambda k: False,
-        is_key_up=lambda k: True,
-        get_key_pressed=lambda: 0,
-        get_char_pressed=lambda: 0,
-        set_exit_key=lambda k: None,
+        IsKeyPressed=lambda k: True,
+        IsKeyDown=lambda k: False,
+        IsKeyReleased=lambda k: False,
+        IsKeyUp=lambda k: True,
+        GetKeyPressed=lambda: 0,
+        GetCharPressed=lambda: 0,
+        SetExitKey=lambda k: None,
     )
-    monkeypatch.setattr(key_mod, "pr", fake)
+    monkeypatch.setattr(key_mod, "rl", fake)
     k = key_mod.Input()
     # try common API
     for name in ("is_pressed", "is_down", "is_released", "is_up"):

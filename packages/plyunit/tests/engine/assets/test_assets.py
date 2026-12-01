@@ -241,7 +241,7 @@ def test_copy_and_update_region_keep_dedicated_handles(
     call = gpu.calls[-1]
     assert call[0] == "update"
     assert call[1] is manager["sheet"].raw_texture
-    assert (call[2].x, call[2].y, call[2].width, call[2].height) == (4.0, 4.0, 8.0, 8.0)
+    assert call[2] == (4.0, 4.0, 8.0, 8.0)
     assert call[3] == image.raw_image.data
     assert not image.raw_image.unloaded
     images.unload_image(image)
@@ -281,7 +281,8 @@ def test_image_processor_unwraps_handles_and_runs_operations_in_order(
 ) -> None:
     module = importlib.import_module("plyunit.services.assets.service")
     native = MagicMock()
-    monkeypatch.setattr(module, "pr", native)
+    native.ffi.addressof.side_effect = lambda x: x
+    monkeypatch.setattr(module, "rl", native)
     processor = ImageProcessor()
     assert isinstance(processor, ImageProcessor)
     raw = RawImage(8, 4)
@@ -296,14 +297,14 @@ def test_image_processor_unwraps_handles_and_runs_operations_in_order(
         rotate_deg=450,
         to_pot=True,
     )
-    image_calls = [call for call in native.method_calls if call[0].startswith("image_")]
+    image_calls = [call for call in native.method_calls if call[0].startswith("Image")]
     assert [call[0] for call in image_calls] == [
-        "image_crop",
-        "image_resize",
-        "image_flip_horizontal",
-        "image_flip_vertical",
-        "image_rotate_cw",
-        "image_to_pot",
+        "ImageCrop",
+        "ImageResize",
+        "ImageFlipHorizontal",
+        "ImageFlipVertical",
+        "ImageRotateCW",
+        "ImageToPOT",
     ]
     for call in image_calls:
         assert call.args[0] is raw
@@ -318,15 +319,15 @@ def test_image_processor_unwraps_handles_and_runs_operations_in_order(
         grayscale=True,
         blur=1,
     )
-    image_calls = [call for call in native.method_calls if call[0].startswith("image_")]
+    image_calls = [call for call in native.method_calls if call[0].startswith("Image")]
     assert [call[0] for call in image_calls] == [
-        "image_color_replace",
-        "image_color_tint",
-        "image_color_invert",
-        "image_color_brightness",
-        "image_color_contrast",
-        "image_color_grayscale",
-        "image_blur_gaussian",
+        "ImageColorReplace",
+        "ImageColorTint",
+        "ImageColorInvert",
+        "ImageColorBrightness",
+        "ImageColorContrast",
+        "ImageColorGrayscale",
+        "ImageBlurGaussian",
     ]
     native.reset_mock()
     processor.apply_alpha(
@@ -336,22 +337,22 @@ def test_image_processor_unwraps_handles_and_runs_operations_in_order(
         crop_threshold=0.2,
         mask_image=mask,
     )
-    image_calls = [call for call in native.method_calls if call[0].startswith("image_")]
+    image_calls = [call for call in native.method_calls if call[0].startswith("Image")]
     assert [call[0] for call in image_calls] == [
-        "image_alpha_premultiply",
-        "image_alpha_clear",
-        "image_alpha_crop",
-        "image_alpha_mask",
+        "ImageAlphaPremultiply",
+        "ImageAlphaClear",
+        "ImageAlphaCrop",
+        "ImageAlphaMask",
     ]
-    native.image_alpha_mask.assert_called_once_with(raw, mask.raw_image)
+    native.ImageAlphaMask.assert_called_once_with(raw, mask.raw_image)
 
 
 @pytest.mark.parametrize(
     "mode, operation",
     [
-        ("nn", "image_resize_nn"),
-        ("canvas", "image_resize_canvas"),
-        ("bilinear", "image_resize"),
+        ("nn", "ImageResizeNN"),
+        ("canvas", "ImageResizeCanvas"),
+        ("bilinear", "ImageResize"),
     ],
 )
 def test_image_processor_resize_modes(
@@ -359,10 +360,11 @@ def test_image_processor_resize_modes(
 ) -> None:
     module = importlib.import_module("plyunit.services.assets.service")
     native = MagicMock()
-    monkeypatch.setattr(module, "pr", native)
+    native.ffi.addressof.side_effect = lambda x: x
+    monkeypatch.setattr(module, "rl", native)
     ImageProcessor().transform(Image(RawImage(8, 4)), resize=(16, 8), resize_mode=mode)
     assert [
-        call[0] for call in native.method_calls if call[0].startswith("image_")
+        call[0] for call in native.method_calls if call[0].startswith("Image")
     ] == [operation]
 
 
@@ -371,9 +373,12 @@ def test_image_processor_rejects_bad_resize_mode(
 ) -> None:
     module = importlib.import_module("plyunit.services.assets.service")
     native = MagicMock()
-    monkeypatch.setattr(module, "pr", native)
+    native.ffi.addressof.side_effect = lambda x: x
+    monkeypatch.setattr(module, "rl", native)
     with pytest.raises(ValueError, match="resize mode"):
         ImageProcessor().transform(
             Image(RawImage(8, 4)), resize=(16, 8), resize_mode="unknown"
         )
-    assert native.method_calls == []
+    assert [
+        call for call in native.method_calls if call[0].startswith("Image")
+    ] == []

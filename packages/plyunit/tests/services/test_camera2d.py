@@ -82,21 +82,19 @@ def camera_rl(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
         # pyrefly: ignore [bad-argument-type]
         state["end_calls"] = int(state["end_calls"]) + 1
 
-    fake_pr = SimpleNamespace(
-        Rectangle=FakeRectangle,
-        Camera2D=FakeCameraObject,
-        Vector2=FakeVector2,
-        begin_mode_2d=begin_mode_2d,
-        end_mode_2d=end_mode_2d,
-        is_window_resized=lambda: bool(state["resized"]),
+    fake_rl = SimpleNamespace(
+        ffi=SimpleNamespace(new=lambda kind: [FakeCameraObject()]),
+        BeginMode2D=begin_mode_2d,
+        EndMode2D=end_mode_2d,
+        IsWindowResized=lambda: bool(state["resized"]),
         # pyrefly: ignore [bad-index]
-        get_screen_width=lambda: int(state["screen_size"][0]),
+        GetScreenWidth=lambda: int(state["screen_size"][0]),
         # pyrefly: ignore [bad-index]
-        get_screen_height=lambda: int(state["screen_size"][1]),
+        GetScreenHeight=lambda: int(state["screen_size"][1]),
         BLACK=(0, 0, 0, 255),
-        draw_rectangle=lambda x, y, w, h, c: None,
+        DrawRectangle=lambda x, y, w, h, c: None,
     )
-    monkeypatch.setattr(camera2d_module, "pr", fake_pr)
+    monkeypatch.setattr(camera2d_module, "rl", fake_rl)
     return state
 
 

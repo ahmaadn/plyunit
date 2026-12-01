@@ -12,7 +12,7 @@ from __future__ import annotations
 from math import isfinite
 from typing import TYPE_CHECKING
 
-import pyray as pr
+import raylib as rl
 
 from plyunit.core.types import PosType, SizeType
 from plyunit.core.units.service_unit import ServiceUnit
@@ -103,13 +103,10 @@ class Camera2D(ServiceUnit):
 
         self._zoom = max(0.0, zoom)
 
-        self._camera: pr.Camera2D | None = None
+        self._camera: rl.Camera2D | None = None
         self._offset = (0.0, 0.0)
         self._window_size = size
         self._viewport = (0.0, 0.0, float(size[0]), float(size[1]))
-
-        self._temp_vec_ws = pr.Vector2(0.0, 0.0)
-        self._temp_vec_sw = pr.Vector2(0.0, 0.0)
 
         self._is_snap_next_frame = False
 
@@ -147,11 +144,11 @@ class Camera2D(ServiceUnit):
             raise RuntimeError(
                 "Camera2D is not configured; call setup() before start_frame()"
             )
-        pr.begin_mode_2d(self._camera)
+        rl.BeginMode2D(self._camera)
 
     def end_frame(self) -> None:
         """Exit raylib 2D camera mode."""
-        pr.end_mode_2d()
+        rl.EndMode2D()
 
     def setup(
         self, window_width: int | None = None, window_height: int | None = None
@@ -170,7 +167,7 @@ class Camera2D(ServiceUnit):
             raise ValueError("window size must have positive width and height")
         self._window_size = (width, height)
         if self._camera is None:
-            self._camera = pr.Camera2D()
+            self._camera = rl.ffi.new("Camera2D *")[0]
         self._recalc_zoom_and_viewport()
 
     def _recalc_zoom_and_viewport(self) -> None:
@@ -195,8 +192,10 @@ class Camera2D(ServiceUnit):
         total_zoom = base_zoom * self._zoom
         if self._camera is None:
             return
-        self._camera.offset = pr.Vector2(self._offset[0], self._offset[1])
-        self._camera.target = pr.Vector2(self.pos[0], self.pos[1])
+        self._camera.offset.x = float(self._offset[0])
+        self._camera.offset.y = float(self._offset[1])
+        self._camera.target.x = float(self.pos[0])
+        self._camera.target.y = float(self.pos[1])
         self._camera.zoom = total_zoom
         self._camera.rotation = self.rotation
 
@@ -320,7 +319,8 @@ class Camera2D(ServiceUnit):
             self.pos[0] = math.clamp(self.pos[0], self.min_x, self.max_x)
             self.pos[1] = math.clamp(self.pos[1], self.min_y, self.max_y)
         if self._camera is not None:
-            self._camera.target = pr.Vector2(self.pos[0], self.pos[1])
+            self._camera.target.x = self.pos[0]
+            self._camera.target.y = self.pos[1]
 
     def move(self, movement: tuple[float, float]) -> None:
         """Shift the camera's ``pos`` by ``movement`` (without smoothing)."""
@@ -334,11 +334,11 @@ class Camera2D(ServiceUnit):
         window_w, window_h = self._window_size
         vx, vy, vw, vh = self._viewport
         if vx > 0:
-            pr.draw_rectangle(0, 0, int(vx), int(window_h), pr.BLACK)
-            pr.draw_rectangle(int(vx + vw), 0, int(vx), int(window_h), pr.BLACK)
+            rl.DrawRectangle(0, 0, int(vx), int(window_h), rl.BLACK)
+            rl.DrawRectangle(int(vx + vw), 0, int(vx), int(window_h), rl.BLACK)
         if vy > 0:
-            pr.draw_rectangle(0, 0, int(window_w), int(vy), pr.BLACK)
-            pr.draw_rectangle(0, int(vy + vh), int(window_w), int(vy), pr.BLACK)
+            rl.DrawRectangle(0, 0, int(window_w), int(vy), rl.BLACK)
+            rl.DrawRectangle(0, int(vy + vh), int(window_w), int(vy), rl.BLACK)
 
     def update(self, dt: float) -> None:
         """Once per frame: resize + dead zone + ease ``pos`` + push to raylib.
@@ -350,8 +350,8 @@ class Camera2D(ServiceUnit):
         """
         if dt < 0.0 or not isfinite(dt):
             raise ValueError("camera dt must be finite and non-negative")
-        if pr.is_window_resized() and self._camera is not None:
-            width, height = pr.get_screen_width(), pr.get_screen_height()
+        if rl.IsWindowResized() and self._camera is not None:
+            width, height = rl.GetScreenWidth(), rl.GetScreenHeight()
             if width > 0 and height > 0:
                 self._window_size = (width, height)
                 self._recalc_zoom_and_viewport()
@@ -422,16 +422,12 @@ class Camera2D(ServiceUnit):
         """Convert world coordinates to screen coordinates."""
         if self._camera is None:
             return (world_x, world_y)
-        self._temp_vec_ws.x = world_x
-        self._temp_vec_ws.y = world_y
-        result = pr.get_world_to_screen_2d(self._temp_vec_ws, self._camera)
+        result = rl.GetWorldToScreen2D((world_x, world_y), self._camera)
         return (result.x, result.y)
 
     def screen_to_world(self, screen_x: float, screen_y: float) -> tuple[float, float]:
         """Convert screen coordinates to world coordinates."""
         if self._camera is None:
             return (screen_x, screen_y)
-        self._temp_vec_sw.x = screen_x
-        self._temp_vec_sw.y = screen_y
-        result = pr.get_screen_to_world_2d(self._temp_vec_sw, self._camera)
+        result = rl.GetScreenToWorld2D((screen_x, screen_y), self._camera)
         return (result.x, result.y)

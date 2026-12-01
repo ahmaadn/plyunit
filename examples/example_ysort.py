@@ -7,7 +7,7 @@ Use WASD to move the player.
 
 import math
 
-import pyray as pr
+import raylib as rl
 from raylib import defines as rl_defs
 
 import plyunit as pu
@@ -107,7 +107,7 @@ class Character(pu.NodeUnit):
             canvas.begin_texture_mode(target)
             try:
                 canvas.clear_background((0, 0, 0, 0))
-                pr.rl_set_blend_factors_separate(
+                rl.rlSetBlendFactorsSeparate(
                     rl_defs.RL_SRC_ALPHA,
                     rl_defs.RL_ONE_MINUS_SRC_ALPHA,
                     rl_defs.RL_ONE,
@@ -329,10 +329,10 @@ class MainScene(pu.SceneUnit):
 class YSortApp(pu.App):
     def on_load(self) -> None:
         self.input = pu.Input()
-        self.input.map("move_up", pr.KeyboardKey.KEY_W)
-        self.input.map("move_down", pr.KeyboardKey.KEY_S)
-        self.input.map("move_left", pr.KeyboardKey.KEY_A)
-        self.input.map("move_right", pr.KeyboardKey.KEY_D)
+        self.input.map("move_up", rl.KEY_W)
+        self.input.map("move_down", rl.KEY_S)
+        self.input.map("move_left", rl.KEY_A)
+        self.input.map("move_right", rl.KEY_D)
         self.scene_manager.push(MainScene())
 
     def fixed_update(self, dt: float, step: int) -> None:
@@ -351,9 +351,7 @@ class YSortApp(pu.App):
 
 
 def main():
-    pr.set_config_flags(
-        pr.ConfigFlags.FLAG_VSYNC_HINT | pr.ConfigFlags.FLAG_MSAA_4X_HINT
-    )
+    rl.SetConfigFlags(rl.FLAG_VSYNC_HINT | rl.FLAG_MSAA_4X_HINT)
     app = pu.init(
         YSortApp(),
         pu.AppConfig(

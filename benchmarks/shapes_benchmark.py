@@ -8,7 +8,7 @@ import time
 from dataclasses import dataclass
 
 import numpy as np
-import pyray as pr
+import raylib as rl
 
 import plyunit as pu
 from benchmarks.report_paths import resolve_report_path, write_text_report
@@ -638,7 +638,7 @@ def _random_velocity(speed_min: float, speed_max: float) -> tuple[float, float]:
 def _resolve_key(name: str) -> int:
     normalized = name.strip().upper()
     key_name = normalized if normalized.startswith("KEY_") else f"KEY_{normalized}"
-    key_value = getattr(pr, key_name, None)
+    key_value = getattr(rl, key_name, None)
     if key_value is None:
         raise ValueError(f"Unknown key name: {name}")
     return int(key_value)

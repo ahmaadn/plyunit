@@ -13,7 +13,7 @@ facade.
 ## 1. Poll path (simple)
 
 ```python
-import pyray as pr
+import raylib as rl
 import plyunit as pu
 
 
@@ -22,11 +22,11 @@ class GameApp(pu.App):
         self.input = pu.Input()  # keyboard polling; events are disabled by default
         self.pad = pu.Gamepad(player=0)
         self.mouse = pu.Mouse()
-        self.input.map("jump", pr.KeyboardKey.KEY_SPACE)
+        self.input.map("jump", rl.KEY_SPACE)
         self.input.map_axis(
             "move_x",
-            key_neg=[pr.KeyboardKey.KEY_A, pr.KeyboardKey.KEY_LEFT],
-            key_pos=[pr.KeyboardKey.KEY_D, pr.KeyboardKey.KEY_RIGHT],
+            key_neg=[rl.KEY_A, rl.KEY_LEFT],
+            key_pos=[rl.KEY_D, rl.KEY_RIGHT],
         )
         self.scene_manager.push(MainScene())
 
@@ -98,7 +98,7 @@ class GameApp(pu.App):
         self.bus = pu.EventBus()  # create before the input services attach
         self.input = pu.Input(emit_to_bus=True)
         self.mouse = pu.Mouse()
-        self.input.map("jump", pr.KeyboardKey.KEY_SPACE)
+        self.input.map("jump", rl.KEY_SPACE)
 
         self.bus.subscribe("key.jump.pressed", self._on_jump, priority=10)
         self.bus.subscribe("mouse.left.pressed", self._on_click)
@@ -218,7 +218,7 @@ Under lag, `App` may run **2–`max_substeps_per_frame`** fixed steps in one wal
 | `Input` / `Mouse` / `Gamepad` / `Touch` edges | **First fixed substep only** (`App.is_first_fixed_step`) |
 | EventBus `*.pressed` / `*.released` / `*.repeat` | Same (via service edges) |
 | `is_down` / `is_up` / EventBus `*.down` | **Every** fixed substep (held movement) |
-| Raw `pr.is_*_pressed` in scene `update` | Still multi-fires — guard with `app.is_first_fixed_step` or use services |
+| Raw `rl.Is*Pressed` in scene `update` | Still multi-fires — guard with `app.is_first_fixed_step` or use services |
 
 ```python
 def update(self, dt: float) -> None:
@@ -229,7 +229,7 @@ def update(self, dt: float) -> None:
     if self.input.is_pressed("jump"):
         self._jump()
     app = self.one("@App", scope="global")
-    if app.is_first_fixed_step and pr.is_key_pressed(pr.KEY_R):
+    if app.is_first_fixed_step and rl.IsKeyPressed(rl.KEY_R):
         self._reset()
 ```
 
@@ -244,7 +244,7 @@ Frames with **0** fixed steps (high FPS / low accumulator) still skip edges — 
 | Two Input services | Unique service — a second instance can conflict on name |
 | Polling in render | OK, but fixed logic belongs in `fixed_update` |
 | `publish` re-entrancy | Prefer `defer` for chained effects |
-| One-shot multi-fires under lag | Use services **or** `app.is_first_fixed_step` for raw pyray |
+| One-shot multi-fires under lag | Use services **or** `app.is_first_fixed_step` for raw raylib |
 | Persisted bindings | Application-owned JSON parsing; bind with `map` / `map_axis` |
 
 ## 8. Recommended patterns
@@ -254,7 +254,7 @@ Frames with **0** fixed steps (high FPS / low accumulator) still skip edges — 
 | Multi-device movement | Separate `Input.get_axis` and `Gamepad.get_axis`; combine in gameplay |
 | Jump on KB + pad | `input.is_pressed("jump") or pad.is_pressed("a")` |
 | Pad-only polling | `Gamepad` device service |
-| Raw pyray one-shots | Gate with `app.is_first_fixed_step` |
+| Raw raylib one-shots | Gate with `app.is_first_fixed_step` |
 | Debug UI | ImGui + want_capture_* |
 | Decoupled gameplay systems | Late EventBus + custom topics like `game.player.died` |
 

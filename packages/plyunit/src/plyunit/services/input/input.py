@@ -13,7 +13,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-import pyray as pr
+import raylib as rl
 
 from plyunit.core.units.service_unit import ServiceUnit
 
@@ -126,7 +126,7 @@ class Input(ServiceUnit):
 
         Examples::
 
-            input.map("jump", pr.KEY_SPACE, pr.KEY_UP)
+            input.map("jump", rl.KEY_SPACE, rl.KEY_UP)
 
         Args:
             action: Name of the action to map.
@@ -188,19 +188,19 @@ class Input(ServiceUnit):
 
     def _pressed(self, action: str) -> bool:
         """Edge-press check without the fixed-step gate."""
-        return any(map(pr.is_key_pressed, self.actions.get(action, ())))
+        return any(map(rl.IsKeyPressed, self.actions.get(action, ())))
 
     def _down(self, action: str) -> bool:
         """Held-down check."""
-        return any(map(pr.is_key_down, self.actions.get(action, ())))
+        return any(map(rl.IsKeyDown, self.actions.get(action, ())))
 
     def _released(self, action: str) -> bool:
         """Edge-release check without the fixed-step gate."""
-        return any(map(pr.is_key_released, self.actions.get(action, ())))
+        return any(map(rl.IsKeyReleased, self.actions.get(action, ())))
 
     def _repeat(self, action: str) -> bool:
         """Auto-repeat check without the fixed-step gate."""
-        return any(map(pr.is_key_pressed_repeat, self.actions.get(action, ())))
+        return any(map(rl.IsKeyPressedRepeat, self.actions.get(action, ())))
 
     def is_pressed(self, action: str) -> bool:
         """Check whether an action was just pressed (edge).
@@ -258,7 +258,7 @@ class Input(ServiceUnit):
             bool: ``True`` if every key of the action is up.
         """
         keys = self.actions.get(action)
-        return bool(keys) and all(map(pr.is_key_up, keys))
+        return bool(keys) and all(map(rl.IsKeyUp, keys))
 
     def get_axis(self, left: str, right: str | None = None) -> float:
         """Get an axis value from two action names or one named axis.
@@ -293,8 +293,8 @@ class Input(ServiceUnit):
         binding = self._axes.get(name)
         if binding is None:
             return 0.0
-        positive = any(map(pr.is_key_down, binding.key_pos))
-        negative = any(map(pr.is_key_down, binding.key_neg))
+        positive = any(map(rl.IsKeyDown, binding.key_pos))
+        negative = any(map(rl.IsKeyDown, binding.key_neg))
         return float(positive) - float(negative)
 
     def get_vector(self, axis_x: str, axis_y: str) -> tuple[float, float]:

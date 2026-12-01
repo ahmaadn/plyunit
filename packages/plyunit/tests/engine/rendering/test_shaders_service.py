@@ -22,27 +22,30 @@ def env(monkeypatch: pytest.MonkeyPatch):
     unit_mod = importlib.import_module("plyunit.core.units.unit")
     monkeypatch.setattr(unit_mod, "units", registry)
     ids = count(2)
-    locations = {"time": 3, "zero": 0, "missing": -1}
-    fake_pr = SimpleNamespace(
-        load_shader=Mock(
+    locations = {b"time": 3, b"zero": 0, b"missing": -1}
+    fake_rl = SimpleNamespace(
+        LoadShader=Mock(
             side_effect=lambda *_: SimpleNamespace(id=next(ids), locs=object())
         ),
-        load_shader_from_memory=Mock(
+        LoadShaderFromMemory=Mock(
             side_effect=lambda *_: SimpleNamespace(id=next(ids), locs=object())
         ),
-        unload_shader=Mock(),
-        is_shader_valid=Mock(
+        UnloadShader=Mock(),
+        IsShaderValid=Mock(
             side_effect=lambda raw: raw.id > 0 and raw.locs is not None
         ),
-        rl_get_shader_id_default=Mock(return_value=1),
-        get_shader_location=Mock(side_effect=lambda raw, name: locations.get(name, 7)),
-        set_shader_value=Mock(),
-        ffi=SimpleNamespace(new=Mock(side_effect=lambda kind, values: (kind, values))),
+        rlGetShaderIdDefault=Mock(return_value=1),
+        GetShaderLocation=Mock(side_effect=lambda raw, name: locations.get(name, 7)),
+        SetShaderValue=Mock(),
+        ffi=SimpleNamespace(
+            NULL=None,
+            new=Mock(side_effect=lambda kind, values: (kind, values)),
+        ),
     )
-    monkeypatch.setattr(shader_mod, "pr", fake_pr)
+    monkeypatch.setattr(shader_mod, "rl", fake_rl)
     service = Shaders()
-    yield SimpleNamespace(service=service, pr=fake_pr, registry=registry)
-    fake_pr.unload_shader.side_effect = None
+    yield SimpleNamespace(service=service, rl=fake_rl, registry=registry)
+    fake_rl.UnloadShader.side_effect = None
     for item in registry.group(Shaders):
         item.destroy()
 
@@ -54,8 +57,8 @@ def test_uniform_location_is_cached_including_zero(env, name, location) -> None:
     env.service.set_value(handle, name, 1.5, ShaderUniform.FLOAT)
     env.service.set_value(handle, name, 2.0, ShaderUniform.FLOAT)
     assert handle.locations == {name: location}
-    env.pr.get_shader_location.assert_called_once_with(raw, name)
-    assert env.pr.set_shader_value.call_args_list == [
+    env.rl.GetShaderLocation.assert_called_once_with(raw, name.encode("utf-8"))
+    assert env.rl.SetShaderValue.call_args_list == [
         call(raw, location, ("float[]", (1.5,)), 0),
         call(raw, location, ("float[]", (2.0,)), 0),
     ]
@@ -66,9 +69,9 @@ def test_missing_location_is_cached_and_never_updated(env) -> None:
     env.service.set_value(handle, "missing", 1.5, ShaderUniform.FLOAT)
     env.service.set_value(handle, "missing", 2.0, ShaderUniform.FLOAT)
     assert handle.locations == {"missing": -1}
-    env.pr.get_shader_location.assert_called_once()
-    env.pr.ffi.new.assert_not_called()
-    env.pr.set_shader_value.assert_not_called()
+    env.rl.GetShaderLocation.assert_called_once()
+    env.rl.ffi.new.assert_not_called()
+    env.rl.SetShaderValue.assert_not_called()
 
 
 def test_location_caches_are_per_handle(env) -> None:
@@ -77,7 +80,7 @@ def test_location_caches_are_per_handle(env) -> None:
     env.service.set_value(first, "time", 1, ShaderUniform.FLOAT)
     env.service.set_value(second, "time", 2, ShaderUniform.FLOAT)
     assert first.locations is not second.locations
-    assert env.pr.get_shader_location.call_count == 2
+    assert env.rl.GetShaderLocation.call_count == 2
 
 
 def test_unload_is_idempotent_and_does_not_modify_raw_struct(env) -> None:
@@ -85,8 +88,8 @@ def test_unload_is_idempotent_and_does_not_modify_raw_struct(env) -> None:
     raw = handle.raw_shader
     raw_id, raw_locs = raw.id, raw.locs
     env.service.set_value(handle, "time", 1, ShaderUniform.FLOAT)
-    env.pr.get_shader_location.reset_mock()
-    env.pr.set_shader_value.reset_mock()
+    env.rl.GetShaderLocation.reset_mock()
+    env.rl.SetShaderValue.reset_mock()
 
     env.service.unload(handle)
     env.service.unload(handle)
@@ -98,10 +101,10 @@ def test_unload_is_idempotent_and_does_not_modify_raw_struct(env) -> None:
     assert raw.locs is raw_locs
     assert not env.service.is_valid(handle)
     assert not env.service.is_valid(None)
-    env.pr.unload_shader.assert_called_once_with(raw)
+    env.rl.UnloadShader.assert_called_once_with(raw)
     env.service.set_value(handle, "time", 3, ShaderUniform.FLOAT)
-    env.pr.get_shader_location.assert_not_called()
-    env.pr.set_shader_value.assert_not_called()
+    env.rl.GetShaderLocation.assert_not_called()
+    env.rl.SetShaderValue.assert_not_called()
     with pytest.raises(ValueError, match="invalid shader handle"):
         env.service.get_shader(handle)
 
@@ -111,8 +114,8 @@ def test_validity_checks_handle_state_and_backend_result(env) -> None:
     handle._valid = False
     assert not env.service.is_valid(handle)
     handle._valid = True
-    env.pr.is_shader_valid.return_value = False
-    env.pr.is_shader_valid.side_effect = None
+    env.rl.IsShaderValid.return_value = False
+    env.rl.IsShaderValid.side_effect = None
     assert not env.service.is_valid(handle)
     with pytest.raises(ValueError, match="invalid shader handle"):
         env.service.get_shader(handle)
@@ -128,8 +131,8 @@ def test_foreign_handles_are_not_valid_updated_or_unloaded(env) -> None:
         env.service.set_value(handle, "time", 1, ShaderUniform.FLOAT)
         with pytest.raises(ValueError, match="invalid shader handle"):
             env.service.get_shader(handle)
-    env.pr.unload_shader.assert_not_called()
-    env.pr.get_shader_location.assert_not_called()
+    env.rl.UnloadShader.assert_not_called()
+    env.rl.GetShaderLocation.assert_not_called()
     assert owner.is_valid(foreign)
 
 
@@ -141,17 +144,17 @@ def test_service_strongly_retains_handles_until_teardown(env) -> None:
     assert env.service._handles[identity].raw_shader is raw
     env.service.unload_all()
     assert env.service._handles == {}
-    env.pr.unload_shader.assert_called_once_with(raw)
+    env.rl.UnloadShader.assert_called_once_with(raw)
 
 
 def test_destroy_without_an_app_unloads_every_shader_and_unregisters(env) -> None:
     handles = [env.service.load("v", "f"), env.service.load_from_memory("v", "f")]
     env.service.destroy()
     assert all(handle.raw_shader is None and not handle._valid for handle in handles)
-    assert env.pr.unload_shader.call_count == 2
+    assert env.rl.UnloadShader.call_count == 2
     assert not env.registry.contains(env.service)
     env.service.destroy()
-    assert env.pr.unload_shader.call_count == 2
+    assert env.rl.UnloadShader.call_count == 2
 
 
 def test_registry_detach_releases_resources_before_forgetting_service(env) -> None:
@@ -161,20 +164,20 @@ def test_registry_detach_releases_resources_before_forgetting_service(env) -> No
     env.registry.unregister(env.service)
     assert handle.raw_shader is None
     assert not handle._valid
-    env.pr.unload_shader.assert_called_once()
+    env.rl.UnloadShader.assert_called_once()
 
 
 def test_unload_error_preserves_handle_and_cache_for_retry(env) -> None:
     handle = env.service.load("v", "f")
     raw = handle.raw_shader
     handle.locations["time"] = 3
-    env.pr.unload_shader.side_effect = RuntimeError("GPU release failed")
+    env.rl.UnloadShader.side_effect = RuntimeError("GPU release failed")
     with pytest.raises(RuntimeError, match="GPU release failed"):
         env.service.unload(handle)
     assert env.service.is_valid(handle)
     assert handle.raw_shader is raw
     assert handle.locations == {"time": 3}
-    env.pr.unload_shader.side_effect = None
+    env.rl.UnloadShader.side_effect = None
     env.service.unload(handle)
     assert handle.raw_shader is None
     assert handle.locations == {}
@@ -189,13 +192,13 @@ def test_unload_all_attempts_later_handles_after_an_error(env) -> None:
         if raw is first_raw:
             raise RuntimeError("first shader failed")
 
-    env.pr.unload_shader.side_effect = unload
+    env.rl.UnloadShader.side_effect = unload
     with pytest.raises(ExceptionGroup, match="failed to unload shaders") as caught:
         env.service.unload_all()
     assert len(caught.value.exceptions) == 1
     assert env.service.is_valid(first)
     assert second.raw_shader is None
-    assert env.pr.unload_shader.call_count == 2
-    env.pr.unload_shader.side_effect = None
+    assert env.rl.UnloadShader.call_count == 2
+    env.rl.UnloadShader.side_effect = None
     env.service.unload_all()
     assert first.raw_shader is None

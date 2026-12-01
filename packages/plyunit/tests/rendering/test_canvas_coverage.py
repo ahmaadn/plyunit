@@ -12,74 +12,56 @@ from plyunit.handler import Shader, Texture2D
 def fake_pr(monkeypatch: pytest.MonkeyPatch):
     calls: list[tuple] = []
 
-    class C:
-        def __init__(self, *a):
-            pass
-
-    class V:
-        def __init__(self, x=0, y=0):
-            if isinstance(x, tuple):
-                x, y = x
-            self.x = float(x)
-            self.y = float(y)
-
-    class R:
-        def __init__(self, x, y, w, h):
-            self.x, self.y, self.width, self.height = x, y, w, h
-
     fake = SimpleNamespace(
-        Color=C,
-        Vector2=V,
-        Rectangle=R,
         BLACK=(0, 0, 0, 255),
         WHITE=(255, 255, 255, 255),
         BLANK=(0, 0, 0, 0),
-        draw_pixel=lambda *a: calls.append(("pixel", a)),
-        draw_pixel_v=lambda *a: calls.append(("pixel_v", a)),
-        draw_line=lambda *a: calls.append(("line", a)),
-        draw_line_v=lambda *a: calls.append(("line_v", a)),
-        draw_line_ex=lambda *a: calls.append(("line_ex", a)),
-        draw_circle=lambda *a: calls.append(("circle", a)),
-        draw_circle_v=lambda *a: calls.append(("circle_v", a)),
-        draw_circle_lines=lambda *a: calls.append(("circle_lines", a)),
-        draw_circle_lines_v=lambda *a: calls.append(("circle_lines_v", a)),
-        draw_ellipse=lambda *a: calls.append(("ellipse", a)),
-        draw_ellipse_v=lambda *a: calls.append(("ellipse_v", a)),
-        draw_ellipse_lines=lambda *a: calls.append(("ellipse_lines", a)),
-        draw_ellipse_lines_v=lambda *a: calls.append(("ellipse_lines_v", a)),
-        draw_ring=lambda *a: calls.append(("ring", a)),
-        draw_ring_lines=lambda *a: calls.append(("ring_lines", a)),
-        draw_rectangle=lambda *a: calls.append(("rect", a)),
-        draw_rectangle_v=lambda *a: calls.append(("rect_v", a)),
-        draw_rectangle_rec=lambda *a: calls.append(("rect_rec", a)),
-        draw_rectangle_lines=lambda *a: calls.append(("rect_lines", a)),
-        draw_rectangle_lines_ex=lambda *a: calls.append(("rect_lines_ex", a)),
-        draw_triangle=lambda *a: calls.append(("tri", a)),
-        draw_triangle_lines=lambda *a: calls.append(("tri_lines", a)),
-        draw_poly=lambda *a: calls.append(("poly", a)),
-        draw_poly_lines=lambda *a: calls.append(("poly_lines", a)),
-        draw_poly_lines_ex=lambda *a: calls.append(("poly_lines_ex", a)),
-        draw_text=lambda *a: calls.append(("text", a)),
-        draw_text_ex=lambda *a: calls.append(("text_ex", a)),
-        draw_texture=lambda *a: calls.append(("tex", a)),
-        draw_texture_v=lambda *a: calls.append(("tex_v", a)),
-        draw_texture_ex=lambda *a: calls.append(("tex_ex", a)),
-        draw_texture_rec=lambda *a: calls.append(("tex_rec", a)),
-        draw_texture_pro=lambda *a: calls.append(("tex_pro", a)),
-        begin_scissor_mode=lambda *a: calls.append(("scissor", a)),
-        end_scissor_mode=lambda: calls.append(("end_scissor",)),
-        begin_blend_mode=lambda m: calls.append(("blend", m)),
-        end_blend_mode=lambda: calls.append(("end_blend",)),
-        begin_shader_mode=lambda s: calls.append(("shader", s)),
-        end_shader_mode=lambda: calls.append(("end_shader",)),
-        begin_texture_mode=lambda t: calls.append(("texmode", t)),
-        end_texture_mode=lambda: calls.append(("end_texmode",)),
-        clear_background=lambda c: calls.append(("clear", c)),
-        get_screen_width=lambda: 800,
-        get_screen_height=lambda: 600,
-        get_font_default=lambda: SimpleNamespace(name="default"),
+        DrawPixel=lambda *a: calls.append(("pixel", a)),
+        DrawPixelV=lambda *a: calls.append(("pixel_v", a)),
+        DrawLine=lambda *a: calls.append(("line", a)),
+        DrawLineV=lambda *a: calls.append(("line_v", a)),
+        DrawLineEx=lambda *a: calls.append(("line_ex", a)),
+        DrawCircle=lambda *a: calls.append(("circle", a)),
+        DrawCircleV=lambda *a: calls.append(("circle_v", a)),
+        DrawCircleLines=lambda *a: calls.append(("circle_lines", a)),
+        DrawCircleLinesV=lambda *a: calls.append(("circle_lines_v", a)),
+        DrawEllipse=lambda *a: calls.append(("ellipse", a)),
+        DrawEllipseV=lambda *a: calls.append(("ellipse_v", a)),
+        DrawEllipseLines=lambda *a: calls.append(("ellipse_lines", a)),
+        DrawEllipseLinesV=lambda *a: calls.append(("ellipse_lines_v", a)),
+        DrawRing=lambda *a: calls.append(("ring", a)),
+        DrawRingLines=lambda *a: calls.append(("ring_lines", a)),
+        DrawRectangle=lambda *a: calls.append(("rect", a)),
+        DrawRectangleV=lambda *a: calls.append(("rect_v", a)),
+        DrawRectangleRec=lambda *a: calls.append(("rect_rec", a)),
+        DrawRectangleLines=lambda *a: calls.append(("rect_lines", a)),
+        DrawRectangleLinesEx=lambda *a: calls.append(("rect_lines_ex", a)),
+        DrawTriangle=lambda *a: calls.append(("tri", a)),
+        DrawTriangleLines=lambda *a: calls.append(("tri_lines", a)),
+        DrawPoly=lambda *a: calls.append(("poly", a)),
+        DrawPolyLines=lambda *a: calls.append(("poly_lines", a)),
+        DrawPolyLinesEx=lambda *a: calls.append(("poly_lines_ex", a)),
+        DrawText=lambda *a: calls.append(("text", a)),
+        DrawTextEx=lambda *a: calls.append(("text_ex", a)),
+        DrawTexture=lambda *a: calls.append(("tex", a)),
+        DrawTextureV=lambda *a: calls.append(("tex_v", a)),
+        DrawTextureEx=lambda *a: calls.append(("tex_ex", a)),
+        DrawTextureRec=lambda *a: calls.append(("tex_rec", a)),
+        DrawTexturePro=lambda *a: calls.append(("tex_pro", a)),
+        BeginScissorMode=lambda *a: calls.append(("scissor", a)),
+        EndScissorMode=lambda: calls.append(("end_scissor",)),
+        BeginBlendMode=lambda m: calls.append(("blend", m)),
+        EndBlendMode=lambda: calls.append(("end_blend",)),
+        BeginShaderMode=lambda s: calls.append(("shader", s)),
+        EndShaderMode=lambda: calls.append(("end_shader",)),
+        BeginTextureMode=lambda t: calls.append(("texmode", t)),
+        EndTextureMode=lambda: calls.append(("end_texmode",)),
+        ClearBackground=lambda c: calls.append(("clear", c)),
+        GetScreenWidth=lambda: 800,
+        GetScreenHeight=lambda: 600,
+        GetFontDefault=lambda: SimpleNamespace(name="default"),
     )
-    monkeypatch.setattr(Canvas, "pr", fake)
+    monkeypatch.setattr(Canvas, "rl", fake)
     return calls
 
 

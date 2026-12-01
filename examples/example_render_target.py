@@ -6,7 +6,7 @@ UI pass samples its color-attachment texture. Use WASD to move the player.
 
 import math
 
-import pyray as pr
+import raylib as rl
 
 import plyunit as pu
 from plyunit import Canvas2D, RenderTexture
@@ -265,10 +265,10 @@ class MainScene(pu.SceneUnit):
 class RenderTargetApp(pu.App):
     def on_load(self) -> None:
         self.input = pu.Input()
-        self.input.map("move_up", pr.KeyboardKey.KEY_W)
-        self.input.map("move_down", pr.KeyboardKey.KEY_S)
-        self.input.map("move_left", pr.KeyboardKey.KEY_A)
-        self.input.map("move_right", pr.KeyboardKey.KEY_D)
+        self.input.map("move_up", rl.KEY_W)
+        self.input.map("move_down", rl.KEY_S)
+        self.input.map("move_left", rl.KEY_A)
+        self.input.map("move_right", rl.KEY_D)
 
         # Follow the player with a short smoothing interval.
         self.camera = pu.Camera2D(size=(640, 500), position=(400, 300), slowness=0.1)
@@ -303,9 +303,7 @@ class RenderTargetApp(pu.App):
 
 
 def main():
-    pr.set_config_flags(
-        pr.ConfigFlags.FLAG_VSYNC_HINT | pr.ConfigFlags.FLAG_MSAA_4X_HINT
-    )
+    rl.SetConfigFlags(rl.FLAG_VSYNC_HINT | rl.FLAG_MSAA_4X_HINT)
     app = pu.init(
         RenderTargetApp(),
         pu.AppConfig(

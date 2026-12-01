@@ -102,3 +102,13 @@ def test_non_optional_services_do_not_import_optional_backends() -> None:
     assert not offenders, (
         "Optional vendor imports in non-optional services:\n" + "\n".join(offenders)
     )
+
+
+def test_no_pyray_imports_in_src() -> None:
+    offenders = [
+        f"{path.relative_to(PKG)}: {module}"
+        for path in PKG.rglob("*.py")
+        for module in _imports(path)
+        if module == "pyray" or module.startswith("pyray.")
+    ]
+    assert not offenders, "Forbidden pyray imports in src:\n" + "\n".join(offenders)

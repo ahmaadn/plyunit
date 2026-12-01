@@ -10,15 +10,14 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Sequence
-from typing import TypeIs, cast
+from typing import Any, TypeIs, cast
 
-import pyray as pr
 import raylib as rl
-from raylib import ffi as _ffi
 
 from plyunit._enums import TextureFilter
 from plyunit.core.types import ColorType, NPatchInfo, RectType, Vec2Type
 from plyunit.handler import Font, Image, RenderTexture, Shader, Texture2D
+from plyunit.utils.text import bstr
 
 from .gl_ffi import ctype_of
 from .stencil import (
@@ -91,21 +90,27 @@ __all__ = (
 )
 
 
-type Vec2Like = pr.Vector2 | Vec2Type
-type RectLike = pr.Rectangle | RectType
-type ColorLike = pr.Color | ColorType
+type Vec2Like = rl.Vector2 | Vec2Type
+type RectLike = rl.Rectangle | RectType
+type ColorLike = rl.Color | ColorType
 
-_cache_color: dict[tuple[int, int, int, int], pr.Color] = {}
-_COLOR_CACHE_LIMIT = 1028
-
-# pyray Vector2/Color/Rectangle are cffi constructor *functions*, not types.
 # Cache ctype identities for O(1) native checks (tuple/list short-circuit first).
-_VEC2_T = _ffi.typeof("struct Vector2")
-_COLOR_T = _ffi.typeof("struct Color")
-_RECT_T = _ffi.typeof("struct Rectangle")
+_VEC2_T = rl.ffi.typeof("struct Vector2")
+_COLOR_T = rl.ffi.typeof("struct Color")
+_RECT_T = rl.ffi.typeof("struct Rectangle")
+
+_BLACK: ColorType = (0, 0, 0, 255)
 
 
-def is_vec2(value: object) -> TypeIs[pr.Vector2]:
+def _ptr(value: Any) -> Any:
+    """Return a cffi pointer to a struct value (pass-through if already a pointer)."""
+    try:
+        return rl.ffi.addressof(value)
+    except (AttributeError, TypeError):
+        return value
+
+
+def is_vec2(value: object) -> TypeIs[rl.Vector2]:
     """Check whether the value is a native/duck-typed Vector2 (not a sequence)."""
     t = type(value)
     if t is tuple or t is list:
@@ -119,7 +124,7 @@ def is_vec2(value: object) -> TypeIs[pr.Vector2]:
         )
 
 
-def is_color(value: object) -> TypeIs[pr.Color]:
+def is_color(value: object) -> TypeIs[rl.Color]:
     """Check whether the value is a native/duck-typed Color (not a sequence)."""
     t = type(value)
     if t is tuple or t is list:
@@ -135,7 +140,7 @@ def is_color(value: object) -> TypeIs[pr.Color]:
         )
 
 
-def is_rect(value: object) -> TypeIs[pr.Rectangle]:
+def is_rect(value: object) -> TypeIs[rl.Rectangle]:
     """Check whether the value is a native/duck-typed Rectangle (not a sequence)."""
     t = type(value)
     if t is tuple or t is list:
@@ -151,121 +156,140 @@ def is_rect(value: object) -> TypeIs[pr.Rectangle]:
         )
 
 
-def to_vec2(v: Vec2Like) -> pr.Vector2:
-    """Ensure the value is a ``pr.Vector2`` (converting from tuple if needed)."""
+def to_vec2(v: Vec2Like) -> Vec2Type:
+    """Normalize a Vector2 or ``(x, y)`` sequence to a ``(x, y)`` float tuple."""
+    t = type(v)
+    if t is tuple or t is list:
+        seq = cast(Vec2Type, v)
+        try:
+            return (float(seq[0]), float(seq[1]))
+        except (IndexError, TypeError, ValueError) as exc:
+            raise TypeError(
+                f"Invalid Vector2 input: {v}. Expected raylib.Vector2 or (x, y)"
+            ) from exc
     if is_vec2(v):
-        return cast(pr.Vector2, v)
-
-    # Duck-typing untuk sequence / tuple / list
+        vec = cast("rl.Vector2", v)
+        return (float(vec.x), float(vec.y))
     try:
-        return pr.Vector2(float(v[0]), float(v[1]))
+        seq = cast(Vec2Type, v)
+        return (float(seq[0]), float(seq[1]))
     except (TypeError, IndexError, ValueError) as exc:
         raise TypeError(
-            f"Invalid Vector2 input: {v}. Expected pr.Vector2 or (x, y)"
+            f"Invalid Vector2 input: {v}. Expected raylib.Vector2 or (x, y)"
         ) from exc
 
 
-def to_rect(r: RectLike) -> pr.Rectangle:
-    """Ensure the value is a ``pr.Rectangle`` (converting from tuple/list if needed)."""
+def to_rect(r: RectLike) -> RectType:
+    """Normalize a Rectangle or ``(x, y, w, h)`` sequence to a 4-float tuple."""
+    t = type(r)
+    if t is tuple or t is list:
+        seq = cast(RectType, r)
+        try:
+            return (float(seq[0]), float(seq[1]), float(seq[2]), float(seq[3]))
+        except (IndexError, TypeError, ValueError) as exc:
+            raise TypeError(
+                f"Invalid Rectangle input: {r}. "
+                "Expected raylib.Rectangle or (x, y, width, height)"
+            ) from exc
     if is_rect(r):
-        return cast(pr.Rectangle, r)
-
-    # Duck-typing untuk sequence / tuple / list
+        rect = cast("rl.Rectangle", r)
+        return (
+            float(rect.x),
+            float(rect.y),
+            float(rect.width),
+            float(rect.height),
+        )
     try:
-        return pr.Rectangle(float(r[0]), float(r[1]), float(r[2]), float(r[3]))
+        seq = cast(RectType, r)
+        return (float(seq[0]), float(seq[1]), float(seq[2]), float(seq[3]))
     except (TypeError, IndexError, ValueError) as exc:
         raise TypeError(
             f"Invalid Rectangle input: {r}. "
-            "Expected pr.Rectangle or (x, y, width, height)"
+            "Expected raylib.Rectangle or (x, y, width, height)"
         ) from exc
 
 
-def _color_key(c: ColorLike) -> tuple[int, int, int, int]:
-    """Normalise a Color struct or (r, g, b, [a]) sequence to a hashable int tuple."""
-    # Jika c adalah Struct pr.Color
+def _color_key(c: ColorLike) -> ColorType:
+    """Normalize a Color struct or (r, g, b, [a]) sequence to a 4-int tuple."""
+    if (
+        type(c) is tuple
+        and len(c) == 4
+        and type(c[0]) is int
+        and type(c[1]) is int
+        and type(c[2]) is int
+        and type(c[3]) is int
+    ):
+        return c
     if is_color(c):
-        return (int(c.r), int(c.g), int(c.b), int(c.a))
-
-    # Jika c adalah Sequence (tuple/list) seperti pr.RED (230, 41, 55, 255)
+        col = cast("rl.Color", c)
+        return (int(col.r), int(col.g), int(col.b), int(col.a))
     try:
-        r, g, b = int(c[0]), int(c[1]), int(c[2])
-        a = int(c[3]) if len(c) > 3 else 255
+        seq = cast(ColorType, c)
+        r, g, b = int(seq[0]), int(seq[1]), int(seq[2])
+        a = int(seq[3]) if len(seq) > 3 else 255
         return (r, g, b, a)
     except (TypeError, IndexError, ValueError) as exc:
         raise TypeError(
-            f"Color must be pr.Color or (r, g, b, [a]) sequence, got: {c}"
+            f"Color must be raylib.Color or (r, g, b, [a]) sequence, got: {c}"
         ) from exc
 
 
-def to_color(c: ColorLike | None = None, default: ColorLike = pr.BLACK) -> pr.Color:
-    """Ensure the value is a ``pr.Color`` struct.
+def to_color(c: ColorLike | None = None, default: ColorLike = _BLACK) -> ColorType:
+    """Normalize a color value to an ``(r, g, b, a)`` tuple for CFFI.
 
-    Fallback to ``default`` (default: ``pr.BLACK``) if ``c`` is None or invalid.
+    Falls back to ``default`` (default: ``(0, 0, 0, 255)``) if ``c`` is None or invalid.
     """
     target = default if c is None else c
-
-    if is_color(target):
-        return cast(pr.Color, target)
-
     try:
-        key = _color_key(target)
+        return _color_key(target)
     except TypeError:
         try:
-            key = _color_key(default)
+            return _color_key(default)
         except TypeError:
-            key = (0, 0, 0, 255)
-
-    cached = _cache_color.get(key)
-    if cached is not None:
-        return cached
-
-    if len(_cache_color) > _COLOR_CACHE_LIMIT:
-        _cache_color.clear()
-
-    col = pr.Color(key[0], key[1], key[2], key[3])
-    _cache_color[key] = col
-    return col
+            return _BLACK
 
 
-def color(c: ColorLike) -> pr.Color:
+def color(c: ColorLike) -> ColorType:
     """Alias for :func:`to_color`."""
     return to_color(c)
 
 
-def rgb(r: int, g: int, b: int) -> pr.Color:
-    """Create a ``pr.Color`` from RGB (alpha 255)."""
-    return to_color((r, g, b, 255))
+def rgb(r: int, g: int, b: int) -> ColorType:
+    """Create an ``(r, g, b, 255)`` color tuple."""
+    return (int(r), int(g), int(b), 255)
 
 
-def rgba(r: int, g: int, b: int, a: int) -> pr.Color:
-    """Create a ``pr.Color`` from RGBA."""
-    return to_color((r, g, b, a))
+def rgba(r: int, g: int, b: int, a: int) -> ColorType:
+    """Create an ``(r, g, b, a)`` color tuple."""
+    return (int(r), int(g), int(b), int(a))
 
 
 def _apply_transform(
-    origin_val: Vec2Like | None, rotation: float, default_pivot: Vec2Like
+    origin_val: Vec2Like | None, rotation: float, default_pivot: Vec2Type
 ) -> bool:
     """Push a matrix transform (origin + rotation); return True if pushed."""
     if rotation != 0.0 or origin_val is not None:
-        pr.rl_push_matrix()
-        pivot = to_vec2(origin_val if origin_val is not None else default_pivot)
-        pr.rl_translatef(pivot.x, pivot.y, 0.0)
-        pr.rl_rotatef(rotation, 0.0, 0.0, 1.0)
-        pr.rl_translatef(-pivot.x, -pivot.y, 0.0)
+        rl.rlPushMatrix()
+        px, py = to_vec2(origin_val) if origin_val is not None else default_pivot
+        rl.rlTranslatef(px, py, 0.0)
+        rl.rlRotatef(rotation, 0.0, 0.0, 1.0)
+        rl.rlTranslatef(-px, -py, 0.0)
         return True
     return False
 
 
 def _xy(v: Vec2Like) -> Vec2Type:
-    """Get (x, y) from a Vector2/cdata or a sequence without allocating a struct."""
+    """Get (x, y) from a Vector2/cdata or sequence without allocating a struct."""
     if is_vec2(v):
-        return v.x, v.y
-    return v[0], v[1]
+        vec = cast("rl.Vector2", v)
+        return (vec.x, vec.y)
+    seq = cast(Vec2Type, v)
+    return (seq[0], seq[1])
 
 
 def draw_pixel(*, pos: Vec2Like = (0, 0), color: ColorLike | None = None) -> None:
-    """Wrap DrawPixel and DrawPixelV."""
-    pr.draw_pixel_v(pos, to_color(color))
+    """Wrap DrawPixelV."""
+    rl.DrawPixelV(to_vec2(pos), to_color(color))
 
 
 def draw_line(
@@ -283,17 +307,17 @@ def draw_line(
     start_v = to_vec2(start)
     end_v = to_vec2(end)
     if thickness == 1.0 and not bezier and origin is None and rotation == 0.0:
-        pr.draw_line_v(start_v, end_v, col)
+        rl.DrawLineV(start_v, end_v, col)
         return
     use_transform = False
     if rotation != 0.0 or origin is not None:
         use_transform = _apply_transform(origin, rotation, start_v)
     if bezier:
-        pr.draw_line_bezier(start_v, end_v, thickness, col)
+        rl.DrawLineBezier(start_v, end_v, thickness, col)
     else:
-        pr.draw_line_ex(start_v, end_v, thickness, col)
+        rl.DrawLineEx(start_v, end_v, thickness, col)
     if use_transform:
-        pr.rl_pop_matrix()
+        rl.rlPopMatrix()
 
 
 def draw_circle(
@@ -311,66 +335,63 @@ def draw_circle(
     rotation: float = 0.0,
 ) -> None:
     """Wrap the DrawCircle functions (border, sector, gradient, transform)."""
-    center = to_vec2(center)
-    color = to_color(color)
-    if border_color is not None:
-        border_color = to_color(border_color)
-    if gradient_outer is not None:
-        gradient_outer = to_color(gradient_outer)
+    center_v = to_vec2(center)
+    col = to_color(color)
+    b_col = to_color(border_color) if border_color is not None else None
+    g_outer = to_color(gradient_outer) if gradient_outer is not None else None
 
     # Hot path: filled circle, no extras
     if (
-        border_color is None
+        b_col is None
         and not outline_only
         and origin is None
         and rotation == 0.0
         and sector_angles is None
-        and gradient_outer is None
+        and g_outer is None
     ):
-        pr.draw_circle_v(center, radius, color)
+        rl.DrawCircleV(center_v, radius, col)
         return
 
     use_transform = False
     if rotation != 0.0 or origin is not None:
-        use_transform = _apply_transform(origin, rotation, center)
+        use_transform = _apply_transform(origin, rotation, center_v)
 
     if not outline_only:
         if sector_angles is not None:
-            pr.draw_circle_sector(
-                center, radius, sector_angles[0], sector_angles[1], segments, color
+            rl.DrawCircleSector(
+                center_v, radius, sector_angles[0], sector_angles[1], segments, col
             )
-        elif gradient_outer is not None:
-            pr.draw_circle_gradient(center, radius, color, gradient_outer)
+        elif g_outer is not None:
+            rl.DrawCircleGradient(center_v, radius, col, g_outer)
         else:
-            pr.draw_circle_v(center, radius, color)
+            rl.DrawCircleV(center_v, radius, col)
 
-    if border_color is not None or outline_only:
-        b_color = to_color(border_color, default=color)
+    if b_col is not None or outline_only:
+        border = b_col if b_col is not None else col
         if thickness > 1.0:
-            # Thick borders are drawn inward (consistent with
-            # draw_rectangle/draw_triangle) using a ring.
+            # Thick borders are drawn inward using a ring.
             inner_radius = max(0.0, radius - thickness)
             start_angle, end_angle = (
                 sector_angles if sector_angles is not None else (0.0, 360.0)
             )
-            pr.draw_ring(
-                to_vec2(center),
+            rl.DrawRing(
+                center_v,
                 inner_radius,
                 radius,
                 start_angle,
                 end_angle,
                 segments,
-                b_color,
+                border,
             )
         elif sector_angles is not None:
-            pr.draw_circle_sector_lines(
-                center, radius, sector_angles[0], sector_angles[1], segments, b_color
+            rl.DrawCircleSectorLines(
+                center_v, radius, sector_angles[0], sector_angles[1], segments, border
             )
         else:
-            pr.draw_circle_lines_v(center, radius, b_color)
+            rl.DrawCircleLinesV(center_v, radius, border)
 
     if use_transform:
-        pr.rl_pop_matrix()
+        rl.rlPopMatrix()
 
 
 def draw_ellipse(
@@ -390,9 +411,9 @@ def draw_ellipse(
     center_v = to_vec2(center)
     col = to_color(color)
     if outline_only:
-        pr.draw_ellipse_lines_v(center_v, radius_h, radius_v, col)
+        rl.DrawEllipseLinesV(center_v, radius_h, radius_v, col)
     else:
-        pr.draw_ellipse_v(center_v, radius_h, radius_v, col)
+        rl.DrawEllipseV(center_v, radius_h, radius_v, col)
 
 
 def draw_ring(
@@ -407,21 +428,21 @@ def draw_ring(
     outline_only: bool = False,
 ) -> None:
     """Wrap the DrawRing functions (filled or outline)."""
-    center = to_vec2(center)
+    center_v = to_vec2(center)
     col = to_color(color)
     if outline_only:
-        pr.draw_ring_lines(
-            center, inner_radius, outer_radius, start_angle, end_angle, segments, col
+        rl.DrawRingLines(
+            center_v, inner_radius, outer_radius, start_angle, end_angle, segments, col
         )
     else:
-        pr.draw_ring(
-            center, inner_radius, outer_radius, start_angle, end_angle, segments, col
+        rl.DrawRing(
+            center_v, inner_radius, outer_radius, start_angle, end_angle, segments, col
         )
 
 
 def _draw_advanced_rect(
-    rect: pr.Rectangle,
-    color: ColorLike,
+    rect: RectType,
+    color: ColorType,
     outline: bool,
     thick: float,
     roundness: float,
@@ -432,92 +453,83 @@ def _draw_advanced_rect(
     br: bool,
 ) -> None:
     """Draw a rectangle honoring roundness, per-corner flags, outline, and thickness."""
-    w = rect.width
-    h = rect.height
+    rx, ry, w, h = rect
 
     if roundness <= 0 or (not tl and not tr and not bl and not br):
         if outline:
             if thick > 1.0:
-                pr.draw_rectangle_lines_ex(rect, thick, color)
+                rl.DrawRectangleLinesEx(rect, thick, color)
             else:
-                pr.draw_rectangle_lines(int(rect.x), int(rect.y), int(w), int(h), color)
+                rl.DrawRectangleLines(int(rx), int(ry), int(w), int(h), color)
         else:
-            pr.draw_rectangle_rec(rect, color)
+            rl.DrawRectangleRec(rect, color)
         return
 
     if tl and tr and bl and br:
         if outline:
             if roundness > 0:
-                pr.draw_rectangle_rounded_lines_ex(
-                    rect, roundness, segments, thick, color
-                )
+                rl.DrawRectangleRoundedLinesEx(rect, roundness, segments, thick, color)
         else:
-            pr.draw_rectangle_rounded(rect, roundness, segments, color)
+            rl.DrawRectangleRounded(rect, roundness, segments, color)
         return
 
     radius = (min(w, h) / 2.0) * roundness
 
     if not outline:
-        # Filled
-        pr.draw_rectangle_rounded(rect, roundness, segments, color)
+        rl.DrawRectangleRounded(rect, roundness, segments, color)
         if not tl:
-            pr.draw_rectangle(int(rect.x), int(rect.y), int(radius), int(radius), color)
+            rl.DrawRectangle(int(rx), int(ry), int(radius), int(radius), color)
         if not tr:
-            pr.draw_rectangle(
-                int(rect.x + w - radius),
-                int(rect.y),
+            rl.DrawRectangle(
+                int(rx + w - radius),
+                int(ry),
                 int(radius),
                 int(radius),
                 color,
             )
         if not bl:
-            pr.draw_rectangle(
-                int(rect.x),
-                int(rect.y + h - radius),
+            rl.DrawRectangle(
+                int(rx),
+                int(ry + h - radius),
                 int(radius),
                 int(radius),
                 color,
             )
         if not br:
-            pr.draw_rectangle(
-                int(rect.x + w - radius),
-                int(rect.y + h - radius),
+            rl.DrawRectangle(
+                int(rx + w - radius),
+                int(ry + h - radius),
                 int(radius),
                 int(radius),
                 color,
             )
     else:
-        # Outline manually drawn edge by edge, corner by corner
         # Top
-        x1 = rect.x + (radius if tl else 0)
-        x2 = rect.x + w - (radius if tr else 0)
-        pr.draw_line_ex(
-            (x1, rect.y + thick / 2.0), (x2, rect.y + thick / 2.0), thick, color
-        )
+        x1 = rx + (radius if tl else 0)
+        x2 = rx + w - (radius if tr else 0)
+        rl.DrawLineEx((x1, ry + thick / 2.0), (x2, ry + thick / 2.0), thick, color)
 
         # Bottom
-        x1 = rect.x + (radius if bl else 0)
-        x2 = rect.x + w - (radius if br else 0)
-        pr.draw_line_ex(
-            (x1, rect.y + h - thick / 2.0),
-            (x2, rect.y + h - thick / 2.0),
+        x1 = rx + (radius if bl else 0)
+        x2 = rx + w - (radius if br else 0)
+        rl.DrawLineEx(
+            (x1, ry + h - thick / 2.0),
+            (x2, ry + h - thick / 2.0),
             thick,
             color,
         )
 
         # Left
-        y1 = rect.y + (radius if tl else 0)
-        y2 = rect.y + h - (radius if bl else 0)
-        pr.draw_line_ex(
-            (rect.x + thick / 2.0, y1), (rect.x + thick / 2.0, y2), thick, color
-        )
+        y1 = ry + (radius if tl else 0)
+        y2 = ry + h - (radius if bl else 0)
+        rl.DrawLineEx((rx + thick / 2.0, y1), (rx + thick / 2.0, y2), thick, color)
 
         # Right
-        y1 = rect.y + (radius if tr else 0)
-        y2 = rect.y + h - (radius if br else 0)
-        pr.draw_line_ex(
-            (rect.x + w - thick / 2.0, y1),
-            (rect.x + w - thick / 2.0, y2),
+        y1 = ry + (radius if tr else 0)
+        y2 = ry + h - (radius if br else 0)
+        rl.DrawLineEx(
+            (rx + w - thick / 2.0, y1),
+            (rx + w - thick / 2.0, y2),
             thick,
             color,
         )
@@ -525,8 +537,8 @@ def _draw_advanced_rect(
         # Corners
         inner_r = max(0.0, radius - thick)
         if tl:
-            pr.draw_ring(
-                (rect.x + radius, rect.y + radius),
+            rl.DrawRing(
+                (rx + radius, ry + radius),
                 inner_r,
                 radius,
                 180,
@@ -535,8 +547,8 @@ def _draw_advanced_rect(
                 color,
             )
         if tr:
-            pr.draw_ring(
-                (rect.x + w - radius, rect.y + radius),
+            rl.DrawRing(
+                (rx + w - radius, ry + radius),
                 inner_r,
                 radius,
                 270,
@@ -545,8 +557,8 @@ def _draw_advanced_rect(
                 color,
             )
         if bl:
-            pr.draw_ring(
-                (rect.x + radius, rect.y + h - radius),
+            rl.DrawRing(
+                (rx + radius, ry + h - radius),
                 inner_r,
                 radius,
                 90,
@@ -555,8 +567,8 @@ def _draw_advanced_rect(
                 color,
             )
         if br:
-            pr.draw_ring(
-                (rect.x + w - radius, rect.y + h - radius),
+            rl.DrawRing(
+                (rx + w - radius, ry + h - radius),
                 inner_r,
                 radius,
                 0,
@@ -586,15 +598,13 @@ def draw_rectangle(
     round_br: bool = True,
 ) -> None:
     """Wrap DrawRectangle (rotation, corners, gradients)."""
-    rect = to_rect(rect)
-    if color is not None:
-        color = to_color(color)
-    if border_color is not None:
-        border_color = to_color(border_color)
+    rect_t = to_rect(rect)
+    col = to_color(color) if color is not None else None
+    b_col = to_color(border_color) if border_color is not None else None
 
-    # Hot path: solid fill, no extras — pass as-is
+    # Hot path: solid fill, no extras — pass tuple directly
     if (
-        border_color is None
+        b_col is None
         and not outline_only
         and thickness == 1.0
         and roundness == 0.0
@@ -608,83 +618,55 @@ def draw_rectangle(
         and round_bl
         and round_br
     ):
-        pr.draw_rectangle_rec(rect, pr.BLACK if color is None else color)
+        rl.DrawRectangleRec(rect_t, _BLACK if col is None else col)
         return
 
-    if color is None and border_color is None:
-        color = pr.BLACK
+    if col is None and b_col is None:
+        col = _BLACK
 
-    fill_color = pr.BLACK if color is None else color
+    fill_color = _BLACK if col is None else col
     use_transform = rotation != 0.0 or origin is not None
 
     if use_transform:
-        r = to_rect(rect)
-        pr.rl_push_matrix()
-        pr.rl_translatef(r.x, r.y, 0.0)
-        pr.rl_rotatef(rotation, 0.0, 0.0, 1.0)
-        orig_v = to_vec2(origin if origin else (0, 0))
-        pr.rl_translatef(-orig_v.x, -orig_v.y, 0.0)
-        draw_rect: pr.Rectangle = pr.Rectangle(0, 0, r.width, r.height)
+        rx, ry, rw, rh = rect_t
+        rl.rlPushMatrix()
+        rl.rlTranslatef(rx, ry, 0.0)
+        rl.rlRotatef(rotation, 0.0, 0.0, 1.0)
+        ox, oy = to_vec2(origin) if origin is not None else (0.0, 0.0)
+        rl.rlTranslatef(-ox, -oy, 0.0)
+        draw_rect: RectType = (0.0, 0.0, rw, rh)
     else:
-        need_fields = (
-            roundness > 0
-            or not (round_tl and round_tr and round_bl and round_br)
-            or gradient_v is not None
-            or gradient_h is not None
-            or outline_only
-            or border_color is not None
-            or thickness != 1.0
-        )
-        draw_rect = to_rect(rect) if need_fields and not is_rect(rect) else rect
+        draw_rect = rect_t
 
+    dx, dy, dw, dh = draw_rect
     if (
-        color is not None or gradient_v or gradient_h or gradient_ex
+        col is not None or gradient_v or gradient_h or gradient_ex
     ) and not outline_only:
         if gradient_v:
-            if is_rect(draw_rect):
-                pr.draw_rectangle_gradient_v(
-                    int(draw_rect.x),
-                    int(draw_rect.y),
-                    int(draw_rect.width),
-                    int(draw_rect.height),
-                    gradient_v[0],
-                    gradient_v[1],
-                )
-            else:
-                pr.draw_rectangle_gradient_v(
-                    int(draw_rect[0]),  # type: ignore[index]
-                    int(draw_rect[1]),  # type: ignore[index]
-                    int(draw_rect[2]),  # type: ignore[index]
-                    int(draw_rect[3]),  # type: ignore[index]
-                    gradient_v[0],
-                    gradient_v[1],
-                )
+            rl.DrawRectangleGradientV(
+                int(dx),
+                int(dy),
+                int(dw),
+                int(dh),
+                to_color(gradient_v[0]),
+                to_color(gradient_v[1]),
+            )
         elif gradient_h:
-            if is_rect(draw_rect):
-                pr.draw_rectangle_gradient_h(
-                    int(draw_rect.x),
-                    int(draw_rect.y),
-                    int(draw_rect.width),
-                    int(draw_rect.height),
-                    gradient_h[0],
-                    gradient_h[1],
-                )
-            else:
-                pr.draw_rectangle_gradient_h(
-                    int(draw_rect[0]),  # type: ignore[index]
-                    int(draw_rect[1]),  # type: ignore[index]
-                    int(draw_rect[2]),  # type: ignore[index]
-                    int(draw_rect[3]),  # type: ignore[index]
-                    gradient_h[0],
-                    gradient_h[1],
-                )
+            rl.DrawRectangleGradientH(
+                int(dx),
+                int(dy),
+                int(dw),
+                int(dh),
+                to_color(gradient_h[0]),
+                to_color(gradient_h[1]),
+            )
         elif gradient_ex:
-            pr.draw_rectangle_gradient_ex(
+            rl.DrawRectangleGradientEx(
                 draw_rect,
-                gradient_ex[0],
-                gradient_ex[1],
-                gradient_ex[2],
-                gradient_ex[3],
+                to_color(gradient_ex[0]),
+                to_color(gradient_ex[1]),
+                to_color(gradient_ex[2]),
+                to_color(gradient_ex[3]),
             )
         elif (
             roundness <= 0
@@ -692,12 +674,10 @@ def draw_rectangle(
             and round_tr
             and round_bl
             and round_br
-            and border_color is None
+            and b_col is None
         ):
-            pr.draw_rectangle_rec(draw_rect, fill_color)
+            rl.DrawRectangleRec(draw_rect, fill_color)
         else:
-            if not is_rect(draw_rect):
-                draw_rect = to_rect(draw_rect)
             _draw_advanced_rect(
                 draw_rect,
                 fill_color,
@@ -711,19 +691,11 @@ def draw_rectangle(
                 round_br,
             )
 
-    if border_color is not None or outline_only:
-        b_color = (
-            border_color
-            if border_color is not None
-            else color
-            if color is not None
-            else pr.BLACK
-        )
-        if not is_rect(draw_rect):
-            draw_rect = to_rect(draw_rect)
+    if b_col is not None or outline_only:
+        border = b_col if b_col is not None else col if col is not None else _BLACK
         _draw_advanced_rect(
             draw_rect,
-            b_color,
+            border,
             True,
             thickness,
             roundness,
@@ -735,36 +707,31 @@ def draw_rectangle(
         )
 
     if use_transform:
-        pr.rl_pop_matrix()
+        rl.rlPopMatrix()
 
 
 def _draw_triangle_gradient(
-    v1: pr.Vector2,
-    v2: pr.Vector2,
-    v3: pr.Vector2,
-    c1: pr.Color,
-    c2: pr.Color,
-    c3: pr.Color,
+    v1: Vec2Type,
+    v2: Vec2Type,
+    v3: Vec2Type,
+    c1: ColorType,
+    c2: ColorType,
+    c3: ColorType,
 ) -> None:
     """Approx per-vertex gradient as three half-color sub-triangles (no rlgl)."""
-    cx = (v1.x + v2.x + v3.x) / 3.0
-    cy = (v1.y + v2.y + v3.y) / 3.0
-    mid = pr.Vector2(cx, cy)
+    mid = ((v1[0] + v2[0] + v3[0]) / 3.0, (v1[1] + v2[1] + v3[1]) / 3.0)
 
-    def _avg(a: pr.Color, b: pr.Color) -> pr.Color:
-        return pr.Color(
-            (int(a.r) + int(b.r)) // 2,
-            (int(a.g) + int(b.g)) // 2,
-            (int(a.b) + int(b.b)) // 2,
-            (int(a.a) + int(b.a)) // 2,
+    def _avg(a: ColorType, b: ColorType) -> ColorType:
+        return (
+            (a[0] + b[0]) // 2,
+            (a[1] + b[1]) // 2,
+            (a[2] + b[2]) // 2,
+            (a[3] + b[3]) // 2,
         )
 
-    c12 = _avg(c1, c2)
-    c23 = _avg(c2, c3)
-    c31 = _avg(c3, c1)
-    pr.draw_triangle(v1, v2, mid, c12)
-    pr.draw_triangle(v2, v3, mid, c23)
-    pr.draw_triangle(v3, v1, mid, c31)
+    rl.DrawTriangle(v1, v2, mid, _avg(c1, c2))
+    rl.DrawTriangle(v2, v3, mid, _avg(c2, c3))
+    rl.DrawTriangle(v3, v1, mid, _avg(c3, c1))
 
 
 def draw_triangle(
@@ -781,61 +748,57 @@ def draw_triangle(
     gradient: tuple[ColorLike, ColorLike, ColorLike] | None = None,
 ) -> None:
     """Wrap DrawTriangle and DrawTriangleLines."""
-    v1 = to_vec2(v1)
-    v2 = to_vec2(v2)
-    v3 = to_vec2(v3)
-    if color is not None:
-        color = to_color(color)
-    if border_color is not None:
-        border_color = to_color(border_color)
+    p1 = to_vec2(v1)
+    p2 = to_vec2(v2)
+    p3 = to_vec2(v3)
+    col = to_color(color) if color is not None else None
+    b_col = to_color(border_color) if border_color is not None else None
 
     if (
-        border_color is None
+        b_col is None
         and not outline_only
         and gradient is None
         and origin is None
         and rotation == 0.0
     ):
-        pr.draw_triangle(v1, v2, v3, pr.BLACK if color is None else color)
+        rl.DrawTriangle(p1, p2, p3, _BLACK if col is None else col)
         return
 
-    if color is None and border_color is None and gradient is None:
-        color = pr.BLACK
+    if col is None and b_col is None and gradient is None:
+        col = _BLACK
 
     use_transform = False
     if rotation != 0.0 or origin is not None:
-        centroid = pr.Vector2((v1.x + v2.x + v3.x) / 3.0, (v1.y + v2.y + v3.y) / 3.0)
+        centroid = ((p1[0] + p2[0] + p3[0]) / 3.0, (p1[1] + p2[1] + p3[1]) / 3.0)
         use_transform = _apply_transform(origin, rotation, centroid)
 
-    if (color is not None or gradient is not None) and not outline_only:
+    if (col is not None or gradient is not None) and not outline_only:
         if gradient is not None:
-            c1 = to_color(gradient[0])
-            c2 = to_color(gradient[1])
-            c3 = to_color(gradient[2])
-            _draw_triangle_gradient(v1, v2, v3, c1, c2, c3)
+            _draw_triangle_gradient(
+                p1,
+                p2,
+                p3,
+                to_color(gradient[0]),
+                to_color(gradient[1]),
+                to_color(gradient[2]),
+            )
         else:
-            pr.draw_triangle(v1, v2, v3, color if color is not None else pr.BLACK)
+            rl.DrawTriangle(p1, p2, p3, col if col is not None else _BLACK)
 
-    if border_color is not None or outline_only:
-        b_color = (
-            border_color
-            if border_color is not None
-            else color
-            if color is not None
-            else pr.BLACK
-        )
+    if b_col is not None or outline_only:
+        border = b_col if b_col is not None else col if col is not None else _BLACK
         if thickness > 1.0:
-            pr.draw_line_ex(v1, v2, thickness, b_color)
-            pr.draw_line_ex(v2, v3, thickness, b_color)
-            pr.draw_line_ex(v3, v1, thickness, b_color)
-            pr.draw_circle_v(v1, thickness / 2.0, b_color)
-            pr.draw_circle_v(v2, thickness / 2.0, b_color)
-            pr.draw_circle_v(v3, thickness / 2.0, b_color)
+            rl.DrawLineEx(p1, p2, thickness, border)
+            rl.DrawLineEx(p2, p3, thickness, border)
+            rl.DrawLineEx(p3, p1, thickness, border)
+            rl.DrawCircleV(p1, thickness / 2.0, border)
+            rl.DrawCircleV(p2, thickness / 2.0, border)
+            rl.DrawCircleV(p3, thickness / 2.0, border)
         else:
-            pr.draw_triangle_lines(v1, v2, v3, b_color)
+            rl.DrawTriangleLines(p1, p2, p3, border)
 
     if use_transform:
-        pr.rl_pop_matrix()
+        rl.rlPopMatrix()
 
 
 def draw_poly(
@@ -851,44 +814,37 @@ def draw_poly(
     origin: Vec2Type | None = None,
 ) -> None:
     """Wrap the DrawPoly functions (fill, outline, thickness)."""
-    center = to_vec2(center)
-    if color is not None:
-        color = to_color(color)
-    if border_color is not None:
-        border_color = to_color(border_color)
+    center_v = to_vec2(center)
+    col = to_color(color) if color is not None else None
+    b_col = to_color(border_color) if border_color is not None else None
 
-    if color is None and border_color is None:
-        color = pr.BLACK
+    if col is None and b_col is None:
+        col = _BLACK
 
     use_transform = False
     if origin is not None:
-        use_transform = _apply_transform(origin, 0.0, center)
+        use_transform = _apply_transform(origin, 0.0, center_v)
 
-    if color is not None and not outline_only:
-        pr.draw_poly(center, sides, radius, rotation, color)
+    if col is not None and not outline_only:
+        rl.DrawPoly(center_v, sides, radius, rotation, col)
 
-    if border_color is not None or outline_only:
-        b_color = (
-            border_color
-            if border_color is not None
-            else color
-            if color is not None
-            else pr.BLACK
-        )
+    if b_col is not None or outline_only:
+        border = b_col if b_col is not None else col if col is not None else _BLACK
         if thickness > 1.0:
-            pr.draw_poly_lines_ex(center, sides, radius, rotation, thickness, b_color)
+            rl.DrawPolyLinesEx(center_v, sides, radius, rotation, thickness, border)
         else:
-            pr.draw_poly_lines(center, sides, radius, rotation, b_color)
+            rl.DrawPolyLines(center_v, sides, radius, rotation, border)
 
     if use_transform:
-        pr.rl_pop_matrix()
+        rl.rlPopMatrix()
 
 
 def _rect_values(rect: RectLike) -> RectType:
     """Read signed pixel bounds from a tuple or backend rectangle."""
     if is_rect(rect):
         return rect.x, rect.y, rect.width, rect.height
-    return rect[0], rect[1], rect[2], rect[3]
+    seq = cast(RectType, rect)
+    return seq[0], seq[1], seq[2], seq[3]
 
 
 def draw_texture(
@@ -908,7 +864,7 @@ def draw_texture(
         return
 
     raw = texture.raw_texture
-    col = pr.WHITE if tint is None else to_color(tint)
+    col = rl.WHITE if tint is None else to_color(tint)
     px, py = _xy(pos)
 
     if npatch_info is not None:
@@ -918,7 +874,7 @@ def draw_texture(
             "three_patch_vertical": rl.NPATCH_THREE_PATCH_VERTICAL,
             "three_patch_horizontal": rl.NPATCH_THREE_PATCH_HORIZONTAL,
         }
-        patch = pr.NPatchInfo(
+        patch = (
             to_rect(npatch_info.source),
             npatch_info.left,
             npatch_info.top,
@@ -926,9 +882,7 @@ def draw_texture(
             npatch_info.bottom,
             layouts[npatch_info.layout],
         )
-        pr.draw_texture_n_patch(
-            raw, patch, to_rect(area), to_vec2(origin), rotation, col
-        )
+        rl.DrawTextureNPatch(raw, patch, to_rect(area), to_vec2(origin), rotation, col)
         return
 
     full_source = (0.0, 0.0, float(texture.width), float(texture.height))
@@ -947,9 +901,9 @@ def draw_texture(
         target = (
             dest if dest is not None else (px, py, abs(sw) * scale, abs(sh) * scale)
         )
-        pr.draw_texture_pro(
+        rl.DrawTexturePro(
             raw,
-            to_rect((sx, sy, sw, sh)),
+            (float(sx), float(sy), float(sw), float(sh)),
             to_rect(target),
             to_vec2(origin),
             rotation,
@@ -958,42 +912,40 @@ def draw_texture(
         return
 
     if rotation != 0.0 or scale != 1.0:
-        pr.draw_texture_ex(raw, to_vec2(pos), rotation, scale, col)
+        rl.DrawTextureEx(raw, to_vec2(pos), rotation, scale, col)
     else:
-        pr.draw_texture_v(raw, to_vec2(pos), col)
+        rl.DrawTextureV(raw, to_vec2(pos), col)
 
 
 def begin_scissor_mode(x: int, y: int, width: int, height: int) -> None:
     """Begin scissor clipping in screen coordinates (with bounds clamping)."""
-    ww = pr.get_screen_width()
-    wh = pr.get_screen_height()
+    ww = rl.GetScreenWidth()
+    wh = rl.GetScreenHeight()
 
-    # Clamp bounds
     cx = max(0, x)
     cy = max(0, y)
     cw = min(x + width, ww) - cx
     ch = min(y + height, wh) - cy
 
     if cw > 0 and ch > 0:
-        pr.begin_scissor_mode(cx, cy, cw, ch)
+        rl.BeginScissorMode(cx, cy, cw, ch)
     else:
-        # If fully off-screen or empty, set to 0
-        pr.begin_scissor_mode(0, 0, 0, 0)
+        rl.BeginScissorMode(0, 0, 0, 0)
 
 
 def end_scissor_mode() -> None:
     """End scissor clipping."""
-    pr.end_scissor_mode()
+    rl.EndScissorMode()
 
 
 def begin_blend_mode(mode: int) -> None:
     """Begin blend mode. Use the BlendMode enum."""
-    pr.begin_blend_mode(mode)
+    rl.BeginBlendMode(mode)
 
 
 def end_blend_mode() -> None:
     """End blend mode."""
-    pr.end_blend_mode()
+    rl.EndBlendMode()
 
 
 def begin_shader_mode(shader: Shader) -> None:
@@ -1005,32 +957,32 @@ def begin_shader_mode(shader: Shader) -> None:
     raw = shader.raw_shader
     if not shader._valid or raw is None:
         raise ValueError("shader handle has been released")
-    pr.begin_shader_mode(raw)
+    rl.BeginShaderMode(raw)
 
 
 def end_shader_mode() -> None:
     """End shader mode."""
-    pr.end_shader_mode()
+    rl.EndShaderMode()
 
 
 def begin_texture_mode(target: RenderTexture) -> None:
     """Begin drawing to a render texture."""
-    pr.begin_texture_mode(target.raw_render_texture)
+    rl.BeginTextureMode(target.raw_render_texture)
 
 
 def end_texture_mode() -> None:
     """End drawing to a render texture."""
-    pr.end_texture_mode()
+    rl.EndTextureMode()
 
 
 def load_render_texture(width: int, height: int) -> RenderTexture:
     """Load an empty render texture sized ``(width, height)``."""
-    return RenderTexture(pr.load_render_texture(width, height))
+    return RenderTexture(rl.LoadRenderTexture(width, height))
 
 
 def unload_render_texture(target: RenderTexture) -> None:
     """Remove the render texture from the GPU."""
-    pr.unload_render_texture(target.raw_render_texture)
+    rl.UnloadRenderTexture(target.raw_render_texture)
 
 
 def draw_texture_region(
@@ -1042,7 +994,7 @@ def draw_texture_region(
     draw_texture(texture=texture, source=source, dest=dest)
 
 
-def _raw_texture_of(target: RenderTexture | Texture2D) -> pr.Texture:
+def _raw_texture_of(target: RenderTexture | Texture2D) -> rl.Texture:
     """Return the raw raylib texture of a texture or render-texture handle."""
     if isinstance(target, RenderTexture):
         return target.raw_render_texture.texture
@@ -1051,7 +1003,7 @@ def _raw_texture_of(target: RenderTexture | Texture2D) -> pr.Texture:
 
 def gen_mipmaps(target: RenderTexture | Texture2D) -> None:
     """Generate mipmaps for the ``target`` texture."""
-    pr.gen_texture_mipmaps(_raw_texture_of(target))
+    rl.GenTextureMipmaps(_ptr(_raw_texture_of(target)))
 
 
 def set_texture_filter(
@@ -1074,7 +1026,18 @@ def set_texture_filter(
         TextureFilter.LINEAR: rl.TEXTURE_FILTER_BILINEAR,
         TextureFilter.TRILINEAR: rl.TEXTURE_FILTER_TRILINEAR,
     }
-    pr.set_texture_filter(_raw_texture_of(target), filters[filter_mode])
+    rl.SetTextureFilter(_raw_texture_of(target), filters[filter_mode])
+
+
+def _codepoints_buffer(codepoints: Sequence[int]) -> object:
+    """Convert a sequence of codepoints to a cffi ``int[]`` unless already cdata."""
+    if isinstance(codepoints, (list, tuple)):
+        return rl.ffi.new("int[]", list(codepoints))
+    try:
+        ctype_of(codepoints)
+        return codepoints
+    except TypeError:
+        return rl.ffi.new("int[]", list(codepoints))
 
 
 def draw_text(
@@ -1091,27 +1054,34 @@ def draw_text(
     codepoints: Sequence[int] | None = None,
 ) -> None:
     """Wrap the DrawText functions (font, spacing, rotation, codepoints)."""
-    col = pr.BLACK if color is None else to_color(color)
-    fnt = pr.get_font_default() if font is None else font._resource()
-    pos = to_vec2(pos)
+    col = _BLACK if color is None else to_color(color)
+    fnt = rl.GetFontDefault() if font is None else font._resource()
+    pos_v = to_vec2(pos)
 
     if codepoint is not None and fnt:
-        pr.draw_text_codepoint(fnt, codepoint, pos, font_size, col)
+        rl.DrawTextCodepoint(fnt, codepoint, pos_v, font_size, col)
         return
 
     if codepoints is not None and fnt:
         sp = 1.0 if spacing is None else spacing
-        pr.draw_text_codepoints(
-            fnt, codepoints, len(codepoints), pos, font_size, sp, col
+        rl.DrawTextCodepoints(
+            fnt,
+            _codepoints_buffer(codepoints),
+            len(codepoints),
+            pos_v,
+            font_size,
+            sp,
+            col,
         )
         return
 
     sp = (font_size / 10.0) if spacing is None else spacing
+    encoded = bstr(text)
     if origin is not None or rotation != 0.0:
-        pr.draw_text_pro(
+        rl.DrawTextPro(
             fnt,
-            text,
-            pos,
+            encoded,
+            pos_v,
             to_vec2(origin if origin is not None else (0, 0)),
             rotation,
             font_size,
@@ -1119,7 +1089,7 @@ def draw_text(
             col,
         )
     else:
-        pr.draw_text_ex(fnt, text, pos, font_size, sp, col)
+        rl.DrawTextEx(fnt, encoded, pos_v, font_size, sp, col)
 
 
 def _batch_len(*seqs: object) -> int:
@@ -1143,12 +1113,12 @@ def draw_rectangle_batch(
     rects: Sequence[RectLike] | None = None,
     colors: Sequence[ColorLike] | None = None,
 ) -> None:
-    """Batch draw many rectangles; tuples/natives are passed as-is to pyray."""
+    """Batch draw many rectangles; tuples/natives are passed directly to raylib."""
     count = _batch_len(rects, colors)
     if count <= 0:
         return
     assert rects is not None and colors is not None
-    draw_fn = pr.draw_rectangle_rec
+    draw_fn = rl.DrawRectangleRec
     for i in range(count):
         draw_fn(rects[i], colors[i])
 
@@ -1159,12 +1129,12 @@ def draw_circle_batch(
     radii: Sequence[float] | None = None,
     colors: Sequence[ColorLike] | None = None,
 ) -> None:
-    """Batch draw many circles; tuples/natives are passed as-is to pyray."""
+    """Batch draw many circles; tuples/natives are passed directly to raylib."""
     count = _batch_len(centers, radii, colors)
     if count <= 0:
         return
     assert centers is not None and radii is not None and colors is not None
-    draw_fn = pr.draw_circle_v
+    draw_fn = rl.DrawCircleV
     for i in range(count):
         draw_fn(centers[i], float(radii[i]), colors[i])
 
@@ -1175,12 +1145,12 @@ def draw_line_batch(
     ends: Sequence[Vec2Type] | None = None,
     colors: Sequence[ColorLike] | None = None,
 ) -> None:
-    """Batch draw many lines; tuples/natives are passed as-is to pyray."""
+    """Batch draw many lines; tuples/natives are passed directly to raylib."""
     count = _batch_len(starts, ends, colors)
     if count <= 0:
         return
     assert starts is not None and ends is not None and colors is not None
-    draw_fn = pr.draw_line_v
+    draw_fn = rl.DrawLineV
     for i in range(count):
         draw_fn(starts[i], ends[i], colors[i])
 
@@ -1192,14 +1162,14 @@ def draw_triangle_batch(
     v3s: Sequence[Vec2Type] | None = None,
     colors: Sequence[ColorLike] | None = None,
 ) -> None:
-    """Batch draw many triangles; tuples/natives are passed as-is to pyray."""
+    """Batch draw many triangles; tuples/natives are passed directly to raylib."""
     count = _batch_len(v1s, v2s, v3s, colors)
     if count <= 0:
         return
     assert (
         v1s is not None and v2s is not None and v3s is not None and colors is not None
     )
-    draw_fn = pr.draw_triangle
+    draw_fn = rl.DrawTriangle
     for i in range(count):
         draw_fn(v1s[i], v2s[i], v3s[i], colors[i])
 
@@ -1230,16 +1200,16 @@ def _bake_to_texture(
     try:
         begin_texture_mode(target)
         try:
-            pr.clear_background(pr.BLANK)
+            rl.ClearBackground(rl.BLANK)
             draw()
         finally:
             end_texture_mode()
-        image = Image(pr.load_image_from_texture(target.texture.raw_texture))
+        image = Image(rl.LoadImageFromTexture(target.texture.raw_texture))
         try:
-            pr.image_flip_vertical(image.raw_image)
-            return Texture2D.from_raw(pr.load_texture_from_image(image.raw_image))
+            rl.ImageFlipVertical(_ptr(image.raw_image))
+            return Texture2D.from_raw(rl.LoadTextureFromImage(image.raw_image))
         finally:
-            pr.unload_image(image.raw_image)
+            rl.UnloadImage(image.raw_image)
     finally:
         unload_render_texture(target)
 
@@ -1267,9 +1237,9 @@ def create_rect(
     exactly ``(width, height)`` and the primitive is normalized to the
     top-left corner.
     """
-    r = to_rect(rect)
-    w = abs(float(r.width))
-    h = abs(float(r.height))
+    _, _, rw, rh = to_rect(rect)
+    w = abs(rw)
+    h = abs(rh)
 
     def _draw() -> None:
         draw_rectangle(
@@ -1607,7 +1577,7 @@ def create_triangles(
 
 def clear_background(color: ColorType) -> None:
     """Clear the current render target's background with the given color."""
-    pr.clear_background(color)
+    rl.ClearBackground(color)
 
 
 class Canvas2D:

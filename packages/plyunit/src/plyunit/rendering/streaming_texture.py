@@ -8,8 +8,8 @@ from __future__ import annotations
 
 import logging
 from dataclasses import replace
+from typing import Any
 
-import pyray as pr
 import raylib as rl
 
 from plyunit.handler import Image, PixelBuffer, StreamingTexture, Texture2D
@@ -113,6 +113,14 @@ def _validate_stream_args(width: int, height: int, channels: int) -> None:
         raise ValueError("width and height must be > 0")
 
 
+def _ptr(value: Any) -> Any:
+    """Return a cffi pointer to a struct value (pass-through if already a pointer)."""
+    try:
+        return rl.ffi.addressof(value)
+    except (AttributeError, TypeError):
+        return value
+
+
 def _load_blank_texture(width: int, height: int, channels: int) -> Texture2D | None:
     """Upload blank pixels in the requested format and release the CPU image."""
     pixel_format = (
@@ -120,12 +128,12 @@ def _load_blank_texture(width: int, height: int, channels: int) -> Texture2D | N
         if channels == _CHANNELS_RGBA
         else rl.PIXELFORMAT_UNCOMPRESSED_R8G8B8
     )
-    image = Image(pr.gen_image_color(width, height, pr.BLANK))
+    image = Image(rl.GenImageColor(width, height, rl.BLANK))
     try:
-        pr.image_format(image.raw_image, pixel_format)
-        raw = pr.load_texture_from_image(image.raw_image)
+        rl.ImageFormat(_ptr(image.raw_image), pixel_format)
+        raw = rl.LoadTextureFromImage(image.raw_image)
     finally:
-        pr.unload_image(image.raw_image)
+        rl.UnloadImage(image.raw_image)
     if int(raw.id) == 0:
         logger.error("Failed to create streaming texture")
         return None
@@ -193,7 +201,7 @@ def create_streaming_texture(
                         len(allocated), new_uint_buffer(len(allocated), allocated)
                     )
         finally:
-            pr.unload_texture(texture.raw_texture)
+            rl.UnloadTexture(texture.raw_texture)
         return None
     finally:
         if gl_bind_buffer is not None and previous_buffer is not None:
@@ -325,7 +333,7 @@ def destroy_streaming_texture(streaming: StreamingTexture | None) -> None:
     finally:
         try:
             if streaming.texture_id != 0:
-                pr.unload_texture(streaming.texture.raw_texture)
+                rl.UnloadTexture(streaming.texture.raw_texture)
         finally:
             streaming.alive = False
             streaming.pbo_ids = []

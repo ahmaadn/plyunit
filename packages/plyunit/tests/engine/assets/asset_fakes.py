@@ -5,7 +5,6 @@ from __future__ import annotations
 from copy import copy
 from dataclasses import dataclass, field
 from pathlib import Path
-from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 from plyunit.handler import Image, Texture2D
@@ -177,14 +176,12 @@ class FakeGPU:
 
     def native_module(self) -> MagicMock:
         native = MagicMock()
-        native.load_texture_from_image.side_effect = self.upload
-        native.unload_texture.side_effect = self.unload
-        native.is_texture_valid.side_effect = self.is_valid
-        native.set_texture_filter.side_effect = self.set_filter
-        native.set_texture_wrap.side_effect = self.set_wrap
-        native.gen_texture_mipmaps.side_effect = self.mipmaps
-        native.update_texture_rec.side_effect = self.update
-        native.Rectangle.side_effect = lambda x, y, width, height: SimpleNamespace(
-            x=x, y=y, width=width, height=height
-        )
+        native.ffi.addressof.side_effect = lambda x: x
+        native.LoadTextureFromImage.side_effect = self.upload
+        native.UnloadTexture.side_effect = self.unload
+        native.IsTextureValid.side_effect = self.is_valid
+        native.SetTextureFilter.side_effect = self.set_filter
+        native.SetTextureWrap.side_effect = self.set_wrap
+        native.GenTextureMipmaps.side_effect = self.mipmaps
+        native.UpdateTextureRec.side_effect = self.update
         return native

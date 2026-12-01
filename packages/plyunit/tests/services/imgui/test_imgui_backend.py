@@ -121,41 +121,30 @@ def test_raylib_imgui_backend_setup_shutdown(monkeypatch: pytest.MonkeyPatch) ->
     monkeypatch.setattr(backend_mod, "imgui", FakeImGui)
     monkeypatch.setattr(backend_mod, "ProgrammablePipelineRenderer", FakeProg)
 
-    fake_pr = SimpleNamespace(
-        is_window_focused=lambda: True,
-        get_screen_width=lambda: 640,
-        get_screen_height=lambda: 360,
-        get_render_width=lambda: 640,
-        get_render_height=lambda: 360,
-        get_frame_time=lambda: 0.016,
-        begin_drawing=lambda: events.append("begin_drawing"),
-        end_drawing=lambda: events.append("end_drawing"),
-        rl_draw_render_batch_active=lambda: events.append("flush"),
-        rl_set_texture=lambda tid: events.append(f"tex:{tid}"),
-        is_key_down=lambda k: False,
-        is_key_pressed=lambda k: False,
-        is_key_released=lambda k: False,
-        get_char_pressed=lambda: 0,
-        get_mouse_x=lambda: 10,
-        get_mouse_y=lambda: 20,
-        is_mouse_button_pressed=lambda b: False,
-        is_mouse_button_released=lambda b: False,
-        get_mouse_wheel_move_v=lambda: SimpleNamespace(x=0.0, y=0.0),
-        MouseButton=SimpleNamespace(
-            MOUSE_BUTTON_LEFT=0,
-            MOUSE_BUTTON_RIGHT=1,
-            MOUSE_BUTTON_MIDDLE=2,
-        ),
+    fake_rl = SimpleNamespace(
+        IsWindowFocused=lambda: True,
+        GetScreenWidth=lambda: 640,
+        GetScreenHeight=lambda: 360,
+        GetRenderWidth=lambda: 640,
+        GetRenderHeight=lambda: 360,
+        rlDrawRenderBatchActive=lambda: events.append("flush"),
+        rlSetTexture=lambda tid: events.append(f"tex:{tid}"),
+        IsKeyDown=lambda k: False,
+        IsKeyPressed=lambda k: False,
+        IsKeyReleased=lambda k: False,
+        GetCharPressed=lambda: 0,
+        GetMouseX=lambda: 10,
+        GetMouseY=lambda: 20,
+        IsMouseButtonPressed=lambda b: False,
+        IsMouseButtonReleased=lambda b: False,
+        GetMouseWheelMoveV=lambda: SimpleNamespace(x=0.0, y=0.0),
+        MOUSE_BUTTON_LEFT=0,
+        MOUSE_BUTTON_RIGHT=1,
+        MOUSE_BUTTON_MIDDLE=2,
     )
 
-    # Expand KEY_MAP safely: any missing attr returns 0
-    class _KeyNS:
-        def __getattr__(self, name):
-            return 0
-
-    fake_pr.KeyboardKey = _KeyNS()
-    monkeypatch.setattr(backend_mod, "pr", fake_pr)
-    # KEY_MAP is built at import from real pyray; rebuild empty for unit test
+    monkeypatch.setattr(backend_mod, "rl", fake_rl)
+    # KEY_MAP is built at import from raylib; rebuild empty for unit test
     monkeypatch.setattr(backend_mod, "_KEY_MAP", [])
 
     b = ImGui(dark_style=True, no_ini=True)
@@ -299,18 +288,15 @@ def test_raylib_imgui_backend_light_style(monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setattr(backend_mod, "ProgrammablePipelineRenderer", FakeProg)
     monkeypatch.setattr(
         backend_mod,
-        "pr",
+        "rl",
         SimpleNamespace(
-            is_window_focused=lambda: True,
-            get_screen_width=lambda: 100,
-            get_screen_height=lambda: 100,
-            get_render_width=lambda: 100,
-            get_render_height=lambda: 100,
-            get_frame_time=lambda: 0.016,
-            begin_drawing=lambda: None,
-            end_drawing=lambda: None,
-            rl_draw_render_batch_active=lambda: None,
-            rl_set_texture=lambda t: None,
+            IsWindowFocused=lambda: True,
+            GetScreenWidth=lambda: 100,
+            GetScreenHeight=lambda: 100,
+            GetRenderWidth=lambda: 100,
+            GetRenderHeight=lambda: 100,
+            rlDrawRenderBatchActive=lambda: None,
+            rlSetTexture=lambda t: None,
         ),
     )
     monkeypatch.setattr(backend_mod, "_KEY_MAP", [])

@@ -43,25 +43,24 @@ def env(monkeypatch: pytest.MonkeyPatch):
     default = _make_fake_font(tex_id=1)
     ids = count(2)
     image = SimpleNamespace(width=32, height=32)
-    fake_pr = SimpleNamespace(
-        get_font_default=Mock(return_value=default),
-        load_font=Mock(side_effect=lambda path: _make_fake_font(tex_id=next(ids))),
-        load_font_from_image=Mock(
+    fake_rl = SimpleNamespace(
+        GetFontDefault=Mock(return_value=default),
+        LoadFont=Mock(side_effect=lambda path: _make_fake_font(tex_id=next(ids))),
+        LoadFontFromImage=Mock(
             side_effect=lambda *_: _make_fake_font(tex_id=next(ids))
         ),
-        is_font_valid=Mock(
+        IsFontValid=Mock(
             side_effect=lambda raw: raw.baseSize > 0 and raw.glyphCount > 0
         ),
-        load_image=Mock(return_value=image),
-        is_image_valid=Mock(return_value=True),
-        unload_image=Mock(),
-        unload_font=Mock(),
-        Color=Mock(side_effect=lambda *channels: channels),
-        get_glyph_index=Mock(
+        LoadImage=Mock(return_value=image),
+        IsImageValid=Mock(return_value=True),
+        UnloadImage=Mock(),
+        UnloadFont=Mock(),
+        GetGlyphIndex=Mock(
             side_effect=lambda raw, cp: {65: 0, 66: 1, 32: 2, 9: 2}.get(cp, 0)
         ),
     )
-    monkeypatch.setattr(text_mod, "pr", fake_pr)
+    monkeypatch.setattr(text_mod, "rl", fake_rl)
     renderer = SimpleNamespace(
         canvas=SimpleNamespace(draw_text=Mock()),
         render_shaped_text=Mock(),
@@ -69,13 +68,13 @@ def env(monkeypatch: pytest.MonkeyPatch):
     service = Text(renderer=renderer)
     yield SimpleNamespace(
         text=service,
-        pr=fake_pr,
+        rl=fake_rl,
         default=default,
         image=image,
         renderer=renderer,
         registry=registry,
     )
-    fake_pr.unload_font.side_effect = None
+    fake_rl.UnloadFont.side_effect = None
     for item in registry.group(Text):
         item.destroy()
 
@@ -85,8 +84,8 @@ def test_text_construction_and_template_selection_are_window_independent(env) ->
     assert env.registry.one("@Text") is env.text
     assert env.text["base"] is env.text
     assert env.text["missing"] is env.text
-    env.pr.get_font_default.assert_not_called()
-    env.pr.load_font.assert_not_called()
+    env.rl.GetFontDefault.assert_not_called()
+    env.rl.LoadFont.assert_not_called()
 
 
 def test_get_font_lazily_returns_concrete_handle_with_borrowed_atlas(env) -> None:
@@ -104,7 +103,7 @@ def test_get_font_lazily_returns_concrete_handle_with_borrowed_atlas(env) -> Non
     assert font.texture.width == 32
     assert font.texture.height == 32
     assert env.text.get_font("missing") is font
-    env.pr.get_font_default.assert_called_once_with()
+    env.rl.GetFontDefault.assert_called_once_with()
 
 
 def test_reserved_default_font_name_never_loads_or_unloads_a_file(env) -> None:
@@ -112,8 +111,8 @@ def test_reserved_default_font_name_never_loads_or_unloads_a_file(env) -> None:
     shape = env.text.shape("AB")
     assert env.text.load_font("default", "hack.ttf") is font
     assert env.text.shape("AB") is shape
-    env.pr.load_font.assert_not_called()
-    env.pr.unload_font.assert_not_called()
+    env.rl.LoadFont.assert_not_called()
+    env.rl.UnloadFont.assert_not_called()
 
 
 def test_set_get_and_load_templates(env) -> None:
@@ -243,15 +242,15 @@ def test_unicode_lookup_is_memoized_per_codepoint(env) -> None:
     shape_glyphs(font, "λAλ", 16, 0, cache)
     shape_glyphs(font, "λλ", 32, 2, cache)
     assert cache == {ord("λ"): 0, ord("A"): 0}
-    assert env.pr.get_glyph_index.call_count == 2
+    assert env.rl.GetGlyphIndex.call_count == 2
 
 
 @pytest.mark.parametrize("index", [-1, 3])
 def test_invalid_glyph_indices_are_rejected_instead_of_indexing_native_memory(
     env, index
 ) -> None:
-    env.pr.get_glyph_index.side_effect = None
-    env.pr.get_glyph_index.return_value = index
+    env.rl.GetGlyphIndex.side_effect = None
+    env.rl.GetGlyphIndex.return_value = index
     cache = {}
     with pytest.raises(ValueError, match="invalid glyph index"):
         shape_glyphs(env.text.get_font(), "A", 16, 0, cache)
@@ -278,10 +277,10 @@ def test_raw_fonts_and_released_handles_are_rejected(env) -> None:
 
 def test_shape_and_measure_share_cache_and_explicit_zero_spacing(env) -> None:
     first = env.text.shape("AB")
-    calls = env.pr.get_glyph_index.call_count
+    calls = env.rl.GetGlyphIndex.call_count
     assert env.text.measure("AB") == (17, 16)
     assert env.text.shape("AB") is first
-    assert env.pr.get_glyph_index.call_count == calls
+    assert env.rl.GetGlyphIndex.call_count == calls
     assert env.text.shape("AB", spacing=0).total_width == 16
     assert env.text.shape("AB", spacing=0) is not first
 

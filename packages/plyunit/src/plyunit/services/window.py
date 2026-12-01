@@ -5,11 +5,12 @@ from __future__ import annotations
 from collections import deque
 from math import isfinite
 
-import pyray as pr
+import raylib as rl
 
 from plyunit.core.types import ColorType
 from plyunit.core.units.service_unit import ServiceUnit
 from plyunit.utils import math
+from plyunit.utils.text import bstr
 
 
 class Window(ServiceUnit):
@@ -45,16 +46,16 @@ class Window(ServiceUnit):
         if width <= 0 or height <= 0:
             raise ValueError("width and height must be > 0")
 
-        pr.init_window(int(width), int(height), title)
+        rl.InitWindow(int(width), int(height), bstr(title))
 
     def close_window(self) -> None:
         """Close the native window."""
 
-        pr.close_window()
+        rl.CloseWindow()
 
     def window_should_close(self) -> bool:
         """Return True if the OS or user has requested the window close."""
-        return bool(pr.window_should_close())
+        return bool(rl.WindowShouldClose())
 
     def set_target_fps(self, fps: int) -> None:
         """Set the render FPS cap; zero disables the limit.
@@ -67,19 +68,19 @@ class Window(ServiceUnit):
         """
         if int(fps) < 0:
             raise ValueError("fps must be >= 0")
-        pr.set_target_fps(int(fps))
+        rl.SetTargetFPS(int(fps))
 
     def begin_drawing(self) -> None:
         """Start a new drawing frame."""
-        pr.begin_drawing()
+        rl.BeginDrawing()
 
     def end_drawing(self) -> None:
         """Finish the current drawing frame and swap buffers."""
-        pr.end_drawing()
+        rl.EndDrawing()
 
     def clear_background(self, color: ColorType) -> None:
         """Clear the backbuffer to the given color."""
-        pr.clear_background(color)
+        rl.ClearBackground(color)
 
     def present_loading_frame(
         self,
@@ -103,29 +104,30 @@ class Window(ServiceUnit):
             text_color: Text color (default: light gray).
             font_size: Text font size.
         """
-        pr.begin_drawing()
+        rl.BeginDrawing()
         try:
-            pr.clear_background(color)
+            rl.ClearBackground(color)
             if text:
+                encoded = bstr(text)
                 rgba = text_color or (200, 200, 210, 255)
-                text_w = pr.measure_text(text, font_size)
-                pr.draw_text(
-                    text,
-                    int((pr.get_screen_width() - text_w) * 0.5),
-                    int(pr.get_screen_height() * 0.5) - font_size // 2,
+                text_w = rl.MeasureText(encoded, font_size)
+                rl.DrawText(
+                    encoded,
+                    int((rl.GetScreenWidth() - text_w) * 0.5),
+                    int(rl.GetScreenHeight() * 0.5) - font_size // 2,
                     font_size,
-                    pr.Color(rgba[0], rgba[1], rgba[2], rgba[3]),
+                    rgba,
                 )
         finally:
-            pr.end_drawing()
+            rl.EndDrawing()
 
     def get_frame_time(self) -> float:
         """Return the raw, unclamped delta time reported by the backend."""
-        return float(pr.get_frame_time())
+        return float(rl.GetFrameTime())
 
     def get_fps(self) -> int:
         """Return the backend-reported instantaneous FPS."""
-        return int(pr.get_fps())
+        return int(rl.GetFPS())
 
     @property
     def average_fps(self) -> float:
@@ -139,11 +141,11 @@ class Window(ServiceUnit):
 
     def get_screen_width(self) -> int:
         """Return the current window width in pixels."""
-        return int(pr.get_screen_width())
+        return int(rl.GetScreenWidth())
 
     def get_screen_height(self) -> int:
         """Return the current window height in pixels."""
-        return int(pr.get_screen_height())
+        return int(rl.GetScreenHeight())
 
     def get_screen_size(self) -> tuple[int, int]:
         """Return the current (width, height) window size in pixels."""
@@ -153,27 +155,27 @@ class Window(ServiceUnit):
         """Resize the native window."""
         if width <= 0 or height <= 0:
             raise ValueError("width and height must be > 0")
-        pr.set_window_size(int(width), int(height))
+        rl.SetWindowSize(int(width), int(height))
 
     def set_window_title(self, title: str) -> None:
         """Change the native window title."""
-        pr.set_window_title(title)
+        rl.SetWindowTitle(bstr(title))
 
     def is_fullscreen(self) -> bool:
         """Return True if the window is currently fullscreen."""
-        return bool(pr.is_window_fullscreen())
+        return bool(rl.IsWindowFullscreen())
 
     def toggle_fullscreen(self) -> None:
         """Toggle between windowed and fullscreen mode."""
-        pr.toggle_fullscreen()
+        rl.ToggleFullscreen()
 
     def is_focused(self) -> bool:
         """Return True if the window currently has input focus."""
-        return bool(pr.is_window_focused())
+        return bool(rl.IsWindowFocused())
 
     def is_resized(self) -> bool:
         """Return True if the window was resized on the last frame."""
-        return bool(pr.is_window_resized())
+        return bool(rl.IsWindowResized())
 
     def start_frame(self) -> None:
         """Capture the backend delta and advance the frame clock."""

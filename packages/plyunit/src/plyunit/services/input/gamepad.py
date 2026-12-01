@@ -5,7 +5,7 @@ from __future__ import annotations
 from functools import cache
 from typing import TYPE_CHECKING, Any
 
-import pyray as pr
+import raylib as rl
 
 from plyunit._constants import DEFAULT_DEADZONE
 from plyunit.core.units.service_unit import ServiceUnit
@@ -21,7 +21,7 @@ __all__ = ("Gamepad",)
 
 
 # Mapping of gamepad button names (PlayStation & Xbox aliases) to
-# ``pr.GAMEPAD_BUTTON_*`` constants. Each key is a user-facing name;
+# ``rl.GAMEPAD_BUTTON_*`` constants. Each key is a user-facing name;
 # each value is a raylib button constant. Mapping by category:
 #   Face: a/cross, b/circle, x/square, y/triangle
 #   Bumper/trigger: lb, rb, lt, rt
@@ -29,42 +29,42 @@ __all__ = ("Gamepad",)
 #   D-pad: dpad_up, dpad_down, dpad_left, dpad_right
 #   Middle: start, select, guide
 MAP_GAMEPAD_BUTTONS: dict[GamepadButton, int] = {
-    "a": pr.GamepadButton.GAMEPAD_BUTTON_RIGHT_FACE_DOWN,
-    "cross": pr.GamepadButton.GAMEPAD_BUTTON_RIGHT_FACE_DOWN,
-    "b": pr.GamepadButton.GAMEPAD_BUTTON_RIGHT_FACE_RIGHT,
-    "circle": pr.GamepadButton.GAMEPAD_BUTTON_RIGHT_FACE_RIGHT,
-    "x": pr.GamepadButton.GAMEPAD_BUTTON_RIGHT_FACE_LEFT,
-    "square": pr.GamepadButton.GAMEPAD_BUTTON_RIGHT_FACE_LEFT,
-    "y": pr.GamepadButton.GAMEPAD_BUTTON_RIGHT_FACE_UP,
-    "triangle": pr.GamepadButton.GAMEPAD_BUTTON_RIGHT_FACE_UP,
-    "lb": pr.GamepadButton.GAMEPAD_BUTTON_LEFT_TRIGGER_1,
-    "rb": pr.GamepadButton.GAMEPAD_BUTTON_RIGHT_TRIGGER_1,
-    "lt": pr.GamepadButton.GAMEPAD_BUTTON_LEFT_TRIGGER_2,
-    "rt": pr.GamepadButton.GAMEPAD_BUTTON_RIGHT_TRIGGER_2,
-    "ls": pr.GamepadButton.GAMEPAD_BUTTON_LEFT_THUMB,
-    "rs": pr.GamepadButton.GAMEPAD_BUTTON_RIGHT_THUMB,
-    "dpad_up": pr.GamepadButton.GAMEPAD_BUTTON_LEFT_FACE_UP,
-    "dpad_down": pr.GamepadButton.GAMEPAD_BUTTON_LEFT_FACE_DOWN,
-    "dpad_left": pr.GamepadButton.GAMEPAD_BUTTON_LEFT_FACE_LEFT,
-    "dpad_right": pr.GamepadButton.GAMEPAD_BUTTON_LEFT_FACE_RIGHT,
-    "start": pr.GamepadButton.GAMEPAD_BUTTON_MIDDLE_RIGHT,
-    "select": pr.GamepadButton.GAMEPAD_BUTTON_MIDDLE_LEFT,
-    "guide": pr.GamepadButton.GAMEPAD_BUTTON_MIDDLE,
+    "a": rl.GAMEPAD_BUTTON_RIGHT_FACE_DOWN,
+    "cross": rl.GAMEPAD_BUTTON_RIGHT_FACE_DOWN,
+    "b": rl.GAMEPAD_BUTTON_RIGHT_FACE_RIGHT,
+    "circle": rl.GAMEPAD_BUTTON_RIGHT_FACE_RIGHT,
+    "x": rl.GAMEPAD_BUTTON_RIGHT_FACE_LEFT,
+    "square": rl.GAMEPAD_BUTTON_RIGHT_FACE_LEFT,
+    "y": rl.GAMEPAD_BUTTON_RIGHT_FACE_UP,
+    "triangle": rl.GAMEPAD_BUTTON_RIGHT_FACE_UP,
+    "lb": rl.GAMEPAD_BUTTON_LEFT_TRIGGER_1,
+    "rb": rl.GAMEPAD_BUTTON_RIGHT_TRIGGER_1,
+    "lt": rl.GAMEPAD_BUTTON_LEFT_TRIGGER_2,
+    "rt": rl.GAMEPAD_BUTTON_RIGHT_TRIGGER_2,
+    "ls": rl.GAMEPAD_BUTTON_LEFT_THUMB,
+    "rs": rl.GAMEPAD_BUTTON_RIGHT_THUMB,
+    "dpad_up": rl.GAMEPAD_BUTTON_LEFT_FACE_UP,
+    "dpad_down": rl.GAMEPAD_BUTTON_LEFT_FACE_DOWN,
+    "dpad_left": rl.GAMEPAD_BUTTON_LEFT_FACE_LEFT,
+    "dpad_right": rl.GAMEPAD_BUTTON_LEFT_FACE_RIGHT,
+    "start": rl.GAMEPAD_BUTTON_MIDDLE_RIGHT,
+    "select": rl.GAMEPAD_BUTTON_MIDDLE_LEFT,
+    "guide": rl.GAMEPAD_BUTTON_MIDDLE,
 }
 
-# Mapping of analog axis names to ``pr.GAMEPAD_AXIS_*`` constants.
+# Mapping of analog axis names to ``rl.GAMEPAD_AXIS_*`` constants.
 # Each key is a user-facing axis name; each value is a raylib axis
 # constant:
 #   left_x / left_y: left stick (horizontal / vertical)
 #   right_x / right_y: right stick (horizontal / vertical)
 #   left_trigger / right_trigger: L2 / R2 triggers
 MAP_GAMEPAD_AXES: dict[GamepadAxis, int] = {
-    "left_x": pr.GamepadAxis.GAMEPAD_AXIS_LEFT_X,
-    "left_y": pr.GamepadAxis.GAMEPAD_AXIS_LEFT_Y,
-    "right_x": pr.GamepadAxis.GAMEPAD_AXIS_RIGHT_X,
-    "right_y": pr.GamepadAxis.GAMEPAD_AXIS_RIGHT_Y,
-    "left_trigger": pr.GamepadAxis.GAMEPAD_AXIS_LEFT_TRIGGER,
-    "right_trigger": pr.GamepadAxis.GAMEPAD_AXIS_RIGHT_TRIGGER,
+    "left_x": rl.GAMEPAD_AXIS_LEFT_X,
+    "left_y": rl.GAMEPAD_AXIS_LEFT_Y,
+    "right_x": rl.GAMEPAD_AXIS_RIGHT_X,
+    "right_y": rl.GAMEPAD_AXIS_RIGHT_Y,
+    "left_trigger": rl.GAMEPAD_AXIS_LEFT_TRIGGER,
+    "right_trigger": rl.GAMEPAD_AXIS_RIGHT_TRIGGER,
 }
 
 
@@ -203,14 +203,21 @@ class Gamepad(ServiceUnit):
         Returns:
             bool: ``True`` if a gamepad is connected and available.
         """
-        return pr.is_gamepad_available(self.player)
+        return bool(rl.IsGamepadAvailable(self.player))
 
     @property
     def name_on_device(self) -> str:
         """str: The gamepad device name (empty when unavailable)."""
         if not self.is_available():
             return ""
-        return pr.get_gamepad_name(self.player) or ""
+        raw = rl.GetGamepadName(self.player)
+        if raw is None or raw == rl.ffi.NULL:
+            return ""
+        if isinstance(raw, str):
+            return raw
+        if isinstance(raw, bytes):
+            return raw.decode("utf-8", errors="replace")
+        return rl.ffi.string(raw).decode("utf-8", errors="replace")
 
     def is_pressed(self, button: GamepadButton) -> bool:
         """Check whether a gamepad button was just pressed (edge).
@@ -224,7 +231,7 @@ class Gamepad(ServiceUnit):
         """
         if not self._allow_edge() or not self.is_available():
             return False
-        return pr.is_gamepad_button_pressed(self.player, _button(button))
+        return bool(rl.IsGamepadButtonPressed(self.player, _button(button)))
 
     def is_down(self, button: GamepadButton) -> bool:
         """Check whether a gamepad button is currently held down.
@@ -238,7 +245,7 @@ class Gamepad(ServiceUnit):
         """
         if not self.is_available():
             return False
-        return pr.is_gamepad_button_down(self.player, _button(button))
+        return bool(rl.IsGamepadButtonDown(self.player, _button(button)))
 
     def is_released(self, button: GamepadButton) -> bool:
         """Check whether a gamepad button was just released (edge).
@@ -252,7 +259,7 @@ class Gamepad(ServiceUnit):
         """
         if not self._allow_edge() or not self.is_available():
             return False
-        return pr.is_gamepad_button_released(self.player, _button(button))
+        return bool(rl.IsGamepadButtonReleased(self.player, _button(button)))
 
     def is_up(self, button: GamepadButton) -> bool:
         """Check whether a gamepad button is currently not pressed.
@@ -267,7 +274,7 @@ class Gamepad(ServiceUnit):
         """
         if not self.is_available():
             return True
-        return pr.is_gamepad_button_up(self.player, _button(button))
+        return bool(rl.IsGamepadButtonUp(self.player, _button(button)))
 
     def get_axis(self, axis: GamepadAxis, *, deadzone: float | None = None) -> float:
         """Get an analog axis value after applying the dead zone.
@@ -283,7 +290,7 @@ class Gamepad(ServiceUnit):
         """
         if not self.is_available():
             return 0.0
-        raw = pr.get_gamepad_axis_movement(self.player, _axis(axis))
+        raw = rl.GetGamepadAxisMovement(self.player, _axis(axis))
         return _apply_deadzone(raw, self.deadzone if deadzone is None else deadzone)
 
     def get_vector(
@@ -330,4 +337,4 @@ class Gamepad(ServiceUnit):
             Does nothing when the gamepad is unavailable.
         """
         if self.is_available():
-            pr.set_gamepad_vibration(self.player, left_motor, right_motor, duration)
+            rl.SetGamepadVibration(self.player, left_motor, right_motor, duration)

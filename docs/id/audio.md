@@ -1,6 +1,6 @@
 # Audio
 
-Optional SFX + music + 2D spatial audio via service `Audio` (raylib/pyray backend).
+Optional SFX + music + 2D spatial audio via service `Audio` (raylib backend).
 
 ## Enable
 

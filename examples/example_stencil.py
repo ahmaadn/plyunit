@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import time
 
-import pyray as pr
+import raylib as rl
 
 import plyunit as pu
 
@@ -16,7 +16,7 @@ import plyunit as pu
 class StencilApp(pu.App):
     def on_load(self) -> None:
         self.input = pu.Input()
-        self.input.map("toggle_inverse", pr.KeyboardKey.KEY_SPACE)
+        self.input.map("toggle_inverse", rl.KEY_SPACE)
         self._t0 = time.perf_counter()
         self._inverse = False
         self.draw = self.renderer.draw

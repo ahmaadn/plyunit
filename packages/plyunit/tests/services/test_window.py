@@ -10,24 +10,24 @@ from plyunit.services.window import Window
 
 
 @pytest.fixture()
-def fake_pr(monkeypatch: pytest.MonkeyPatch):
+def fake_rl(monkeypatch: pytest.MonkeyPatch):
     calls: list[tuple] = []
     fake = SimpleNamespace(
-        init_window=lambda w, h, t: calls.append(("init", w, h, t)),
-        set_target_fps=lambda f: calls.append(("fps", f)),
-        window_should_close=lambda: False,
-        begin_drawing=lambda: calls.append(("begin",)),
-        end_drawing=lambda: calls.append(("end",)),
-        close_window=lambda: calls.append(("close",)),
-        get_frame_time=lambda: 0.016,
-        clear_background=lambda c: calls.append(("clear", c)),
+        InitWindow=lambda w, h, t: calls.append(("init", w, h, t)),
+        SetTargetFPS=lambda f: calls.append(("fps", f)),
+        WindowShouldClose=lambda: False,
+        BeginDrawing=lambda: calls.append(("begin",)),
+        EndDrawing=lambda: calls.append(("end",)),
+        CloseWindow=lambda: calls.append(("close",)),
+        GetFrameTime=lambda: 0.016,
+        ClearBackground=lambda c: calls.append(("clear", c)),
     )
-    monkeypatch.setattr(win_mod, "pr", fake)
+    monkeypatch.setattr(win_mod, "rl", fake)
     return calls
 
 
-def test_raylib_window_lifecycle(fake_pr):
-    calls = fake_pr
+def test_raylib_window_lifecycle(fake_rl):
+    calls = fake_rl
     w = Window()
     assert isinstance(w, ServiceUnit)
     assert isinstance(w, Window)
@@ -41,18 +41,18 @@ def test_raylib_window_lifecycle(fake_pr):
     w.end_drawing()
     assert w.get_frame_time() == 0.016
     w.close_window()
-    assert ("init", 320, 240, "t") in calls
+    assert ("init", 320, 240, b"t") in calls
     assert ("fps", 60) in calls
     assert ("begin",) in calls
     assert ("end",) in calls
     assert ("close",) in calls
 
 
-def test_raylib_window_accepts_uncapped_fps(fake_pr: list[tuple]) -> None:
+def test_raylib_window_accepts_uncapped_fps(fake_rl: list[tuple]) -> None:
     """The window accepts the zero FPS cap documented by AppConfig."""
     window = Window()
     window.set_target_fps(0)
-    assert ("fps", 0) in fake_pr
+    assert ("fps", 0) in fake_rl
     with pytest.raises(ValueError, match=">= 0"):
         window.set_target_fps(-1)
 
@@ -66,11 +66,11 @@ def test_loading_frame_always_ends_drawing(monkeypatch: pytest.MonkeyPatch) -> N
 
     monkeypatch.setattr(
         win_mod,
-        "pr",
+        "rl",
         SimpleNamespace(
-            begin_drawing=lambda: calls.append("begin"),
-            clear_background=fail_clear,
-            end_drawing=lambda: calls.append("end"),
+            BeginDrawing=lambda: calls.append("begin"),
+            ClearBackground=fail_clear,
+            EndDrawing=lambda: calls.append("end"),
         ),
     )
     with pytest.raises(RuntimeError, match="clear failed"):

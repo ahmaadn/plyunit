@@ -6,7 +6,7 @@ coordinates and intersects each nested rectangle with its parent's clip.
 
 import math
 
-import pyray as pr
+import raylib as rl
 
 import plyunit as pu
 from plyunit import Canvas2D
@@ -104,15 +104,15 @@ class CustomDrawChild(pu.NodeUnit):
         p1_y = int(base_y + math.sin(math.radians(angle)) * size)
         p2_x = int(base_x - math.cos(math.radians(angle)) * size)
         p2_y = int(base_y - math.sin(math.radians(angle)) * size)
-        pr.draw_line(p1_x, p1_y, p2_x, p2_y, (0, 0, 0, 255))
+        rl.DrawLine(p1_x, p1_y, p2_x, p2_y, (0, 0, 0, 255))
 
         p3_x = int(base_x + math.cos(math.radians(angle + 90)) * size)
         p3_y = int(base_y + math.sin(math.radians(angle + 90)) * size)
         p4_x = int(base_x - math.cos(math.radians(angle + 90)) * size)
         p4_y = int(base_y - math.sin(math.radians(angle + 90)) * size)
-        pr.draw_line(p3_x, p3_y, p4_x, p4_y, (0, 0, 0, 255))
+        rl.DrawLine(p3_x, p3_y, p4_x, p4_y, (0, 0, 0, 255))
 
-        pr.draw_line(base_x, int(y - 150), base_x, int(y + 150), (100, 100, 100, 150))
+        rl.DrawLine(base_x, int(y - 150), base_x, int(y + 150), (100, 100, 100, 150))
 
 
 class ScissorContainer(pu.NodeUnit):

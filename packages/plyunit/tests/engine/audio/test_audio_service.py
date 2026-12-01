@@ -62,7 +62,7 @@ def raylib(monkeypatch: pytest.MonkeyPatch) -> FakeRaylib:
     """
     fake = FakeRaylib()
     module = importlib.import_module("plyunit.services.audio.service")
-    monkeypatch.setattr(module, "pr", fake)
+    monkeypatch.setattr(module, "rl", fake)
     return fake
 
 
@@ -99,7 +99,7 @@ def test_load_play_stop(svc: tuple[Audio, FakeRaylib]) -> None:
     assert not service.is_voice_playing(voice)
     assert alias.unloaded
     assert not alias.source.unloaded
-    assert native.calls.count(("unload_sound_alias", alias)) == 1
+    assert native.calls.count(("UnloadSoundAlias", alias)) == 1
 
 
 def test_volume_bus_multiplication(svc: tuple[Audio, FakeRaylib]) -> None:
@@ -180,7 +180,7 @@ def test_frame_reclaims_finished_aliases(svc: tuple[Audio, FakeRaylib]) -> None:
     service._on_start_frame()
     service._on_start_frame()
     assert voice not in service._voices
-    assert native.calls.count(("unload_sound_alias", alias)) == 1
+    assert native.calls.count(("UnloadSoundAlias", alias)) == 1
 
 
 def test_path_escape(svc: tuple[Audio, FakeRaylib], tmp_path: Path) -> None:

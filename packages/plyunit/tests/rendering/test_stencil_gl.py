@@ -84,10 +84,10 @@ def test_gl_ffi_reset_and_has(monkeypatch: pytest.MonkeyPatch):
     assert gl_ffi.has_gl_func("glEnable") is False
     fake = object()
     monkeypatch.setattr(
-        gl_ffi.pr, "rl_get_proc_address", lambda n: fake, raising=False
+        gl_ffi.rl, "rlGetProcAddress", lambda n: fake, raising=False
     )
     monkeypatch.setattr(
-        gl_ffi.pr,
+        gl_ffi.rl,
         "ffi",
         SimpleNamespace(NULL=None, cast=lambda s, a: 1234 if s == "uintptr_t" else lambda *x: None),
         raising=False,

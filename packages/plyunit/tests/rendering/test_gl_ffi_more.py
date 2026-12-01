@@ -14,15 +14,15 @@ def test_get_gl_func_glfw_fallback(monkeypatch: pytest.MonkeyPatch):
     def fail_rl(name):
         raise RuntimeError("no")
 
-    monkeypatch.setattr(gl_ffi.pr, "rl_get_proc_address", fail_rl, raising=False)
+    monkeypatch.setattr(gl_ffi.rl, "rlGetProcAddress", fail_rl, raising=False)
     monkeypatch.setattr(
-        gl_ffi.pr,
-        "glfw_get_proc_address",
+        gl_ffi.rl,
+        "glfwGetProcAddress",
         lambda name: addr,
         raising=False,
     )
     monkeypatch.setattr(
-        gl_ffi.pr,
+        gl_ffi.rl,
         "ffi",
         SimpleNamespace(NULL=None, cast=lambda s, a: 1234 if s == "uintptr_t" else lambda *x: "ok"),
         raising=False,
@@ -37,13 +37,13 @@ def test_get_gl_func_glfw_fallback(monkeypatch: pytest.MonkeyPatch):
 def test_get_gl_func_missing(monkeypatch: pytest.MonkeyPatch):
     gl_ffi.reset_gl_funcs()
     monkeypatch.setattr(
-        gl_ffi.pr, "rl_get_proc_address", lambda n: None, raising=False
+        gl_ffi.rl, "rlGetProcAddress", lambda n: None, raising=False
     )
     monkeypatch.setattr(
-        gl_ffi.pr, "glfw_get_proc_address", lambda n: None, raising=False
+        gl_ffi.rl, "glfwGetProcAddress", lambda n: None, raising=False
     )
     monkeypatch.setattr(
-        gl_ffi.pr, "ffi", SimpleNamespace(NULL=None), raising=False
+        gl_ffi.rl, "ffi", SimpleNamespace(NULL=None), raising=False
     )
     with pytest.raises(RuntimeError):
         gl_ffi.get_gl_func("glMissing", "void(*)()")

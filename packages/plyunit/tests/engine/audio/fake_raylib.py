@@ -1,10 +1,15 @@
-"""Stateful pyray test double that enforces native audio resource ownership."""
+"""Stateful raylib test double that enforces native audio resource ownership."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from types import SimpleNamespace
 from typing import Any
+
+
+def _path_key(path: str | bytes) -> str:
+    """Normalize CFFI path bytes or string paths for test lookup."""
+    return path.decode("utf-8") if isinstance(path, bytes) else path
 
 
 @dataclass(eq=False)
@@ -50,9 +55,9 @@ class FakeMusic:
 
 
 class FakeRaylib:
-    """Implement pyray audio calls with strict use-after-release checks.
+    """Implement raylib audio calls with strict use-after-release checks.
 
-    Tests patch the integration's ``pr`` module with this object. It is not an
+    Tests patch the integration's ``rl`` module with this object. It is not an
     injected engine backend and deliberately exposes only native call names.
     """
 
@@ -87,7 +92,7 @@ class FakeRaylib:
             Exception: The failure configured by a test for this call.
         """
         self.calls.append((name, *args))
-        if name not in ("init_audio_device", "close_audio_device"):
+        if name not in ("InitAudioDevice", "CloseAudioDevice"):
             assert self.ready, f"{name} called with no live audio device"
         if name in self.failures:
             raise self.failures[name]
@@ -112,32 +117,32 @@ class FakeRaylib:
         assert self.ready
         assert not raw.unloaded, "music stream used after unload"
 
-    def init_audio_device(self) -> None:
+    def InitAudioDevice(self) -> None:
         """Open the fake device unless initialization is configured to fail."""
-        self._call("init_audio_device")
+        self._call("InitAudioDevice")
         self.init_calls += 1
         self.ready = self.init_succeeds
 
-    def close_audio_device(self) -> None:
+    def CloseAudioDevice(self) -> None:
         """Close the fake device."""
-        self._call("close_audio_device")
+        self._call("CloseAudioDevice")
         self.close_calls += 1
         self.ready = False
 
-    def is_audio_device_ready(self) -> bool:
+    def IsAudioDeviceReady(self) -> bool:
         """Return the current native device state."""
         return self.ready
 
-    def set_master_volume(self, volume: float) -> None:
+    def SetMasterVolume(self, volume: float) -> None:
         """Set native device gain.
 
         Args:
             volume: Master gain.
         """
-        self._call("set_master_volume", volume)
+        self._call("SetMasterVolume", volume)
         self.master = volume
 
-    def load_sound(self, path: str) -> FakeSound:
+    def LoadSound(self, path: str | bytes) -> FakeSound:
         """Create a source sample buffer.
 
         Args:
@@ -146,12 +151,13 @@ class FakeRaylib:
         Returns:
             The loaded fake source sound.
         """
-        self._call("load_sound", path)
+        key = _path_key(path)
+        self._call("LoadSound", key)
         raw = FakeSound(valid=not self.invalid_sound)
-        self.sounds[path] = raw
+        self.sounds[key] = raw
         return raw
 
-    def is_sound_valid(self, raw: FakeSound) -> bool:
+    def IsSoundValid(self, raw: FakeSound) -> bool:
         """Check whether a source or alias loaded successfully.
 
         Args:
@@ -162,21 +168,21 @@ class FakeRaylib:
         """
         return raw.valid and not raw.unloaded
 
-    def unload_sound(self, raw: FakeSound) -> None:
+    def UnloadSound(self, raw: FakeSound) -> None:
         """Release source samples only after every alias is released.
 
         Args:
             raw: Source sound owning the samples.
         """
         self._sound(raw)
-        assert raw.source is None, "alias must use unload_sound_alias"
+        assert raw.source is None, "alias must use UnloadSoundAlias"
         assert not any(
             alias.source is raw and not alias.unloaded for alias in self.aliases
         )
-        self._call("unload_sound", raw)
+        self._call("UnloadSound", raw)
         raw.unloaded = True
 
-    def load_sound_alias(self, raw: FakeSound) -> FakeSound:
+    def LoadSoundAlias(self, raw: FakeSound) -> FakeSound:
         """Create independent playback sharing a live source's samples.
 
         Args:
@@ -186,12 +192,12 @@ class FakeRaylib:
             A new alias buffer.
         """
         self._sound(raw)
-        self._call("load_sound_alias", raw)
+        self._call("LoadSoundAlias", raw)
         alias = FakeSound(source=raw, valid=not self.invalid_alias)
         self.aliases.append(alias)
         return alias
 
-    def unload_sound_alias(self, raw: FakeSound) -> None:
+    def UnloadSoundAlias(self, raw: FakeSound) -> None:
         """Release an alias without freeing its source's samples.
 
         Args:
@@ -199,11 +205,11 @@ class FakeRaylib:
         """
         self._sound(raw)
         assert raw.source is not None
-        self._call("unload_sound_alias", raw)
+        self._call("UnloadSoundAlias", raw)
         raw.unloaded = True
         raw.playing = False
 
-    def play_sound(self, raw: FakeSound) -> None:
+    def PlaySound(self, raw: FakeSound) -> None:
         """Start one alias.
 
         Args:
@@ -211,20 +217,20 @@ class FakeRaylib:
         """
         self._sound(raw)
         assert raw.source is not None, "one-shots must play an alias"
-        self._call("play_sound", raw)
+        self._call("PlaySound", raw)
         raw.playing = True
 
-    def stop_sound(self, raw: FakeSound) -> None:
+    def StopSound(self, raw: FakeSound) -> None:
         """Stop one alias without releasing it.
 
         Args:
             raw: Alias buffer.
         """
         self._sound(raw)
-        self._call("stop_sound", raw)
+        self._call("StopSound", raw)
         raw.playing = False
 
-    def is_sound_playing(self, raw: FakeSound) -> bool:
+    def IsSoundPlaying(self, raw: FakeSound) -> bool:
         """Inspect one live alias's playback state.
 
         Args:
@@ -234,10 +240,10 @@ class FakeRaylib:
             Whether it is playing.
         """
         self._sound(raw)
-        self._call("is_sound_playing", raw)
+        self._call("IsSoundPlaying", raw)
         return raw.playing
 
-    def set_sound_volume(self, raw: FakeSound, volume: float) -> None:
+    def SetSoundVolume(self, raw: FakeSound, volume: float) -> None:
         """Set per-alias gain.
 
         Args:
@@ -245,10 +251,10 @@ class FakeRaylib:
             volume: Per-buffer gain.
         """
         self._sound(raw)
-        self._call("set_sound_volume", raw, volume)
+        self._call("SetSoundVolume", raw, volume)
         raw.volume = volume
 
-    def set_sound_pitch(self, raw: FakeSound, pitch: float) -> None:
+    def SetSoundPitch(self, raw: FakeSound, pitch: float) -> None:
         """Set per-alias pitch.
 
         Args:
@@ -256,10 +262,10 @@ class FakeRaylib:
             pitch: Pitch multiplier.
         """
         self._sound(raw)
-        self._call("set_sound_pitch", raw, pitch)
+        self._call("SetSoundPitch", raw, pitch)
         raw.pitch = pitch
 
-    def set_sound_pan(self, raw: FakeSound, pan: float) -> None:
+    def SetSoundPan(self, raw: FakeSound, pan: float) -> None:
         """Set native stereo pan.
 
         Args:
@@ -267,10 +273,10 @@ class FakeRaylib:
             pan: Native raylib pan value.
         """
         self._sound(raw)
-        self._call("set_sound_pan", raw, pan)
+        self._call("SetSoundPan", raw, pan)
         raw.pan = pan
 
-    def load_music_stream(self, path: str) -> FakeMusic:
+    def LoadMusicStream(self, path: str | bytes) -> FakeMusic:
         """Create a music decoder and stream.
 
         Args:
@@ -279,12 +285,13 @@ class FakeRaylib:
         Returns:
             The fake music handle.
         """
-        self._call("load_music_stream", path)
+        key = _path_key(path)
+        self._call("LoadMusicStream", key)
         raw = FakeMusic(valid=not self.invalid_music)
-        self.music[path] = raw
+        self.music[key] = raw
         return raw
 
-    def is_music_valid(self, raw: FakeMusic) -> bool:
+    def IsMusicValid(self, raw: FakeMusic) -> bool:
         """Check whether a decoder loaded successfully.
 
         Args:
@@ -295,7 +302,7 @@ class FakeRaylib:
         """
         return raw.valid and not raw.unloaded
 
-    def set_music_volume(self, raw: FakeMusic, volume: float) -> None:
+    def SetMusicVolume(self, raw: FakeMusic, volume: float) -> None:
         """Set native stream gain.
 
         Args:
@@ -303,73 +310,73 @@ class FakeRaylib:
             volume: Per-stream gain before the master bus.
         """
         self._music(raw)
-        self._call("set_music_volume", raw, volume)
+        self._call("SetMusicVolume", raw, volume)
         raw.volume = volume
 
-    def unload_music_stream(self, raw: FakeMusic) -> None:
+    def UnloadMusicStream(self, raw: FakeMusic) -> None:
         """Release a music stream and decoder.
 
         Args:
             raw: Stream to release.
         """
         self._music(raw)
-        self._call("unload_music_stream", raw)
+        self._call("UnloadMusicStream", raw)
         raw.unloaded = True
         raw.playing = False
 
-    def play_music_stream(self, raw: FakeMusic) -> None:
+    def PlayMusicStream(self, raw: FakeMusic) -> None:
         """Start music playback.
 
         Args:
             raw: Music stream.
         """
         self._music(raw)
-        self._call("play_music_stream", raw)
+        self._call("PlayMusicStream", raw)
         raw.playing = True
 
-    def stop_music_stream(self, raw: FakeMusic) -> None:
+    def StopMusicStream(self, raw: FakeMusic) -> None:
         """Stop music playback.
 
         Args:
             raw: Music stream.
         """
         self._music(raw)
-        self._call("stop_music_stream", raw)
+        self._call("StopMusicStream", raw)
         raw.playing = False
 
-    def pause_music_stream(self, raw: FakeMusic) -> None:
+    def PauseMusicStream(self, raw: FakeMusic) -> None:
         """Pause music playback.
 
         Args:
             raw: Music stream.
         """
         self._music(raw)
-        self._call("pause_music_stream", raw)
+        self._call("PauseMusicStream", raw)
         raw.playing = False
 
-    def resume_music_stream(self, raw: FakeMusic) -> None:
+    def ResumeMusicStream(self, raw: FakeMusic) -> None:
         """Resume paused music.
 
         Args:
             raw: Music stream.
         """
         self._music(raw)
-        self._call("resume_music_stream", raw)
+        self._call("ResumeMusicStream", raw)
         raw.playing = True
 
-    def update_music_stream(self, raw: FakeMusic) -> None:
+    def UpdateMusicStream(self, raw: FakeMusic) -> None:
         """Pump a music stream and optionally simulate natural completion.
 
         Args:
             raw: Music stream.
         """
         self._music(raw)
-        self._call("update_music_stream", raw)
+        self._call("UpdateMusicStream", raw)
         self.updated.append(raw)
         if self.finish_music_on_update:
             raw.playing = False
 
-    def is_music_stream_playing(self, raw: FakeMusic) -> bool:
+    def IsMusicStreamPlaying(self, raw: FakeMusic) -> bool:
         """Inspect music playback state.
 
         Args:
@@ -379,7 +386,7 @@ class FakeRaylib:
             Whether the stream is playing.
         """
         self._music(raw)
-        self._call("is_music_stream_playing", raw)
+        self._call("IsMusicStreamPlaying", raw)
         return raw.playing
 
 

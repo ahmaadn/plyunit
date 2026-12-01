@@ -17,98 +17,77 @@ from plyunit.handler import (
 def fake_pr(monkeypatch: pytest.MonkeyPatch):
     calls = []
 
-    class C:
-        def __init__(self, *a):
-            self.a = a
-
-    class V:
-        def __init__(self, x=0, y=0):
-            if isinstance(x, (tuple, list)):
-                x, y = x[0], x[1]
-            self.x = float(x)
-            self.y = float(y)
-
-    class R:
-        def __init__(self, x, y, w, h):
-            self.x = float(x)
-            self.y = float(y)
-            self.width = float(w)
-            self.height = float(h)
-
     def rec(*a, **k):
         calls.append(a)
 
     fake = SimpleNamespace(
-        Color=C,
-        Vector2=V,
-        Rectangle=R,
-        BLACK=C(0, 0, 0, 255),
-        WHITE=C(255, 255, 255, 255),
-        BLANK=C(0, 0, 0, 0),
-        draw_pixel=rec,
-        draw_pixel_v=rec,
-        draw_line=rec,
-        draw_line_v=rec,
-        draw_line_ex=rec,
-        draw_circle=rec,
-        draw_circle_v=rec,
-        draw_circle_lines=rec,
-        draw_circle_lines_v=rec,
-        draw_ellipse=rec,
-        draw_ellipse_v=rec,
-        draw_ellipse_lines=rec,
-        draw_ellipse_lines_v=rec,
-        draw_ring=rec,
-        draw_ring_lines=rec,
-        draw_rectangle=rec,
-        draw_rectangle_v=rec,
-        draw_rectangle_rec=rec,
-        draw_rectangle_pro=rec,
-        draw_rectangle_lines=rec,
-        draw_rectangle_lines_ex=rec,
-        draw_rectangle_rounded=rec,
-        draw_rectangle_rounded_lines=rec,
-        draw_triangle=rec,
-        draw_triangle_lines=rec,
-        draw_poly=rec,
-        draw_poly_lines=rec,
-        draw_poly_lines_ex=rec,
-        draw_text=rec,
-        draw_text_ex=rec,
-        draw_text_pro=rec,
-        draw_texture=rec,
-        draw_texture_v=rec,
-        draw_texture_ex=rec,
-        draw_texture_rec=rec,
-        draw_texture_pro=rec,
-        draw_texture_n_patch=rec,
-        begin_scissor_mode=rec,
+        BLACK=(0, 0, 0, 255),
+        WHITE=(255, 255, 255, 255),
+        BLANK=(0, 0, 0, 0),
+        DrawPixel=rec,
+        DrawPixelV=rec,
+        DrawLine=rec,
+        DrawLineV=rec,
+        DrawLineEx=rec,
+        DrawCircle=rec,
+        DrawCircleV=rec,
+        DrawCircleLines=rec,
+        DrawCircleLinesV=rec,
+        DrawEllipse=rec,
+        DrawEllipseV=rec,
+        DrawEllipseLines=rec,
+        DrawEllipseLinesV=rec,
+        DrawRing=rec,
+        DrawRingLines=rec,
+        DrawRectangle=rec,
+        DrawRectangleV=rec,
+        DrawRectangleRec=rec,
+        DrawRectanglePro=rec,
+        DrawRectangleLines=rec,
+        DrawRectangleLinesEx=rec,
+        DrawRectangleRounded=rec,
+        DrawRectangleRoundedLines=rec,
+        DrawTriangle=rec,
+        DrawTriangleLines=rec,
+        DrawPoly=rec,
+        DrawPolyLines=rec,
+        DrawPolyLinesEx=rec,
+        DrawText=rec,
+        DrawTextEx=rec,
+        DrawTextPro=rec,
+        DrawTexture=rec,
+        DrawTextureV=rec,
+        DrawTextureEx=rec,
+        DrawTextureRec=rec,
+        DrawTexturePro=rec,
+        DrawTextureNPatch=rec,
+        BeginScissorMode=rec,
         # pyrefly: ignore [bad-argument-type]
-        end_scissor_mode=lambda: calls.append("end_scissor"),
-        begin_blend_mode=rec,
+        EndScissorMode=lambda: calls.append("end_scissor"),
+        BeginBlendMode=rec,
         # pyrefly: ignore [bad-argument-type]
-        end_blend_mode=lambda: calls.append("end_blend"),
-        begin_shader_mode=rec,
+        EndBlendMode=lambda: calls.append("end_blend"),
+        BeginShaderMode=rec,
         # pyrefly: ignore [bad-argument-type]
-        end_shader_mode=lambda: calls.append("end_shader"),
-        begin_texture_mode=rec,
+        EndShaderMode=lambda: calls.append("end_shader"),
+        BeginTextureMode=rec,
         # pyrefly: ignore [bad-argument-type]
-        end_texture_mode=lambda: calls.append("end_texmode"),
-        clear_background=rec,
+        EndTextureMode=lambda: calls.append("end_texmode"),
+        ClearBackground=rec,
         # pyrefly: ignore [bad-argument-type]
-        rl_push_matrix=lambda: calls.append("push"),
+        rlPushMatrix=lambda: calls.append("push"),
         # pyrefly: ignore [bad-argument-type]
-        rl_pop_matrix=lambda: calls.append("pop"),
-        rl_translatef=rec,
-        rl_rotatef=rec,
-        rl_scalef=rec,
-        get_screen_width=lambda: 800,
-        get_screen_height=lambda: 600,
-        get_font_default=lambda: SimpleNamespace(name="default"),
-        draw_circle_sector=rec,
-        draw_circle_sector_lines=rec,
+        rlPopMatrix=lambda: calls.append("pop"),
+        rlTranslatef=rec,
+        rlRotatef=rec,
+        rlScalef=rec,
+        GetScreenWidth=lambda: 800,
+        GetScreenHeight=lambda: 600,
+        GetFontDefault=lambda: SimpleNamespace(name="default"),
+        DrawCircleSector=rec,
+        DrawCircleSectorLines=rec,
     )
-    monkeypatch.setattr(Canvas, "pr", fake)
+    monkeypatch.setattr(Canvas, "rl", fake)
     return calls
 
 
@@ -195,18 +174,8 @@ def test_canvas_texture_region_matches_source_normalization(
     assert len(fake_pr) == 2
     for raw, native_source, native_dest, origin, rotation, tint in fake_pr:
         assert raw is texture.raw_texture
-        assert (
-            native_source.x,
-            native_source.y,
-            native_source.width,
-            native_source.height,
-        ) == normalized
-        assert (
-            native_dest.x,
-            native_dest.y,
-            native_dest.width,
-            native_dest.height,
-        ) == dest
-        assert (origin.x, origin.y) == (0, 0)
+        assert native_source == tuple(map(float, normalized))
+        assert native_dest == tuple(map(float, dest))
+        assert origin == (0.0, 0.0)
         assert rotation == 0.0
-        assert tint is Canvas.pr.WHITE
+        assert tint == Canvas.rl.WHITE

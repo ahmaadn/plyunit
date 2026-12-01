@@ -42,17 +42,23 @@ def test_gamepad_poll(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(
         gamepad_mod,
-        "pr",
+        "rl",
         SimpleNamespace(
-            is_gamepad_available=lambda p: state["available"],
-            get_gamepad_name=lambda p: state["name"],
-            is_gamepad_button_pressed=lambda p, b: b in state["pressed"],
-            is_gamepad_button_down=lambda p, b: b in state["down"],
-            is_gamepad_button_released=lambda p, b: b in state["released"],
-            is_gamepad_button_up=lambda p, b: b not in state["down"],
-            get_gamepad_axis_movement=lambda p, ax: float(state["axes"].get(ax, 0.0)),
-            set_gamepad_vibration=lambda p, left, right, d: state["vib"].append(
+            IsGamepadAvailable=lambda p: state["available"],
+            GetGamepadName=lambda p: state["name"],
+            IsGamepadButtonPressed=lambda p, b: b in state["pressed"],
+            IsGamepadButtonDown=lambda p, b: b in state["down"],
+            IsGamepadButtonReleased=lambda p, b: b in state["released"],
+            IsGamepadButtonUp=lambda p, b: b not in state["down"],
+            GetGamepadAxisMovement=lambda p, ax: float(state["axes"].get(ax, 0.0)),
+            SetGamepadVibration=lambda p, left, right, d: state["vib"].append(
                 (p, left, right, d)
+            ),
+            ffi=SimpleNamespace(
+                NULL=None,
+                string=lambda raw: (
+                    raw if isinstance(raw, bytes) else str(raw).encode("utf-8")
+                ),
             ),
         ),
     )
@@ -87,13 +93,13 @@ def test_input_keyboard_only(
     state = {"pressed": set(), "down": set(), "released": set(), "repeat": set()}
     monkeypatch.setattr(
         input_mod,
-        "pr",
+        "rl",
         SimpleNamespace(
-            is_key_pressed=lambda k: k in state["pressed"],
-            is_key_down=lambda k: k in state["down"],
-            is_key_released=lambda k: k in state["released"],
-            is_key_pressed_repeat=lambda k: k in state["repeat"],
-            is_key_up=lambda k: k not in state["down"],
+            IsKeyPressed=lambda k: k in state["pressed"],
+            IsKeyDown=lambda k: k in state["down"],
+            IsKeyReleased=lambda k: k in state["released"],
+            IsKeyPressedRepeat=lambda k: k in state["repeat"],
+            IsKeyUp=lambda k: k not in state["down"],
         ),
     )
     inp = Input(emit_to_bus=True)
@@ -125,13 +131,13 @@ def test_input_virtual_axis_from_keys(
     state = {"pressed": set(), "down": set(), "released": set(), "repeat": set()}
     monkeypatch.setattr(
         input_mod,
-        "pr",
+        "rl",
         SimpleNamespace(
-            is_key_pressed=lambda k: k in state["pressed"],
-            is_key_down=lambda k: k in state["down"],
-            is_key_released=lambda k: k in state["released"],
-            is_key_pressed_repeat=lambda k: k in state["repeat"],
-            is_key_up=lambda k: k not in state["down"],
+            IsKeyPressed=lambda k: k in state["pressed"],
+            IsKeyDown=lambda k: k in state["down"],
+            IsKeyReleased=lambda k: k in state["released"],
+            IsKeyPressedRepeat=lambda k: k in state["repeat"],
+            IsKeyUp=lambda k: k not in state["down"],
         ),
     )
     inp = Input()
@@ -162,10 +168,10 @@ def test_touch_edges(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(
         touch_mod,
-        "pr",
+        "rl",
         SimpleNamespace(
-            get_touch_point_count=lambda: state["count"],
-            get_touch_position=lambda i: Pos(state["x"], state["y"]),
+            GetTouchPointCount=lambda: state["count"],
+            GetTouchPosition=lambda i: Pos(state["x"], state["y"]),
         ),
     )
     touch = Touch()
@@ -187,7 +193,7 @@ def test_unknown_button_raises() -> None:
     # pyrefly: ignore [bad-instantiation]
     pad = Gamepad()
     with pytest.raises(ValueError, match="Unknown gamepad button"):
-        # will call pr — monkeypatch not needed if we raise before pr on unknown name
+        # will call rl — monkeypatch not needed if we raise before rl on unknown name
         pad.is_down("not_a_button")
 
 

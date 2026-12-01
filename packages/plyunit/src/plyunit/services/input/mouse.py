@@ -11,7 +11,7 @@ import logging
 import warnings
 from typing import TYPE_CHECKING, Literal
 
-import pyray as pr
+import raylib as rl
 
 from plyunit.core.units.service_unit import ServiceUnit
 
@@ -29,23 +29,23 @@ logger = logging.getLogger(__name__)
 
 UNKNOWN_CURSOR: Literal["unknown"] = "unknown"
 
-# Mapping of mouse button names to ``pr.MouseButton`` constants. Each
+# Mapping of mouse button names to ``rl.MOUSE_BUTTON_*`` constants. Each
 # key is a user-facing name string; each value is a raylib constant.
 # Mapping by category:
 #   left / right / middle: standard primary buttons
 #   side / extra: side buttons
 #   forward / back: browser navigation buttons
 MAP_BUTTON_MOUSE: dict[MouseButton, int] = {
-    "left": pr.MouseButton.MOUSE_BUTTON_LEFT,
-    "right": pr.MouseButton.MOUSE_BUTTON_RIGHT,
-    "middle": pr.MouseButton.MOUSE_BUTTON_MIDDLE,
-    "side": pr.MouseButton.MOUSE_BUTTON_SIDE,
-    "extra": pr.MouseButton.MOUSE_BUTTON_EXTRA,
-    "forward": pr.MouseButton.MOUSE_BUTTON_FORWARD,
-    "back": pr.MouseButton.MOUSE_BUTTON_BACK,
+    "left": rl.MOUSE_BUTTON_LEFT,
+    "right": rl.MOUSE_BUTTON_RIGHT,
+    "middle": rl.MOUSE_BUTTON_MIDDLE,
+    "side": rl.MOUSE_BUTTON_SIDE,
+    "extra": rl.MOUSE_BUTTON_EXTRA,
+    "forward": rl.MOUSE_BUTTON_FORWARD,
+    "back": rl.MOUSE_BUTTON_BACK,
 }
 
-# Mapping of cursor names to ``pr.MouseCursor`` constants. Each key
+# Mapping of cursor names to ``rl.MOUSE_CURSOR_*`` constants. Each key
 # is a cursor name string; each value is a raylib constant:
 #   arrow: standard cursor
 #   ibeam: text/caret cursor
@@ -55,16 +55,16 @@ MAP_BUTTON_MOUSE: dict[MouseButton, int] = {
 #     directional resize cursors
 #   not_allowed: prohibition cursor
 MAP_CURSOR_MOUSE: dict[CursorShape, int] = {
-    "arrow": pr.MouseCursor.MOUSE_CURSOR_ARROW,
-    "ibeam": pr.MouseCursor.MOUSE_CURSOR_IBEAM,
-    "crosshair": pr.MouseCursor.MOUSE_CURSOR_CROSSHAIR,
-    "pointing_hand": pr.MouseCursor.MOUSE_CURSOR_POINTING_HAND,
-    "resize_ew": pr.MouseCursor.MOUSE_CURSOR_RESIZE_EW,
-    "resize_ns": pr.MouseCursor.MOUSE_CURSOR_RESIZE_NS,
-    "resize_nwse": pr.MouseCursor.MOUSE_CURSOR_RESIZE_NWSE,
-    "resize_nesw": pr.MouseCursor.MOUSE_CURSOR_RESIZE_NESW,
-    "resize_all": pr.MouseCursor.MOUSE_CURSOR_RESIZE_ALL,
-    "not_allowed": pr.MouseCursor.MOUSE_CURSOR_NOT_ALLOWED,
+    "arrow": rl.MOUSE_CURSOR_ARROW,
+    "ibeam": rl.MOUSE_CURSOR_IBEAM,
+    "crosshair": rl.MOUSE_CURSOR_CROSSHAIR,
+    "pointing_hand": rl.MOUSE_CURSOR_POINTING_HAND,
+    "resize_ew": rl.MOUSE_CURSOR_RESIZE_EW,
+    "resize_ns": rl.MOUSE_CURSOR_RESIZE_NS,
+    "resize_nwse": rl.MOUSE_CURSOR_RESIZE_NWSE,
+    "resize_nesw": rl.MOUSE_CURSOR_RESIZE_NESW,
+    "resize_all": rl.MOUSE_CURSOR_RESIZE_ALL,
+    "not_allowed": rl.MOUSE_CURSOR_NOT_ALLOWED,
 }
 
 
@@ -171,12 +171,12 @@ class Mouse(ServiceUnit):
         """
         code = button.code
         if edge and bus.has_listeners(button.pressed):  # noqa: SIM102
-            if pr.is_mouse_button_pressed(code):
+            if rl.IsMouseButtonPressed(code):
                 self._defer(bus, button.pressed, button)
-        if bus.has_listeners(button.down) and pr.is_mouse_button_down(code):
+        if bus.has_listeners(button.down) and rl.IsMouseButtonDown(code):
             self._defer(bus, button.down, button)
         if edge and bus.has_listeners(button.released):  # noqa: SIM102
-            if pr.is_mouse_button_released(code):
+            if rl.IsMouseButtonReleased(code):
                 self._defer(bus, button.released, button)
 
     def _defer(self, bus: EventBus, event_name: str, button: MouseEvents) -> None:
@@ -201,7 +201,7 @@ class Mouse(ServiceUnit):
         Returns:
             A tuple of ``(x, y)`` pixel coordinates.
         """
-        pos = pr.get_mouse_position()
+        pos = rl.GetMousePosition()
         return pos.x, pos.y
 
     @property
@@ -211,18 +211,18 @@ class Mouse(ServiceUnit):
         Returns:
             A tuple of ``(dx, dy)`` displacement values in pixels.
         """
-        delta = pr.get_mouse_delta()
+        delta = rl.GetMouseDelta()
         return delta.x, delta.y
 
     @property
     def x(self) -> int:
         """int: The current mouse X position."""
-        return pr.get_mouse_x()
+        return rl.GetMouseX()
 
     @property
     def y(self) -> int:
         """int: The current mouse Y position."""
-        return pr.get_mouse_y()
+        return rl.GetMouseY()
 
     def get_wheel_move(self) -> float:
         """Get the scroll wheel delta since the last frame (Y axis).
@@ -230,7 +230,7 @@ class Mouse(ServiceUnit):
         Returns:
             float: The vertical scroll wheel delta.
         """
-        return pr.get_mouse_wheel_move()
+        return rl.GetMouseWheelMove()
 
     def move(self, x: int, y: int) -> None:
         """Move the mouse cursor to the given coordinates.
@@ -239,19 +239,19 @@ class Mouse(ServiceUnit):
             x: Target X coordinate.
             y: Target Y coordinate.
         """
-        pr.set_mouse_position(x, y)
+        rl.SetMousePosition(x, y)
 
     def hide(self) -> None:
         """Hide the mouse cursor."""
-        pr.hide_cursor()
+        rl.HideCursor()
 
     def show(self) -> None:
         """Show the mouse cursor."""
-        pr.show_cursor()
+        rl.ShowCursor()
 
     def disable(self) -> None:
         """Disable the mouse cursor (lock to the application window)."""
-        pr.disable_cursor()
+        rl.DisableCursor()
 
     @staticmethod
     def _button_code(button: MouseButton) -> int | None:
@@ -284,7 +284,7 @@ class Mouse(ServiceUnit):
                 or when the button is unrecognized.
         """
         code = self._button_code(button)
-        return code is not None and pr.is_mouse_button_down(code)
+        return code is not None and bool(rl.IsMouseButtonDown(code))
 
     def is_pressed(self, button: MouseButton) -> bool:
         """Check whether the given mouse button was just pressed.
@@ -300,7 +300,7 @@ class Mouse(ServiceUnit):
         code = self._button_code(button)
         if code is None or not self._allow_edge():
             return False
-        return pr.is_mouse_button_pressed(code)
+        return bool(rl.IsMouseButtonPressed(code))
 
     def is_released(self, button: MouseButton) -> bool:
         """Check whether the given mouse button was just released.
@@ -316,7 +316,7 @@ class Mouse(ServiceUnit):
         code = self._button_code(button)
         if code is None or not self._allow_edge():
             return False
-        return pr.is_mouse_button_released(code)
+        return bool(rl.IsMouseButtonReleased(code))
 
     @staticmethod
     def _cursor_code(cursor: CursorShape) -> int | None:
@@ -347,14 +347,14 @@ class Mouse(ServiceUnit):
         if code is None:
             return
         self.current_cursor = code
-        pr.set_mouse_cursor(code)
+        rl.SetMouseCursor(code)
 
     def get_cursor(self) -> int:
         """Get the current mouse cursor kind.
 
         Returns:
             int: The current cursor kind constant value (e.g.:
-                ``pr.MOUSE_CURSOR_POINTING_HAND``).
+                ``rl.MOUSE_CURSOR_POINTING_HAND``).
         """
         return self.current_cursor
 

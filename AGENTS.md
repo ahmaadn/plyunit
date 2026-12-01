@@ -35,7 +35,7 @@ bootstrap scripts are bash.
 ## Commands
 
 - Tests, full suite: `uv run pytest` (headless — conftest MagicMock-mocks
-  raylib/pyray, no GPU needed; ~600 tests, well under a minute).
+  raylib, no GPU needed; ~600 tests, well under a minute).
 - Single test file: `uv run pytest <path> --no-cov`. Paths inside
   `packages/plyunit` pick up that package's pytest addopts, which enforce
   `--cov-fail-under=85` — partial runs fail the gate without `--no-cov`.

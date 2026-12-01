@@ -49,7 +49,7 @@ What do you need to draw?
 | `dest=` on `render_sprite` when `pos+scale` suffices | More common fallback path |
 | Assigning `transform.local.position = ...` at runtime | Dirty/SoA tracking can drift |
 | Calling `rl_*` / raw GL outside `begin_drawing` | Crash / undefined (needs a GL context) |
-| Loading a second raylib inside native | Double context — **forbidden**; rlgl comes from the pyray process |
+| Loading a second raylib inside native | Double context — **forbidden**; rlgl comes from the raylib process |
 
 ## 4. Recommended patterns
 

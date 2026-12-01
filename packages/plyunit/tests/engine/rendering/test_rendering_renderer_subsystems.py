@@ -68,35 +68,31 @@ def test_renderer_typed_subsystems_submit_and_render(
 ) -> None:
     calls: list[tuple[str, object]] = []
 
-    fake_pr = SimpleNamespace(
+    fake_rl = SimpleNamespace(
         BLACK=(0, 0, 0, 255),
         WHITE=(255, 255, 255, 255),
         BLANK=(0, 0, 0, 0),
-        Color=FakeColor,
-        Vector2=FakeVector2,
-        Rectangle=FakeRectangle,
         RL_QUADS=7,
-        get_screen_width=lambda: 800,
-        get_screen_height=lambda: 600,
-        clear_background=lambda color: calls.append(("clear", color)),
-        draw_rectangle_rec=lambda rect, color: calls.append(("rect", rect)),
-        draw_texture_v=lambda texture, pos, tint: calls.append(("texture_batch", pos)),
-        draw_circle_v=lambda center, radius, color: calls.append(("circle", radius)),
-        draw_line_v=lambda start, end, color: calls.append(("line", start)),
-        draw_triangle=lambda v1, v2, v3, color: calls.append(("tri", v1)),
-        gui_get_font=lambda: "font",
-        draw_text_ex=lambda *args: calls.append(("text", args[1])),
-        begin_scissor_mode=lambda *args: calls.append(("scissor_begin", args)),
-        end_scissor_mode=lambda: calls.append(("scissor_end", None)),
-        begin_blend_mode=lambda mode: calls.append(("blend_begin", mode)),
-        end_blend_mode=lambda: calls.append(("blend_end", None)),
-        begin_shader_mode=lambda shader: calls.append(("shader_begin", shader)),
-        end_shader_mode=lambda: calls.append(("shader_end", None)),
-        begin_texture_mode=lambda target: calls.append(("target_begin", target)),
-        end_texture_mode=lambda: calls.append(("target_end", None)),
+        GetScreenWidth=lambda: 800,
+        GetScreenHeight=lambda: 600,
+        ClearBackground=lambda color: calls.append(("clear", color)),
+        DrawRectangleRec=lambda rect, color: calls.append(("rect", rect)),
+        DrawTextureV=lambda texture, pos, tint: calls.append(("texture_batch", pos)),
+        DrawCircleV=lambda center, radius, color: calls.append(("circle", radius)),
+        DrawLineV=lambda start, end, color: calls.append(("line", start)),
+        DrawTriangle=lambda v1, v2, v3, color: calls.append(("tri", v1)),
+        GetFontDefault=lambda: "font",
+        DrawTextEx=lambda *args: calls.append(("text", args[1])),
+        BeginScissorMode=lambda *args: calls.append(("scissor_begin", args)),
+        EndScissorMode=lambda: calls.append(("scissor_end", None)),
+        BeginBlendMode=lambda mode: calls.append(("blend_begin", mode)),
+        EndBlendMode=lambda: calls.append(("blend_end", None)),
+        BeginShaderMode=lambda shader: calls.append(("shader_begin", shader)),
+        EndShaderMode=lambda: calls.append(("shader_end", None)),
+        BeginTextureMode=lambda target: calls.append(("target_begin", target)),
+        EndTextureMode=lambda: calls.append(("target_end", None)),
     )
-    monkeypatch.setattr(canvas_module, "pr", fake_pr)
-    monkeypatch.setitem(__import__("sys").modules, "pyray", fake_pr)
+    monkeypatch.setattr(canvas_module, "rl", fake_rl)
 
     class FakeUbr(TextureIdAdapter):
         capacity = 256

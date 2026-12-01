@@ -14,8 +14,8 @@ from plyunit.utils.io import read_json, write_json
 def window(monkeypatch: pytest.MonkeyPatch) -> Window:
     monkeypatch.setattr(
         window_module,
-        "pr",
-        SimpleNamespace(get_frame_time=lambda: 1.0),
+        "rl",
+        SimpleNamespace(GetFrameTime=lambda: 1.0),
     )
     return Window()
 

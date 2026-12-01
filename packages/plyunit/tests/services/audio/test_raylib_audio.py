@@ -46,7 +46,7 @@ def raylib(monkeypatch: pytest.MonkeyPatch) -> FakeRaylib:
     """
     fake = FakeRaylib()
     module = importlib.import_module("plyunit.services.audio.service")
-    monkeypatch.setattr(module, "pr", fake)
+    monkeypatch.setattr(module, "rl", fake)
     return fake
 
 
@@ -171,14 +171,14 @@ def test_device_init_not_ready_is_inactive(raylib: FakeRaylib) -> None:
     service.on_attach(app)
     assert not service.active
     assert len(app.on_start_frame) == 0
-    assert not any(call[0] == "set_master_volume" for call in raylib.calls)
+    assert not any(call[0] == "SetMasterVolume" for call in raylib.calls)
     service.on_detach(app)
     assert raylib.close_calls == 0
 
 
 def test_device_init_exception_is_inactive(raylib: FakeRaylib) -> None:
     """An init exception leaves no frame subscription and allows safe teardown."""
-    raylib.failures["init_audio_device"] = RuntimeError("no device")
+    raylib.failures["InitAudioDevice"] = RuntimeError("no device")
     service = Audio()
     app = SimpleNamespace(on_start_frame=Signal("on_start_frame"))
     service.on_attach(app)
@@ -205,7 +205,7 @@ def test_failed_attach_can_retry(raylib: FakeRaylib) -> None:
 
 def test_attach_setup_failure_closes_owned_device(raylib: FakeRaylib) -> None:
     """Failure after opening a device rolls back native ownership and signals."""
-    raylib.failures["set_master_volume"] = RuntimeError("native setup failed")
+    raylib.failures["SetMasterVolume"] = RuntimeError("native setup failed")
     service = Audio()
     app = SimpleNamespace(on_start_frame=Signal("on_start_frame"))
     service.on_attach(app)
@@ -264,10 +264,10 @@ def test_teardown_resource_order(svc: tuple[Audio, FakeRaylib]) -> None:
     assert service.listener_node is None
     assert service.listener == (3.0, 4.0)
     assert not service.is_voice_playing(voice)
-    alias_index = native.calls.index(("unload_sound_alias", alias))
-    sound_index = native.calls.index(("unload_sound", sound))
-    music_index = native.calls.index(("unload_music_stream", music))
-    close_index = native.calls.index(("close_audio_device",))
+    alias_index = native.calls.index(("UnloadSoundAlias", alias))
+    sound_index = native.calls.index(("UnloadSound", sound))
+    music_index = native.calls.index(("UnloadMusicStream", music))
+    close_index = native.calls.index(("CloseAudioDevice",))
     assert alias_index < sound_index < close_index
     assert music_index < close_index
 
@@ -326,7 +326,7 @@ def test_detected_device_loss_requires_reattach_and_reload(
 
 
 @pytest.mark.parametrize(
-    "failure", ["set_sound_volume", "set_sound_pitch", "set_sound_pan", "play_sound"]
+    "failure", ["SetSoundVolume", "SetSoundPitch", "SetSoundPan", "PlaySound"]
 )
 def test_startup_failure_releases_alias(
     svc: tuple[Audio, FakeRaylib], failure: str
@@ -342,8 +342,8 @@ def test_startup_failure_releases_alias(
     assert alias.unloaded
     assert not raw.unloaded
     assert service._voices == {}
-    assert native.calls.count(("stop_sound", alias)) == 1
-    assert native.calls.count(("unload_sound_alias", alias)) == 1
+    assert native.calls.count(("StopSound", alias)) == 1
+    assert native.calls.count(("UnloadSoundAlias", alias)) == 1
 
 
 def test_invalid_alias_is_never_played(svc: tuple[Audio, FakeRaylib]) -> None:
@@ -355,7 +355,7 @@ def test_invalid_alias_is_never_played(svc: tuple[Audio, FakeRaylib]) -> None:
         service.play_sound("a")
     alias = native.aliases[-1]
     assert alias.unloaded
-    assert not any(call[0] == "play_sound" for call in native.calls)
+    assert not any(call[0] == "PlaySound" for call in native.calls)
     assert service._voices == {}
 
 
@@ -365,11 +365,11 @@ def test_stop_failure_still_unloads_alias(svc: tuple[Audio, FakeRaylib]) -> None
     service.load_sound("a.wav", sound_id="a")
     voice = service.play_sound("a")
     alias = native.aliases[-1]
-    native.failures["stop_sound"] = RuntimeError("stop failed")
+    native.failures["StopSound"] = RuntimeError("stop failed")
     service.stop_voice(voice)
     service.stop_voice(voice)
     assert alias.unloaded
-    assert native.calls.count(("unload_sound_alias", alias)) == 1
+    assert native.calls.count(("UnloadSoundAlias", alias)) == 1
 
 
 def test_music_start_failure_does_not_claim_generation(
@@ -379,7 +379,7 @@ def test_music_start_failure_does_not_claim_generation(
     service, native = svc
     service.load_music("m.ogg", music_id="m")
     old = service.play_music("m")
-    native.failures["play_music_stream"] = RuntimeError("play failed")
+    native.failures["PlayMusicStream"] = RuntimeError("play failed")
     with pytest.raises(RuntimeError, match="play failed"):
         service.play_music("m")
     assert service.active_music_id is None
@@ -394,7 +394,7 @@ def test_music_stop_failure_invalidates_generation(
     service, native = svc
     service.load_music("m.ogg", music_id="m")
     old = service.play_music("m")
-    native.failures["stop_music_stream"] = RuntimeError("stop failed")
+    native.failures["StopMusicStream"] = RuntimeError("stop failed")
     service.stop_music()
     assert service.active_music_id is None
     assert not service.owns_music(old)
@@ -561,7 +561,8 @@ def test_native_validation_error_reclaims_new_resource(
     def fail_validation(_raw: object) -> bool:
         raise RuntimeError("validation failed")
 
-    monkeypatch.setattr(native, f"is_{kind}_valid", fail_validation)
+    validator = "IsSoundValid" if kind == "sound" else "IsMusicValid"
+    monkeypatch.setattr(native, validator, fail_validation)
     with pytest.raises(RuntimeError, match="validation failed"):
         load(path, **id_arg)
     assert entries["asset"].raw is old
@@ -580,13 +581,13 @@ def test_failed_alias_unload_preserves_shared_samples(
     source = service._sounds["a"].raw
     voice = service.play_sound("a")
     alias = native.aliases[-1]
-    native.failures["unload_sound_alias"] = RuntimeError("alias release failed")
+    native.failures["UnloadSoundAlias"] = RuntimeError("alias release failed")
     service.unload_sound("a")
     assert not alias.unloaded
     assert not source.unloaded
     assert voice in service._voices
     assert "a" in service._sounds
-    assert ("unload_sound", source) not in native.calls
+    assert ("UnloadSound", source) not in native.calls
     native.failures.clear()
     service.unload_sound("a")
     assert alias.unloaded and source.unloaded
@@ -602,7 +603,7 @@ def test_unreleasable_voice_slot_fails_without_allocating(
     service._max_voices = 1
     service.load_sound("a.wav", sound_id="a")
     service.play_sound("a")
-    native.failures["unload_sound_alias"] = RuntimeError("alias release failed")
+    native.failures["UnloadSoundAlias"] = RuntimeError("alias release failed")
     with pytest.raises(RuntimeError, match="voice slot"):
         service.play_sound("a")
     assert len(native.aliases) == 1
@@ -616,8 +617,8 @@ def test_start_failure_with_release_failure_keeps_samples_owned(
     service, native = svc
     service.load_sound("a.wav", sound_id="a")
     source = service._sounds["a"].raw
-    native.failures["play_sound"] = RuntimeError("play failed")
-    native.failures["unload_sound_alias"] = RuntimeError("release failed")
+    native.failures["PlaySound"] = RuntimeError("play failed")
+    native.failures["UnloadSoundAlias"] = RuntimeError("release failed")
     with pytest.raises(RuntimeError, match="play failed"):
         service.play_sound("a")
     alias = native.aliases[-1]

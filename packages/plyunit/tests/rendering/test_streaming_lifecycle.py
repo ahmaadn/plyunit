@@ -34,7 +34,7 @@ def gl(monkeypatch: pytest.MonkeyPatch) -> SimpleNamespace:
     copy = MagicMock()
     unload = MagicMock()
     monkeypatch.setattr(module, "copy_to_native", copy)
-    monkeypatch.setattr(module.pr, "unload_texture", unload)
+    monkeypatch.setattr(module.rl, "UnloadTexture", unload)
     return SimpleNamespace(functions=functions, copy=copy, unload=unload)
 
 

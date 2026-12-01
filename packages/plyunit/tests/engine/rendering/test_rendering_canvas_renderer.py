@@ -56,28 +56,24 @@ class FakeRectangle:
 
 def test_canvas_draw_texture_paths(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: dict[str, list[tuple[object, ...]]] = {
-        "draw_texture_v": [],
-        "draw_texture_ex": [],
-        "draw_texture_pro": [],
-        "draw_texture_rec": [],
-        "draw_texture_n_patch": [],
+        "DrawTextureV": [],
+        "DrawTextureEx": [],
+        "DrawTexturePro": [],
+        "DrawTextureRec": [],
+        "DrawTextureNPatch": [],
     }
 
-    fake_pr = SimpleNamespace(
+    fake_rl = SimpleNamespace(
         BLACK=(0, 0, 0, 255),
         WHITE=(255, 255, 255, 255),
-        Color=FakeColor,
-        Rectangle=FakeRectangle,
-        Vector2=FakeVector2,
-        draw_texture_v=lambda *args: calls["draw_texture_v"].append(args),
-        draw_texture_ex=lambda *args: calls["draw_texture_ex"].append(args),
-        draw_texture_pro=lambda *args: calls["draw_texture_pro"].append(args),
-        draw_texture_rec=lambda *args: calls["draw_texture_rec"].append(args),
-        draw_texture_n_patch=lambda *args: calls["draw_texture_n_patch"].append(args),
+        DrawTextureV=lambda *args: calls["DrawTextureV"].append(args),
+        DrawTextureEx=lambda *args: calls["DrawTextureEx"].append(args),
+        DrawTexturePro=lambda *args: calls["DrawTexturePro"].append(args),
+        DrawTextureRec=lambda *args: calls["DrawTextureRec"].append(args),
+        DrawTextureNPatch=lambda *args: calls["DrawTextureNPatch"].append(args),
     )
 
-    monkeypatch.setattr(canvas_module, "pr", fake_pr)
-    canvas_module._cache_color.clear()
+    monkeypatch.setattr(canvas_module, "rl", fake_rl)
     canvas = canvas_module
 
     texture = Texture2D.from_raw(SimpleNamespace(id=1, width=16, height=8, format=7))
@@ -114,51 +110,47 @@ def test_canvas_draw_texture_paths(monkeypatch: pytest.MonkeyPatch) -> None:
     # pyrefly: ignore [bad-argument-type]
     canvas.draw_texture(texture=None, pos=(0.0, 0.0))
 
-    assert len(calls["draw_texture_v"]) == 1
-    assert len(calls["draw_texture_ex"]) == 1
-    # source without dest → pro; source+dest → pro (both use draw_texture_pro)
-    assert len(calls["draw_texture_pro"]) >= 1
-    assert len(calls["draw_texture_n_patch"]) == 0
+    assert len(calls["DrawTextureV"]) == 1
+    assert len(calls["DrawTextureEx"]) == 1
+    # source without dest → pro; source+dest → pro (both use DrawTexturePro)
+    assert len(calls["DrawTexturePro"]) >= 1
+    assert len(calls["DrawTextureNPatch"]) == 0
 
 
 def test_canvas_primitives_and_color_helpers(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     calls: dict[str, list[tuple[object, ...]]] = {
-        "draw_rectangle_rec": [],
-        "draw_rectangle_pro": [],
-        "draw_circle_v": [],
-        "draw_line_ex": [],
-        "draw_line_bezier": [],
-        "draw_text_ex": [],
-        "draw_text_codepoints": [],
-        "draw_text": [],
+        "DrawRectangleRec": [],
+        "DrawRectanglePro": [],
+        "DrawCircleV": [],
+        "DrawLineEx": [],
+        "DrawLineBezier": [],
+        "DrawTextEx": [],
+        "DrawTextCodepoints": [],
+        "DrawText": [],
     }
 
-    fake_pr = SimpleNamespace(
+    fake_rl = SimpleNamespace(
         BLACK=(0, 0, 0, 255),
         WHITE=(255, 255, 255, 255),
-        Color=FakeColor,
-        Rectangle=FakeRectangle,
-        Vector2=FakeVector2,
-        draw_rectangle_rec=lambda *args: calls["draw_rectangle_rec"].append(args),
-        draw_rectangle_pro=lambda *args: calls["draw_rectangle_pro"].append(args),
-        draw_circle_v=lambda *args: calls["draw_circle_v"].append(args),
-        draw_line_ex=lambda *args: calls["draw_line_ex"].append(args),
-        draw_line_bezier=lambda *args: calls["draw_line_bezier"].append(args),
-        draw_text_ex=lambda *args: calls["draw_text_ex"].append(args),
-        draw_text_codepoints=lambda *args: calls["draw_text_codepoints"].append(args),
-        draw_text=lambda *args: calls["draw_text"].append(args),
-        get_font_default=lambda: "font",
-        gui_get_font=lambda: "font",
-        rl_push_matrix=lambda: None,
-        rl_pop_matrix=lambda: None,
-        rl_translatef=lambda *args: None,
-        rl_rotatef=lambda *args: None,
+        ffi=SimpleNamespace(new=lambda kind, values: values),
+        DrawRectangleRec=lambda *args: calls["DrawRectangleRec"].append(args),
+        DrawRectanglePro=lambda *args: calls["DrawRectanglePro"].append(args),
+        DrawCircleV=lambda *args: calls["DrawCircleV"].append(args),
+        DrawLineEx=lambda *args: calls["DrawLineEx"].append(args),
+        DrawLineBezier=lambda *args: calls["DrawLineBezier"].append(args),
+        DrawTextEx=lambda *args: calls["DrawTextEx"].append(args),
+        DrawTextCodepoints=lambda *args: calls["DrawTextCodepoints"].append(args),
+        DrawText=lambda *args: calls["DrawText"].append(args),
+        GetFontDefault=lambda: "font",
+        rlPushMatrix=lambda: None,
+        rlPopMatrix=lambda: None,
+        rlTranslatef=lambda *args: None,
+        rlRotatef=lambda *args: None,
     )
 
-    monkeypatch.setattr(canvas_module, "pr", fake_pr)
-    canvas_module._cache_color.clear()
+    monkeypatch.setattr(canvas_module, "rl", fake_rl)
     canvas = canvas_module
 
     canvas.draw_rectangle(rect=(1.0, 2.0, 3.0, 4.0), color=(255, 0, 0, 255))
@@ -207,31 +199,29 @@ def test_canvas_primitives_and_color_helpers(
         font=Font.from_raw(SimpleNamespace(baseSize=16, glyphCount=95, texture=SimpleNamespace(id=9, width=64, height=64, format=7))),
     )
 
-    first_color = canvas.color((3, 4, 5, 6))
-    second_color = canvas.color((3, 4, 5, 6))
-    assert first_color is second_color
-
-    assert isinstance(canvas.rgb(1, 2, 3), FakeColor)
-    assert isinstance(canvas.rgba(1, 2, 3, 4), FakeColor)
-    assert isinstance(canvas_module.color((5, 6, 7, 8)), FakeColor)
-    assert isinstance(canvas_module.rgb(5, 6, 7), FakeColor)
-    assert isinstance(canvas_module.rgba(5, 6, 7, 8), FakeColor)
+    assert canvas.color((3, 4, 5, 6)) == (3, 4, 5, 6)
+    assert canvas.rgb(1, 2, 3) == (1, 2, 3, 255)
+    assert canvas.rgba(1, 2, 3, 4) == (1, 2, 3, 4)
+    assert canvas_module.color((5, 6, 7, 8)) == (5, 6, 7, 8)
+    assert canvas_module.rgb(5, 6, 7) == (5, 6, 7, 255)
+    assert canvas_module.rgba(5, 6, 7, 8) == (5, 6, 7, 8)
+    assert canvas_module.to_vec2((1, 2)) == (1.0, 2.0)
+    assert canvas_module.to_rect((1, 2, 3, 4)) == (1.0, 2.0, 3.0, 4.0)
 
     assert canvas.draw_rectangle is not None
 
-    assert len(calls["draw_rectangle_rec"]) == 2
-    assert len(calls["draw_rectangle_pro"]) == 0
-    assert len(calls["draw_circle_v"]) == 1
-    assert len(calls["draw_line_ex"]) == 1
-    assert len(calls["draw_line_bezier"]) == 1
-    assert len(calls["draw_text_ex"]) == 2
-    assert len(calls["draw_text_codepoints"]) == 1
+    assert len(calls["DrawRectangleRec"]) == 2
+    assert len(calls["DrawRectanglePro"]) == 0
+    assert len(calls["DrawCircleV"]) == 1
+    assert len(calls["DrawLineEx"]) == 1
+    assert len(calls["DrawLineBezier"]) == 1
+    assert len(calls["DrawTextEx"]) == 2
+    assert len(calls["DrawTextCodepoints"]) == 1
 
 
 def test_canvas_module_is_canvas_backend() -> None:
-    canvas_module._cache_color.clear()
     assert canvas_module.draw_texture is not None
-    assert hasattr(canvas_module, "_cache_color")
+    assert callable(canvas_module.to_color)
 
 
 def test_renderer_flush_orders_by_layer_and_z(
@@ -242,21 +232,16 @@ def test_renderer_flush_orders_by_layer_and_z(
 
     calls: list[str] = []
 
-    fake_pr = SimpleNamespace(
+    fake_rl = SimpleNamespace(
         BLACK=(0, 0, 0, 255),
         WHITE=(255, 255, 255, 255),
-        Color=FakeColor,
-        Rectangle=FakeRectangle,
-        Vector2=FakeVector2,
-        draw_circle_v=lambda *args: calls.append("circle"),
-        # draw_text=lambda *args: calls.append("text"),
-        draw_rectangle_rec=lambda *args: calls.append("rectangle"),
-        get_font_default=lambda: "font",
-        gui_get_font=lambda: "font",
-        draw_text_ex=lambda *args: calls.append("text_ex"),
+        DrawCircleV=lambda *args: calls.append("circle"),
+        DrawRectangleRec=lambda *args: calls.append("rectangle"),
+        GetFontDefault=lambda: "font",
+        DrawTextEx=lambda *args: calls.append("text_ex"),
     )
 
-    monkeypatch.setattr(canvas_module, "pr", fake_pr)
+    monkeypatch.setattr(canvas_module, "rl", fake_rl)
 
     # pyrefly: ignore [bad-argument-type]
     renderer = renderer_module.Renderer(canvas=canvas_module, ubr=_FakeUbr())
@@ -307,20 +292,16 @@ def test_renderer_partial_flush_keeps_ui_layers_for_later(
 
     calls: list[str] = []
 
-    fake_pr = SimpleNamespace(
+    fake_rl = SimpleNamespace(
         BLACK=(0, 0, 0, 255),
         WHITE=(255, 255, 255, 255),
-        Color=FakeColor,
-        Rectangle=FakeRectangle,
-        Vector2=FakeVector2,
-        draw_circle_v=lambda *args: calls.append("circle"),
-        draw_rectangle_rec=lambda *args: calls.append("rectangle"),
-        get_font_default=lambda: "font",
-        gui_get_font=lambda: "font",
-        draw_text_ex=lambda *args: calls.append("text_ex"),
+        DrawCircleV=lambda *args: calls.append("circle"),
+        DrawRectangleRec=lambda *args: calls.append("rectangle"),
+        GetFontDefault=lambda: "font",
+        DrawTextEx=lambda *args: calls.append("text_ex"),
     )
 
-    monkeypatch.setattr(canvas_module, "pr", fake_pr)
+    monkeypatch.setattr(canvas_module, "rl", fake_rl)
 
     # pyrefly: ignore [bad-argument-type]
     renderer = renderer_module.Renderer(canvas=canvas_module, ubr=_FakeUbr())
@@ -366,25 +347,22 @@ def test_renderer_missing_required_submit_argument_raises(
 
 def test_canvas_batch_draw_methods(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: dict[str, list[tuple[object, ...]]] = {
-        "draw_rectangle_rec": [],
-        "draw_circle_v": [],
-        "draw_line_v": [],
-        "draw_triangle": [],
+        "DrawRectangleRec": [],
+        "DrawCircleV": [],
+        "DrawLineV": [],
+        "DrawTriangle": [],
     }
 
-    fake_pr = SimpleNamespace(
+    fake_rl = SimpleNamespace(
         BLACK=(0, 0, 0, 255),
         WHITE=(255, 255, 255, 255),
-        Color=FakeColor,
-        Rectangle=FakeRectangle,
-        Vector2=FakeVector2,
-        draw_rectangle_rec=lambda *args: calls["draw_rectangle_rec"].append(args),
-        draw_circle_v=lambda *args: calls["draw_circle_v"].append(args),
-        draw_line_v=lambda *args: calls["draw_line_v"].append(args),
-        draw_triangle=lambda *args: calls["draw_triangle"].append(args),
+        DrawRectangleRec=lambda *args: calls["DrawRectangleRec"].append(args),
+        DrawCircleV=lambda *args: calls["DrawCircleV"].append(args),
+        DrawLineV=lambda *args: calls["DrawLineV"].append(args),
+        DrawTriangle=lambda *args: calls["DrawTriangle"].append(args),
     )
 
-    monkeypatch.setattr(canvas_module, "pr", fake_pr)
+    monkeypatch.setattr(canvas_module, "rl", fake_rl)
     canvas = canvas_module
 
     # Test rectangle batch
@@ -423,7 +401,7 @@ def test_canvas_batch_draw_methods(monkeypatch: pytest.MonkeyPatch) -> None:
     # pyrefly: ignore [bad-argument-type]
     canvas.draw_triangle_batch(v1s=None, v2s=None, v3s=None, colors=None)
 
-    assert len(calls["draw_rectangle_rec"]) == 2
-    assert len(calls["draw_circle_v"]) == 2
-    assert len(calls["draw_line_v"]) == 2
-    assert len(calls["draw_triangle"]) == 2
+    assert len(calls["DrawRectangleRec"]) == 2
+    assert len(calls["DrawCircleV"]) == 2
+    assert len(calls["DrawLineV"]) == 2
+    assert len(calls["DrawTriangle"]) == 2

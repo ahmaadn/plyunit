@@ -50,36 +50,43 @@ def test_create_streaming_texture_happy_path(monkeypatch: pytest.MonkeyPatch) ->
     texture = SimpleNamespace(id=42, width=8, height=4)
 
     monkeypatch.setattr(
-        stream_mod.pr,
-        "gen_image_color",
+        stream_mod.rl,
+        "GenImageColor",
         lambda w, h, c: image,
         raising=False,
     )
     monkeypatch.setattr(
-        stream_mod.pr,
-        "load_texture_from_image",
+        stream_mod.rl,
+        "ImageFormat",
+        lambda img, fmt: None,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        stream_mod.rl,
+        "LoadTextureFromImage",
         lambda img: texture,
         raising=False,
     )
-    monkeypatch.setattr(stream_mod.pr, "unload_image", lambda img: None, raising=False)
+    monkeypatch.setattr(stream_mod.rl, "UnloadImage", lambda img: None, raising=False)
     monkeypatch.setattr(
-        stream_mod.pr,
+        stream_mod.rl,
         "PIXELFORMAT_UNCOMPRESSED_R8G8B8A8",
         7,
         raising=False,
     )
     monkeypatch.setattr(
-        stream_mod.pr,
+        stream_mod.rl,
         "PIXELFORMAT_UNCOMPRESSED_R8G8B8",
         4,
         raising=False,
     )
-    monkeypatch.setattr(stream_mod.pr, "BLANK", (0, 0, 0, 0), raising=False)
+    monkeypatch.setattr(stream_mod.rl, "BLANK", (0, 0, 0, 0), raising=False)
     monkeypatch.setattr(
-        stream_mod.pr,
+        stream_mod.rl,
         "ffi",
         SimpleNamespace(
             NULL=None,
+            addressof=lambda x: x,
             new=lambda *a, **k: [0, 0],
         ),
         raising=False,
@@ -106,7 +113,7 @@ def test_create_streaming_texture_happy_path(monkeypatch: pytest.MonkeyPatch) ->
 
     monkeypatch.setattr(stream_mod, "get_gl_func", fake_get2)
     monkeypatch.setattr(
-        stream_mod.pr, "unload_texture", lambda t: binds.append(("unload", t.id)), raising=False
+        stream_mod.rl, "UnloadTexture", lambda t: binds.append(("unload", t.id)), raising=False
     )
     destroy_streaming_texture(st)
     assert st.alive is False
@@ -125,24 +132,30 @@ def test_create_streaming_rgb_channels(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(stream_mod, "get_gl_func", fake_get)
     monkeypatch.setattr(stream_mod, "flush_render_batch", lambda: None)
     monkeypatch.setattr(
-        stream_mod.pr, "gen_image_color", lambda *a: SimpleNamespace(format=0), raising=False
+        stream_mod.rl, "GenImageColor", lambda *a: SimpleNamespace(format=0), raising=False
     )
     monkeypatch.setattr(
-        stream_mod.pr,
-        "load_texture_from_image",
+        stream_mod.rl, "ImageFormat", lambda img, fmt: None, raising=False
+    )
+    monkeypatch.setattr(
+        stream_mod.rl,
+        "LoadTextureFromImage",
         lambda img: SimpleNamespace(id=9, width=2, height=2),
         raising=False,
     )
-    monkeypatch.setattr(stream_mod.pr, "unload_image", lambda img: None, raising=False)
+    monkeypatch.setattr(stream_mod.rl, "UnloadImage", lambda img: None, raising=False)
     monkeypatch.setattr(
-        stream_mod.pr, "PIXELFORMAT_UNCOMPRESSED_R8G8B8", 4, raising=False
+        stream_mod.rl, "PIXELFORMAT_UNCOMPRESSED_R8G8B8", 4, raising=False
     )
     monkeypatch.setattr(
-        stream_mod.pr, "PIXELFORMAT_UNCOMPRESSED_R8G8B8A8", 7, raising=False
+        stream_mod.rl, "PIXELFORMAT_UNCOMPRESSED_R8G8B8A8", 7, raising=False
     )
-    monkeypatch.setattr(stream_mod.pr, "BLANK", (0, 0, 0, 0), raising=False)
+    monkeypatch.setattr(stream_mod.rl, "BLANK", (0, 0, 0, 0), raising=False)
     monkeypatch.setattr(
-        stream_mod.pr, "ffi", SimpleNamespace(NULL=None, new=lambda *a, **k: [0, 0]), raising=False
+        stream_mod.rl,
+        "ffi",
+        SimpleNamespace(NULL=None, addressof=lambda x: x, new=lambda *a, **k: [0, 0]),
+        raising=False,
     )
 
     st = create_streaming_texture(2, 2, channels=3)

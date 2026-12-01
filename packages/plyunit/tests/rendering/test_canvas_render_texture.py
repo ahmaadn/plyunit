@@ -15,30 +15,20 @@ def backend(monkeypatch):
     raw_texture = SimpleNamespace(id=12, width=10, height=20, format=7)
     raw_target = SimpleNamespace(id=4, texture=raw_texture)
     fake = SimpleNamespace(
-        load_render_texture=Mock(return_value=raw_target),
-        unload_render_texture=Mock(),
-        begin_texture_mode=Mock(),
-        end_texture_mode=Mock(),
-        draw_texture_pro=Mock(),
-        gen_texture_mipmaps=Mock(),
-        set_texture_filter=Mock(),
+        ffi=SimpleNamespace(addressof=lambda x: x),
+        LoadRenderTexture=Mock(return_value=raw_target),
+        UnloadRenderTexture=Mock(),
+        BeginTextureMode=Mock(),
+        EndTextureMode=Mock(),
+        DrawTexturePro=Mock(),
+        GenTextureMipmaps=Mock(),
+        SetTextureFilter=Mock(),
         TEXTURE_FILTER_POINT=0,
         TEXTURE_FILTER_BILINEAR=1,
         TEXTURE_FILTER_TRILINEAR=2,
-        Rectangle=lambda *values: values,
-        Vector2=lambda *values: values,
         WHITE=(255, 255, 255, 255),
     )
-    monkeypatch.setattr(canvas, "pr", fake)
-    monkeypatch.setattr(
-        canvas,
-        "rl",
-        SimpleNamespace(
-            TEXTURE_FILTER_POINT=0,
-            TEXTURE_FILTER_BILINEAR=1,
-            TEXTURE_FILTER_TRILINEAR=2,
-        ),
-    )
+    monkeypatch.setattr(canvas, "rl", fake)
     return fake, raw_target
 
 
@@ -54,12 +44,12 @@ def test_render_target_operations_unwrap_only_inside_adapter(backend):
     canvas.end_texture_mode()
     canvas.gen_mipmaps(target)
     canvas.unload_render_texture(target)
-    fake.begin_texture_mode.assert_called_once_with(raw_target)
-    fake.draw_texture_pro.assert_called_once_with(
-        raw_target.texture, (0, 0, 8, 8), (1, 2, 8, 8), (0, 0), 0.0, fake.WHITE
+    fake.BeginTextureMode.assert_called_once_with(raw_target)
+    fake.DrawTexturePro.assert_called_once_with(
+        raw_target.texture, (0.0, 0.0, 8.0, 8.0), (1.0, 2.0, 8.0, 8.0), (0.0, 0.0), 0.0, fake.WHITE
     )
-    fake.gen_texture_mipmaps.assert_called_once_with(raw_target.texture)
-    fake.unload_render_texture.assert_called_once_with(raw_target)
+    fake.GenTextureMipmaps.assert_called_once_with(raw_target.texture)
+    fake.UnloadRenderTexture.assert_called_once_with(raw_target)
 
 
 @pytest.mark.parametrize(
@@ -77,14 +67,14 @@ def test_sampling_modes_use_explicit_enum_mapping(
     fake, raw = backend
     target = RenderTexture(raw)
     canvas.set_texture_filter(target if use_target else target.texture, filter_mode)
-    fake.set_texture_filter.assert_called_once_with(raw.texture, expected)
+    fake.SetTextureFilter.assert_called_once_with(raw.texture, expected)
 
 
 def test_sampling_does_not_accept_removed_string_modes(backend):
     fake, raw = backend
     with pytest.raises((ValueError, TypeError, KeyError)):
         canvas.set_texture_filter(RenderTexture(raw), "point")
-    fake.set_texture_filter.assert_not_called()
+    fake.SetTextureFilter.assert_not_called()
 
 
 @pytest.fixture
@@ -108,13 +98,13 @@ def character_canvas(monkeypatch):
         draw_texture=Mock(),
     )
     native = SimpleNamespace(
-        rl_set_blend_factors_separate=Mock(),
+        rlSetBlendFactorsSeparate=Mock(),
         RL_SRC_ALPHA=770,
         RL_ONE_MINUS_SRC_ALPHA=771,
         RL_ONE=1,
         RL_FUNC_ADD=32774,
     )
-    monkeypatch.setattr(example, "pr", native)
+    monkeypatch.setattr(example, "rl", native)
     monkeypatch.setattr(example, "rl_defs", native)
     monkeypatch.setattr(
         example.Character,
@@ -141,7 +131,7 @@ def test_ysort_character_bakes_once_and_draws_one_filtered_image(
     drawing.end_blend_mode.assert_called_once_with()
     drawing.end_texture_mode.assert_called_once_with()
     drawing.set_texture_filter.assert_called_once_with(target, TextureFilter.LINEAR)
-    native.rl_set_blend_factors_separate.assert_called_once_with(
+    native.rlSetBlendFactorsSeparate.assert_called_once_with(
         770, 771, 1, 771, 32774, 32774
     )
     assert character.blend_mode == example.pu.BlendMode.ALPHA_PREMULTIPLY
@@ -215,8 +205,9 @@ def test_moving_examples_enable_antialiasing_and_display_synced_pacing(
     example = import_module(f"examples.{module_name}")
     events = []
     native = SimpleNamespace(
-        ConfigFlags=SimpleNamespace(FLAG_VSYNC_HINT=64, FLAG_MSAA_4X_HINT=32),
-        set_config_flags=lambda flags: events.append(("flags", flags)),
+        FLAG_VSYNC_HINT=64,
+        FLAG_MSAA_4X_HINT=32,
+        SetConfigFlags=lambda flags: events.append(("flags", flags)),
     )
     application = SimpleNamespace(run=Mock())
 
@@ -228,7 +219,7 @@ def test_moving_examples_enable_antialiasing_and_display_synced_pacing(
         app.destroy()
         return application
 
-    monkeypatch.setattr(example, "pr", native)
+    monkeypatch.setattr(example, "rl", native)
     monkeypatch.setattr(example.pu, "init", initialize)
     example.main()
     application.run.assert_called_once_with()

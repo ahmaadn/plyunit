@@ -23,7 +23,7 @@ def isolated_registry(monkeypatch: pytest.MonkeyPatch) -> UnitRegistry:
 def gpu(monkeypatch: pytest.MonkeyPatch) -> FakeGPU:
     gpu = FakeGPU()
     module = importlib.import_module("plyunit.services.assets.service")
-    monkeypatch.setattr(module, "pr", gpu.native_module())
+    monkeypatch.setattr(module, "rl", gpu.native_module())
     return gpu
 
 

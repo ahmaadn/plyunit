@@ -48,7 +48,7 @@ Perlu gambar apa?
 | `dest=` pada `render_sprite` jika `pos+scale` cukup | Fallback path lebih umum |
 | Assign `transform.local.position = ...` di runtime | Dirty/SoA bisa meleset |
 | Panggil `rl_*` / raw GL di luar `begin_drawing` | Crash / undefined (butuh GL context) |
-| Load raylib kedua di native | Double context — **dilarang**; rlgl dari proses pyray |
+| Load raylib kedua di native | Double context — **dilarang**; rlgl dari proses raylib |
 
 ## 4. Pola yang disarankan
 

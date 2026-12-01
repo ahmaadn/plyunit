@@ -11,71 +11,50 @@ import plyunit.rendering.canvas as Canvas
 def fake_pr(monkeypatch: pytest.MonkeyPatch):
     calls = []
 
-    class C:
-        def __init__(self, *args):
-            pass
-
-    class V:
-        def __init__(self, x=0, y=0):
-            if isinstance(x, (tuple, list)):
-                x, y = x[0], x[1]
-            self.x = float(x)
-            self.y = float(y)
-
-    class R:
-        def __init__(self, x, y, width, height):
-            self.x = float(x)
-            self.y = float(y)
-            self.width = float(width)
-            self.height = float(height)
-
     fake = SimpleNamespace(
-        Color=C,
-        Vector2=V,
-        Rectangle=R,
         BLACK=(0, 0, 0, 255),
         WHITE=(255, 255, 255, 255),
         BLANK=(0, 0, 0, 0),
-        draw_pixel_v=lambda *args: calls.append("pixel"),
-        draw_line_ex=lambda *args: calls.append("line"),
-        draw_circle_v=lambda *args: calls.append("circle"),
-        draw_circle_lines_v=lambda *args: calls.append("circle_lines"),
-        draw_ellipse=lambda *args: calls.append("ellipse"),
-        draw_ellipse_lines=lambda *args: calls.append("ellipse_lines"),
-        draw_ring=lambda *args: calls.append("ring"),
-        draw_ring_lines=lambda *args: calls.append("ring_lines"),
-        draw_rectangle_rec=lambda *args: calls.append("rect"),
-        draw_rectangle_lines=lambda *args: calls.append("rect_lines"),
-        draw_rectangle_lines_ex=lambda *args: calls.append("rect_lines_ex"),
-        draw_triangle=lambda *args: calls.append("tri"),
-        draw_triangle_lines=lambda *args: calls.append("tri_lines"),
-        draw_poly=lambda *args: calls.append("poly"),
-        draw_poly_lines_ex=lambda *args: calls.append("poly_lines"),
-        draw_text=lambda *args: calls.append("text"),
-        draw_text_ex=lambda *args: calls.append("text_ex"),
-        draw_texture_v=lambda *args: calls.append("tex"),
-        draw_texture_ex=lambda *args: calls.append("tex_ex"),
-        draw_texture_pro=lambda *args: calls.append("tex_pro"),
-        draw_texture_rec=lambda *args: calls.append("tex_rec"),
-        begin_scissor_mode=lambda *args: calls.append("scissor"),
-        end_scissor_mode=lambda: calls.append("end_scissor"),
-        begin_blend_mode=lambda mode: calls.append("blend"),
-        end_blend_mode=lambda: calls.append("end_blend"),
-        begin_shader_mode=lambda shader: calls.append("shader"),
-        end_shader_mode=lambda: calls.append("end_shader"),
-        begin_texture_mode=lambda texture: calls.append("texmode"),
-        end_texture_mode=lambda: calls.append("end_texmode"),
-        clear_background=lambda color: calls.append("clear"),
-        draw_rectangle=lambda *args: calls.append("rectangle"),
-        draw_circle=lambda *args: calls.append("circle"),
-        draw_line=lambda *args: calls.append("line"),
-        draw_line_v=lambda *args: calls.append("line"),
-        draw_pixel=lambda *args: calls.append("pixel"),
-        draw_texture=lambda *args: calls.append("texture"),
-        get_screen_width=lambda: 800,
-        get_screen_height=lambda: 600,
+        DrawPixelV=lambda *args: calls.append("pixel"),
+        DrawLineEx=lambda *args: calls.append("line"),
+        DrawCircleV=lambda *args: calls.append("circle"),
+        DrawCircleLinesV=lambda *args: calls.append("circle_lines"),
+        DrawEllipse=lambda *args: calls.append("ellipse"),
+        DrawEllipseLines=lambda *args: calls.append("ellipse_lines"),
+        DrawRing=lambda *args: calls.append("ring"),
+        DrawRingLines=lambda *args: calls.append("ring_lines"),
+        DrawRectangleRec=lambda *args: calls.append("rect"),
+        DrawRectangleLines=lambda *args: calls.append("rect_lines"),
+        DrawRectangleLinesEx=lambda *args: calls.append("rect_lines_ex"),
+        DrawTriangle=lambda *args: calls.append("tri"),
+        DrawTriangleLines=lambda *args: calls.append("tri_lines"),
+        DrawPoly=lambda *args: calls.append("poly"),
+        DrawPolyLinesEx=lambda *args: calls.append("poly_lines"),
+        DrawText=lambda *args: calls.append("text"),
+        DrawTextEx=lambda *args: calls.append("text_ex"),
+        DrawTextureV=lambda *args: calls.append("tex"),
+        DrawTextureEx=lambda *args: calls.append("tex_ex"),
+        DrawTexturePro=lambda *args: calls.append("tex_pro"),
+        DrawTextureRec=lambda *args: calls.append("tex_rec"),
+        BeginScissorMode=lambda *args: calls.append("scissor"),
+        EndScissorMode=lambda: calls.append("end_scissor"),
+        BeginBlendMode=lambda mode: calls.append("blend"),
+        EndBlendMode=lambda: calls.append("end_blend"),
+        BeginShaderMode=lambda shader: calls.append("shader"),
+        EndShaderMode=lambda: calls.append("end_shader"),
+        BeginTextureMode=lambda texture: calls.append("texmode"),
+        EndTextureMode=lambda: calls.append("end_texmode"),
+        ClearBackground=lambda color: calls.append("clear"),
+        DrawRectangle=lambda *args: calls.append("rectangle"),
+        DrawCircle=lambda *args: calls.append("circle"),
+        DrawLine=lambda *args: calls.append("line"),
+        DrawLineV=lambda *args: calls.append("line"),
+        DrawPixel=lambda *args: calls.append("pixel"),
+        DrawTexture=lambda *args: calls.append("texture"),
+        GetScreenWidth=lambda: 800,
+        GetScreenHeight=lambda: 600,
     )
-    monkeypatch.setattr(Canvas, "pr", fake)
+    monkeypatch.setattr(Canvas, "rl", fake)
     return calls
 
 
