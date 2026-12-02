@@ -62,33 +62,6 @@ class AudioSource(Component):
         self._music_id: str | None = None
         self._playback_audio: Audio | None = None
 
-    def _audio(self) -> Audio:
-        """Find the single registered ``Audio`` service.
-
-        Returns:
-            The active ``Audio`` service.
-
-        Raises:
-            RuntimeError: If the source is unattached, audio is missing, or
-                multiple audio services are registered.
-        """
-        if self.unit is None:
-            raise RuntimeError("AudioSource must be attached to a node before playback")
-        from plyunit.services.audio import Audio
-
-        services = self.unit.global_units._service_order.values()
-        matches = [service for service in services if isinstance(service, Audio)]
-        if not matches:
-            raise RuntimeError(
-                "AudioSource requires a registered Audio service "
-                "(enable AppConfig.audio or construct an Audio service)"
-            )
-        if len(matches) != 1:
-            raise RuntimeError(
-                "AudioSource requires exactly one registered Audio service"
-            )
-        return matches[0]
-
     def on_start(self) -> None:
         """Start playback when automatic playback is enabled."""
         if self.auto_play:
@@ -128,11 +101,14 @@ class AudioSource(Component):
         """Replace this source's playback with a new sound or music stream.
 
         Raises:
-            RuntimeError: If no unambiguous audio service is registered or its
-                device is inactive.
+            RuntimeError: If the source is unattached or the audio device is
+                inactive.
+            NoResultFound: If no ``@Audio`` service is registered.
             KeyError: If the asset is not loaded by the audio service.
         """
-        audio = self._audio()
+        if self.unit is None:
+            raise RuntimeError("AudioSource must be attached to a node before playback")
+        audio: Audio = self.unit.one("@Audio")
         self.stop()
         if self.kind == "music":
             generation = audio.play_music(

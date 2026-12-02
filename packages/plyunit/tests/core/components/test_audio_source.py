@@ -1,31 +1,32 @@
-"""AudioSource playback tests using the audio port rather than host imports."""
+"""AudioSource playback and ownership tests using NodeUnit and UnitRegistry ``@Audio``."""
 
 from __future__ import annotations
 
-from types import SimpleNamespace
+import importlib
 from unittest.mock import MagicMock
 
 import pytest
 
 from plyunit.core.components.builtin.audio_source import AudioSource
-from plyunit.core.components.transform import TransformState
+from plyunit.core.units.node_unit import NodeUnit
+from plyunit.core.units.unit_registry import NoResultFound, UnitRegistry
 from plyunit.services.audio import Audio, VoiceId
 
 
-def _make_unit(audio_service: Audio | None = None) -> SimpleNamespace:
-    """Create a node with a service registry and mutable world transform.
+def _make_unit(audio_service: Audio | None = None) -> NodeUnit:
+    """Create a node with an isolated registry and mutable world transform.
 
     Args:
-        audio_service: Optional audio service.
+        audio_service: Optional audio service registered as ``@Audio``.
 
     Returns:
         A node-shaped component owner.
     """
-    services = {} if audio_service is None else {id(audio_service): audio_service}
-    unit = SimpleNamespace(
-        global_units=SimpleNamespace(_service_order=services),
-        transform=TransformState(),
-    )
+    registry = UnitRegistry()
+    if audio_service is not None:
+        registry.register(audio_service)
+    unit = NodeUnit(name="AudioOwner")
+    unit.global_units = registry
     unit.transform.set_position(10.0, 20.0)
     unit.transform.recalc_world(None)
     return unit
@@ -38,6 +39,10 @@ def _audio() -> MagicMock:
         An active audio service mock with deterministic playback tokens.
     """
     audio = MagicMock(spec=Audio)
+    audio.name = "Audio"
+    audio.tags = {"service", "audio"}
+    audio.is_unique = True
+    audio.singleton_kind = "none"
     audio.active = True
     audio.play_sound.return_value = VoiceId(1)
     audio.play_sound_at.return_value = VoiceId(7)
@@ -120,10 +125,10 @@ def test_music_ownership_on_destroy() -> None:
 
 
 def test_missing_service_raises() -> None:
-    """Playback requires a registered Audio service."""
+    """Playback requires a registered ``@Audio`` service."""
     source = AudioSource("jump")
     source.unit = _make_unit()
-    with pytest.raises(RuntimeError, match="Audio"):
+    with pytest.raises(NoResultFound, match="@Audio"):
         source.play()
 
 
@@ -177,14 +182,194 @@ def test_inactive_owner_clears_loop_without_restarting() -> None:
     audio.is_voice_playing.assert_not_called()
 
 
-def test_structural_service_lookup_rejects_ambiguity() -> None:
-    """More than one audio port implementation is reported rather than guessed."""
+def test_unique_audio_lookup_uses_primary_and_promotes_fallback() -> None:
+    """``@Audio`` resolves the primary registered service and promotes on removal."""
     audio, other = _audio(), _audio()
     unit = _make_unit(audio)
-    unit.global_units._service_order[id(other)] = other
+    unit.global_units.register(other)
     source = AudioSource("jump")
     source.unit = unit
-    with pytest.raises(RuntimeError, match="exactly one"):
-        source.play()
-    audio.play_sound.assert_not_called()
+
+    source.play()
+    audio.play_sound.assert_called_once_with("jump", volume=1.0, pitch=1.0)
     other.play_sound.assert_not_called()
+
+    unit.global_units.unregister(audio)
+    source.play()
+    other.play_sound.assert_called_once_with("jump", volume=1.0, pitch=1.0)
+
+
+def test_pause_resume_music() -> None:
+    """Pause and resume use this component's original music generation."""
+    audio = _audio()
+    source = AudioSource("bgm", kind="music")
+    source.unit = _make_unit(audio)
+    source.play()
+    source.pause()
+    source.resume()
+    audio.pause_music.assert_called_once()
+    audio.resume_music.assert_called_once()
+    assert audio.owns_music.call_args_list == [((5, "bgm"),), ((5, "bgm"),)]
+
+
+def test_pause_resume_sound_noop() -> None:
+    """Sound sources never invoke music-stream controls."""
+    audio = _audio()
+    source = AudioSource("jump")
+    source.unit = _make_unit(audio)
+    source.play()
+    source.pause()
+    source.resume()
+    audio.pause_music.assert_not_called()
+    audio.resume_music.assert_not_called()
+
+
+def test_replay_stops_previous_voice() -> None:
+    """Replaying a source releases its existing voice first."""
+    audio = _audio()
+    audio.play_sound.side_effect = [VoiceId(1), VoiceId(2)]
+    source = AudioSource("jump")
+    source.unit = _make_unit(audio)
+    source.play()
+    source.play()
+    audio.stop_voice.assert_called_once_with(VoiceId(1))
+    assert source._voice_id == VoiceId(2)
+
+
+def test_update_disabled() -> None:
+    """Disabled components neither query playback nor move a tracked voice."""
+    audio = _audio()
+    source = AudioSource("jump", spatial=True)
+    source.unit = _make_unit(audio)
+    source.play()
+    source.enabled = False
+    source.update(0.016)
+    audio.is_voice_playing.assert_not_called()
+    audio.set_voice_position.assert_not_called()
+
+
+def test_stop_without_service_clears_tokens() -> None:
+    """Cleanup is safe for an unplayed or partially initialized component."""
+    source = AudioSource("jump")
+    source.unit = _make_unit()
+    source._voice_id = VoiceId(1)
+    source._music_generation = 3
+    source._music_id = "bgm"
+    source.stop()
+    assert source._voice_id is None
+    assert source._music_generation is None
+    assert source._music_id is None
+
+
+@pytest.mark.parametrize("spatial", [False, True])
+def test_finished_one_shot_clears_id(spatial: bool) -> None:
+    """Completed direct and spatial one-shots relinquish their local token."""
+    audio = _audio()
+    audio.is_voice_playing.return_value = False
+    source = AudioSource("jump", spatial=spatial)
+    source.unit = _make_unit(audio)
+    source.play()
+    source.update(0.016)
+    assert source._voice_id is None
+    assert source._playback_audio is None
+
+
+def test_stale_music_cannot_control_new_owner() -> None:
+    """A displaced source cannot stop, pause, or resume another generation."""
+    audio = _audio()
+    source = AudioSource("bgm", kind="music")
+    source.unit = _make_unit(audio)
+    source.play()
+    audio.owns_music.return_value = False
+    source.pause()
+    source.resume()
+    source.stop()
+    audio.pause_music.assert_not_called()
+    audio.resume_music.assert_not_called()
+    audio.stop_music.assert_not_called()
+
+
+def test_registry_replacement_does_not_steal_voice_token() -> None:
+    """Cleanup uses the issuing service even after replacing ``@Audio``."""
+    original, replacement = _audio(), _audio()
+    unit = _make_unit(original)
+    source = AudioSource("jump")
+    source.unit = unit
+    source.play()
+    unit.global_units.unregister(original)
+    unit.global_units.register(replacement)
+    source.stop()
+    original.stop_voice.assert_called_once_with(VoiceId(1))
+    replacement.stop_voice.assert_not_called()
+
+
+def test_registry_replacement_does_not_steal_music_generation() -> None:
+    """Music controls remain bound to the issuing service, not a new registry owner."""
+    original, replacement = _audio(), _audio()
+    unit = _make_unit(original)
+    source = AudioSource("bgm", kind="music")
+    source.unit = unit
+    source.play()
+    unit.global_units.unregister(original)
+    unit.global_units.register(replacement)
+    source.pause()
+    source.resume()
+    source.stop()
+    original.pause_music.assert_called_once()
+    original.resume_music.assert_called_once()
+    original.stop_music.assert_called_once()
+    replacement.owns_music.assert_not_called()
+    replacement.stop_music.assert_not_called()
+
+
+def test_cleanup_failure_still_clears_source_state() -> None:
+    """An adapter error cannot leave a component holding a stale token."""
+    audio = _audio()
+    audio.stop_voice.side_effect = RuntimeError("stop failed")
+    source = AudioSource("jump")
+    source.unit = _make_unit(audio)
+    source.play()
+    with pytest.raises(RuntimeError, match="stop failed"):
+        source.stop()
+    assert source._voice_id is None
+    assert source._playback_audio is None
+
+
+def test_audio_subclass_uses_real_registry(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Discover an Audio subclass registered in a live UnitRegistry."""
+    registry = UnitRegistry()
+    monkeypatch.setattr(
+        importlib.import_module("plyunit.core.units.unit"), "units", registry
+    )
+    contract = _audio()
+
+    class CustomAudio(Audio):
+        def __init__(self) -> None:
+            super().__init__()
+            self._active = True
+
+        def play_sound(
+            self,
+            sound_id: str,
+            *,
+            volume: float = 1.0,
+            pitch: float = 1.0,
+            pan: float = 0.5,
+        ) -> VoiceId:
+            return contract.play_sound(sound_id, volume=volume, pitch=pitch)
+
+        def stop_voice(self, voice_id: VoiceId) -> None:
+            contract.stop_voice(voice_id)
+
+    service = CustomAudio()
+    unit = _make_unit()
+    unit.global_units = registry
+    source = AudioSource("jump")
+    source.unit = unit
+    source.play()
+    contract.play_sound.assert_called_once_with("jump", volume=1.0, pitch=1.0)
+    registry.unregister(service)
+    source.stop()
+    contract.stop_voice.assert_called_once_with(VoiceId(1))
