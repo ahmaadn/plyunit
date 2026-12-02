@@ -78,6 +78,5 @@ self.scene_manager.request_change(lambda: LevelScene())
 renderer.render_sprite(...)
 renderer.render_batch(...)    # same texture, N positions
 renderer.render_sprites(...)      # N textures, N positions
-renderer.render_rect(...)       # deprecated → canvas.create_rect + render_sprite
 renderer.render_custom(...)
 ```

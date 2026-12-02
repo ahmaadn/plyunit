@@ -11,7 +11,7 @@ Leave them off in shipping builds.
 | Stat | Owner | Units | Flag |
 | --- | --- | --- | --- |
 | `sprite_count`, `sprite_batch_count` | `Renderer.frame_profile` | items | `renderer.profile_enabled = True` |
-| `primitive_item_count`, `custom_item_count` | `Renderer.frame_profile` | items | `renderer.profile_enabled = True` |
+| `custom_item_count` | `Renderer.frame_profile` | items | `renderer.profile_enabled = True` |
 | `render_item_count`, `draw_call_count` | `Renderer.frame_profile` | count | `renderer.profile_enabled = True` |
 | `render_total_ms`, `render_sort_ms`, `render_flush_ms` | `Renderer.frame_profile` | ms | `renderer.profile_enabled = True` |
 | `update_nodes_ms`, `update_sync_ms`, `render_submit_ms` | `SceneUnit.frame_profile` | ms | `scene.profile_enabled = True` |

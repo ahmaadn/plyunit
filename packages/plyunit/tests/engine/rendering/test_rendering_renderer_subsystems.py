@@ -107,7 +107,7 @@ def test_renderer_typed_subsystems_submit_and_render(
             calls.append(("ubr_submit", kwargs.get("n_sprites")))
 
     class FakeCanvasMod:
-        """Stand-in module-as-canvas used by draw_primitive."""
+        """Stand-in module-as-canvas used by queued text/custom items."""
 
         @staticmethod
         def draw_rectangle(**kwargs):

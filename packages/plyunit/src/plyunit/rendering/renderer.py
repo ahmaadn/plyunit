@@ -5,17 +5,15 @@ from __future__ import annotations
 import time
 from collections.abc import Callable, Sequence
 from typing import TYPE_CHECKING, Any
-from warnings import deprecated
 
 import numpy as np
 
 from plyunit._constants import MAX_SPRITES
 from plyunit.core.types import ColorType, RectType, Vec2Type
 from plyunit.core.units.service_unit import ServiceUnit
-from plyunit.rendering.draw_primitive import draw_primitive
 from plyunit.utils.math import aabb_intersection
 
-from .enum import BlendMode, Layer, PrimitiveKind, RenderKind
+from .enum import BlendMode, Layer, RenderKind
 from .frame_buffer import (
     FrameBuffer,
     build_depth_runs,
@@ -26,7 +24,7 @@ from .frame_buffer import (
     runs_from_ordered,
     set_depth_sort_layers,
 )
-from .queue import _Y_SORT_LAYERS, CustomItem, PrimitiveItem, RenderItem, TextItem
+from .queue import _Y_SORT_LAYERS, CustomItem, RenderItem, TextItem
 from .render_state import (
     DEFAULT_RENDER_STATE,
     RenderContext,
@@ -170,7 +168,6 @@ class Renderer(ServiceUnit):
                 "render_flush_ms": 0.0,
                 "render_total_ms": 0.0,
                 "render_item_count": 0.0,
-                "primitive_item_count": 0.0,
                 "custom_item_count": 0.0,
                 "sprite_count": 0.0,
                 "sprite_batch_count": 0.0,
@@ -268,7 +265,7 @@ class Renderer(ServiceUnit):
         self,
         *,
         kind: RenderKind,
-        payload: PrimitiveItem | TextItem | CustomItem,
+        payload: TextItem | CustomItem,
         z: float,
         layer: int,
         pass_name: str | None = None,
@@ -341,10 +338,6 @@ class Renderer(ServiceUnit):
             if kind is RenderKind.CUSTOM:
                 self.frame_profile["custom_item_count"] = (
                     self.frame_profile.get("custom_item_count", 0.0) + 1.0
-                )
-            elif kind is RenderKind.PRIMITIVE:
-                self.frame_profile["primitive_item_count"] = (
-                    self.frame_profile.get("primitive_item_count", 0.0) + 1.0
                 )
 
     def render_sprite(
@@ -998,251 +991,6 @@ class Renderer(ServiceUnit):
             **kwargs,
         )
 
-    def _queue_primitive(
-        self,
-        kind: PrimitiveKind,
-        payload: dict[str, Any],
-        *,
-        z: float = 0.0,
-        layer: int = Layer.WORLD,
-        pass_name: str | None = None,
-        **state: Any,
-    ) -> None:
-        """Internal: enqueues a primitive item into the render queue.
-
-        Args:
-            kind: Primitive kind (``PrimitiveKind``).
-            payload: Primitive payload matching ``kind``.
-            z: Z value for ordering.
-            layer: Render layer.
-            pass_name: Target pass name.
-            **state: Additional render state arguments.
-        """
-        self._queue_item(
-            kind=RenderKind.PRIMITIVE,
-            payload=PrimitiveItem(kind, payload),
-            z=z,
-            layer=layer,
-            pass_name=pass_name,
-            **state,
-        )
-
-    @deprecated("Gunakan canvas.create_rect + render_sprite")
-    def render_rect(
-        self,
-        *,
-        rect: RectType,
-        color: ColorType | None = None,
-        z: float = 0.0,
-        layer: int = Layer.WORLD,
-        **kwargs: Any,
-    ) -> None:
-        """Submits a rectangle primitive (deprecated).
-
-        Args:
-            rect: Rectangle ``(x, y, w, h)``.
-            color: Optional RGBA color.
-            z: Z value for ordering.
-            layer: Render layer.
-            **kwargs: Additional state arguments.
-        """
-        payload = {"rect": rect, **kwargs}
-        if color is not None:
-            payload["color"] = color
-        state = self._extract_state(payload)
-        self._queue_primitive(
-            PrimitiveKind.RECTANGLE, payload, z=z, layer=layer, **state
-        )
-
-    @deprecated("Gunakan canvas.create_circle + render_sprite")
-    def render_circle(
-        self,
-        *,
-        center: Vec2Type,
-        radius: float,
-        color: ColorType | None = None,
-        z: float = 0.0,
-        layer: int = Layer.WORLD,
-        **kwargs: Any,
-    ) -> None:
-        """Submits a circle primitive (deprecated).
-
-        Args:
-            center: Circle center position ``(x, y)``.
-            radius: Circle radius.
-            color: Optional RGBA color.
-            z: Z value for ordering.
-            layer: Render layer.
-            **kwargs: Additional state arguments.
-        """
-        payload = {"center": center, "radius": radius, **kwargs}
-        if color is not None:
-            payload["color"] = color
-        state = self._extract_state(payload)
-        self._queue_primitive(PrimitiveKind.CIRCLE, payload, z=z, layer=layer, **state)
-
-    @deprecated("Gunakan canvas.create_line + render_sprite")
-    def render_line(
-        self,
-        *,
-        start: Vec2Type,
-        end: Vec2Type,
-        color: ColorType | None = None,
-        z: float = 0.0,
-        layer: int = Layer.WORLD,
-        **kwargs: Any,
-    ) -> None:
-        """Submits a line primitive (deprecated).
-
-        Args:
-            start: Start point ``(x, y)``.
-            end: End point ``(x, y)``.
-            color: Optional RGBA color.
-            z: Z value for ordering.
-            layer: Render layer.
-            **kwargs: Additional state arguments.
-        """
-        payload = {"start": start, "end": end, **kwargs}
-        if color is not None:
-            payload["color"] = color
-        state = self._extract_state(payload)
-        self._queue_primitive(PrimitiveKind.LINE, payload, z=z, layer=layer, **state)
-
-    @deprecated("Gunakan canvas.create_triangle + render_sprite")
-    def render_triangle(
-        self,
-        *,
-        v1: Vec2Type,
-        v2: Vec2Type,
-        v3: Vec2Type,
-        color: ColorType | None = None,
-        z: float = 0.0,
-        layer: int = Layer.WORLD,
-        **kwargs: Any,
-    ) -> None:
-        """Submits a triangle primitive (deprecated).
-
-        Args:
-            v1: First vertex ``(x, y)``.
-            v2: Second vertex ``(x, y)``.
-            v3: Third vertex ``(x, y)``.
-            color: Optional RGBA color.
-            z: Z value for ordering.
-            layer: Render layer.
-            **kwargs: Additional state arguments.
-        """
-        payload = {"v1": v1, "v2": v2, "v3": v3, **kwargs}
-        if color is not None:
-            payload["color"] = color
-        state = self._extract_state(payload)
-        self._queue_primitive(
-            PrimitiveKind.TRIANGLE, payload, z=z, layer=layer, **state
-        )
-
-    @deprecated("Gunakan canvas.create_rects + render_sprites")
-    def render_rects(
-        self, *, rects: list[RectType], colors: list[ColorType], **kwargs: Any
-    ) -> None:
-        """Submits a batch of many rectangles at once (deprecated).
-
-        Args:
-            rects: List of rectangles.
-            colors: List of RGBA colors matching ``rects``.
-            **kwargs: Additional state arguments (``z``, ``layer``, etc.).
-        """
-        payload = {"rects": rects, "colors": colors, **kwargs}
-        state = self._extract_state(payload)
-        self._queue_primitive(
-            PrimitiveKind.RECTANGLES,
-            payload,
-            z=state.pop("z", 0.0),
-            layer=state.pop("layer", Layer.WORLD),
-            **state,
-        )
-
-    @deprecated("Gunakan canvas.create_circles + render_sprites")
-    def render_circles(
-        self,
-        *,
-        centers: list[Vec2Type],
-        radii: list[float],
-        colors: list[ColorType],
-        **kwargs: Any,
-    ) -> None:
-        """Submits a batch of many circles at once (deprecated).
-
-        Args:
-            centers: List of circle center positions.
-            radii: List of radii matching ``centers``.
-            colors: List of colors matching ``centers``.
-            **kwargs: Additional state arguments (``z``, ``layer``, etc.).
-        """
-        payload = {"centers": centers, "radii": radii, "colors": colors, **kwargs}
-        state = self._extract_state(payload)
-        self._queue_primitive(
-            PrimitiveKind.CIRCLES,
-            payload,
-            z=state.pop("z", 0.0),
-            layer=state.pop("layer", Layer.WORLD),
-            **state,
-        )
-
-    @deprecated("Gunakan canvas.create_lines + render_sprites")
-    def render_lines(
-        self,
-        *,
-        starts: list[Vec2Type],
-        ends: list[Vec2Type],
-        colors: list[ColorType],
-        **kwargs: Any,
-    ) -> None:
-        """Submits a batch of many lines at once (deprecated).
-
-        Args:
-            starts: List of line start points.
-            ends: List of end points matching ``starts``.
-            colors: List of colors matching ``starts``.
-            **kwargs: Additional state arguments (``z``, ``layer``, etc.).
-        """
-        payload = {"starts": starts, "ends": ends, "colors": colors, **kwargs}
-        state = self._extract_state(payload)
-        self._queue_primitive(
-            PrimitiveKind.LINES,
-            payload,
-            z=state.pop("z", 0.0),
-            layer=state.pop("layer", Layer.WORLD),
-            **state,
-        )
-
-    @deprecated("Gunakan canvas.create_triangles + render_sprites")
-    def render_triangles(
-        self,
-        *,
-        v1s: list[Vec2Type],
-        v2s: list[Vec2Type],
-        v3s: list[Vec2Type],
-        colors: list[ColorType],
-        **kwargs: Any,
-    ) -> None:
-        """Submits a batch of many triangles at once (deprecated).
-
-        Args:
-            v1s: List of first vertices.
-            v2s: List of second vertices matching ``v1s``.
-            v3s: List of third vertices matching ``v1s``.
-            colors: List of colors matching ``v1s``.
-            **kwargs: Additional state arguments (``z``, ``layer``, etc.).
-        """
-        payload = {"v1s": v1s, "v2s": v2s, "v3s": v3s, "colors": colors, **kwargs}
-        state = self._extract_state(payload)
-        self._queue_primitive(
-            PrimitiveKind.TRIANGLES,
-            payload,
-            z=state.pop("z", 0.0),
-            layer=state.pop("layer", Layer.WORLD),
-            **state,
-        )
-
     def _ensure_default_passes(self) -> None:
         """Registers the default ``world``, ``ui``, and ``debug`` passes if absent."""
         self._render_passes.setdefault(
@@ -1861,48 +1609,12 @@ class Renderer(ServiceUnit):
             self.canvas.end_scissor_mode()
 
     def _draw_item(self, item: RenderItem) -> None:
-        """Draws one queued non-sprite item (primitive/text/custom)."""
+        """Draws one queued non-sprite item (text/custom)."""
         payload = item.payload
-        if isinstance(payload, PrimitiveItem):
-            draw_primitive(self.canvas, payload)
-        elif isinstance(payload, TextItem):
+        if isinstance(payload, TextItem):
             self.canvas.draw_text(**payload.payload)
         elif isinstance(payload, CustomItem):
             payload.draw_func(self.canvas)
-
-    @staticmethod
-    def _extract_state(payload: dict[str, Any]) -> dict[str, Any]:
-        """Internal: separates state keys from a primitive item payload.
-
-        Takes the keys ``z``, ``layer``, ``pass_name``, ``scissor``,
-        ``blend_mode``, ``shader``, ``state_id``, ``y_sort``,
-        ``y_sort_origin``, ``screen_space`` out of ``payload`` and
-        returns them as a separate dict. The keys are removed from
-        ``payload`` (in-place mutation).
-
-        Args:
-            payload: Primitive payload dictionary; will be mutated.
-
-        Returns:
-            dict[str, Any]: Dictionary containing only the state keys
-            found in ``payload``.
-        """
-        state: dict[str, Any] = {}
-        for key in (
-            "z",
-            "layer",
-            "pass_name",
-            "scissor",
-            "blend_mode",
-            "shader",
-            "state_id",
-            "y_sort",
-            "y_sort_origin",
-            "screen_space",
-        ):
-            if key in payload:
-                state[key] = payload.pop(key)
-        return state
 
 
 def _intersect_rects(a: RectType | None, b: RectType) -> RectType:

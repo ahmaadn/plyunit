@@ -145,6 +145,23 @@ def bench_cpu_only(data, renderer):
     }
 
 
+def _submit_triangles(renderer: pu.Renderer, data) -> None:
+    """Queue one frame of custom triangle draws."""
+    v1_arr = data["v1"]
+    v2_arr = data["v2"]
+    v3_arr = data["v3"]
+    rgba_arr = data["rgba"]
+    for i in range(SHAPES):
+        v1, v2, v3, color = v1_arr[i], v2_arr[i], v3_arr[i], rgba_arr[i]
+        renderer.render_custom(
+            z=0,
+            layer=Layer.ENTITIES,
+            draw_func=lambda canvas, a=v1, b=v2, c=v3, col=color: canvas.draw_triangle(
+                v1=a, v2=b, v3=c, color=col
+            ),
+        )
+
+
 def bench_full_pipeline(data, renderer):
     """Full pipeline: queue canvas callbacks, then convert and draw."""
     gc.collect()
@@ -153,15 +170,7 @@ def bench_full_pipeline(data, renderer):
     for _ in range(WARMUP_FRAMES):
         rl.BeginDrawing()
         rl.ClearBackground(rl.RAYWHITE)
-        for i in range(SHAPES):
-            renderer.render_triangle(
-                z=0,
-                layer=Layer.ENTITIES,
-                v1=data["v1"][i],
-                v2=data["v2"][i],
-                v3=data["v3"][i],
-                color=data["rgba"][i],
-            )
+        _submit_triangles(renderer, data)
         renderer.flush_all()
         rl.EndDrawing()
 
@@ -170,15 +179,7 @@ def bench_full_pipeline(data, renderer):
     for _ in range(MEASURE_FRAMES):
         rl.BeginDrawing()
         rl.ClearBackground(rl.RAYWHITE)
-        for i in range(SHAPES):
-            renderer.render_triangle(
-                z=0,
-                layer=Layer.ENTITIES,
-                v1=data["v1"][i],
-                v2=data["v2"][i],
-                v3=data["v3"][i],
-                color=data["rgba"][i],
-            )
+        _submit_triangles(renderer, data)
         renderer.flush_all()
         rl.EndDrawing()
     elapsed = time.perf_counter() - start
@@ -201,15 +202,7 @@ def run_cprofile_full(data, renderer):
     for _ in range(100):  # Shorter for profiling
         rl.BeginDrawing()
         rl.ClearBackground(rl.RAYWHITE)
-        for i in range(SHAPES):
-            renderer.render_triangle(
-                z=0,
-                layer=Layer.ENTITIES,
-                v1=data["v1"][i],
-                v2=data["v2"][i],
-                v3=data["v3"][i],
-                color=data["rgba"][i],
-            )
+        _submit_triangles(renderer, data)
         renderer.flush_all()
         rl.EndDrawing()
     profiler.disable()
