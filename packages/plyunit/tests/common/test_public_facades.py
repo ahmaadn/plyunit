@@ -127,13 +127,11 @@ def test_imgui_facade_preserves_dependency_import_error(
 
 
 def test_shared_exports_resolve_cleanly() -> None:
-    from plyunit._enums import ShaderUniform
     from plyunit.services.animations import Animations
     from plyunit.services.spatial_index import SpatialIndex
 
     assert plyunit.Animations is Animations
     assert plyunit.SpatialIndex is SpatialIndex
-    assert plyunit.ShaderUniform is ShaderUniform
 
 
 @pytest.mark.parametrize(
@@ -145,6 +143,7 @@ def test_shared_exports_resolve_cleanly() -> None:
         "Canvas",
         "get_assets_loader",
         "ImageProcessor",
+        "ShaderUniform",
         "TextureFilter",
         "TextureWrap",
     ],
@@ -157,6 +156,7 @@ def test_removed_api_is_not_reintroduced(name: str) -> None:
 @pytest.mark.parametrize(
     "module_name",
     [
+        "plyunit._enums",
         "plyunit.assets",
         "plyunit.audio",
         "plyunit.backends.interfaces",

@@ -39,7 +39,7 @@ perantara, sementara backend physics opsional mengisolasi vendornya di balik
 | Resource handles & gambar CPU | `Image`, `Texture2D`, `RenderTexture`, `Shader`, `Font`, `StreamingTexture` | Dataclass/class raylib langsung (`Image` memuat operasi piksel CPU) | `handler.py` |
 | Assets | `Assets` | Service raylib langsung + skema aset | `services/assets/` |
 | Text/fonts | `Text`, `ShapedText`, `TemplateText` | Service raylib langsung + data shape | `services/text/` |
-| Shaders | `Shaders`, `Shader`, `ShaderUniform` | Service raylib langsung | `services/shaders/` |
+| Shaders | `Shaders`, `Shader` (tipe uniform via `raylib.enums.ShaderUniformDataType`) | Service raylib langsung | `services/shaders/` |
 | Input | `Input`, `Mouse`, `Gamepad`, `Touch` | Service device raylib langsung | `services/input/` |
 | Audio | `Audio` | Service raylib langsung + helper spasial | `services/audio/` |
 | Physics (opsional) | `Physics`, `IPhysics`, API body/area/shape | `backends.ports.physics` + `_selector.py` (`PLYUNIT_PHYSICS`) | `backends/physics/pymunk/` |

@@ -39,7 +39,7 @@ while optional physics backends isolate their vendor library behind
 | Resource handles & CPU images | `Image`, `Texture2D`, `RenderTexture`, `Shader`, `Font`, `StreamingTexture` | Direct raylib dataclasses/classes (`Image` owns CPU pixel operations) | `handler.py` |
 | Assets | `Assets` | Direct raylib service + asset schemas | `services/assets/` |
 | Text/fonts | `Text`, `ShapedText`, `TemplateText` | Direct raylib service + shape data | `services/text/` |
-| Shaders | `Shaders`, `Shader`, `ShaderUniform` | Direct raylib service | `services/shaders/` |
+| Shaders | `Shaders`, `Shader` (uniform types via `raylib.enums.ShaderUniformDataType`) | Direct raylib service | `services/shaders/` |
 | Input | `Input`, `Mouse`, `Gamepad`, `Touch` | Direct raylib device services | `services/input/` |
 | Audio | `Audio` | Direct raylib service + spatial helpers | `services/audio/` |
 | Physics (optional) | `Physics`, `IPhysics`, body/area/shape APIs | `backends.ports.physics` + `_selector.py` (`PLYUNIT_PHYSICS`) | `backends/physics/pymunk/` |

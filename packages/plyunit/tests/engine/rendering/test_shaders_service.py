@@ -7,9 +7,9 @@ from types import SimpleNamespace
 from unittest.mock import Mock, call
 
 import pytest
+from raylib.enums import ShaderUniformDataType
 
 import plyunit.services.shaders.service as shader_mod
-from plyunit._enums import ShaderUniform
 from plyunit.core.units.service_unit import ServiceUnit
 from plyunit.core.units.unit_registry import UnitRegistry
 from plyunit.handler import Shader
@@ -54,8 +54,8 @@ def env(monkeypatch: pytest.MonkeyPatch):
 def test_uniform_location_is_cached_including_zero(env, name, location) -> None:
     handle = env.service.load("v", "f")
     raw = handle.raw_shader
-    env.service.set_value(handle, name, 1.5, ShaderUniform.FLOAT)
-    env.service.set_value(handle, name, 2.0, ShaderUniform.FLOAT)
+    env.service.set_value(handle, name, 1.5, ShaderUniformDataType.SHADER_UNIFORM_FLOAT)
+    env.service.set_value(handle, name, 2.0, ShaderUniformDataType.SHADER_UNIFORM_FLOAT)
     assert handle.locations == {name: location}
     env.rl.GetShaderLocation.assert_called_once_with(raw, name.encode("utf-8"))
     assert env.rl.SetShaderValue.call_args_list == [
@@ -66,8 +66,12 @@ def test_uniform_location_is_cached_including_zero(env, name, location) -> None:
 
 def test_missing_location_is_cached_and_never_updated(env) -> None:
     handle = env.service.load("v", "f")
-    env.service.set_value(handle, "missing", 1.5, ShaderUniform.FLOAT)
-    env.service.set_value(handle, "missing", 2.0, ShaderUniform.FLOAT)
+    env.service.set_value(
+        handle, "missing", 1.5, ShaderUniformDataType.SHADER_UNIFORM_FLOAT
+    )
+    env.service.set_value(
+        handle, "missing", 2.0, ShaderUniformDataType.SHADER_UNIFORM_FLOAT
+    )
     assert handle.locations == {"missing": -1}
     env.rl.GetShaderLocation.assert_called_once()
     env.rl.ffi.new.assert_not_called()
@@ -77,8 +81,8 @@ def test_missing_location_is_cached_and_never_updated(env) -> None:
 def test_location_caches_are_per_handle(env) -> None:
     first = env.service.load("v", "f")
     second = env.service.load_from_memory("v", "f")
-    env.service.set_value(first, "time", 1, ShaderUniform.FLOAT)
-    env.service.set_value(second, "time", 2, ShaderUniform.FLOAT)
+    env.service.set_value(first, "time", 1, ShaderUniformDataType.SHADER_UNIFORM_FLOAT)
+    env.service.set_value(second, "time", 2, ShaderUniformDataType.SHADER_UNIFORM_FLOAT)
     assert first.locations is not second.locations
     assert env.rl.GetShaderLocation.call_count == 2
 
@@ -87,7 +91,7 @@ def test_unload_is_idempotent_and_does_not_modify_raw_struct(env) -> None:
     handle = env.service.load("v", "f")
     raw = handle.raw_shader
     raw_id, raw_locs = raw.id, raw.locs
-    env.service.set_value(handle, "time", 1, ShaderUniform.FLOAT)
+    env.service.set_value(handle, "time", 1, ShaderUniformDataType.SHADER_UNIFORM_FLOAT)
     env.rl.GetShaderLocation.reset_mock()
     env.rl.SetShaderValue.reset_mock()
 
@@ -102,7 +106,7 @@ def test_unload_is_idempotent_and_does_not_modify_raw_struct(env) -> None:
     assert not env.service.is_valid(handle)
     assert not env.service.is_valid(None)
     env.rl.UnloadShader.assert_called_once_with(raw)
-    env.service.set_value(handle, "time", 3, ShaderUniform.FLOAT)
+    env.service.set_value(handle, "time", 3, ShaderUniformDataType.SHADER_UNIFORM_FLOAT)
     env.rl.GetShaderLocation.assert_not_called()
     env.rl.SetShaderValue.assert_not_called()
     with pytest.raises(ValueError, match="invalid shader handle"):
@@ -128,7 +132,9 @@ def test_foreign_handles_are_not_valid_updated_or_unloaded(env) -> None:
     for handle in (foreign, unregistered):
         assert not env.service.is_valid(handle)
         env.service.unload(handle)
-        env.service.set_value(handle, "time", 1, ShaderUniform.FLOAT)
+        env.service.set_value(
+            handle, "time", 1, ShaderUniformDataType.SHADER_UNIFORM_FLOAT
+        )
         with pytest.raises(ValueError, match="invalid shader handle"):
             env.service.get_shader(handle)
     env.rl.UnloadShader.assert_not_called()

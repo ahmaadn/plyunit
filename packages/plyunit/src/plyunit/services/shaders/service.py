@@ -6,12 +6,16 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import raylib as rl
+from raylib.enums import ShaderUniformDataType
 
-from plyunit._enums import ShaderUniform
 from plyunit.core.types import UniformValue
 from plyunit.core.units.service_unit import ServiceUnit
 from plyunit.handler import Shader
-from plyunit.services.shaders.uniform import uniform_components
+from plyunit.services.shaders.uniform import (
+    coerce_uniform_type,
+    uniform_components,
+    uniform_storage_type,
+)
 from plyunit.utils.text import bstr
 
 if TYPE_CHECKING:
@@ -20,11 +24,12 @@ if TYPE_CHECKING:
 __all__ = ("Shaders",)
 
 
-def _to_uniform_buffer(value: UniformValue, uniform_type: ShaderUniform) -> object:
+def _to_uniform_buffer(
+    value: UniformValue, uniform_type: ShaderUniformDataType
+) -> object:
     """Build a correctly sized CFFI buffer for one validated numeric uniform."""
     values = uniform_components(value, uniform_type)
-    storage = "float[]" if uniform_type <= ShaderUniform.VEC4 else "int[]"
-    return rl.ffi.new(storage, values)
+    return rl.ffi.new(uniform_storage_type(uniform_type), values)
 
 
 class Shaders(ServiceUnit):
@@ -167,7 +172,7 @@ class Shaders(ServiceUnit):
         handle: Shader,
         name: str,
         value: UniformValue,
-        uniform_type: ShaderUniform | int,
+        uniform_type: ShaderUniformDataType | int,
     ) -> None:
         """Set one named scalar or vector uniform using a numeric value.
 
@@ -177,7 +182,8 @@ class Shaders(ServiceUnit):
             name: Uniform name; unknown names are ignored and cached.
             value: Scalar or numeric sequence with exactly the required number
                 of components. Raw backend pointers are not accepted.
-            uniform_type: Shared uniform enum or its integer value.
+            uniform_type: Raylib ``ShaderUniformDataType`` enum or its integer
+                constant.
 
         Raises:
             TypeError: If values are not numeric.
@@ -189,7 +195,7 @@ class Shaders(ServiceUnit):
         loc = self._location(handle, name)
         if loc < 0:
             return
-        uniform = ShaderUniform(uniform_type)
+        uniform = coerce_uniform_type(uniform_type)
         buffer = _to_uniform_buffer(value, uniform)
         raw = handle.raw_shader
         if raw is not None:

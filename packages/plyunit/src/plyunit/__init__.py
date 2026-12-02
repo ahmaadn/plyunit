@@ -10,7 +10,6 @@ from plyunit._version import __version__ as __version__
 if TYPE_CHECKING:
     from plyunit import services
     from plyunit._bootstrap import create_app, init
-    from plyunit._enums import ShaderUniform as ShaderUniform
     from plyunit.backends import ports as ports
     from plyunit.core.app import (
         App as App,
@@ -172,7 +171,6 @@ __all__ = (
     "SegmentShape",
     "ServiceUnit",
     "Shader",
-    "ShaderUniform",
     "Shaders",
     "ShapedText",
     "Signal",
@@ -215,8 +213,6 @@ __getattr__, __dir__ = create_lazy_loader(
         # _bootstrap
         "create_app": "plyunit._bootstrap",
         "init": "plyunit._bootstrap",
-        # Shared enums
-        "ShaderUniform": "plyunit._enums",
         # Physics backend ports
         "ports": "plyunit.backends",
         # App & Core Config

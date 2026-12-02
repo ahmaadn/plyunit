@@ -6,9 +6,9 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+from raylib.enums import ShaderUniformDataType
 
 import plyunit.services.shaders.service as shader_mod
-from plyunit._enums import ShaderUniform
 from plyunit.core.units.unit_registry import UnitRegistry
 from plyunit.handler import Shader
 from plyunit.services.shaders import Shaders
@@ -51,7 +51,9 @@ def test_shader_service_delegates_loading_and_uniforms_to_raylib(env) -> None:
     assert memory.raw_shader is env.memory
     env.rl.LoadShader.assert_called_once_with(b"sprite.vs", b"sprite.fs")
     env.rl.LoadShaderFromMemory.assert_called_once_with(b"vs-code", b"fs-code")
-    env.service.set_value(disk, "u_time", 1.5, ShaderUniform.FLOAT)
+    env.service.set_value(
+        disk, "u_time", 1.5, ShaderUniformDataType.SHADER_UNIFORM_FLOAT
+    )
     env.rl.GetShaderLocation.assert_called_once_with(env.disk, b"u_time")
     env.rl.SetShaderValue.assert_called_once_with(env.disk, 3, ("float[]", (1.5,)), 0)
     env.service.unload(disk)
@@ -132,15 +134,49 @@ def test_handle_creation_failure_releases_owned_shader(env, monkeypatch) -> None
 @pytest.mark.parametrize(
     "kind, value, storage, expected",
     [
-        (ShaderUniform.FLOAT, 1.5, "float[]", (1.5,)),
-        (ShaderUniform.VEC2, [1, 2], "float[]", (1.0, 2.0)),
-        (ShaderUniform.VEC3, (1, 2, 3), "float[]", (1.0, 2.0, 3.0)),
-        (ShaderUniform.VEC4, (1, 0.5, 0.25, 1), "float[]", (1.0, 0.5, 0.25, 1.0)),
-        (ShaderUniform.INT, 7, "int[]", (7,)),
-        (ShaderUniform.IVEC2, [1, 2], "int[]", (1, 2)),
-        (ShaderUniform.IVEC3, (1, 2, 3), "int[]", (1, 2, 3)),
-        (ShaderUniform.IVEC4, (1, 2, 3, 4), "int[]", (1, 2, 3, 4)),
-        (ShaderUniform.SAMPLER2D, 4, "int[]", (4,)),
+        (ShaderUniformDataType.SHADER_UNIFORM_FLOAT, 1.5, "float[]", (1.5,)),
+        (ShaderUniformDataType.SHADER_UNIFORM_VEC2, [1, 2], "float[]", (1.0, 2.0)),
+        (
+            ShaderUniformDataType.SHADER_UNIFORM_VEC3,
+            (1, 2, 3),
+            "float[]",
+            (1.0, 2.0, 3.0),
+        ),
+        (
+            ShaderUniformDataType.SHADER_UNIFORM_VEC4,
+            (1, 0.5, 0.25, 1),
+            "float[]",
+            (1.0, 0.5, 0.25, 1.0),
+        ),
+        (ShaderUniformDataType.SHADER_UNIFORM_INT, 7, "int[]", (7,)),
+        (ShaderUniformDataType.SHADER_UNIFORM_IVEC2, [1, 2], "int[]", (1, 2)),
+        (ShaderUniformDataType.SHADER_UNIFORM_IVEC3, (1, 2, 3), "int[]", (1, 2, 3)),
+        (
+            ShaderUniformDataType.SHADER_UNIFORM_IVEC4,
+            (1, 2, 3, 4),
+            "int[]",
+            (1, 2, 3, 4),
+        ),
+        (ShaderUniformDataType.SHADER_UNIFORM_UINT, 7, "unsigned int[]", (7,)),
+        (
+            ShaderUniformDataType.SHADER_UNIFORM_UIVEC2,
+            [1, 2],
+            "unsigned int[]",
+            (1, 2),
+        ),
+        (
+            ShaderUniformDataType.SHADER_UNIFORM_UIVEC3,
+            (1, 2, 3),
+            "unsigned int[]",
+            (1, 2, 3),
+        ),
+        (
+            ShaderUniformDataType.SHADER_UNIFORM_UIVEC4,
+            (1, 2, 3, 4),
+            "unsigned int[]",
+            (1, 2, 3, 4),
+        ),
+        (ShaderUniformDataType.SHADER_UNIFORM_SAMPLER2D, 4, "int[]", (4,)),
     ],
 )
 def test_uniform_values_are_converted_to_correctly_sized_buffers(
@@ -156,7 +192,12 @@ def test_uniform_values_are_converted_to_correctly_sized_buffers(
 
 def test_general_numeric_sequence_is_supported(env) -> None:
     handle = env.service.load("v", "f")
-    env.service.set_value(handle, "value", array("f", [1, 2, 3]), ShaderUniform.VEC3)
+    env.service.set_value(
+        handle,
+        "value",
+        array("f", [1, 2, 3]),
+        ShaderUniformDataType.SHADER_UNIFORM_VEC3,
+    )
     env.rl.SetShaderValue.assert_called_once_with(
         env.disk, 3, ("float[]", (1.0, 2.0, 3.0)), 2
     )
@@ -166,7 +207,9 @@ def test_general_numeric_sequence_is_supported(env) -> None:
 def test_wrong_component_count_is_rejected_before_backend_update(env, value) -> None:
     handle = env.service.load("v", "f")
     with pytest.raises(ValueError, match="exactly 3 component"):
-        env.service.set_value(handle, "value", value, ShaderUniform.VEC3)
+        env.service.set_value(
+            handle, "value", value, ShaderUniformDataType.SHADER_UNIFORM_VEC3
+        )
     env.rl.ffi.new.assert_not_called()
     env.rl.SetShaderValue.assert_not_called()
 
@@ -177,7 +220,9 @@ def test_raw_pointers_and_nonnumeric_values_are_not_part_of_the_service_port(
 ) -> None:
     handle = env.service.load("v", "f")
     with pytest.raises(TypeError, match="numeric"):
-        env.service.set_value(handle, "value", value, ShaderUniform.FLOAT)
+        env.service.set_value(
+            handle, "value", value, ShaderUniformDataType.SHADER_UNIFORM_FLOAT
+        )
     env.rl.ffi.new.assert_not_called()
     env.rl.SetShaderValue.assert_not_called()
 
@@ -186,7 +231,9 @@ def test_raw_pointers_and_nonnumeric_values_are_not_part_of_the_service_port(
 def test_nonfinite_or_overflowing_float_uniforms_are_rejected(env, value) -> None:
     handle = env.service.load("v", "f")
     with pytest.raises(ValueError, match="finite 32-bit"):
-        env.service.set_value(handle, "value", value, ShaderUniform.FLOAT)
+        env.service.set_value(
+            handle, "value", value, ShaderUniformDataType.SHADER_UNIFORM_FLOAT
+        )
     env.rl.SetShaderValue.assert_not_called()
 
 
@@ -196,26 +243,49 @@ def test_nonfinite_or_overflowing_float_uniforms_are_rejected(env, value) -> Non
 def test_fractional_or_out_of_range_integer_uniforms_are_rejected(env, value) -> None:
     handle = env.service.load("v", "f")
     with pytest.raises(ValueError):
-        env.service.set_value(handle, "value", value, ShaderUniform.INT)
+        env.service.set_value(
+            handle, "value", value, ShaderUniformDataType.SHADER_UNIFORM_INT
+        )
     env.rl.SetShaderValue.assert_not_called()
 
 
 def test_signed_int_boundaries_and_integral_floats_are_supported() -> None:
-    assert uniform_components(-(2**31), ShaderUniform.INT) == (-(2**31),)
-    assert uniform_components(2**31 - 1, ShaderUniform.INT) == (2**31 - 1,)
-    assert uniform_components(2.0, ShaderUniform.INT) == (2,)
+    assert uniform_components(
+        -(2**31), ShaderUniformDataType.SHADER_UNIFORM_INT
+    ) == (-(2**31),)
+    assert uniform_components(
+        2**31 - 1, ShaderUniformDataType.SHADER_UNIFORM_INT
+    ) == (2**31 - 1,)
+    assert uniform_components(2.0, ShaderUniformDataType.SHADER_UNIFORM_INT) == (2,)
+
+
+def test_unsigned_int_boundaries_and_range_validation(env) -> None:
+    assert uniform_components(0, ShaderUniformDataType.SHADER_UNIFORM_UINT) == (0,)
+    assert uniform_components(
+        2**32 - 1, ShaderUniformDataType.SHADER_UNIFORM_UINT
+    ) == (2**32 - 1,)
+    handle = env.service.load("v", "f")
+    for bad in (-1, 2**32):
+        with pytest.raises(ValueError, match="unsigned 32-bit"):
+            env.service.set_value(
+                handle, "value", bad, ShaderUniformDataType.SHADER_UNIFORM_UINT
+            )
+    env.rl.SetShaderValue.assert_not_called()
 
 
 def test_huge_integer_cannot_overflow_float_uniform_storage(env) -> None:
     handle = env.service.load("v", "f")
     with pytest.raises(ValueError, match="finite 32-bit"):
-        env.service.set_value(handle, "value", 10**1000, ShaderUniform.FLOAT)
+        env.service.set_value(
+            handle, "value", 10**1000, ShaderUniformDataType.SHADER_UNIFORM_FLOAT
+        )
     env.rl.SetShaderValue.assert_not_called()
 
 
-def test_invalid_uniform_enum_raises_without_backend_update(env) -> None:
+@pytest.mark.parametrize("bad_type", [100, True, False, "float"])
+def test_invalid_uniform_enum_raises_without_backend_update(env, bad_type) -> None:
     handle = env.service.load("v", "f")
     with pytest.raises(ValueError):
-        env.service.set_value(handle, "value", 1.0, 100)
+        env.service.set_value(handle, "value", 1.0, bad_type)
     env.rl.ffi.new.assert_not_called()
     env.rl.SetShaderValue.assert_not_called()

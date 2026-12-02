@@ -8,9 +8,10 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import raylib as rl
+from raylib.enums import ShaderUniformDataType
 
 import plyunit as pu
-from plyunit import Canvas2D, ShaderUniform
+from plyunit import Canvas2D
 
 if TYPE_CHECKING:
     from plyunit.handler import Shader, Texture2D
@@ -102,7 +103,10 @@ class ShaderSprite(pu.NodeUnit):
         # Uniform locations are cached by name on the shader handle.
         if self.shaders is not None and self.shader_handle is not None:
             self.shaders.set_value(
-                self.shader_handle, "time", self.time, ShaderUniform.FLOAT
+                self.shader_handle,
+                "time",
+                self.time,
+                ShaderUniformDataType.SHADER_UNIFORM_FLOAT,
             )
 
     def draw(self, canvas: Canvas2D) -> None:

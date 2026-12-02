@@ -7,9 +7,9 @@ from typing import get_type_hints
 from unittest.mock import Mock
 
 import pytest
+from raylib.enums import ShaderUniformDataType
 
 import plyunit.services.shaders.service as shader_mod
-from plyunit._enums import ShaderUniform
 from plyunit.core.units.unit_registry import UnitRegistry
 from plyunit.handler import Shader
 from plyunit.services.shaders import Shaders
@@ -63,10 +63,13 @@ def test_load_uses_concrete_shader_handle_and_uniform_buffer(env) -> None:
     assert service.is_valid(handle)
     env.rl.LoadShader.assert_called_once_with(b"a.vs", b"b.fs")
 
-    service.set_value(handle, "uTime", 1.5, ShaderUniform.FLOAT)
+    service.set_value(handle, "uTime", 1.5, ShaderUniformDataType.SHADER_UNIFORM_FLOAT)
     env.rl.GetShaderLocation.assert_called_once_with(env.disk, b"uTime")
     env.rl.SetShaderValue.assert_called_once_with(
-        env.disk, 3, ("float[]", (1.5,)), int(ShaderUniform.FLOAT)
+        env.disk,
+        3,
+        ("float[]", (1.5,)),
+        int(ShaderUniformDataType.SHADER_UNIFORM_FLOAT),
     )
 
     service.unload(handle)
