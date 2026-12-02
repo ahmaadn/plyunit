@@ -35,14 +35,8 @@ __all__ = (
 
 logger = logging.getLogger(__name__)
 
-_TRANSPARENT: ColorType = (0, 0, 0, 0)
-_ROTATE_CW_DEG = 90
-_ROTATE_CCW_DEGS = (-90, 270)
 
-
-def _tuple2color(
-    value: ColorType | None, default: ColorType = _TRANSPARENT
-) -> ColorType:
+def color_or_default(value: ColorType | None, default: ColorType = (0, 0, 0, 0)) -> ColorType:
     """Return an RGBA tuple accepted by raylib (``None`` -> ``default``)."""
     return value if value is not None else default
 
@@ -75,12 +69,12 @@ class Image:
 
     @classmethod
     def gen_color(
-        cls, width: int, height: int, color: ColorType = _TRANSPARENT
+        cls, width: int, height: int, color: ColorType = (0, 0, 0, 0)
     ) -> Image:
         """Create a ``width x height`` image filled with a solid color."""
         if width <= 0 or height <= 0:
             raise ValueError(f"Image dimensions must be positive: {width}x{height}")
-        return cls(rl.GenImageColor(int(width), int(height), _tuple2color(color)))
+        return cls(rl.GenImageColor(int(width), int(height), color))
 
     @property
     def width(self) -> int:
@@ -156,7 +150,7 @@ class Image:
         if rotate_deg != 0:
             self._rotate(raw_ptr, rotate_deg)
         if to_pot:
-            rl.ImageToPOT(raw_ptr, _tuple2color(canvas_fill))
+            rl.ImageToPOT(raw_ptr, color_or_default(canvas_fill))
 
     def apply_filters(
         self,
@@ -173,9 +167,9 @@ class Image:
         raw_ptr = ffi.ptr(self.raw_image)
         if replace_color is not None:
             old, new = replace_color
-            rl.ImageColorReplace(raw_ptr, _tuple2color(old), _tuple2color(new))
+            rl.ImageColorReplace(raw_ptr, old, new)
         if tint is not None:
-            rl.ImageColorTint(raw_ptr, _tuple2color(tint))
+            rl.ImageColorTint(raw_ptr, tint)
         if invert:
             rl.ImageColorInvert(raw_ptr)
         if brightness != 0:
@@ -202,7 +196,7 @@ class Image:
             rl.ImageAlphaPremultiply(raw_ptr)
         if clear_threshold is not None:
             rl.ImageAlphaClear(
-                raw_ptr, _tuple2color(clear_color), float(clear_threshold)
+                raw_ptr, color_or_default(clear_color), float(clear_threshold)
             )
         if crop_threshold is not None:
             rl.ImageAlphaCrop(raw_ptr, float(crop_threshold))
@@ -228,7 +222,12 @@ class Image:
         elif mode == "canvas":
             offset_x, offset_y = canvas_offset
             rl.ImageResizeCanvas(
-                raw_ptr, width, height, offset_x, offset_y, _tuple2color(canvas_fill)
+                raw_ptr,
+                width,
+                height,
+                offset_x,
+                offset_y,
+                color_or_default(canvas_fill),
             )
         else:
             rl.ImageResize(raw_ptr, width, height)
@@ -237,9 +236,9 @@ class Image:
     def _rotate(raw_ptr: Any, degrees: int) -> None:
         """Rotate; quarter turns use the lossless raylib routines."""
         degrees %= 360
-        if degrees == _ROTATE_CW_DEG:
+        if degrees == 90:
             rl.ImageRotateCW(raw_ptr)
-        elif degrees in _ROTATE_CCW_DEGS:
+        elif degrees in (-90, 270):
             rl.ImageRotateCCW(raw_ptr)
         elif degrees != 0:
             rl.ImageRotate(raw_ptr, degrees)

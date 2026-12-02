@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["Audio"]
+__all__ = ("Audio",)
 
 
 @dataclass(slots=True, eq=False)

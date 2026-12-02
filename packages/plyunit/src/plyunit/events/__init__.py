@@ -7,10 +7,4 @@ Exports ``EventBus``, ``Signal``, ``on``, ``wire_bindings``, and
 from .event_bus import EventBus
 from .signal import Signal, on, unwire_bindings, wire_bindings
 
-__all__ = [
-    "EventBus",
-    "Signal",
-    "on",
-    "unwire_bindings",
-    "wire_bindings",
-]
+__all__ = ("EventBus", "Signal", "on", "unwire_bindings", "wire_bindings")

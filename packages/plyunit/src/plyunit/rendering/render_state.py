@@ -16,13 +16,13 @@ if TYPE_CHECKING:
 
     from .canvas import Canvas2D
 
-__all__ = [
+__all__ = (
     "DEFAULT_RENDER_STATE",
     "RenderContext",
     "RenderPass",
     "RenderState",
     "RenderStateCache",
-]
+)
 
 
 @dataclass

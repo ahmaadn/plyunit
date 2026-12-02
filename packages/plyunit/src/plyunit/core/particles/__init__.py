@@ -6,7 +6,4 @@ batched particle rendering.
 
 from .pool import Particle, ParticlePool
 
-__all__ = [
-    "Particle",
-    "ParticlePool",
-]
+__all__ = ("Particle", "ParticlePool")

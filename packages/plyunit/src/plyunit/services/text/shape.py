@@ -6,7 +6,7 @@ import math
 from collections import OrderedDict
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     import numpy as np
@@ -14,9 +14,19 @@ if TYPE_CHECKING:
 
     from plyunit.handler import Texture2D
 
-RESERVED_FONT_NAME: Final = "default"
-"""Name of the borrowed built-in font; cannot be overridden."""
 
+__all__ = (
+    "BASE_TEMPLATE_NAME",
+    "DEFAULT_TEMPLATE_SIZE",
+    "ShapeCache",
+    "ShapeKey",
+    "ShapedText",
+    "TemplateConfig",
+    "TemplateText",
+    "build_default_templates",
+    "resolve_spacing",
+    "validate_font_size",
+)
 
 @dataclass(frozen=True)
 class ShapedText:
@@ -78,7 +88,7 @@ type ShapeKey = tuple[str, str, int, float]
 def build_default_templates() -> dict[str, TemplateText]:
     """Build independent built-in templates for one text service."""
     return {
-        name: TemplateText(font_name=RESERVED_FONT_NAME, spacing=None, font_size=size)
+        name: TemplateText(font_name="default", spacing=None, font_size=size)
         for name, size in _DEFAULT_TEMPLATE_SIZES.items()
     }
 
@@ -162,17 +172,3 @@ class ShapeCache:
         """Discard all cached shapes."""
         self._store.clear()
 
-
-__all__ = (
-    "BASE_TEMPLATE_NAME",
-    "DEFAULT_TEMPLATE_SIZE",
-    "RESERVED_FONT_NAME",
-    "ShapeCache",
-    "ShapeKey",
-    "ShapedText",
-    "TemplateConfig",
-    "TemplateText",
-    "build_default_templates",
-    "resolve_spacing",
-    "validate_font_size",
-)

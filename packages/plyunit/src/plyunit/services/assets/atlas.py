@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-__all__ = ["AtlasPage", "AtlasPlacement", "pack_shelf"]
+__all__ = ("AtlasPage", "AtlasPlacement", "pack_shelf")
 
 
 @dataclass(frozen=True, slots=True)

@@ -17,6 +17,18 @@ import raylib as rl
 
 from plyunit.utils import ffi
 
+__all__ = (
+    "begin_stencil_mask",
+    "end_stencil_mask",
+    "end_stencil_mask_inverse",
+    "end_stencil_mode",
+    "init_stencil",
+    "is_stencil_active",
+    "is_stencil_available",
+    "reset_stencil",
+)
+
+
 logger = logging.getLogger(__name__)
 
 # OpenGL constants
@@ -178,15 +190,3 @@ def end_stencil_mode() -> None:
     if _depth_was_enabled:
         gl_enable(GL_DEPTH_TEST)
     _active = False
-
-
-__all__ = [
-    "begin_stencil_mask",
-    "end_stencil_mask",
-    "end_stencil_mask_inverse",
-    "end_stencil_mode",
-    "init_stencil",
-    "is_stencil_active",
-    "is_stencil_available",
-    "reset_stencil",
-]

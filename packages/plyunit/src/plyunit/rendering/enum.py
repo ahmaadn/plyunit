@@ -4,11 +4,7 @@ from __future__ import annotations
 
 from enum import Enum, IntEnum, auto
 
-__all__ = [
-    "BlendMode",
-    "Layer",
-    "RenderKind",
-]
+__all__ = ("BlendMode", "Layer", "RenderKind")
 
 
 class RenderKind(Enum):
