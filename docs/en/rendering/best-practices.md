@@ -49,7 +49,7 @@ What do you need to draw?
 | `dest=` on `render_sprite` when `pos+scale` suffices | More common fallback path |
 | Assigning `transform.local.position = ...` at runtime | Dirty/SoA tracking can drift |
 | Calling `rl_*` / raw GL outside `begin_drawing` | Crash / undefined (needs a GL context) |
-| Loading a second raylib inside native | Double context — **forbidden**; rlgl comes from the pyray process |
+| Loading a second raylib inside native | Double context — **forbidden**; rlgl comes from the raylib process |
 
 ## 4. Recommended patterns
 
@@ -130,10 +130,11 @@ class BunnyLikeField(pu.NodeUnit):
         )
 ```
 
-`Canvas2D()` returns the module-backed drawing port, not a Canvas class.
-For dynamic geometry use `render_custom` with the supplied `ICanvas2D` and
-its `draw_rectangle` / `draw_circle` / `draw_line` methods. The former
-`Renderer` primitive-submit methods are removed, with no fallback aliases.
+`Canvas2D` is a concrete class (`Canvas2D()`) wrapping raylib drawing functions
+in `plyunit.rendering.canvas`. For dynamic geometry use `render_custom` with the
+supplied `Canvas2D` and its `draw_rectangle` / `draw_circle` / `draw_line`
+methods. The former `Renderer` primitive-submit methods are removed, with no
+fallback aliases.
 `SceneUnit` has no `render_submit`; put rendering in a node/system or the App.
 
 Details: [ubr.md](ubr.md).

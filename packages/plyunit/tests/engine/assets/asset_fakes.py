@@ -8,7 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import MagicMock
 
-from plyunit.backends.integrations.raylib.handler import Image, Texture2D
+from plyunit.handler import Image, Texture2D
 
 
 @dataclass(eq=False)
@@ -117,6 +117,77 @@ class FakeImages:
     def apply_alpha(self, image: Image, **kwargs) -> None:
         self.alpha.append(kwargs)
 
+    def _raw_from_texture(self, raw_texture: RawTexture) -> RawImage:
+        assert not raw_texture.unloaded
+        image = self._image(raw_texture.width, raw_texture.height, raw_texture.name)
+        image.raw_image.valid = self.readback_valid
+        return image.raw_image
+
+    def native_module(self) -> MagicMock:
+        native = MagicMock()
+        native.ffi.addressof.side_effect = lambda x: x
+        native.WHITE = (255, 255, 255, 255)
+        native.LoadImage.side_effect = lambda path: self.load_image(
+            path.decode("utf-8") if isinstance(path, bytes) else path
+        ).raw_image
+        native.LoadImageFromMemory.side_effect = lambda file_type, data, _size: (
+            self.load_image_from_memory(
+                data,
+                file_type.decode("utf-8")
+                if isinstance(file_type, bytes)
+                else file_type,
+            ).raw_image
+        )
+        native.LoadImageFromTexture.side_effect = (
+            lambda raw_texture: self._raw_from_texture(raw_texture)
+        )
+        native.GenImageColor.side_effect = (
+            lambda width, height, color=(0, 0, 0, 0): self.gen_image_color(
+                width, height, color
+            ).raw_image
+        )
+        native.ImageCopy.side_effect = (
+            lambda raw_image: self.copy_image(Image(raw_image)).raw_image
+        )
+        native.UnloadImage.side_effect = (
+            lambda raw_image: self.unload_image(Image(raw_image))
+        )
+        native.IsImageValid.side_effect = (
+            lambda raw_image: self.is_image_valid(Image(raw_image))
+        )
+        native.GetImageColor.side_effect = (
+            lambda raw_image, x, y: SimpleNamespace(r=255, g=255, b=255, a=255)
+        )
+        native.GetImageAlphaBorder.side_effect = (
+            lambda raw_image, threshold: SimpleNamespace(
+                x=0.0,
+                y=0.0,
+                width=float(raw_image.width),
+                height=float(raw_image.height),
+            )
+        )
+        native.ImageDrawImageRec.side_effect = (
+            lambda dst_raw, src_raw, _src_rect, pos, _tint: self.blit(
+                Image(dst_raw), Image(src_raw), pos
+            )
+        )
+        native.ImageCrop.side_effect = (
+            lambda raw_image, crop_rect: self.transform(
+                Image(raw_image), crop_rect=crop_rect
+            )
+        )
+        native.ImageColorReplace.side_effect = (
+            lambda raw_image, old, new: self.apply_filters(
+                Image(raw_image), replace_color=(old, new)
+            )
+        )
+        native.ImageAlphaPremultiply.side_effect = (
+            lambda raw_image: self.apply_alpha(
+                Image(raw_image), premultiply=True
+            )
+        )
+        return native
+
 
 @dataclass
 class FakeGPU:
@@ -177,14 +248,12 @@ class FakeGPU:
 
     def native_module(self) -> MagicMock:
         native = MagicMock()
-        native.load_texture_from_image.side_effect = self.upload
-        native.unload_texture.side_effect = self.unload
-        native.is_texture_valid.side_effect = self.is_valid
-        native.set_texture_filter.side_effect = self.set_filter
-        native.set_texture_wrap.side_effect = self.set_wrap
-        native.gen_texture_mipmaps.side_effect = self.mipmaps
-        native.update_texture_rec.side_effect = self.update
-        native.Rectangle.side_effect = lambda x, y, width, height: SimpleNamespace(
-            x=x, y=y, width=width, height=height
-        )
+        native.ffi.addressof.side_effect = lambda x: x
+        native.LoadTextureFromImage.side_effect = self.upload
+        native.UnloadTexture.side_effect = self.unload
+        native.IsTextureValid.side_effect = self.is_valid
+        native.SetTextureFilter.side_effect = self.set_filter
+        native.SetTextureWrap.side_effect = self.set_wrap
+        native.GenTextureMipmaps.side_effect = self.mipmaps
+        native.UpdateTextureRec.side_effect = self.update
         return native

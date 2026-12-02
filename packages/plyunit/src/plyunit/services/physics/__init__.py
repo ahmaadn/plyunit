@@ -30,6 +30,11 @@ if TYPE_CHECKING:
         PhysicsBody,
         PhysicsDebugDraw,
     )
+    from plyunit.backends.ports.physics import (
+        AreaStateView,
+        BodyStateView,
+        IPhysics,
+    )
 
 __all__ = (
     "AABB",
@@ -38,11 +43,14 @@ __all__ = (
     "PROJECTILE",
     "SENSOR",
     "WORLD_STATIC",
+    "AreaStateView",
+    "BodyStateView",
     "BodyType",
     "BoxShape",
     "CircleShape",
     "CollisionFilter",
     "CollisionInfo",
+    "IPhysics",
     "Physics",
     "PhysicsArea",
     "PhysicsBody",
@@ -60,6 +68,9 @@ __all__ = (
 __getattr__, __dir__ = create_lazy_loader(
     package_name=__name__,
     lazy_modules={
+        "AreaStateView": "plyunit.backends.ports.physics",
+        "BodyStateView": "plyunit.backends.ports.physics",
+        "IPhysics": "plyunit.backends.ports.physics",
         "Physics": "plyunit.backends.physics",
         "PhysicsArea": "plyunit.backends.physics",
         "PhysicsBody": "plyunit.backends.physics",

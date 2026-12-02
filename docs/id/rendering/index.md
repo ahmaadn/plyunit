@@ -40,7 +40,7 @@ FrameBuffer SoA  →  sort (tex_id / depth)  →  runs
     └─ render_custom          → queued Canvas drawing (not sprite-batched)
 ```
 
-Install: `./init.sh` atau `uv sync --package plyunit --extra raylib --extra native` — lihat [ubr.md](ubr.md).
+Install: `./init.sh` atau `uv sync --package plyunit --extra native` — lihat [ubr.md](ubr.md).
 
 
 ## Pilih jalur (cepat)
@@ -58,8 +58,9 @@ Install: `./init.sh` atau `uv sync --package plyunit --extra raylib --extra nati
 
 `SceneUnit` only dispatches its tree; it has no `render_submit` hook.
 `App.update(dt)` owns reset, drawing, scene submission, and flush each frame.
-Use `ICanvas2D` and resource handles from `plyunit.backends.ports` in neutral
-code. `Canvas2D()` is a factory returning the module-backed canvas, not a class.
+Gunakan `Canvas2D` dan resource handles (`Texture2D`, `RenderTexture`,
+`Shader`, `Font`, `Image`, `StreamingTexture`) dari `plyunit` / `plyunit.handler`.
+`Canvas2D` adalah concrete class (`Canvas2D()`) di `plyunit.rendering.canvas`.
 
 The former rectangle/circle/line/triangle submit methods and their plural
 variants are removed with no compatibility path. Bake reusable shapes once
@@ -67,4 +68,4 @@ in load hooks after bootstrap; use queued Canvas callbacks for changing
 geometry. Render-target, font-atlas, and streaming attachments are borrowed,
 so never transfer them into `Assets` or free them separately.
 
-Details: [ubr.md](ubr.md), [best-practices.md](best-practices.md). Install: `plyunit[raylib,native]`.
+Details: [ubr.md](ubr.md), [best-practices.md](best-practices.md). Install: `plyunit[native]`.

@@ -24,12 +24,10 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import partial
 
-import pyray as pr
+import raylib as rl
 
 import plyunit as pu
-from plyunit.backends.ports.assets import IAssets, IImageProcessor
-from plyunit.backends.ports.handler import ImageHandle
-from plyunit.backends.ports.renderer import ICanvas2D
+from plyunit import Assets, Canvas2D, Image
 
 WINDOW_WIDTH = 800
 WINDOW_HEIGHT = 600
@@ -77,7 +75,7 @@ class LoadResult:
 
     stars: list[Star]
     grid: dict[tuple[int, int], list[int]]
-    images: list[tuple[str, ImageHandle | None]] = field(default_factory=list)
+    images: list[tuple[str, Image | None]] = field(default_factory=list)
     asset_prefix: str = "tile"
     elapsed: float = 0.0
 
@@ -88,9 +86,7 @@ class LoadJob:
     The main thread reads ``result`` only after ``done`` becomes true.
     """
 
-    def __init__(
-        self, star_count: int = 700, image_processor: IImageProcessor | None = None
-    ) -> None:
+    def __init__(self, star_count: int = 700) -> None:
         self._lock = threading.Lock()
         self._progress = 0.0
         self._status = "Preparing..."
@@ -98,11 +94,6 @@ class LoadJob:
         self._error: BaseException | None = None
         self._cancel = threading.Event()
         self._star_count = star_count
-        if image_processor is None:
-            from plyunit.backends.integrations.raylib.assets import ImageProcessor
-
-            image_processor = ImageProcessor()
-        self.image_processor: IImageProcessor = image_processor
         self.result: LoadResult | None = None
 
     @property
@@ -175,7 +166,7 @@ class LoadJob:
                     self.release_images(payload.get("images", []))
                 self._done = True
 
-    def release_images(self, images: list[tuple[str, ImageHandle | None]]) -> None:
+    def release_images(self, images: list[tuple[str, Image | None]]) -> None:
         """Release pending CPU images after their worker has stopped.
 
         Args:
@@ -183,7 +174,7 @@ class LoadJob:
         """
         for index, (asset_id, image) in enumerate(images):
             if image is not None:
-                self.image_processor.unload_image(image)
+                image.unload()
                 images[index] = (asset_id, None)
 
     def _step_config(self, payload: dict) -> None:
@@ -216,12 +207,12 @@ class LoadJob:
     def _step_assets(self, payload: dict) -> None:
         """Generate CPU image handles without accessing the graphics context.
 
-        A real game can call ``image_processor.load_image(path)`` here instead
+        A real game can call ``Image.load(path)`` here instead
         of generating solid colors. Every partial result remains owned by the
         job until it is published or released.
         """
         rng = random.Random(99)
-        images: list[tuple[str, ImageHandle | None]] = []
+        images: list[tuple[str, Image | None]] = []
         payload["images"] = images
         for index in range(ASSET_COUNT):
             if self._cancel.is_set():
@@ -233,7 +224,7 @@ class LoadJob:
                 max(0, base[2] - rng.randint(0, 60)),
                 255,
             )
-            image = self.image_processor.gen_image_color(TILE_SIZE, TILE_SIZE, color)
+            image = Image.gen_color(TILE_SIZE, TILE_SIZE, color)
             images.append((f"tile_{index:05d}", image))
             if index % 1000 == 0:
                 self._report(self.progress, f"Decoding assets {index}/{ASSET_COUNT}")
@@ -287,7 +278,7 @@ class MovingShapeUnit(pu.NodeUnit):
         self.velocity = [vx, vy]
         self.transform.set_position(x, y)
 
-    def draw(self, canvas: ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         x, y = self.world_transform_lerp().position
         if self.shape_kind == "circle":
             radius = min(self.width, self.height) * 0.5
@@ -312,7 +303,7 @@ class StarfieldNode(pu.NodeUnit):
     def update(self, dt: float) -> None:
         self._time += dt
 
-    def draw(self, canvas: ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         for x, y, size, speed, color in self.stars:
             dx = (x + self._time * speed) % WINDOW_WIDTH
             canvas.draw_rectangle(rect=(dx, y, size, size), color=color)
@@ -341,7 +332,7 @@ class LoadingOverlay(pu.NodeUnit):
         target = self.state.progress
         self._display_progress += (target - self._display_progress) * min(1.0, dt * 8.0)
 
-    def draw(self, canvas: ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         w = float(WINDOW_WIDTH)
         h = float(WINDOW_HEIGHT)
         px = w / 2 - 230
@@ -424,7 +415,7 @@ class LoadingScene(pu.SceneUnit):
         self._thread: threading.Thread | None = None
         self._state = _LoadingState()
         self._phase = "loading"
-        self._images: list[tuple[str, ImageHandle | None]] = []
+        self._images: list[tuple[str, Image | None]] = []
         self._uploaded: list[str] = []
         self._switching = False
 
@@ -480,7 +471,7 @@ class LoadingScene(pu.SceneUnit):
         if job is None or job.result is None:
             return
 
-        assets: IAssets = self.one("@Assets", scope="global")
+        assets: Assets = self.one("@Assets", scope="global")
         total = len(self._images)
         start = len(self._uploaded)
         for index in range(start, min(start + UPLOAD_BATCH, total)):
@@ -682,9 +673,9 @@ class HeavyScene(pu.SceneUnit):
 class TransitionApp(pu.App):
     def on_load(self) -> None:
         self.input = pu.Input()
-        self.input.map("push_light", pr.KeyboardKey.KEY_SPACE)
-        self.input.map("load_heavy", pr.KeyboardKey.KEY_ENTER)
-        self.input.map("back", pr.KeyboardKey.KEY_BACKSPACE)
+        self.input.map("push_light", rl.KEY_SPACE)
+        self.input.map("load_heavy", rl.KEY_ENTER)
+        self.input.map("back", rl.KEY_BACKSPACE)
 
         self.scene_manager.push(MenuScene())
         self.scene_manager.apply_pending()

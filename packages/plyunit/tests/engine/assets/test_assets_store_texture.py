@@ -9,8 +9,8 @@ from unittest.mock import Mock
 import pytest
 
 from asset_fakes import FakeGPU
-from plyunit.backends.integrations.raylib.assets import Assets
-from plyunit.backends.integrations.raylib.handler import RenderTexture
+from plyunit.handler import RenderTexture
+from plyunit.services.assets import Assets
 
 
 def test_store_texture_registers_root_asset(manager: Assets, gpu: FakeGPU) -> None:

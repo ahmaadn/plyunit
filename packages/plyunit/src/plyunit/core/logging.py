@@ -43,7 +43,7 @@ def configure_logging(log_level: str, log_file_path: str | Path) -> None:
             show_level=False,
         )
     except (Exception, ImportError):
-        # Console log format matches pyray
+        # Console log format matches raylib
         console_handler = logging.StreamHandler()
 
     console_handler.setLevel(level)

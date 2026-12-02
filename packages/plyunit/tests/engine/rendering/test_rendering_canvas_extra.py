@@ -2,8 +2,8 @@ from types import SimpleNamespace
 
 import pytest
 
-import plyunit.backends.integrations.raylib.renderer.canvas as canvas_module
-from plyunit.backends.integrations.raylib.handler import RenderTexture, Shader
+import plyunit.rendering.canvas as canvas_module
+from plyunit.handler import RenderTexture, Shader
 
 Canvas = canvas_module
 
@@ -34,274 +34,257 @@ class FakeRectangle:
 
 def test_canvas_draw_circle_variations(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: dict[str, list] = {
-        "draw_circle_sector_lines": [],
-        "draw_circle_sector": [],
-        "draw_circle_gradient": [],
-        "draw_circle_lines_v": [],
+        "DrawCircleSectorLines": [],
+        "DrawCircleSector": [],
+        "DrawCircleGradient": [],
+        "DrawCircleLinesV": [],
     }
 
-    fake_pr = SimpleNamespace(
+    fake_rl = SimpleNamespace(
         BLACK=(0, 0, 0, 255),
         WHITE=(255, 255, 255, 255),
-        Color=FakeColor,
-        Rectangle=FakeRectangle,
-        Vector2=FakeVector2,
-        draw_circle_sector_lines=lambda *args: calls["draw_circle_sector_lines"].append(
+        DrawCircleSectorLines=lambda *args: calls["DrawCircleSectorLines"].append(
             args
         ),
-        draw_circle_sector=lambda *args: calls["draw_circle_sector"].append(args),
-        draw_circle_gradient=lambda *args: calls["draw_circle_gradient"].append(args),
-        draw_circle_lines_v=lambda *args: calls["draw_circle_lines_v"].append(args),
+        DrawCircleSector=lambda *args: calls["DrawCircleSector"].append(args),
+        DrawCircleGradient=lambda *args: calls["DrawCircleGradient"].append(args),
+        DrawCircleLinesV=lambda *args: calls["DrawCircleLinesV"].append(args),
     )
 
-    monkeypatch.setattr(canvas_module, "pr", fake_pr)
+    monkeypatch.setattr(canvas_module, "rl", fake_rl)
     canvas = Canvas
 
     # Sector outline
     canvas.draw_circle(
         center=(0, 0), radius=10, sector_angles=(0, 90), outline_only=True
     )
-    assert len(calls["draw_circle_sector_lines"]) == 1
+    assert len(calls["DrawCircleSectorLines"]) == 1
 
     # Sector solid
     canvas.draw_circle(center=(0, 0), radius=10, sector_angles=(0, 90))
-    assert len(calls["draw_circle_sector"]) == 1
+    assert len(calls["DrawCircleSector"]) == 1
 
     # Gradient
     canvas.draw_circle(center=(0, 0), radius=10, gradient_outer=(255, 0, 0, 255))
-    assert len(calls["draw_circle_gradient"]) == 1
-    assert len(calls["draw_circle_gradient"][0]) == 4
-    center, radius = calls["draw_circle_gradient"][0][:2]
-    assert isinstance(center, FakeVector2)
-    assert (center.x, center.y, radius) == (0, 0, 10)
+    assert len(calls["DrawCircleGradient"]) == 1
+    assert len(calls["DrawCircleGradient"][0]) == 4
+    center, radius = calls["DrawCircleGradient"][0][:2]
+    assert center == (0.0, 0.0)
+    assert radius == 10.0
 
     # Outline only
     canvas.draw_circle(center=(0, 0), radius=10, outline_only=True)
-    assert len(calls["draw_circle_lines_v"]) == 1
+    assert len(calls["DrawCircleLinesV"]) == 1
 
 
 def test_canvas_draw_rectangle_variations(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: dict[str, list] = {
-        "draw_rectangle_gradient_v": [],
-        "draw_rectangle_gradient_h": [],
-        "draw_rectangle_gradient_ex": [],
-        "draw_rectangle_rounded_lines_ex": [],
-        "draw_rectangle_lines_ex": [],
-        "draw_rectangle_lines": [],
-        "draw_rectangle_rounded": [],
+        "DrawRectangleGradientV": [],
+        "DrawRectangleGradientH": [],
+        "DrawRectangleGradientEx": [],
+        "DrawRectangleRoundedLinesEx": [],
+        "DrawRectangleLinesEx": [],
+        "DrawRectangleLines": [],
+        "DrawRectangleRounded": [],
     }
 
-    fake_pr = SimpleNamespace(
+    fake_rl = SimpleNamespace(
         BLACK=(0, 0, 0, 255),
         WHITE=(255, 255, 255, 255),
-        Color=FakeColor,
-        Rectangle=FakeRectangle,
-        Vector2=FakeVector2,
-        draw_rectangle_gradient_v=lambda *args: calls[
-            "draw_rectangle_gradient_v"
-        ].append(args),
-        draw_rectangle_gradient_h=lambda *args: calls[
-            "draw_rectangle_gradient_h"
-        ].append(args),
-        draw_rectangle_gradient_ex=lambda *args: calls[
-            "draw_rectangle_gradient_ex"
-        ].append(args),
-        draw_rectangle_rounded_lines_ex=lambda *args: calls[
-            "draw_rectangle_rounded_lines_ex"
-        ].append(args),
-        draw_rectangle_lines_ex=lambda *args: calls["draw_rectangle_lines_ex"].append(
+        DrawRectangleGradientV=lambda *args: calls["DrawRectangleGradientV"].append(
             args
         ),
-        draw_rectangle_lines=lambda *args: calls["draw_rectangle_lines"].append(args),
-        draw_rectangle_rounded=lambda *args: calls["draw_rectangle_rounded"].append(
+        DrawRectangleGradientH=lambda *args: calls["DrawRectangleGradientH"].append(
             args
         ),
+        DrawRectangleGradientEx=lambda *args: calls["DrawRectangleGradientEx"].append(
+            args
+        ),
+        DrawRectangleRoundedLinesEx=lambda *args: calls[
+            "DrawRectangleRoundedLinesEx"
+        ].append(args),
+        DrawRectangleLinesEx=lambda *args: calls["DrawRectangleLinesEx"].append(args),
+        DrawRectangleLines=lambda *args: calls["DrawRectangleLines"].append(args),
+        DrawRectangleRounded=lambda *args: calls["DrawRectangleRounded"].append(args),
     )
 
-    monkeypatch.setattr(canvas_module, "pr", fake_pr)
+    monkeypatch.setattr(canvas_module, "rl", fake_rl)
     canvas = Canvas
 
     c1, c2 = (255, 0, 0, 255), (0, 255, 0, 255)
     c3, c4 = (0, 0, 255, 255), (255, 255, 0, 255)
 
     canvas.draw_rectangle(rect=(0, 0, 10, 10), gradient_v=(c1, c2))
-    assert len(calls["draw_rectangle_gradient_v"]) == 1
+    assert len(calls["DrawRectangleGradientV"]) == 1
 
     canvas.draw_rectangle(rect=(0, 0, 10, 10), gradient_h=(c1, c2))
-    assert len(calls["draw_rectangle_gradient_h"]) == 1
+    assert len(calls["DrawRectangleGradientH"]) == 1
 
     canvas.draw_rectangle(rect=(0, 0, 10, 10), gradient_ex=(c1, c2, c3, c4))
-    assert len(calls["draw_rectangle_gradient_ex"]) == 1
+    assert len(calls["DrawRectangleGradientEx"]) == 1
 
     canvas.draw_rectangle(
         rect=(0, 0, 10, 10), outline_only=True, roundness=0.5, thickness=2.0
     )
-    assert len(calls["draw_rectangle_rounded_lines_ex"]) == 1
+    assert len(calls["DrawRectangleRoundedLinesEx"]) == 1
 
     canvas.draw_rectangle(rect=(0, 0, 10, 10), outline_only=True, thickness=2.0)
-    assert len(calls["draw_rectangle_lines_ex"]) == 1
+    assert len(calls["DrawRectangleLinesEx"]) == 1
 
     canvas.draw_rectangle(rect=(0, 0, 10, 10), outline_only=True)
-    assert len(calls["draw_rectangle_lines"]) == 1
+    assert len(calls["DrawRectangleLines"]) == 1
 
     canvas.draw_rectangle(rect=(0, 0, 10, 10), roundness=0.5)
-    assert len(calls["draw_rectangle_rounded"]) == 1
+    assert len(calls["DrawRectangleRounded"]) == 1
 
 
 def test_canvas_draw_ellipse_ring_triangle_poly(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     calls: dict[str, list] = {
-        "draw_ellipse_lines_v": [],
-        "draw_ellipse_v": [],
-        "draw_ring_lines": [],
-        "draw_ring": [],
-        "draw_triangle_lines": [],
-        "draw_triangle": [],
-        "draw_poly_lines_ex": [],
-        "draw_poly_lines": [],
-        "draw_poly": [],
+        "DrawEllipseLinesV": [],
+        "DrawEllipseV": [],
+        "DrawRingLines": [],
+        "DrawRing": [],
+        "DrawTriangleLines": [],
+        "DrawTriangle": [],
+        "DrawPolyLinesEx": [],
+        "DrawPolyLines": [],
+        "DrawPoly": [],
     }
 
-    fake_pr = SimpleNamespace(
+    fake_rl = SimpleNamespace(
         BLACK=(0, 0, 0, 255),
         WHITE=(255, 255, 255, 255),
-        Color=FakeColor,
-        Rectangle=FakeRectangle,
-        Vector2=FakeVector2,
-        draw_ellipse_lines_v=lambda *args: calls["draw_ellipse_lines_v"].append(args),
-        draw_ellipse_v=lambda *args: calls["draw_ellipse_v"].append(args),
-        draw_ring_lines=lambda *args: calls["draw_ring_lines"].append(args),
-        draw_ring=lambda *args: calls["draw_ring"].append(args),
-        draw_triangle_lines=lambda *args: calls["draw_triangle_lines"].append(args),
-        draw_triangle=lambda *args: calls["draw_triangle"].append(args),
-        draw_poly_lines_ex=lambda *args: calls["draw_poly_lines_ex"].append(args),
-        draw_poly_lines=lambda *args: calls["draw_poly_lines"].append(args),
-        draw_poly=lambda *args: calls["draw_poly"].append(args),
+        DrawEllipseLinesV=lambda *args: calls["DrawEllipseLinesV"].append(args),
+        DrawEllipseV=lambda *args: calls["DrawEllipseV"].append(args),
+        DrawRingLines=lambda *args: calls["DrawRingLines"].append(args),
+        DrawRing=lambda *args: calls["DrawRing"].append(args),
+        DrawTriangleLines=lambda *args: calls["DrawTriangleLines"].append(args),
+        DrawTriangle=lambda *args: calls["DrawTriangle"].append(args),
+        DrawPolyLinesEx=lambda *args: calls["DrawPolyLinesEx"].append(args),
+        DrawPolyLines=lambda *args: calls["DrawPolyLines"].append(args),
+        DrawPoly=lambda *args: calls["DrawPoly"].append(args),
     )
 
-    monkeypatch.setattr(canvas_module, "pr", fake_pr)
+    monkeypatch.setattr(canvas_module, "rl", fake_rl)
     canvas = Canvas
 
     # Ellipse
     canvas.draw_ellipse(center=(5.5, 5.25), radius_h=10, radius_v=5, outline_only=True)
     canvas.draw_ellipse(center=(5.5, 5.25), radius_h=10, radius_v=5)
-    assert len(calls["draw_ellipse_lines_v"]) == 1
-    assert len(calls["draw_ellipse_v"]) == 1
-    center_arg = calls["draw_ellipse_v"][0][0]
-    assert isinstance(center_arg, FakeVector2)
-    assert (center_arg.x, center_arg.y) == (5.5, 5.25)
+    assert len(calls["DrawEllipseLinesV"]) == 1
+    assert len(calls["DrawEllipseV"]) == 1
+    center_arg = calls["DrawEllipseV"][0][0]
+    assert center_arg == (5.5, 5.25)
 
     # Ring
     canvas.draw_ring(center=(0, 0), outline_only=True)
     canvas.draw_ring(center=(0, 0))
-    assert len(calls["draw_ring_lines"]) == 1
-    assert len(calls["draw_ring"]) == 1
+    assert len(calls["DrawRingLines"]) == 1
+    assert len(calls["DrawRing"]) == 1
 
     # Triangle
     canvas.draw_triangle(v1=(0, 0), v2=(1, 0), v3=(0, 1), outline_only=True)
     canvas.draw_triangle(v1=(0, 0), v2=(1, 0), v3=(0, 1))
-    assert len(calls["draw_triangle_lines"]) == 1
-    assert len(calls["draw_triangle"]) == 1
+    assert len(calls["DrawTriangleLines"]) == 1
+    assert len(calls["DrawTriangle"]) == 1
 
     # Per-vertex gradient: three solid sub-triangles (no rlgl)
-    calls["draw_triangle"].clear()
+    calls["DrawTriangle"].clear()
     canvas.draw_triangle(
         v1=(0, 0),
         v2=(10, 0),
         v3=(0, 10),
         gradient=((255, 0, 0, 255), (0, 255, 0, 255), (0, 0, 255, 255)),
     )
-    assert len(calls["draw_triangle"]) == 3
+    assert len(calls["DrawTriangle"]) == 3
 
     # Poly
     canvas.draw_poly(center=(0, 0), sides=5, outline_only=True, thickness=2.0)
     canvas.draw_poly(center=(0, 0), sides=5, outline_only=True)
     canvas.draw_poly(center=(0, 0), sides=5)
-    assert len(calls["draw_poly_lines_ex"]) == 1
-    assert len(calls["draw_poly_lines"]) == 1
-    assert len(calls["draw_poly"]) == 1
+    assert len(calls["DrawPolyLinesEx"]) == 1
+    assert len(calls["DrawPolyLines"]) == 1
+    assert len(calls["DrawPoly"]) == 1
 
 
 def test_canvas_draw_pixel(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: dict[str, list] = {
-        "draw_pixel": [],
-        "draw_pixel_v": [],
+        "DrawPixel": [],
+        "DrawPixelV": [],
     }
 
-    fake_pr = SimpleNamespace(
+    fake_rl = SimpleNamespace(
         BLACK=(0, 0, 0, 255),
         WHITE=(255, 255, 255, 255),
-        Color=FakeColor,
-        Rectangle=FakeRectangle,
-        Vector2=FakeVector2,
-        draw_pixel=lambda *args: calls["draw_pixel"].append(args),
-        draw_pixel_v=lambda *args: calls["draw_pixel_v"].append(args),
+        DrawPixel=lambda *args: calls["DrawPixel"].append(args),
+        DrawPixelV=lambda *args: calls["DrawPixelV"].append(args),
     )
 
-    monkeypatch.setattr(canvas_module, "pr", fake_pr)
+    monkeypatch.setattr(canvas_module, "rl", fake_rl)
     canvas = Canvas
 
     canvas.draw_pixel(pos=(1, 2))
-    assert len(calls["draw_pixel_v"]) == 1
+    assert len(calls["DrawPixelV"]) == 1
     # pyrefly: ignore [bad-argument-type]
     canvas.draw_pixel(pos=FakeVector2(1, 2))
-    assert len(calls["draw_pixel_v"]) == 2
+    assert len(calls["DrawPixelV"]) == 2
 
 
 def test_canvas_gpu_state_methods(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: dict[str, list] = {
-        "begin_scissor_mode": [],
-        "end_scissor_mode": [],
-        "begin_blend_mode": [],
-        "end_blend_mode": [],
-        "begin_shader_mode": [],
-        "end_shader_mode": [],
-        "begin_texture_mode": [],
-        "end_texture_mode": [],
+        "BeginScissorMode": [],
+        "EndScissorMode": [],
+        "BeginBlendMode": [],
+        "EndBlendMode": [],
+        "BeginShaderMode": [],
+        "EndShaderMode": [],
+        "BeginTextureMode": [],
+        "EndTextureMode": [],
     }
 
-    fake_pr = SimpleNamespace(
-        get_screen_width=lambda: 800,
-        get_screen_height=lambda: 600,
-        begin_scissor_mode=lambda *args: calls["begin_scissor_mode"].append(args),
-        end_scissor_mode=lambda *args: calls["end_scissor_mode"].append(args),
-        begin_blend_mode=lambda *args: calls["begin_blend_mode"].append(args),
-        end_blend_mode=lambda *args: calls["end_blend_mode"].append(args),
-        begin_shader_mode=lambda *args: calls["begin_shader_mode"].append(args),
-        end_shader_mode=lambda *args: calls["end_shader_mode"].append(args),
-        begin_texture_mode=lambda *args: calls["begin_texture_mode"].append(args),
-        end_texture_mode=lambda *args: calls["end_texture_mode"].append(args),
+    fake_rl = SimpleNamespace(
+        GetScreenWidth=lambda: 800,
+        GetScreenHeight=lambda: 600,
+        BeginScissorMode=lambda *args: calls["BeginScissorMode"].append(args),
+        EndScissorMode=lambda *args: calls["EndScissorMode"].append(args),
+        BeginBlendMode=lambda *args: calls["BeginBlendMode"].append(args),
+        EndBlendMode=lambda *args: calls["EndBlendMode"].append(args),
+        BeginShaderMode=lambda *args: calls["BeginShaderMode"].append(args),
+        EndShaderMode=lambda *args: calls["EndShaderMode"].append(args),
+        BeginTextureMode=lambda *args: calls["BeginTextureMode"].append(args),
+        EndTextureMode=lambda *args: calls["EndTextureMode"].append(args),
     )
 
-    monkeypatch.setattr(canvas_module, "pr", fake_pr)
+    monkeypatch.setattr(canvas_module, "rl", fake_rl)
     canvas = Canvas
 
     canvas.begin_scissor_mode(10, 10, 100, 100)
-    assert len(calls["begin_scissor_mode"]) == 1
+    assert len(calls["BeginScissorMode"]) == 1
 
     # Test scissor clamping (out of bounds)
     canvas.begin_scissor_mode(1000, 1000, 100, 100)
-    assert calls["begin_scissor_mode"][-1] == (0, 0, 0, 0)
+    assert calls["BeginScissorMode"][-1] == (0, 0, 0, 0)
 
     canvas.end_scissor_mode()
-    assert len(calls["end_scissor_mode"]) == 1
+    assert len(calls["EndScissorMode"]) == 1
 
     canvas.begin_blend_mode(1)
     canvas.end_blend_mode()
-    assert len(calls["begin_blend_mode"]) == 1
-    assert len(calls["end_blend_mode"]) == 1
+    assert len(calls["BeginBlendMode"]) == 1
+    assert len(calls["EndBlendMode"]) == 1
 
     shader = Shader(SimpleNamespace(id=2))
     # pyrefly: ignore [bad-argument-type]
     canvas.begin_shader_mode(shader)
     canvas.end_shader_mode()
-    assert len(calls["begin_shader_mode"]) == 1
-    assert len(calls["end_shader_mode"]) == 1
+    assert len(calls["BeginShaderMode"]) == 1
+    assert len(calls["EndShaderMode"]) == 1
 
     texture = RenderTexture(SimpleNamespace())
     # pyrefly: ignore [bad-argument-type]
     canvas.begin_texture_mode(texture)
     canvas.end_texture_mode()
-    assert len(calls["begin_texture_mode"]) == 1
-    assert len(calls["end_texture_mode"]) == 1
+    assert len(calls["BeginTextureMode"]) == 1
+    assert len(calls["EndTextureMode"]) == 1

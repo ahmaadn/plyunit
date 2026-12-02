@@ -11,10 +11,10 @@ Controls:
 
 import math
 
-import pyray as pr
+import raylib as rl
 
 import plyunit as pu
-from plyunit.backends.ports.renderer import ICanvas2D
+from plyunit import Canvas2D
 
 
 class BouncingBall(pu.NodeUnit):
@@ -30,7 +30,7 @@ class BouncingBall(pu.NodeUnit):
     def update(self, dt: float) -> None:
         self.time += dt
 
-    def draw(self, canvas: ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         wt = self.world_transform_lerp()
         x, y = wt.position
 
@@ -130,7 +130,7 @@ class ScrollingText(pu.NodeUnit):
     def update(self, dt: float) -> None:
         self.time += dt
 
-    def draw(self, canvas: ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         wt = self.world_transform_lerp()
         x, y = wt.position
         ox = math.sin(self.time * 1.5) * 200.0
@@ -188,11 +188,11 @@ class ScissorCameraApp(pu.App):
     def on_load(self) -> None:
         self.input = pu.Input()
         self.mouse = pu.Mouse()
-        self.input.map("cam_right", pr.KeyboardKey.KEY_RIGHT)
-        self.input.map("cam_left", pr.KeyboardKey.KEY_LEFT)
-        self.input.map("cam_down", pr.KeyboardKey.KEY_DOWN)
-        self.input.map("cam_up", pr.KeyboardKey.KEY_UP)
-        self.input.map("reset", pr.KeyboardKey.KEY_R)
+        self.input.map("cam_right", rl.KEY_RIGHT)
+        self.input.map("cam_left", rl.KEY_LEFT)
+        self.input.map("cam_down", rl.KEY_DOWN)
+        self.input.map("cam_up", rl.KEY_UP)
+        self.input.map("reset", rl.KEY_R)
 
         # Free-look: snap, no dead zone / slowness lag.
         self.camera = pu.Camera2D(size=(640, 500), position=(320, 250), slowness=0.0)

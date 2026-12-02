@@ -730,6 +730,7 @@ version = "0.1.0"
 source = { editable = "packages/plyunit" }
 dependencies = [
     { name = "numpy" },
+    { name = "raylib" },
     { name = "typing-extensions" },
 ]
 
@@ -739,7 +740,6 @@ all = [
     { name = "plyunit-native" },
     { name = "pymunk" },
     { name = "pyopengl" },
-    { name = "raylib" },
 ]
 imgui = [
     { name = "imgui-bundle" },
@@ -750,9 +750,6 @@ native = [
 ]
 physics = [
     { name = "pymunk" },
-]
-raylib = [
-    { name = "raylib" },
 ]
 
 [package.dev-dependencies]
@@ -773,11 +770,10 @@ requires-dist = [
     { name = "pymunk", marker = "extra == 'physics'", specifier = ">=6.0.0" },
     { name = "pyopengl", marker = "extra == 'all'", specifier = ">=3.1.0" },
     { name = "pyopengl", marker = "extra == 'imgui'", specifier = ">=3.1.0" },
-    { name = "raylib", marker = "extra == 'all'", specifier = ">=6.2.0.0" },
-    { name = "raylib", marker = "extra == 'raylib'", specifier = ">=6.2.0.0" },
+    { name = "raylib", specifier = ">=6.2.0.0" },
     { name = "typing-extensions", specifier = ">=4.16.0" },
 ]
-provides-extras = ["raylib", "physics", "imgui", "native", "all"]
+provides-extras = ["physics", "imgui", "native", "all"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -1139,11 +1135,11 @@ name = "test-editor-assets"
 version = "0.1.0"
 source = { virtual = "projects/test-editor-assets" }
 dependencies = [
-    { name = "plyunit", extra = ["native", "raylib"] },
+    { name = "plyunit", extra = ["native"] },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "plyunit", extras = ["raylib", "native"], editable = "packages/plyunit" }]
+requires-dist = [{ name = "plyunit", extras = ["native"], editable = "packages/plyunit" }]
 
 [[package]]
 name = "typing-extensions"

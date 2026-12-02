@@ -2,7 +2,7 @@
   "id": "background/Background_2",
   "image_path": "background/background 2.png",
   "texture": {
-    "filter": "nearest",
+    "filter": "point",
     "wrap": "clamp",
     "mipmap": false,
     "srgb": true,

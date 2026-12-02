@@ -1,8 +1,7 @@
 """Shelf (row) packer for in-memory texture atlases.
 
-This module is backend-agnostic: it only computes atlas page dimensions
-and the placement of each asset. Pixel composition remains the responsibility
-of an adapter implementing ``plyunit.backends.ports.assets.IAssets``.
+This module only computes atlas page dimensions and the placement of each
+asset. Pixel composition remains the responsibility of :class:`Assets`.
 """
 
 from __future__ import annotations

@@ -11,11 +11,10 @@ from types import SimpleNamespace
 import pytest
 from fake_raylib import FakeRaylib
 
-from plyunit.backends.integrations.raylib.audio import Audio
-from plyunit.backends.ports.audio import IAudio
 from plyunit.core.units.unit_registry import UnitRegistry
 from plyunit.events.signal import Signal
 from plyunit.services.audio import VoiceId
+from plyunit.services.audio.service import Audio
 
 
 @pytest.fixture(autouse=True)
@@ -62,10 +61,8 @@ def raylib(monkeypatch: pytest.MonkeyPatch) -> FakeRaylib:
         The native call test double.
     """
     fake = FakeRaylib()
-    module = importlib.import_module("plyunit.backends.integrations.raylib.audio")
-    monkeypatch.setattr(module, "pr", fake)
-    handler = importlib.import_module("plyunit.backends.integrations.raylib.handler")
-    monkeypatch.setattr(handler, "pr", fake)
+    module = importlib.import_module("plyunit.services.audio.service")
+    monkeypatch.setattr(module, "rl", fake)
     return fake
 
 
@@ -91,7 +88,7 @@ def svc(audio_dir: Path, raylib: FakeRaylib) -> Iterator[tuple[Audio, FakeRaylib
 def test_load_play_stop(svc: tuple[Audio, FakeRaylib]) -> None:
     """A stopped voice releases its alias while retaining the source samples."""
     service, native = svc
-    assert isinstance(service, IAudio)
+    assert isinstance(service, Audio)
     assert service.load_sound("sfx/jump.wav", sound_id="jump") == "jump"
     voice = service.play_sound("jump", volume=0.5)
     assert isinstance(voice, int)
@@ -102,7 +99,7 @@ def test_load_play_stop(svc: tuple[Audio, FakeRaylib]) -> None:
     assert not service.is_voice_playing(voice)
     assert alias.unloaded
     assert not alias.source.unloaded
-    assert native.calls.count(("unload_sound_alias", alias)) == 1
+    assert native.calls.count(("UnloadSoundAlias", alias)) == 1
 
 
 def test_volume_bus_multiplication(svc: tuple[Audio, FakeRaylib]) -> None:
@@ -183,7 +180,7 @@ def test_frame_reclaims_finished_aliases(svc: tuple[Audio, FakeRaylib]) -> None:
     service._on_start_frame()
     service._on_start_frame()
     assert voice not in service._voices
-    assert native.calls.count(("unload_sound_alias", alias)) == 1
+    assert native.calls.count(("UnloadSoundAlias", alias)) == 1
 
 
 def test_path_escape(svc: tuple[Audio, FakeRaylib], tmp_path: Path) -> None:

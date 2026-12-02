@@ -8,10 +8,12 @@ from unittest.mock import MagicMock, call
 import pytest
 from engine.tilemap._fakes import FakeCanvas, gid_entry, make_texture
 
-from plyunit._enums import TextureFilter
-from plyunit.backends.ports.renderer import ICanvas2D, IUnifiedBufferBatch
+from raylib.enums import TextureFilter
+
+from plyunit.rendering.canvas import Canvas2D
 from plyunit.rendering.frame_buffer import FrameBuffer
 from plyunit.rendering.renderer import Renderer
+from plyunit.rendering.ubr import UnifiedBufferBatch
 from plyunit.tilemap.map_data import ChunkRT, MapConfig
 from plyunit.tilemap.tilemap import TileMapNode
 
@@ -58,7 +60,7 @@ def test_tilemap_uses_canvas_from_one_renderer_query() -> None:
         ("clear", (0, 0, 0, 0)),
         ("draw", texture, (32.0, 16.0, 16.0, 16.0), (0.0, 0.0, 16.0, 16.0)),
         ("end",),
-        ("filter", target, TextureFilter.NEAREST),
+        ("filter", target, TextureFilter.TEXTURE_FILTER_POINT),
     ]
 
     node._bake_chunk_layer("0,0", _chunk(), "1")
@@ -150,7 +152,7 @@ def test_tilemap_leaves_native_id_conversion_to_renderer_adapter() -> None:
     node._bake_chunk_layer("0,0", chunk, "1")
     attachment = node._baked_render[("0,0", "1")].texture
     region = node._gid_map[1].texture
-    ubr = MagicMock(spec_set=IUnifiedBufferBatch)
+    ubr = MagicMock(spec_set=UnifiedBufferBatch)
 
     def texture_id(handle):
         if handle is attachment:
@@ -161,7 +163,7 @@ def test_tilemap_leaves_native_id_conversion_to_renderer_adapter() -> None:
     ubr.texture_id.side_effect = texture_id
     frame = FrameBuffer(capacity=4)
     renderer = Renderer(
-        canvas=MagicMock(spec_set=ICanvas2D, wraps=canvas),
+        canvas=MagicMock(spec_set=Canvas2D, wraps=canvas),
         ubr=ubr,
         frame_buffer=frame,
     )

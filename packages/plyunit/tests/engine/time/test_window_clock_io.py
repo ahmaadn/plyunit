@@ -5,8 +5,8 @@ from types import SimpleNamespace
 
 import pytest
 
-import plyunit.backends.integrations.raylib.window as window_module
-from plyunit.backends.integrations.raylib.window import Window
+import plyunit.services.window as window_module
+from plyunit.services.window import Window
 from plyunit.utils.io import read_json, write_json
 
 
@@ -14,8 +14,8 @@ from plyunit.utils.io import read_json, write_json
 def window(monkeypatch: pytest.MonkeyPatch) -> Window:
     monkeypatch.setattr(
         window_module,
-        "pr",
-        SimpleNamespace(get_frame_time=lambda: 1.0),
+        "rl",
+        SimpleNamespace(GetFrameTime=lambda: 1.0),
     )
     return Window()
 

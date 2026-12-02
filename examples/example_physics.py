@@ -14,10 +14,10 @@ Controls:
 import math
 import random
 
-import pyray as pr
+import raylib as rl
 
 import plyunit as pu
-from plyunit.backends.ports.renderer import ICanvas2D
+from plyunit import Canvas2D
 
 # ======================================================================
 # Layer Constants (Godot-style bitmask bits)
@@ -78,7 +78,7 @@ class FallingBox(pu.Component):
     def angular_velocity(self, value: float) -> None:
         self.physics.angular_velocity = value
 
-    def draw(self, canvas: ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         world = self.unit.world_transform_lerp()
         hw, hh = self._w / 2, self._h / 2
         color = self._color
@@ -135,7 +135,7 @@ class FallingCircle(pu.Component):
     def angular_velocity(self, value: float) -> None:
         self.physics.angular_velocity = value
 
-    def draw(self, canvas: ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         world = self.unit.world_transform_lerp()
         color = self._color
         if self.physics.is_sleeping:
@@ -192,7 +192,7 @@ class MovingPlatform(pu.Component):
         new_x = self._center_x + math.sin(self._time * self._speed) * self._amplitude
         self.unit.transform.set_position(new_x, self.unit.transform.local.position[1])
 
-    def draw(self, canvas: ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         world = self.unit.world_transform_lerp()
         hw, hh = self._w / 2, self._h / 2
         canvas.draw_rectangle(
@@ -244,7 +244,7 @@ class TriggerZone(pu.Component):
     def update(self, dt: float) -> None:
         self._pulse += dt * 3.0
 
-    def draw(self, canvas: ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         world = self.unit.world_transform_lerp()
         hw, hh = self._w / 2, self._h / 2
 
@@ -293,7 +293,7 @@ class HUD(pu.NodeUnit):
     def on_ready(self) -> None:
         self._physics = self.one_or_none("Physics", scope="global")
 
-    def draw(self, canvas: ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         if self._physics is None:
             return
 
@@ -522,9 +522,9 @@ class PhysicsApp(pu.App):
     def on_load(self) -> None:
         self.input = pu.Input()
         self.mouse = pu.Mouse()
-        self.input.map("toggle_gravity", pr.KeyboardKey.KEY_SPACE)
-        self.input.map("toggle_debug", pr.KeyboardKey.KEY_D)
-        self.input.map("reset", pr.KeyboardKey.KEY_R)
+        self.input.map("toggle_gravity", rl.KEY_SPACE)
+        self.input.map("toggle_debug", rl.KEY_D)
+        self.input.map("reset", rl.KEY_R)
         self.scene_manager.push(PhysicsScene())
 
     def fixed_update(self, dt: float, step: int) -> None:

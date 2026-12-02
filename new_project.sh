@@ -6,7 +6,7 @@
 #   ./new_project.sh <name> --isolated   # isolated plyunit setup
 #
 # Standard structure (virtual uv workspace member):
-#   projects/<name>/pyproject.toml   # deps: plyunit[raylib,native] (workspace)
+#   projects/<name>/pyproject.toml   # deps: plyunit[native] (workspace)
 #   projects/<name>/main.py          # entrypoint — run with uv from repo root
 #   projects/<name>/scripts/         # all Python scripts here
 #   projects/<name>/data/            # assets
@@ -89,7 +89,7 @@ description = "$PROJECT_NAME - a plyunit project"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
-    "plyunit[raylib,native]",
+    "plyunit[native]",
 ]
 
 # The project itself is plain source code (run via \`uv run python\`), never

@@ -11,10 +11,10 @@ from plyunit.rendering.enum import BlendMode
 from plyunit.rendering.render_context import RenderContext
 
 if TYPE_CHECKING:
-    from plyunit.backends.ports.camera2d import ICamera2D
-    from plyunit.backends.ports.handler import RenderTextureHandle, ShaderHandle
+    from plyunit.handler import RenderTexture, Shader
+    from plyunit.services.camera2d import Camera2D
 
-    from .draw_scope import DrawScope
+    from .canvas import Canvas2D
 
 __all__ = [
     "DEFAULT_RENDER_STATE",
@@ -31,7 +31,7 @@ class RenderPass:
 
     Attributes:
         name: Unique pass name used for lookup.
-        target: Optional opaque render-target handle the pass draws into.
+        target: Optional render-target handle the pass draws into.
         camera: Optional camera; when None the pass is screen-space.
         clear_color: Optional color for ``clear_background`` before drawing.
         viewport_scissor: Optional (x, y, w, h) rect limiting the draw area.
@@ -44,8 +44,8 @@ class RenderPass:
     """
 
     name: str
-    target: RenderTextureHandle | None = None
-    camera: ICamera2D | None = None
+    target: RenderTexture | None = None
+    camera: Camera2D | None = None
     clear_color: ColorType | None = None
     viewport_scissor: RectType | None = None
     order: int = 0
@@ -53,7 +53,7 @@ class RenderPass:
     max_layer: int | None = None
     screen_space: bool = False
     enabled: bool = True
-    immediate: Callable[[DrawScope, str], None] | None = None
+    immediate: Callable[[Canvas2D, str], None] | None = None
 
 
 @dataclass(slots=True)
@@ -72,7 +72,7 @@ class RenderState:
 
     scissor: RectType | None = None
     blend_mode: BlendMode = BlendMode.ALPHA
-    shader: ShaderHandle | None = None
+    shader: Shader | None = None
 
     def state_key(self) -> tuple:
         """Key for grouping/batching at flush time.
@@ -111,7 +111,7 @@ class RenderStateCache:
         *,
         scissor: RectType | None = None,
         blend_mode: BlendMode | int = BlendMode.ALPHA,
-        shader: ShaderHandle | None = None,
+        shader: Shader | None = None,
     ) -> int:
         """Returns the compact id for the given state combination.
 

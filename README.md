@@ -1,6 +1,6 @@
 # plyunit
 
-Lightweight 2D game engine units for Python (raylib/pymunk backends).
+Lightweight 2D game engine units for Python (raylib + optional switchable pymunk physics & ImGui).
 
 **Not published to PyPI (yet).** Install from source: clone the repository
 and run the bootstrap script.
@@ -56,7 +56,7 @@ Scaffold a project inside the workspace at `projects/<name>`:
 uv run python projects/my_game/main.py
 ```
 
-Standard structure (a virtual uv workspace member; deps `plyunit[raylib,native]`
+Standard structure (a virtual uv workspace member; deps `plyunit[native]`
 resolved from the workspace — engine changes are picked up immediately):
 
 ```
@@ -64,7 +64,7 @@ projects/my_game/
   main.py                 # entrypoint — run with uv from repo root
   scripts/                # all Python scripts here (scenes, units, components)
   data/                   # assets
-  pyproject.toml          # deps: plyunit[raylib,native] (workspace)
+  pyproject.toml          # deps: plyunit[native] (workspace)
 ```
 
 Isolated plyunit setup — embed a copy of the engine (source + built C

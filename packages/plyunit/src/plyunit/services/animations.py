@@ -10,10 +10,13 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from plyunit.backends.ports.handler import Texture2DHandle
 from plyunit.core.units.service_unit import ServiceUnit
 from plyunit.utils.io import read_json
+
+if TYPE_CHECKING:
+    from plyunit.handler import Texture2D
 
 
 @dataclass(slots=True)
@@ -28,7 +31,7 @@ class AnimationFrame:
     """
 
     asset_id: str | None = None
-    texture: Texture2DHandle | None = None
+    texture: Texture2D | None = None
     source_rect: tuple[float, float, float, float] | None = None
     duration: float = 0.1
 

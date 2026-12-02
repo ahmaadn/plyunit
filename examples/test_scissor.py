@@ -6,10 +6,10 @@ coordinates and intersects each nested rectangle with its parent's clip.
 
 import math
 
-import pyray as pr
+import raylib as rl
 
 import plyunit as pu
-from plyunit.backends.ports.renderer import ICanvas2D
+from plyunit import Canvas2D
 
 
 class AnimatedChild(pu.NodeUnit):
@@ -21,7 +21,7 @@ class AnimatedChild(pu.NodeUnit):
     def update(self, dt: float) -> None:
         self.time += dt
 
-    def draw(self, canvas: ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         world_transform = self.world_transform_lerp()
         x, y = world_transform.position
 
@@ -44,7 +44,7 @@ class ScrollingTextChild(pu.NodeUnit):
     def update(self, dt: float) -> None:
         self.time += dt
 
-    def draw(self, canvas: ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         world_transform = self.world_transform_lerp()
         x, y = world_transform.position
 
@@ -67,7 +67,7 @@ class MovingCircleChild(pu.NodeUnit):
     def update(self, dt: float) -> None:
         self.time += dt
 
-    def draw(self, canvas: ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         world_transform = self.world_transform_lerp()
         x, y = world_transform.position
 
@@ -88,7 +88,7 @@ class CustomDrawChild(pu.NodeUnit):
     def update(self, dt: float) -> None:
         self.time += dt
 
-    def draw(self, canvas: ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         world_transform = self.world_transform_lerp()
         x, y = world_transform.position
 
@@ -104,15 +104,15 @@ class CustomDrawChild(pu.NodeUnit):
         p1_y = int(base_y + math.sin(math.radians(angle)) * size)
         p2_x = int(base_x - math.cos(math.radians(angle)) * size)
         p2_y = int(base_y - math.sin(math.radians(angle)) * size)
-        pr.draw_line(p1_x, p1_y, p2_x, p2_y, (0, 0, 0, 255))
+        rl.DrawLine(p1_x, p1_y, p2_x, p2_y, (0, 0, 0, 255))
 
         p3_x = int(base_x + math.cos(math.radians(angle + 90)) * size)
         p3_y = int(base_y + math.sin(math.radians(angle + 90)) * size)
         p4_x = int(base_x - math.cos(math.radians(angle + 90)) * size)
         p4_y = int(base_y - math.sin(math.radians(angle + 90)) * size)
-        pr.draw_line(p3_x, p3_y, p4_x, p4_y, (0, 0, 0, 255))
+        rl.DrawLine(p3_x, p3_y, p4_x, p4_y, (0, 0, 0, 255))
 
-        pr.draw_line(base_x, int(y - 150), base_x, int(y + 150), (100, 100, 100, 150))
+        rl.DrawLine(base_x, int(y - 150), base_x, int(y + 150), (100, 100, 100, 150))
 
 
 class ScissorContainer(pu.NodeUnit):
@@ -139,7 +139,7 @@ class ScissorContainer(pu.NodeUnit):
         x, y = world_transform.position
         self.set_scissor((x, y, self.width, self.height))
 
-    def draw(self, canvas: ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         world_transform = self.world_transform_lerp()
         x, y = world_transform.position
 

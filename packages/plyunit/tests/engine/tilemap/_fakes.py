@@ -6,14 +6,11 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from unittest.mock import MagicMock
 
-from plyunit._enums import TextureFilter
-from plyunit.backends.ports.assets import IAssets
-from plyunit.backends.ports.handler import (
-    RenderTextureHandle,
-    Texture2DHandle,
-    TextureTarget,
-)
+from raylib.enums import TextureFilter
+
 from plyunit.core.types import RectType
+from plyunit.handler import RenderTexture, Texture2D, TextureTarget
+from plyunit.services.assets import Assets
 from plyunit.services.assets.schemas import TextureProperty
 from plyunit.tilemap.tile_geometry import tile_is_oversized
 from plyunit.tilemap.tilemap import _GidEntry
@@ -90,7 +87,7 @@ def make_texture(
 class FakeRenderTexture:
     """Expose a borrowed texture attachment without any raw struct fields."""
 
-    texture: Texture2DHandle
+    texture: Texture2D | FakeTexture2D
 
     @property
     def width(self) -> int:
@@ -119,21 +116,21 @@ class FakeCanvas:
     def __init__(self) -> None:
         self.calls: list[tuple] = []
         self.loads: list[tuple[int, int]] = []
-        self.draws: list[tuple[Texture2DHandle, RectType, RectType]] = []
-        self.unloaded: list[RenderTextureHandle] = []
-        self.active_target: RenderTextureHandle | None = None
+        self.draws: list[tuple[Texture2D | FakeTexture2D, RectType, RectType]] = []
+        self.unloaded: list[RenderTexture | FakeRenderTexture] = []
+        self.active_target: RenderTexture | FakeRenderTexture | None = None
 
     def load_render_texture(self, width: int, height: int) -> FakeRenderTexture:
         self.calls.append(("load", width, height))
         self.loads.append((width, height))
         return FakeRenderTexture(make_texture(f"bake-{len(self.loads)}", width, height))
 
-    def unload_render_texture(self, target: RenderTextureHandle) -> None:
+    def unload_render_texture(self, target: RenderTexture | FakeRenderTexture) -> None:
         assert target is not self.active_target
         self.calls.append(("unload", target))
         self.unloaded.append(target)
 
-    def begin_texture_mode(self, target: RenderTextureHandle) -> None:
+    def begin_texture_mode(self, target: RenderTexture | FakeRenderTexture) -> None:
         assert self.active_target is None
         self.calls.append(("begin", target))
         self.active_target = target
@@ -148,40 +145,35 @@ class FakeCanvas:
         self.calls.append(("clear", color))
 
     def draw_texture_region(
-        self, texture: Texture2DHandle, source: RectType, dest: RectType
+        self, texture: Texture2D | FakeTexture2D, source: RectType, dest: RectType
     ) -> None:
         assert self.active_target is not None
-        assert isinstance(texture, Texture2DHandle)
+        assert isinstance(texture, (Texture2D, FakeTexture2D))
         self.calls.append(("draw", texture, source, dest))
         self.draws.append((texture, source, dest))
 
-    def gen_mipmaps(self, target: TextureTarget) -> None:
+    def gen_mipmaps(self, target: TextureTarget | FakeRenderTexture | FakeTexture2D) -> None:
         self.calls.append(("mipmap", target))
 
     def set_texture_filter(
         self,
-        target: TextureTarget,
-        filter_mode: TextureFilter = TextureFilter.TRILINEAR,
+        target: TextureTarget | FakeRenderTexture | FakeTexture2D,
+        filter_mode: TextureFilter | int = TextureFilter.TEXTURE_FILTER_TRILINEAR,
     ) -> None:
-        assert isinstance(filter_mode, TextureFilter)
+        if isinstance(filter_mode, bool) or not isinstance(filter_mode, int):
+            raise AssertionError("filter_mode must be a raylib TextureFilter or int")
+        TextureFilter(filter_mode)
         self.calls.append(("filter", target, filter_mode))
 
 
-def make_assets(textures: Mapping[str, Texture2DHandle]) -> MagicMock:
-    """Return an asset-port fake with strict missing-key behavior.
-
-    Args:
-        textures: The logical cache read by ``get_asset``.
-
-    Returns:
-        A mock limited to the new asset port, with no compatibility methods.
-    """
-    assets = MagicMock(spec_set=IAssets)
+def make_assets(textures: Mapping[str, Texture2D | FakeTexture2D]) -> MagicMock:
+    """Return an asset fake with strict missing-key behavior."""
+    assets = MagicMock(spec_set=Assets)
     assets.get_asset.side_effect = textures.__getitem__
     return assets
 
 
-def gid_entry(texture: Texture2DHandle, tile_size: int = 16) -> _GidEntry:
+def gid_entry(texture: Texture2D | FakeTexture2D, tile_size: int = 16) -> _GidEntry:
     """Build a real GID entry from an opaque test handle.
 
     Args:

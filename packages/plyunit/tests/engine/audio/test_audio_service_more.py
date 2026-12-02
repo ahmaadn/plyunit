@@ -11,10 +11,10 @@ from types import SimpleNamespace
 import pytest
 from fake_raylib import FakeRaylib, make_listener
 
-from plyunit.backends.integrations.raylib.audio import Audio
 from plyunit.core.units.unit_registry import UnitRegistry
 from plyunit.events.signal import Signal
 from plyunit.services.audio import VoiceId
+from plyunit.services.audio.service import Audio
 
 
 @pytest.fixture(autouse=True)
@@ -51,7 +51,7 @@ def audio_dir(tmp_path: Path) -> Path:
 
 @pytest.fixture
 def raylib(monkeypatch: pytest.MonkeyPatch) -> FakeRaylib:
-    """Replace only the audio integration's pyray calls.
+    """Replace only the audio integration's raylib calls.
 
     Args:
         monkeypatch: Pytest patch manager.
@@ -60,10 +60,8 @@ def raylib(monkeypatch: pytest.MonkeyPatch) -> FakeRaylib:
         The native call test double.
     """
     fake = FakeRaylib()
-    module = importlib.import_module("plyunit.backends.integrations.raylib.audio")
-    monkeypatch.setattr(module, "pr", fake)
-    handler = importlib.import_module("plyunit.backends.integrations.raylib.handler")
-    monkeypatch.setattr(handler, "pr", fake)
+    module = importlib.import_module("plyunit.services.audio.service")
+    monkeypatch.setattr(module, "rl", fake)
     return fake
 
 
@@ -97,8 +95,8 @@ def test_reload_sound_unloads_previous(svc: tuple[Audio, FakeRaylib]) -> None:
     assert old.unloaded
     assert not service.is_voice_playing(voice)
     assert service._sounds["a"].raw is not old
-    assert native.calls.index(("unload_sound_alias", alias)) < native.calls.index((
-        "unload_sound",
+    assert native.calls.index(("UnloadSoundAlias", alias)) < native.calls.index((
+        "UnloadSound",
         old,
     ))
 
@@ -128,7 +126,7 @@ def test_unload_music_while_playing(svc: tuple[Audio, FakeRaylib]) -> None:
     assert service.active_music_id is None
     assert not service.owns_music(generation, "m")
     assert raw.unloaded
-    assert native.calls.count(("unload_music_stream", raw)) == 1
+    assert native.calls.count(("UnloadMusicStream", raw)) == 1
 
 
 def test_pause_resume_music_preserves_ownership(svc: tuple[Audio, FakeRaylib]) -> None:
@@ -150,8 +148,8 @@ def test_pause_resume_music_preserves_ownership(svc: tuple[Audio, FakeRaylib]) -
     service.resume_music()
     assert service.is_music_playing()
     assert service.owns_music(generation, "m")
-    assert native.calls.count(("pause_music_stream", raw)) == 1
-    assert native.calls.count(("resume_music_stream", raw)) == 1
+    assert native.calls.count(("PauseMusicStream", raw)) == 1
+    assert native.calls.count(("ResumeMusicStream", raw)) == 1
 
 
 def test_music_completion_relinquishes_generation(

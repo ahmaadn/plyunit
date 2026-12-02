@@ -9,9 +9,9 @@ from types import SimpleNamespace
 import pytest
 
 import plyunit as pu
-import plyunit.backends.integrations.raylib.input as input_module
-import plyunit.backends.integrations.raylib.input.input as keyboard_module
-import plyunit.backends.integrations.raylib.input.mouse as mouse_module
+import plyunit.services.input as input_module
+import plyunit.services.input.input as keyboard_module
+import plyunit.services.input.mouse as mouse_module
 from plyunit.core.logging import configure_logging
 from plyunit.events.event_bus import EventBus
 
@@ -116,15 +116,15 @@ def test_input_map_and_action_queries(
         "up": set(),
     }
 
-    fake_pr = SimpleNamespace(
-        is_key_pressed=lambda key: key in state["pressed"],
-        is_key_pressed_repeat=lambda key: key in state["repeat"],
-        is_key_down=lambda key: key in state["down"],
-        is_key_released=lambda key: key in state["released"],
-        is_key_up=lambda key: key in state["up"],
+    fake_rl = SimpleNamespace(
+        IsKeyPressed=lambda key: key in state["pressed"],
+        IsKeyPressedRepeat=lambda key: key in state["repeat"],
+        IsKeyDown=lambda key: key in state["down"],
+        IsKeyReleased=lambda key: key in state["released"],
+        IsKeyUp=lambda key: key in state["up"],
     )
 
-    monkeypatch.setattr(keyboard_module, "pr", fake_pr)
+    monkeypatch.setattr(keyboard_module, "rl", fake_rl)
 
     input_service = input_module.Input()
 
@@ -194,20 +194,19 @@ def test_mouse_update_and_cursor_controls(
     def disable_cursor() -> None:
         state["disabled"] += 1
 
-    fake_pr = SimpleNamespace(
-        Vector2=FakeVector2,
-        get_mouse_position=lambda: state["mouse_pos"],
-        get_mouse_delta=lambda: FakeVector2(5.0, 7.0),
-        get_mouse_x=lambda: 11,
-        get_mouse_y=lambda: 22,
-        set_mouse_position=set_mouse_position,
-        hide_cursor=hide_cursor,
-        show_cursor=show_cursor,
-        disable_cursor=disable_cursor,
-        set_mouse_cursor=lambda cursor: None,
+    fake_rl = SimpleNamespace(
+        GetMousePosition=lambda: state["mouse_pos"],
+        GetMouseDelta=lambda: FakeVector2(5.0, 7.0),
+        GetMouseX=lambda: 11,
+        GetMouseY=lambda: 22,
+        SetMousePosition=set_mouse_position,
+        HideCursor=hide_cursor,
+        ShowCursor=show_cursor,
+        DisableCursor=disable_cursor,
+        SetMouseCursor=lambda cursor: None,
     )
 
-    monkeypatch.setattr(mouse_module, "pr", fake_pr)
+    monkeypatch.setattr(mouse_module, "rl", fake_rl)
 
     mouse = input_module.Mouse()
 

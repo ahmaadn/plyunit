@@ -10,8 +10,8 @@ from unittest.mock import MagicMock
 import pytest
 
 from asset_fakes import FakeGPU, FakeImages
-from plyunit.backends.integrations.raylib.assets import Assets
 from plyunit.services.animations import AnimationClip, AnimationFrame, Animations
+from plyunit.services.assets import Assets
 from plyunit.services.assets.atlas import pack_shelf
 
 

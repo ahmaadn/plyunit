@@ -14,11 +14,11 @@ reusable content. Use `render_custom` for dynamic geometry and Canvas work;
 keeps the callback in render-pass, layer, state, and depth ordering:
 
 ```python
-from plyunit.backends.ports.renderer import ICanvas2D
+from plyunit import Canvas2D
 
 
 def render_submit(self, renderer: pu.Renderer, context: pu.RenderContext | None = None) -> None:
-    def draw_special(canvas: ICanvas2D) -> None:
+    def draw_special(canvas: Canvas2D) -> None:
         draw = renderer.draw  # or pu.DrawScope(renderer)
         with draw.blend(pu.BlendMode.ADDITIVE):
             draw.circle(400, 220, 36, (255, 90, 50, 160))
@@ -56,10 +56,11 @@ with draw.scissor(20, 20, 200, 120):
     draw.rect((24, 24, 80, 40), (40, 80, 140, 255))
 ```
 
-`Canvas2D()` is a factory returning the selected module-backed `ICanvas2D`,
-not a class. `DrawScope` receives a `Renderer`, not its canvas module.
-Use handle contracts from `plyunit.backends.ports.handler`; native resources
-and their raw fields stay inside adapters.
+`Canvas2D` adalah concrete class (`Canvas2D()`) yang membungkus fungsi draw
+raylib langsung di `plyunit.rendering.canvas`. `DrawScope` menerima
+`Renderer`, bukan objek canvas secara langsung. Resource handles (`Texture2D`,
+`RenderTexture`, `Shader`, `Font`, `Image`, `StreamingTexture`) berada di
+`plyunit.handler` dan di-reexport dari root `plyunit`.
 
 Do not call Canvas, DrawScope, raylib, or raw OpenGL drawing methods from
 fixed-update code or outside `window.begin_drawing()` / `window.end_drawing()`.

@@ -19,7 +19,8 @@ from math import ceil
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from plyunit._enums import TextureFilter
+from raylib.enums import TextureFilter
+
 from plyunit.core.units.node_unit import NodeUnit
 from plyunit.events.signal import Signal
 from plyunit.tilemap.map_data import LayerMeta, ObjectData
@@ -41,10 +42,10 @@ from .physics_bridge import TileMapPhysicsBridge
 from .tile_geometry import tile_dest_rect, tile_is_oversized, tile_overhang
 
 if TYPE_CHECKING:
-    from plyunit.backends.ports.assets import IAssets
-    from plyunit.backends.ports.handler import RenderTextureHandle, Texture2DHandle
-    from plyunit.backends.ports.renderer import ICanvas2D
+    from plyunit.handler import RenderTexture, Texture2D
+    from plyunit.rendering.canvas import Canvas2D
     from plyunit.rendering.renderer import Renderer
+    from plyunit.services.assets import Assets
 
 logger = logging.getLogger(__name__)
 
@@ -72,7 +73,7 @@ class _GidEntry:
 
     def __init__(
         self,
-        texture: Texture2DHandle,
+        texture: Texture2D,
         source_rect: tuple[float, float, float, float],
         asset_id: str,
         oversized: bool = False,
@@ -198,7 +199,7 @@ class TileMapNode(NodeUnit):
         self.chunk_size: int = 16
 
         self._gid_map: dict[GID, _GidEntry] = {}
-        self._baked_render: dict[tuple[ChunkKey, LayerID], RenderTextureHandle] = {}
+        self._baked_render: dict[tuple[ChunkKey, LayerID], RenderTexture] = {}
         self._spawned_physics: dict[ChunkKey, Sequence[object]] = {}
         #: Largest overhang ``(right, up)`` across all oversized tiles.
         #: Widens culling so tall images do not flicker out when their
@@ -227,12 +228,8 @@ class TileMapNode(NodeUnit):
         if config_path is not None:
             self.load_map(config_path, on_objects=on_objects)
 
-    def _canvas(self) -> ICanvas2D:
-        """Return the renderer's canvas through a single service query.
-
-        Returns:
-            The active renderer's backend-neutral canvas.
-        """
+    def _canvas(self) -> Canvas2D:
+        """Return the renderer's canvas through a single service query."""
         return self.one("@Renderer").canvas
 
     @property
@@ -410,7 +407,7 @@ class TileMapNode(NodeUnit):
         if self.config is None:
             return
 
-        assets: IAssets | None = self.one_or_none("@Assets", scope="global")
+        assets: Assets | None = self.one_or_none("@Assets", scope="global")
         if assets is None:
             assets = self.one_or_none("@Assets")
         if assets is None:
@@ -893,8 +890,8 @@ class TileMapNode(NodeUnit):
                 self._draw_layer_to_texture(gid_array, canvas)
             finally:
                 canvas.end_texture_mode()
-            # Nearest filtering keeps pixel tiles sharp while panning.
-            canvas.set_texture_filter(rt, TextureFilter.NEAREST)
+            # Point filtering keeps pixel tiles sharp while panning.
+            canvas.set_texture_filter(rt, TextureFilter.TEXTURE_FILTER_POINT)
         except BaseException:
             canvas.unload_render_texture(rt)
             raise
@@ -934,7 +931,7 @@ class TileMapNode(NodeUnit):
         for chunk in self.config.chunks.values():
             self._decode_chunk_layers(chunk)
 
-    def _draw_layer_to_texture(self, gid_array: list[GID], canvas: ICanvas2D) -> None:
+    def _draw_layer_to_texture(self, gid_array: list[GID], canvas: Canvas2D) -> None:
         """Draw cell-sized tiles into the canvas's active render target.
 
         Oversized tiles are skipped because a chunk-sized target would clip

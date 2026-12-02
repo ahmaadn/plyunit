@@ -1,7 +1,7 @@
 """Example: optional ImGui UI (immediate-mode only).
 
-Requires the **imgui** extra: ``uv sync --package plyunit --extra raylib
---extra imgui`` in the monorepo workspace.
+Requires the **imgui** extra: ``uv sync --package plyunit --extra imgui`` in the
+monorepo workspace.
 
 Controls:
 - ImGui demo window (built-in)

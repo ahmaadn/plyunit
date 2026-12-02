@@ -1,22 +1,21 @@
 """Apply a time-driven wave and color-pulse shader to a sprite.
 
-The selected ``Shaders`` service owns shader handles and caches uniform
-locations. Generated images and textures use the raylib integration's handles.
+The ``Shaders`` service owns shader handles and caches uniform locations.
 """
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import pyray as pr
+import raylib as rl
+from raylib.enums import ShaderUniformDataType
 
 import plyunit as pu
-from plyunit._enums import ShaderUniform
-from plyunit.backends.ports.renderer import ICanvas2D
+from plyunit import Canvas2D
 
 if TYPE_CHECKING:
-    from plyunit.backends.integrations.raylib.handler import Shader, Texture2D
-    from plyunit.backends.integrations.raylib.shader import Shaders
+    from plyunit.handler import Shader, Texture2D
+    from plyunit.services.shaders import Shaders
 
 # GLSL 330 fragment shader: sine-wave distortion and a pulsing color tint.
 FS_CODE = """#version 330
@@ -80,16 +79,16 @@ class ShaderSprite(pu.NodeUnit):
         self.layer = pu.Layer.ENTITIES
 
     def on_ready(self) -> None:
-        from plyunit.backends.integrations.raylib.handler import Image, Texture2D
+        from plyunit.handler import Image, Texture2D
 
         shaders: Shaders = self.one("@Shaders")
         self.shaders = shaders
 
-        image = Image(pr.gen_image_checked(200, 200, 25, 25, pr.WHITE, pr.DARKGRAY))
+        image = Image(rl.GenImageChecked(200, 200, 25, 25, rl.WHITE, rl.DARKGRAY))
         try:
-            self.tex = Texture2D.from_raw(pr.load_texture_from_image(image.raw_image))
+            self.tex = Texture2D.from_raw(rl.LoadTextureFromImage(image.raw_image))
         finally:
-            pr.unload_image(image.raw_image)
+            rl.UnloadImage(image.raw_image)
 
         if self.use_shader:
             self.shader_handle = shaders.load_from_memory(VS_CODE, FS_CODE)
@@ -104,10 +103,13 @@ class ShaderSprite(pu.NodeUnit):
         # Uniform locations are cached by name on the shader handle.
         if self.shaders is not None and self.shader_handle is not None:
             self.shaders.set_value(
-                self.shader_handle, "time", self.time, ShaderUniform.FLOAT
+                self.shader_handle,
+                "time",
+                self.time,
+                ShaderUniformDataType.SHADER_UNIFORM_FLOAT,
             )
 
-    def draw(self, canvas: ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         if not self.tex:
             return
 
@@ -121,7 +123,7 @@ class ShaderSprite(pu.NodeUnit):
     def on_exit_tree(self) -> None:
         """Release node-owned GPU resources when the scene removes this node."""
         if self.tex is not None:
-            pr.unload_texture(self.tex.raw_texture)
+            rl.UnloadTexture(self.tex.raw_texture)
             self.tex = None
         if self.shaders is not None and self.shader_handle is not None:
             self.set_shader(None)

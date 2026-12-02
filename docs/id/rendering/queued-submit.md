@@ -24,10 +24,10 @@ App.update(dt)  (user hook — the render pipeline)
 Submit every render frame. Do not submit from fixed-update hooks.
 `SceneUnit` has no `render_submit` hook; attach renderer nodes to `scene.root`.
 
-Use `ICanvas2D` and resource handle types from `plyunit.backends.ports` for
-neutral type annotations. `Canvas2D()` returns the module-backed canvas;
-it is a factory, not a canvas class. Raw textures and native GPU IDs are not
-renderer inputs.
+Use `Canvas2D` and resource handle types (`Texture2D`, `RenderTexture`,
+`Shader`, `Font`) from `plyunit` / `plyunit.handler` for type annotations.
+`Canvas2D` is a concrete class (`Canvas2D()`) in `plyunit.rendering.canvas`.
+Raw textures and native GPU IDs are not renderer inputs.
 
 ## One sprite
 
@@ -56,9 +56,9 @@ def render_submit(self, renderer: pu.Renderer, context: pu.RenderContext | None 
 
 Each call appends one sprite to the FrameBuffer. Passing the resolved context
 preserves inherited pass, scissor/blend/shader state, screen space, and y-sort.
-`texture` is a `Texture2DHandle`, including a spritesheet/atlas region.
+`texture` is a `Texture2D`, including a spritesheet/atlas region.
 `source=None` uses its `source_rect`; its logical `texture_id` is a string,
-while `IUnifiedBufferBatch.texture_id(handle)` resolves the GPU integer.
+while `UnifiedBufferBatch.texture_id(handle)` resolves the GPU integer.
 
 ## Many sprites
 
@@ -142,7 +142,7 @@ self.renderer.render_sprite(texture=self.assets["paddle"], pos=(80.0, 120.0))
 ```
 
 Each shape is baked into a transparent offscreen target sized to its bounds,
-then copied into a standalone `Texture2DHandle`. `Assets.store_texture`
+then copied into a standalone `Texture2D`. `Assets.store_texture`
 adopts this standalone resource and assigns its logical asset ID. Resolve
 that ID again after storage or atlas packing; do not keep stale pre-pack handles.
 Baked shape textures can be packed by `Assets.build_texture_atlas`.
@@ -208,7 +208,7 @@ renderer.render_custom(
 ```
 
 Use custom callbacks for dynamic/debug geometry and operations the sprite
-path cannot express. Draw through the supplied `ICanvas2D`; do not submit
+path cannot express. Draw through the supplied `Canvas2D`; do not submit
 renderer work inside a callback (submissions during flush are rejected).
 Callbacks can interrupt sprite runs. See [../immediate-rendering.md](../immediate-rendering.md).
 

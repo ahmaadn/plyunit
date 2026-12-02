@@ -1,4 +1,4 @@
-"""Tests for composition using selected backend factories and neutral ports."""
+"""Tests for composition root wiring core services and optional backends."""
 
 from __future__ import annotations
 
@@ -10,11 +10,10 @@ import pytest
 
 import plyunit._bootstrap as bootstrap
 from plyunit.core.app import App, AppConfig, AudioConfig, ImGuiConfig, PhysicsConfig
-from plyunit.core.units.service_unit import ServiceUnit
 
 
 @pytest.fixture
-def bindings(monkeypatch):
+def bindings(monkeypatch: pytest.MonkeyPatch):
     window, canvas = Mock(), object()
     batch = SimpleNamespace(
         capacity=16384,
@@ -22,16 +21,24 @@ def bindings(monkeypatch):
         shutdown=lambda: None,
         submit_frame=lambda **kwargs: None,
     )
-    factories = {
-        "Window": Mock(return_value=window),
-        "Canvas2D": Mock(return_value=canvas),
-        "UnifiedBufferBatch": Mock(return_value=batch),
-        "Assets": Mock(return_value=SimpleNamespace()),
-        "Camera2D": Mock(return_value=SimpleNamespace()),
-        "Audio": Mock(),
+    window_factory = Mock(return_value=window)
+    canvas_factory = Mock(return_value=canvas)
+    batch_factory = Mock(return_value=batch)
+    assets_factory = Mock(return_value=SimpleNamespace())
+    audio_cls = Mock()
+
+    monkeypatch.setattr("plyunit.services.window.Window", window_factory)
+    monkeypatch.setattr("plyunit.rendering.canvas.Canvas2D", canvas_factory)
+    monkeypatch.setattr("plyunit.rendering.ubr.UnifiedBufferBatch", batch_factory)
+    monkeypatch.setattr("plyunit.services.assets.Assets", assets_factory)
+    monkeypatch.setattr("plyunit.services.audio.Audio", audio_cls)
+    return {
+        "Window": window_factory,
+        "Canvas2D": canvas_factory,
+        "UnifiedBufferBatch": batch_factory,
+        "Assets": assets_factory,
+        "Audio": audio_cls,
     }
-    monkeypatch.setattr(bootstrap, "_load_backend_bindings", lambda: factories)
-    return factories
 
 
 class ConfigOnlyApp(App):
@@ -39,7 +46,7 @@ class ConfigOnlyApp(App):
         self.config = config
 
 
-def test_init_default(bindings, monkeypatch) -> None:
+def test_init_default(bindings, monkeypatch: pytest.MonkeyPatch) -> None:
     renderer, scene, animations = object(), object(), object()
     renderer_factory = Mock(return_value=renderer)
     monkeypatch.setattr("plyunit.rendering.renderer.Renderer", renderer_factory)
@@ -66,7 +73,9 @@ def test_init_default(bindings, monkeypatch) -> None:
     bindings["Audio"].from_config.assert_not_called()
 
 
-def test_service_overrides_receive_app_and_none_disables(bindings, monkeypatch) -> None:
+def test_service_overrides_receive_app_and_none_disables(
+    bindings, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(
         "plyunit.rendering.renderer.Renderer", lambda **kwargs: object()
     )
@@ -81,9 +90,9 @@ def test_service_overrides_receive_app_and_none_disables(bindings, monkeypatch) 
     bindings["Assets"].assert_not_called()
 
 
-
-
-def test_bootstrap_optional_services_use_selected_adapters(bindings, monkeypatch):
+def test_bootstrap_optional_services_use_configured_factories(
+    bindings, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setattr(
         "plyunit.rendering.renderer.Renderer", lambda **kwargs: object()
     )
@@ -91,10 +100,12 @@ def test_bootstrap_optional_services_use_selected_adapters(bindings, monkeypatch
     physics_factory = Mock(return_value=object())
     monkeypatch.setattr(fake_physics, "Physics", physics_factory, raising=False)
     monkeypatch.setitem(sys.modules, fake_physics.__name__, fake_physics)
-    fake_imgui = ModuleType("plyunit.backends.imgui")
+
+    fake_imgui = ModuleType("plyunit.services.imgui")
     imgui_factory = Mock(return_value=object())
     monkeypatch.setattr(fake_imgui, "ImGui", imgui_factory, raising=False)
     monkeypatch.setitem(sys.modules, fake_imgui.__name__, fake_imgui)
+
     app = ConfigOnlyApp()
     config = AppConfig(
         physics=PhysicsConfig(enabled=True),
@@ -121,27 +132,11 @@ def test_bootstrap_optional_services_use_selected_adapters(bindings, monkeypatch
     bindings["Audio"].from_config.assert_called_once_with(config.audio)
 
 
-def test_bindings_expose_only_current_backend_factories() -> None:
-    from plyunit.backends.integrations import raylib
-
-    actual = bootstrap._load_backend_bindings()
-    assert set(actual) == {
-        "Window",
-        "Canvas2D",
-        "UnifiedBufferBatch",
-        "Assets",
-        "Camera2D",
-        "Audio",
-    }
-    for name, factory in actual.items():
-        assert factory is getattr(raylib, name)
-
-
 def test_optional_gpu_services_attach_after_window_and_batch_init(
-    bindings, monkeypatch
+    bindings, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     """ImGui attaches immediately, so the graphics context must already exist."""
-    events = []
+    events: list[str] = []
     window = bindings["Window"].return_value
     window.init_window.side_effect = lambda *args: events.append("window")
     bindings["UnifiedBufferBatch"].return_value.init = lambda *args: events.append(

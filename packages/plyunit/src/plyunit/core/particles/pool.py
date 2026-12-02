@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 if TYPE_CHECKING:
-    from plyunit.backends.ports.handler import Texture2DHandle
-    from plyunit.backends.ports.renderer import ICanvas2D
+    from plyunit.handler import Texture2D
+    from plyunit.rendering.canvas import Canvas2D
 
 _DEFAULT_INITIAL = 512
 """Default initial capacity for :class:`ParticlePool`."""
@@ -47,7 +47,7 @@ class Particle:
     rotation: float = 0.0
     angular_velocity: float = 0.0
     tint: tuple[int, int, int, int] = (255, 255, 255, 255)
-    texture: Texture2DHandle | None = None
+    texture: Texture2D | None = None
     source_rect: tuple[float, float, float, float] | None = None
 
 
@@ -339,7 +339,7 @@ class ParticlePool:
             circle_radii = tuple(radii)
             circle_colors = tuple(colors)
 
-            def draw_circles(canvas: ICanvas2D) -> None:
+            def draw_circles(canvas: Canvas2D) -> None:
                 canvas.draw_circle_batch(
                     centers=circle_centers, radii=circle_radii, colors=circle_colors
                 )

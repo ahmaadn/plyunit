@@ -7,14 +7,12 @@ from typing import get_type_hints
 from unittest.mock import Mock
 
 import pytest
+from raylib.enums import ShaderUniformDataType
 
-import plyunit.backends.integrations.raylib.shader as shader_mod
-from plyunit._enums import ShaderUniform
-from plyunit.backends.integrations.raylib.handler import Shader
-from plyunit.backends.integrations.raylib.shader import Shaders
-from plyunit.backends.ports.handler import ShaderHandle
-from plyunit.backends.ports.shaders import IShaders
+import plyunit.services.shaders.service as shader_mod
 from plyunit.core.units.unit_registry import UnitRegistry
+from plyunit.handler import Shader
+from plyunit.services.shaders import Shaders
 
 
 @pytest.fixture()
@@ -24,49 +22,54 @@ def env(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(unit_mod, "units", registry)
     disk = SimpleNamespace(id=7, locs=object())
     memory = SimpleNamespace(id=8, locs=object())
-    fake_pr = SimpleNamespace(
-        load_shader=Mock(return_value=disk),
-        load_shader_from_memory=Mock(return_value=memory),
-        unload_shader=Mock(),
-        is_shader_valid=Mock(side_effect=lambda raw: raw.id > 0),
-        rl_get_shader_id_default=Mock(return_value=1),
-        get_shader_location=Mock(return_value=3),
-        set_shader_value=Mock(),
-        ffi=SimpleNamespace(new=Mock(side_effect=lambda kind, values: (kind, values))),
+    fake_rl = SimpleNamespace(
+        LoadShader=Mock(return_value=disk),
+        LoadShaderFromMemory=Mock(return_value=memory),
+        UnloadShader=Mock(),
+        IsShaderValid=Mock(side_effect=lambda raw: raw.id > 0),
+        rlGetShaderIdDefault=Mock(return_value=1),
+        GetShaderLocation=Mock(return_value=3),
+        SetShaderValue=Mock(),
+        ffi=SimpleNamespace(
+            NULL=None,
+            new=Mock(side_effect=lambda kind, values: (kind, values)),
+        ),
     )
-    monkeypatch.setattr(shader_mod, "pr", fake_pr)
+    monkeypatch.setattr(shader_mod, "rl", fake_rl)
     service = Shaders(tags={"custom"})
     yield SimpleNamespace(
-        service=service, pr=fake_pr, disk=disk, memory=memory, registry=registry
+        service=service, rl=fake_rl, disk=disk, memory=memory, registry=registry
     )
-    fake_pr.unload_shader.side_effect = None
+    fake_rl.UnloadShader.side_effect = None
     service.destroy()
 
 
 def test_shader_service_constructs_without_loading_backend_resources(env) -> None:
     service = env.service
-    assert isinstance(service, IShaders)
+    assert isinstance(service, Shaders)
     assert service.tags == {"service", "shaders", "custom"}
     assert env.registry.one("@Shaders") is service
-    env.pr.load_shader.assert_not_called()
-    env.pr.load_shader_from_memory.assert_not_called()
-    env.pr.rl_get_shader_id_default.assert_not_called()
+    env.rl.LoadShader.assert_not_called()
+    env.rl.LoadShaderFromMemory.assert_not_called()
+    env.rl.rlGetShaderIdDefault.assert_not_called()
 
 
 def test_load_uses_concrete_shader_handle_and_uniform_buffer(env) -> None:
     service = env.service
     handle = service.load("a.vs", "b.fs")
     assert isinstance(handle, Shader)
-    assert isinstance(handle, ShaderHandle)
     assert handle.raw_shader is env.disk
     assert service.get_shader(handle) is handle
     assert service.is_valid(handle)
-    env.pr.load_shader.assert_called_once_with("a.vs", "b.fs")
+    env.rl.LoadShader.assert_called_once_with(b"a.vs", b"b.fs")
 
-    service.set_value(handle, "uTime", 1.5, ShaderUniform.FLOAT)
-    env.pr.get_shader_location.assert_called_once_with(env.disk, "uTime")
-    env.pr.set_shader_value.assert_called_once_with(
-        env.disk, 3, ("float[]", (1.5,)), int(ShaderUniform.FLOAT)
+    service.set_value(handle, "uTime", 1.5, ShaderUniformDataType.SHADER_UNIFORM_FLOAT)
+    env.rl.GetShaderLocation.assert_called_once_with(env.disk, b"uTime")
+    env.rl.SetShaderValue.assert_called_once_with(
+        env.disk,
+        3,
+        ("float[]", (1.5,)),
+        int(ShaderUniformDataType.SHADER_UNIFORM_FLOAT),
     )
 
     service.unload(handle)
@@ -74,7 +77,7 @@ def test_load_uses_concrete_shader_handle_and_uniform_buffer(env) -> None:
     assert handle.raw_shader is None
     assert not handle._valid
     assert handle.locations == {}
-    env.pr.unload_shader.assert_called_once_with(env.disk)
+    env.rl.UnloadShader.assert_called_once_with(env.disk)
 
 
 def test_load_from_memory_wraps_its_own_shader(env) -> None:
@@ -82,13 +85,13 @@ def test_load_from_memory_wraps_its_own_shader(env) -> None:
     assert isinstance(handle, Shader)
     assert handle.raw_shader is env.memory
     assert env.service.is_valid(handle)
-    env.pr.load_shader_from_memory.assert_called_once_with("vs", "fs")
+    env.rl.LoadShaderFromMemory.assert_called_once_with(b"vs", b"fs")
 
 
 @pytest.mark.parametrize("vertex", [None, ""])
 def test_omitted_stage_is_passed_as_null_not_empty_filename(env, vertex) -> None:
     env.service.load(vertex, Path("sprite.fs"))
-    env.pr.load_shader.assert_called_once_with(None, "sprite.fs")
+    env.rl.LoadShader.assert_called_once_with(None, b"sprite.fs")
 
 
 def test_backend_api_annotations_use_concrete_handles() -> None:
@@ -97,8 +100,3 @@ def test_backend_api_annotations_use_concrete_handles() -> None:
     assert get_type_hints(Shaders.get_shader)["return"] is Shader
     assert get_type_hints(Shaders.set_value)["handle"] is Shader
     assert get_type_hints(Shaders.unload)["handle"] == Shader | None
-
-
-def test_core_port_returns_generic_handles_not_raw_shader_objects() -> None:
-    assert IShaders.get_shader.__annotations__["return"] == "ShaderHandle"
-    assert IShaders.load.__annotations__["return"] == "ShaderHandle"

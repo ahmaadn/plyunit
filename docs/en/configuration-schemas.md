@@ -102,8 +102,8 @@ Important validation rules:
 The map's `settings.background_color` below is separate map metadata.
 
 Neutral image/spritesheet schemas live in `plyunit.services.assets.schemas`.
-The selected `Assets` adapter implements `plyunit.backends.ports.assets.IAssets`;
-loading GPU resources still requires the initialized window/context.
+The `Assets` service lives in `plyunit.services.assets`; loading GPU resources
+still requires the initialized window/context.
 
 ## Image asset configuration
 
@@ -123,7 +123,7 @@ hero_texture = self.assets["hero"]
   "type": "image",
   "image_path": "characters/hero.png",
   "texture": {
-    "filter": "nearest",
+    "filter": "point",
     "wrap": "clamp",
     "mipmap": false,
     "srgb": true,
@@ -146,8 +146,8 @@ Texture fields:
 
 | Field | Values | Default |
 | --- | --- | --- |
-| `filter` | `"nearest"`, `"linear"`, `"trilinear"` | `"nearest"` |
-| `wrap` | `"repeat"`, `"clamp"`, `"mirror"`, `"mirror_repeat"` | `"clamp"` |
+| `filter` | `"point"`, `"bilinear"`, `"trilinear"`, `"anisotropic_4x"`, `"anisotropic_8x"`, `"anisotropic_16x"` | `"point"` |
+| `wrap` | `"repeat"`, `"clamp"`, `"mirror_repeat"`, `"mirror_clamp"` | `"clamp"` |
 | `mipmap` | boolean | `false` |
 | `srgb` | boolean | `true`; parsed/stored but currently ignored by raylib |
 | `premultiply_alpha` | boolean | `false` |
@@ -179,7 +179,7 @@ Both compact array regions and object regions are accepted:
   "type": "spritesheet",
   "image_path": "characters/hero.png",
   "texture": {
-    "filter": "nearest",
+    "filter": "point",
     "wrap": "clamp",
     "mipmap": false,
     "premultiply_alpha": false
@@ -209,15 +209,15 @@ self.renderer.render_sprite(texture=texture, pos=(100.0, 80.0))
 # source=None uses the handle's source_rect automatically.
 ```
 
-`get_asset` returns a `Texture2DHandle` directly, not a texture-data wrapper.
+`get_asset` returns a `Texture2D` directly, not a texture-data wrapper.
 Its `width` / `height` describe the whole GPU texture; use `source_rect[2:]`
-for the region dimensions. The numeric GPU ID is resolved by the batch adapter,
+for the region dimensions. The numeric GPU ID is resolved by `UnifiedBufferBatch`,
 not by reading the handle's logical `texture_id`.
 
 Region rectangles must contain exactly four finite values. Mapping entries
 accept `[x, y, w, h]` or `{"rect": [x, y, w, h]}`; a list of
 `{"name": "hero_run_0", "rect": [0, 32, 32, 32]}` entries is also accepted.
-The raylib adapter requires integer pixel coordinates, positive width/height,
+Raylib region loading requires integer pixel coordinates, positive width/height,
 and a rectangle inside the source image. Region IDs share the asset cache
 namespace, must be unique, and cannot equal the owning sheet ID.
 
@@ -319,10 +319,10 @@ text.load("data/text.json")
 text["title"].push("My Game", pos=(20, 20), layer=pu.Layer.UI)
 ```
 
-`Text.load` loads both fonts and templates. `Font` is an adapter-owned
-resource handle, not a config loader. `TemplateText` and `ShapedText` are
-neutral data in `backends.ports.text`; shaping-cache/template helpers live
-in `services/text.py`. Keep the text service and its fonts alive until queued
+`Text.load` loads both fonts and templates. `Font` is a raylib resource handle
+in `plyunit.handler`, not a config loader. `TemplateText` and `ShapedText` data
+classes live in `plyunit.services.text.shape`; the `Text` service and helpers
+live in `plyunit.services.text.service`. Keep the text service and its fonts alive until queued
 text has flushed. Font atlas textures are borrowed, not `Assets` entries.
 
 Font entry fields:

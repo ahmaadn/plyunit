@@ -12,7 +12,8 @@ from engine.tilemap._fakes import (
     make_texture,
 )
 
-from plyunit._enums import TextureFilter
+from raylib.enums import TextureFilter
+
 from plyunit.tilemap.map_data import ChunkRT, MapConfig, MapSettingsRT, TilesetRuntime
 from plyunit.tilemap.tilemap import TileMapNode
 
@@ -79,7 +80,7 @@ def test_on_ready_full_bakes_baked_layers_nearest_filter(
     filters = [c for c in _canvas.calls if c[0] == "filter"]
     assert len(mipmaps) == 0
     assert len(filters) == 2
-    assert all(c[2] is TextureFilter.NEAREST for c in filters)
+    assert all(c[2] is TextureFilter.TEXTURE_FILTER_POINT for c in filters)
 
     # gid_arrays decoded
     # pyrefly: ignore [missing-attribute]

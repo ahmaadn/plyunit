@@ -4,36 +4,69 @@ import math
 from collections.abc import Sequence
 from numbers import Integral, Real
 
-from plyunit._enums import ShaderUniform
+from raylib.enums import ShaderUniformDataType
+
 from plyunit.core.types import UniformValue
 
 __all__ = ("uniform_components",)
 
 
 _COMPONENT_COUNTS = {
-    ShaderUniform.FLOAT: 1,
-    ShaderUniform.VEC2: 2,
-    ShaderUniform.VEC3: 3,
-    ShaderUniform.VEC4: 4,
-    ShaderUniform.INT: 1,
-    ShaderUniform.IVEC2: 2,
-    ShaderUniform.IVEC3: 3,
-    ShaderUniform.IVEC4: 4,
-    ShaderUniform.SAMPLER2D: 1,
+    ShaderUniformDataType.SHADER_UNIFORM_FLOAT: 1,
+    ShaderUniformDataType.SHADER_UNIFORM_VEC2: 2,
+    ShaderUniformDataType.SHADER_UNIFORM_VEC3: 3,
+    ShaderUniformDataType.SHADER_UNIFORM_VEC4: 4,
+    ShaderUniformDataType.SHADER_UNIFORM_INT: 1,
+    ShaderUniformDataType.SHADER_UNIFORM_IVEC2: 2,
+    ShaderUniformDataType.SHADER_UNIFORM_IVEC3: 3,
+    ShaderUniformDataType.SHADER_UNIFORM_IVEC4: 4,
+    ShaderUniformDataType.SHADER_UNIFORM_UINT: 1,
+    ShaderUniformDataType.SHADER_UNIFORM_UIVEC2: 2,
+    ShaderUniformDataType.SHADER_UNIFORM_UIVEC3: 3,
+    ShaderUniformDataType.SHADER_UNIFORM_UIVEC4: 4,
+    ShaderUniformDataType.SHADER_UNIFORM_SAMPLER2D: 1,
 }
 _FLOAT_UNIFORM_TYPES = frozenset({
-    ShaderUniform.FLOAT,
-    ShaderUniform.VEC2,
-    ShaderUniform.VEC3,
-    ShaderUniform.VEC4,
+    ShaderUniformDataType.SHADER_UNIFORM_FLOAT,
+    ShaderUniformDataType.SHADER_UNIFORM_VEC2,
+    ShaderUniformDataType.SHADER_UNIFORM_VEC3,
+    ShaderUniformDataType.SHADER_UNIFORM_VEC4,
+})
+_UINT_UNIFORM_TYPES = frozenset({
+    ShaderUniformDataType.SHADER_UNIFORM_UINT,
+    ShaderUniformDataType.SHADER_UNIFORM_UIVEC2,
+    ShaderUniformDataType.SHADER_UNIFORM_UIVEC3,
+    ShaderUniformDataType.SHADER_UNIFORM_UIVEC4,
 })
 _INT_MIN = -(2**31)
 _INT_MAX = 2**31 - 1
+_UINT_MAX = 2**32 - 1
 _FLOAT_MAX = 3.4028234663852886e38
 
 
+def coerce_uniform_type(
+    uniform_type: ShaderUniformDataType | int,
+) -> ShaderUniformDataType:
+    """Validate and convert an enum or integer to ``ShaderUniformDataType``."""
+    if isinstance(uniform_type, bool) or not isinstance(uniform_type, int):
+        raise ValueError(f"Unknown shader uniform type: {uniform_type!r}")
+    try:
+        return ShaderUniformDataType(uniform_type)
+    except ValueError:
+        raise ValueError(f"Unknown shader uniform type: {uniform_type!r}") from None
+
+
+def uniform_storage_type(uniform_type: ShaderUniformDataType) -> str:
+    """Return the CFFI array element type required by raylib ``SetShaderValue``."""
+    if uniform_type in _FLOAT_UNIFORM_TYPES:
+        return "float[]"
+    if uniform_type in _UINT_UNIFORM_TYPES:
+        return "unsigned int[]"
+    return "int[]"
+
+
 def uniform_components(
-    value: UniformValue, uniform_type: ShaderUniform
+    value: UniformValue, uniform_type: ShaderUniformDataType | int
 ) -> tuple[float, ...] | tuple[int, ...]:
     """Validate and convert one scalar or vector uniform.
 
@@ -42,12 +75,13 @@ def uniform_components(
         uniform_type: Uniform type determining the component count and storage.
 
     Returns:
-        A tuple of floats or signed 32-bit integers.
+        A tuple of floats or 32-bit signed/unsigned integers.
 
     Raises:
         TypeError: If the value or any component is not numeric.
-        ValueError: If the component count, range, or integer precision is wrong.
+        ValueError: If the type, component count, range, or integer precision is wrong.
     """
+    resolved_type = coerce_uniform_type(uniform_type)
     if isinstance(value, Real):
         values = (value,)
     elif isinstance(value, Sequence) and not isinstance(value, (str, bytes, bytearray)):
@@ -55,15 +89,15 @@ def uniform_components(
     else:
         raise TypeError("uniform value must be a numeric scalar or sequence")
 
-    expected = _COMPONENT_COUNTS[uniform_type]
+    expected = _COMPONENT_COUNTS[resolved_type]
     if len(values) != expected:
         raise ValueError(
-            f"{uniform_type.name} requires exactly {expected} component(s)"
+            f"{resolved_type.name} requires exactly {expected} component(s)"
         )
     if any(not isinstance(component, Real) for component in values):
         raise TypeError("uniform components must be numeric")
 
-    if uniform_type in _FLOAT_UNIFORM_TYPES:
+    if resolved_type in _FLOAT_UNIFORM_TYPES:
         try:
             floats = tuple(float(component) for component in values)
         except OverflowError as exc:
@@ -77,6 +111,11 @@ def uniform_components(
             raise ValueError("float uniform components must be finite 32-bit values")
         return floats
 
+    is_unsigned = resolved_type in _UINT_UNIFORM_TYPES
+    min_int = 0 if is_unsigned else _INT_MIN
+    max_int = _UINT_MAX if is_unsigned else _INT_MAX
+    range_label = "unsigned 32-bit" if is_unsigned else "signed 32-bit"
+
     integers: list[int] = []
     for component in values:
         if not isinstance(component, Integral) and (
@@ -84,9 +123,9 @@ def uniform_components(
         ):
             raise ValueError("integer uniform components must be whole numbers")
         integer = int(component)
-        if not _INT_MIN <= integer <= _INT_MAX:
+        if not min_int <= integer <= max_int:
             raise ValueError(
-                "integer uniform components must fit signed 32-bit storage"
+                f"integer uniform components must fit {range_label} storage"
             )
         integers.append(integer)
     return tuple(integers)

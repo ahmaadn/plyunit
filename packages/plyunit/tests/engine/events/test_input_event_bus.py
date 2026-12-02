@@ -5,11 +5,11 @@ from types import SimpleNamespace
 import pytest
 
 import plyunit as pu
-import plyunit.backends.integrations.raylib.input.input as input_module
-import plyunit.backends.integrations.raylib.input.mouse as mouse_module
+import plyunit.services.input.input as input_module
+import plyunit.services.input.mouse as mouse_module
 from plyunit.events.event_bus import EventBus
-from plyunit.backends.integrations.raylib.input.input import Input
-from plyunit.backends.integrations.raylib.input.mouse import Mouse
+from plyunit.services.input.input import Input
+from plyunit.services.input.mouse import Mouse
 
 unit_module = __import__("plyunit.core.units.unit", fromlist=["units"])
 
@@ -38,13 +38,13 @@ def test_keyboard_defers_key_events(
     state = {"pressed": set(), "down": set(), "released": set(), "repeat": set()}
     monkeypatch.setattr(
         input_module,
-        "pr",
+        "rl",
         SimpleNamespace(
-            is_key_pressed=lambda k: k in state["pressed"],
-            is_key_down=lambda k: k in state["down"],
-            is_key_released=lambda k: k in state["released"],
-            is_key_pressed_repeat=lambda k: k in state["repeat"],
-            is_key_up=lambda k: k not in state["down"],
+            IsKeyPressed=lambda k: k in state["pressed"],
+            IsKeyDown=lambda k: k in state["down"],
+            IsKeyReleased=lambda k: k in state["released"],
+            IsKeyPressedRepeat=lambda k: k in state["repeat"],
+            IsKeyUp=lambda k: k not in state["down"],
         ),
     )
 
@@ -87,13 +87,13 @@ def test_keyboard_no_bus_is_noop(
     _ = isolated_registry
     monkeypatch.setattr(
         input_module,
-        "pr",
+        "rl",
         SimpleNamespace(
-            is_key_pressed=lambda k: True,
-            is_key_down=lambda k: True,
-            is_key_released=lambda k: False,
-            is_key_pressed_repeat=lambda k: False,
-            is_key_up=lambda k: False,
+            IsKeyPressed=lambda k: True,
+            IsKeyDown=lambda k: True,
+            IsKeyReleased=lambda k: False,
+            IsKeyPressedRepeat=lambda k: False,
+            IsKeyUp=lambda k: False,
         ),
     )
     kb = Input()
@@ -109,13 +109,13 @@ def test_keyboard_emit_to_bus_false(
     isolated_registry.register(bus)
     monkeypatch.setattr(
         input_module,
-        "pr",
+        "rl",
         SimpleNamespace(
-            is_key_pressed=lambda k: True,
-            is_key_down=lambda k: True,
-            is_key_released=lambda k: False,
-            is_key_pressed_repeat=lambda k: False,
-            is_key_up=lambda k: False,
+            IsKeyPressed=lambda k: True,
+            IsKeyDown=lambda k: True,
+            IsKeyReleased=lambda k: False,
+            IsKeyPressedRepeat=lambda k: False,
+            IsKeyUp=lambda k: False,
         ),
     )
     kb = Input()
@@ -144,36 +144,32 @@ def test_mouse_defers_button_events(
 
     monkeypatch.setattr(
         mouse_module,
-        "pr",
+        "rl",
         SimpleNamespace(
-            get_mouse_position=lambda: state["pos"],
-            get_mouse_x=lambda: int(state["pos"].x),
-            get_mouse_y=lambda: int(state["pos"].y),
-            is_mouse_button_pressed=lambda b: b in state["pressed"],
-            is_mouse_button_down=lambda b: b in state["down"],
-            is_mouse_button_released=lambda b: b in state["released"],
-            set_mouse_cursor=lambda _c: None,
-            MouseButton=SimpleNamespace(
-                MOUSE_BUTTON_LEFT=left,
-                MOUSE_BUTTON_RIGHT=1,
-                MOUSE_BUTTON_MIDDLE=2,
-                MOUSE_BUTTON_SIDE=3,
-                MOUSE_BUTTON_EXTRA=4,
-                MOUSE_BUTTON_FORWARD=5,
-                MOUSE_BUTTON_BACK=6,
-            ),
-            MouseCursor=SimpleNamespace(
-                MOUSE_CURSOR_ARROW=0,
-                MOUSE_CURSOR_IBEAM=1,
-                MOUSE_CURSOR_CROSSHAIR=2,
-                MOUSE_CURSOR_POINTING_HAND=3,
-                MOUSE_CURSOR_RESIZE_EW=4,
-                MOUSE_CURSOR_RESIZE_NS=5,
-                MOUSE_CURSOR_RESIZE_NWSE=6,
-                MOUSE_CURSOR_RESIZE_NESW=7,
-                MOUSE_CURSOR_RESIZE_ALL=8,
-                MOUSE_CURSOR_NOT_ALLOWED=9,
-            ),
+            GetMousePosition=lambda: state["pos"],
+            GetMouseX=lambda: int(state["pos"].x),
+            GetMouseY=lambda: int(state["pos"].y),
+            IsMouseButtonPressed=lambda b: b in state["pressed"],
+            IsMouseButtonDown=lambda b: b in state["down"],
+            IsMouseButtonReleased=lambda b: b in state["released"],
+            SetMouseCursor=lambda _c: None,
+            MOUSE_BUTTON_LEFT=left,
+            MOUSE_BUTTON_RIGHT=1,
+            MOUSE_BUTTON_MIDDLE=2,
+            MOUSE_BUTTON_SIDE=3,
+            MOUSE_BUTTON_EXTRA=4,
+            MOUSE_BUTTON_FORWARD=5,
+            MOUSE_BUTTON_BACK=6,
+            MOUSE_CURSOR_ARROW=0,
+            MOUSE_CURSOR_IBEAM=1,
+            MOUSE_CURSOR_CROSSHAIR=2,
+            MOUSE_CURSOR_POINTING_HAND=3,
+            MOUSE_CURSOR_RESIZE_EW=4,
+            MOUSE_CURSOR_RESIZE_NS=5,
+            MOUSE_CURSOR_RESIZE_NWSE=6,
+            MOUSE_CURSOR_RESIZE_NESW=7,
+            MOUSE_CURSOR_RESIZE_ALL=8,
+            MOUSE_CURSOR_NOT_ALLOWED=9,
         ),
     )
 
@@ -237,13 +233,13 @@ def test_keyboard_edges_once_per_multi_substep(
     state = {"pressed": set(), "down": set(), "released": set(), "repeat": set()}
     monkeypatch.setattr(
         input_module,
-        "pr",
+        "rl",
         SimpleNamespace(
-            is_key_pressed=lambda k: k in state["pressed"],
-            is_key_down=lambda k: k in state["down"],
-            is_key_released=lambda k: k in state["released"],
-            is_key_pressed_repeat=lambda k: k in state["repeat"],
-            is_key_up=lambda k: k not in state["down"],
+            IsKeyPressed=lambda k: k in state["pressed"],
+            IsKeyDown=lambda k: k in state["down"],
+            IsKeyReleased=lambda k: k in state["released"],
+            IsKeyPressedRepeat=lambda k: k in state["repeat"],
+            IsKeyUp=lambda k: k not in state["down"],
         ),
     )
 
@@ -293,36 +289,32 @@ def test_mouse_edges_once_per_multi_substep(
     }
     monkeypatch.setattr(
         mouse_module,
-        "pr",
+        "rl",
         SimpleNamespace(
-            get_mouse_position=lambda: state["pos"],
-            get_mouse_x=lambda: int(state["pos"].x),
-            get_mouse_y=lambda: int(state["pos"].y),
-            is_mouse_button_pressed=lambda b: b in state["pressed"],
-            is_mouse_button_down=lambda b: b in state["down"],
-            is_mouse_button_released=lambda b: b in state["released"],
-            set_mouse_cursor=lambda _c: None,
-            MouseButton=SimpleNamespace(
-                MOUSE_BUTTON_LEFT=left,
-                MOUSE_BUTTON_RIGHT=1,
-                MOUSE_BUTTON_MIDDLE=2,
-                MOUSE_BUTTON_SIDE=3,
-                MOUSE_BUTTON_EXTRA=4,
-                MOUSE_BUTTON_FORWARD=5,
-                MOUSE_BUTTON_BACK=6,
-            ),
-            MouseCursor=SimpleNamespace(
-                MOUSE_CURSOR_ARROW=0,
-                MOUSE_CURSOR_IBEAM=1,
-                MOUSE_CURSOR_CROSSHAIR=2,
-                MOUSE_CURSOR_POINTING_HAND=3,
-                MOUSE_CURSOR_RESIZE_EW=4,
-                MOUSE_CURSOR_RESIZE_NS=5,
-                MOUSE_CURSOR_RESIZE_NWSE=6,
-                MOUSE_CURSOR_RESIZE_NESW=7,
-                MOUSE_CURSOR_RESIZE_ALL=8,
-                MOUSE_CURSOR_NOT_ALLOWED=9,
-            ),
+            GetMousePosition=lambda: state["pos"],
+            GetMouseX=lambda: int(state["pos"].x),
+            GetMouseY=lambda: int(state["pos"].y),
+            IsMouseButtonPressed=lambda b: b in state["pressed"],
+            IsMouseButtonDown=lambda b: b in state["down"],
+            IsMouseButtonReleased=lambda b: b in state["released"],
+            SetMouseCursor=lambda _c: None,
+            MOUSE_BUTTON_LEFT=left,
+            MOUSE_BUTTON_RIGHT=1,
+            MOUSE_BUTTON_MIDDLE=2,
+            MOUSE_BUTTON_SIDE=3,
+            MOUSE_BUTTON_EXTRA=4,
+            MOUSE_BUTTON_FORWARD=5,
+            MOUSE_BUTTON_BACK=6,
+            MOUSE_CURSOR_ARROW=0,
+            MOUSE_CURSOR_IBEAM=1,
+            MOUSE_CURSOR_CROSSHAIR=2,
+            MOUSE_CURSOR_POINTING_HAND=3,
+            MOUSE_CURSOR_RESIZE_EW=4,
+            MOUSE_CURSOR_RESIZE_NS=5,
+            MOUSE_CURSOR_RESIZE_NWSE=6,
+            MOUSE_CURSOR_RESIZE_NESW=7,
+            MOUSE_CURSOR_RESIZE_ALL=8,
+            MOUSE_CURSOR_NOT_ALLOWED=9,
         ),
     )
 
@@ -362,13 +354,13 @@ def test_edge_fallback_without_app(
     _ = isolated_registry
     monkeypatch.setattr(
         input_module,
-        "pr",
+        "rl",
         SimpleNamespace(
-            is_key_pressed=lambda k: True,
-            is_key_down=lambda k: True,
-            is_key_released=lambda k: False,
-            is_key_pressed_repeat=lambda k: False,
-            is_key_up=lambda k: False,
+            IsKeyPressed=lambda k: True,
+            IsKeyDown=lambda k: True,
+            IsKeyReleased=lambda k: False,
+            IsKeyPressedRepeat=lambda k: False,
+            IsKeyUp=lambda k: False,
         ),
     )
     kb = Input()

@@ -1,68 +1,87 @@
-# Migration: hexagonal architecture and App flow (breaking)
+# Migrasi: integrasi raylib langsung dan alur App (breaking)
 
-> **Breaking change — no compatibility path.** Backend-neutral code now
-> depends on `plyunit.backends.ports`, and concrete services/resources belong
-> to adapters. Removed imports, loaders, resource accessors, and primitive
-> submit methods have no aliases or shims. The App flow change also removes
-> `late_update` and the engine-owned render pipeline. Rewrite callers to the
-> current contracts; do not add a parallel legacy path.
+> **Perubahan breaking — tanpa jalur kompatibilitas.** Raylib kini terintegrasi
+> langsung sebagai satu-satunya backend engine game (`plyunit.handler`,
+> `plyunit.rendering`, `plyunit.services.*`), sementara **Physics** tetap
+> opsional dan dapat di-switch (`plyunit.backends.ports.physics`,
+> `plyunit.backends.physics`) dan **ImGui** tetap opsional serta lazy-loaded
+> (`plyunit.services.imgui`). Modul integrasi lama, port non-physics, alias
+> `*Handle`, `PLYUNIT_BACKEND`, `late_update`, dan render pipeline milik engine
+> telah dihapus tanpa shim kompatibilitas.
 
-## Hexagonal migration
+## Penyederhanaan ke raylib tunggal (terbaru)
 
-| Removed usage | Current contract |
+| Pemakaian lama / dihapus | Kontrak saat ini |
 | --- | --- |
-| `plyunit.backends.interfaces` | `plyunit.backends.ports` |
-| Neutral code importing concrete backends or backend selectors | Inject ports; select implementations only at composition/facade boundaries |
-| Old top-level asset/audio packages or service loader folders | Neutral data in `plyunit.services`; concrete services in `plyunit.backends.integrations.raylib` |
-| Raw native resources or `from_raw` constructors in ports/core | Opaque handle contracts; concrete resources stay inside adapters |
-| `get_texture_data(id).texture` | `Assets.get_asset(id)` / `Assets[id]`, which returns the handle directly |
-| Treating `Texture2D.texture_id` as a GPU integer | Logical string asset ID; `IUnifiedBufferBatch.texture_id(handle)` resolves the numeric batch ID |
-| Adopting a render-target/font/stream attachment into `Assets` | Borrow the attachment and release its owner, never the attachment separately |
-| `Canvas` class usage or subclassing `Canvas2D` | `Canvas2D()` factory; annotate with `ICanvas2D` from ports |
-| `Input(gamepad=...)`, `map(..., buttons=...)`, pad fields in `map_axis` | Separate `Input` keyboard action map and `Gamepad` device service |
-| Implicit keyboard EventBus emission | Create `EventBus` first, then `Input(emit_to_bus=True)` and poll explicitly |
-| `Input.load` / `Input.save` | Application-owned binding serialization plus `map` / `map_axis` |
-| `build_physics_service` | Enable `PhysicsConfig` through `pu.init`, or inject a `PhysicsBackend` into `Physics` at the application boundary |
-| `AppConfig.background_color` | Pass the application's clear color to `window.clear_background` in `App.update` |
-| `SceneUnit.render_submit` | Attach a `NodeUnit` with `render_submit(renderer, context)` to the scene root |
-| `Renderer.render_rect/circle/line/triangle` and their plural variants | Cached `canvas.create_*` textures + sprite submits, or queued custom Canvas drawing |
+| Extra `plyunit[raylib]` atau `plyunit[raylib,native]` | `raylib` adalah dependensi inti; pakai `plyunit` atau `plyunit[native]` |
+| Env var `PLYUNIT_BACKEND` / `backends._config.BACKEND` | Dihapus; raylib bawaan langsung (hanya `PLYUNIT_PHYSICS` yang tersisa untuk physics) |
+| `plyunit.backends.integrations.raylib` / `plyunit.backends.integrations` | Modul konkret di `plyunit.handler`, `plyunit.rendering.*`, `plyunit.services.*` |
+| `plyunit.backends.imgui.raylib_integration` / `plyunit.backends.imgui` | `plyunit.services.imgui` (opsional `plyunit[imgui]`, lazy-loaded) |
+| `plyunit.backends.ports.*` non-physics (`assets`, `audio`, `camera2d`, `handler`, `imgui`, `input`, `renderer`, `shaders`, `text`) | Hanya kontrak physics/unit di `plyunit.backends.ports` (`IPhysics`, `BodyStateView`, `AreaStateView`, `IUnit`, `IServiceUnit`) |
+| `ICanvas2D`, `IWindow`, `IAssets`, `IImageProcessor`, `IAudio`, `ICamera2D`, `IText`, `ITextRenderer`, `IShaders`, `IInput`, `IMouse`, `IGamepad`, `ITouch`, `ImGuiPort`, `IUnifiedBufferBatch` | Class konkret (`Canvas2D`, `Window`, `Assets`, `Image`, `Audio`, `Camera2D`, `Text`, `Shaders`, `Input`, `Mouse`, `Gamepad`, `Touch`, `ImGui`, `UnifiedBufferBatch`) |
+| `ImageProcessor` (`plyunit.ImageProcessor` / `plyunit.services.assets.ImageProcessor`) | Method langsung di `plyunit.handler.Image` (`Image.load`, `Image.from_memory`, `Image.from_texture`, `Image.gen_color`, `image.copy`, `image.unload`, `image.is_valid`, `image.get_color`, `image.get_alpha_border`, `image.blit`, `image.transform`, `image.apply_filters`, `image.apply_alpha`) |
+| `plyunit._enums.TextureFilter`, `plyunit._enums.TextureWrap` (serta string `"nearest"` / `"linear"` / `"mirror"`) | `raylib.enums.TextureFilter` / `TextureWrap` atau konstanta `rl.TEXTURE_FILTER_*` / `rl.TEXTURE_WRAP_*` (string JSON/config: `"point"`, `"bilinear"`, `"trilinear"`, `"anisotropic_4x"`, `"anisotropic_8x"`, `"anisotropic_16x"`, `"repeat"`, `"clamp"`, `"mirror_repeat"`, `"mirror_clamp"`) |
+| `plyunit._enums.ShaderUniform` (`plyunit.ShaderUniform`) | `raylib.enums.ShaderUniformDataType` atau konstanta `rl.SHADER_UNIFORM_*` (`_enums.py` dihapus) |
+| `Texture2DHandle`, `RenderTextureHandle`, `ShaderHandle`, `FontHandle`, `ImageHandle`, `StreamingTextureHandle` | Handle konkret di `plyunit.handler` / root `plyunit` (`Texture2D`, `RenderTexture`, `Shader`, `Font`, `Image`, `StreamingTexture`) |
+| Pemakaian class `Canvas` atau factory modul `Canvas2D()` berkembalikan port | Concrete class `Canvas2D` (`Canvas2D()`) di `plyunit.rendering.canvas` |
 
-Neutral services/data now include `services/animations.py`,
-`services/assets/schemas.py`, `services/spatial_index.py`, `services/text.py`,
-and `services/shaders.py`. Concrete raylib services live under
-`backends/integrations/raylib`; its `handler.py` defines `Image`, `Texture2D`,
-`RenderTexture`, `Shader`, `Font`, and `StreamingTexture`. Game/core code uses
-handle contracts from `backends.ports.handler`, not those classes' raw fields.
+## Perubahan engine & resource sebelumnya
 
-### Initialization and ownership
+| Pemakaian dihapus | Kontrak saat ini |
+| --- | --- |
+| `plyunit.backends.interfaces` | `plyunit.backends.ports` (kontrak physics/unit) |
+| Package top-level lama `plyunit.assets` / `plyunit.audio` | `plyunit.services.assets`, `plyunit.services.audio`, dst. |
+| Raw native resource atau konstruksi wrapper GPU sebelum init | Handle di `plyunit.handler`; muat/buat aset GPU setelah `init()` di `on_load` |
+| `get_texture_data(id).texture` | `Assets.get_asset(id)` / `Assets[id]`, langsung mengembalikan `Texture2D` |
+| Menganggap `Texture2D.texture_id` sebagai integer GPU | String asset ID logis; `UnifiedBufferBatch.texture_id(handle)` me-resolve numeric batch ID |
+| Memasukkan attachment render-target/font/stream ke `Assets` | Pinjam attachment dan lepas pemiliknya (*owner*), jangan lepas terpisah |
+| `Input(gamepad=...)`, `map(..., buttons=...)`, field pad di `map_axis` | Service terpisah: `Input` (keyboard action map) dan `Gamepad` |
+| Emisi EventBus keyboard implisit | Buat `EventBus` dulu, lalu `Input(emit_to_bus=True)` dan poll eksplisit |
+| `Input.load` / `Input.save` | Serialisasi binding milik aplikasi + `map` / `map_axis` |
+| `build_physics_service` | Aktifkan `PhysicsConfig` lewat `pu.init`, atau instansiasi `Physics` via `plyunit.backends.physics` |
+| `AppConfig.background_color` | Berikan warna clear ke `window.clear_background` di `App.update` |
+| `SceneUnit.render_submit` | Pasang `NodeUnit` dengan `render_submit(renderer, context)` ke `scene.root` |
+| `Renderer.render_rect/circle/line/triangle` dan varian jamaknya | Texture cache `canvas.create_*` + sprite submit, atau antrean custom `Canvas2D` draw |
 
-`plyunit._bootstrap.init` injects adapters and services, then calls
-`app.init(cfg)` before constructing optional physics, ImGui, or audio services.
-`App.init` opens the window, sets up the injected default camera, and calls
-`Renderer.init()` only after a graphics context exists. The renderer
-constructor does not call `ubr.init()`.
+Handle resource raylib `Image`, `Texture2D`, `RenderTexture`, `Shader`, `Font`,
+dan `StreamingTexture` (plus `PixelBuffer` dan `TextureTarget`) berada di
+`plyunit.handler`. Service konkret berada di `plyunit.services.*` (`window.py`,
+`camera2d.py`, `assets/service.py`, `audio/service.py`, `input/`,
+`shaders/service.py`, `text/service.py`, serta `imgui/service.py` yang opsional
+dan lazy). Physics tetap dapat di-switch melalui
+`plyunit.backends.ports.physics.IPhysics` dan `plyunit.backends.physics`
+(`PLYUNIT_PHYSICS`, default `"pymunk"`).
 
-Load GPU assets and bake shapes in `on_load` / `on_ready`, after bootstrap.
-`Assets.store_texture` takes ownership only of standalone root textures;
-resolve the assigned asset ID again afterward. Previously captured asset
-handles become stale after reload, unload, or atlas packing.
-`render_target.texture`, `font.texture`, and `stream.texture` are borrowed
-and must remain with their owning render target, text service, or stream.
-Release owners after queued draws finish and before the window closes.
+### Inisialisasi dan kepemilikan
 
-### Reusable shapes
+`plyunit._bootstrap.init` mengonstruksi `Window`, `Canvas2D()`,
+`UnifiedBufferBatch()`, `Renderer`, `SceneManager`, `Assets`, dan `Animations`,
+lalu memanggil `app.init(cfg)` sebelum membuat service opsional physics, ImGui,
+atau audio. `App.init` membuka window, menyiapkan camera default, dan memanggil
+`Renderer.init()` hanya setelah graphics context tersedia. Konstruktor
+renderer tidak memanggil `ubr.init()`.
 
-Bake once, transfer ownership to `Assets`, then submit the cached handle each
-render frame:
+Muat aset GPU dan bake shape di `on_load` / `on_ready`, setelah bootstrap.
+`Assets.store_texture` mengambil alih kepemilikan hanya untuk root texture
+mandiri; resolve ulang asset ID yang diberikan sesudahnya. Handle aset yang
+disimpan sebelumnya menjadi usang setelah reload, unload, atau atlas packing.
+`render_target.texture`, `font.texture`, dan `stream.texture` bersifat pinjaman
+dan harus tetap bersama render target, text service, atau stream pemiliknya.
+Lepas pemiliknya setelah draw yang mengantre selesai dan sebelum window ditutup.
+
+### Shape yang dapat dipakai ulang
+
+Bake sekali, serahkan kepemilikan ke `Assets`, lalu submit handle hasil cache
+di setiap render frame:
 
 ```python
-# App.on_load, after bootstrap.
+# App.on_load, setelah bootstrap.
 self.assets.store_texture(
     "disc",
     self.canvas.create_circle(radius=12.0, color=(255, 255, 255, 255)),
 )
 
-# App.update, after reset_frame and before flush_all.
+# App.update, setelah reset_frame dan sebelum flush_all.
 self.renderer.render_sprite(
     texture=self.assets["disc"],
     pos=(100.0, 100.0),
@@ -71,8 +90,8 @@ self.renderer.render_sprite(
 )
 ```
 
-For geometry whose outline changes every frame, or a debug overlay, queue a
-Canvas callback instead of baking a new texture each frame:
+Untuk geometri yang bentuknya berubah tiap frame, atau debug overlay, antrekan
+callback `Canvas2D` daripada me-bake texture baru setiap frame:
 
 ```python
 self.renderer.render_custom(
@@ -84,43 +103,43 @@ self.renderer.render_custom(
 )
 ```
 
-The callback draws during flush; it must not submit more renderer work.
-Custom geometry does not participate in native sprite batching.
+Callback tersebut menggambar saat flush; di dalamnya tidak boleh melakukan
+submit renderer tambahan. Geometri custom tidak ikut dalam native sprite batching.
 
-## App flow APIs removed
+## API App flow yang dihapus
 
-| Removed API | Replacement |
+| API dihapus | Pengganti |
 | --- | --- |
-| `App._render_frame()` / engine-owned render pipeline | The user's `update(dt)` hook owns the whole render pipeline |
-| `App.on_render(dt)` | Inline the work into `update(dt)` |
-| `App.render_submit(renderer)` | Inline the submissions into `update(dt)` (after `SceneManager.render`) |
-| `App.on_begin_render` / `App.on_end_render` signals | Removed — render orchestration is user-owned |
-| `App.update(dt)` as a per-substep hook | `App.fixed_update(dt, step)` (per substep) + `App.update(dt)` (per frame) |
-| `App.late_update`, `on_begin_late_update`, `on_end_late_update` | Removed in an earlier pass; stays removed — use `on_after_update` |
-| `Component.late_update()` / `Component.late_updates` | Removed — connect to `App.on_after_update` if a component needs a post-update hook |
-| `NodeUnit.late_update()` / `SceneUnit._dispatch_late_update()` | Removed |
-| `SceneManager.begin_fixed_step` / `end_fixed_step` / `late_update` | `SceneManager.begin_step()` / `end_step()` (engine-owned bookkeeping) |
-| ImGui auto-draw via `on_end_render` | Manual `ImGui.frame(dt)` call inside `update(dt)` |
+| `App._render_frame()` / pipeline render milik engine | Hook `update(dt)` milik user mengendalikan seluruh pipeline render |
+| `App.on_render(dt)` | Pindahkan ke dalam `update(dt)` |
+| `App.render_submit(renderer)` | Pindahkan submit ke `update(dt)` (setelah `SceneManager.render`) |
+| Signal `App.on_begin_render` / `App.on_end_render` | Dihapus — orkestrasi render dikelola user |
+| `App.update(dt)` sebagai hook per substep | `App.fixed_update(dt, step)` (per substep) + `App.update(dt)` (per frame) |
+| `App.late_update`, `on_begin_late_update`, `on_end_late_update` | Tetap dihapus — gunakan `on_after_update` |
+| `Component.late_update()` / `Component.late_updates` | Dihapus — hubungkan ke `App.on_after_update` jika komponen perlu post-update |
+| `NodeUnit.late_update()` / `SceneUnit._dispatch_late_update()` | Dihapus |
+| `SceneManager.begin_fixed_step` / `end_fixed_step` / `late_update` | `SceneManager.begin_step()` / `end_step()` (internal engine) |
+| Auto-draw ImGui lewat `on_end_render` | Panggil `ImGui.frame(dt)` manual di dalam `update(dt)` |
 
-## The new contract
+## Kontrak baru
 
-During the main loop, `App` owns frame timing and fixed-step scheduling,
-not drawing. Initialization still opens the window and configures the injected
-camera and renderer through their ports. Two hooks define user-owned work:
+Selama main loop, `App` mengatur timing frame dan penjadwalan fixed-step, bukan
+penggambaran. Inisialisasi tetap membuka window dan menyiapkan camera serta
+renderer default. Dua hook mendefinisikan kerja milik user:
 
 ```python
 class GameApp(pu.App):
     def on_load(self) -> None:
-        # Bootstrap already injected and set up the default camera.
+        # Bootstrap sudah menyiapkan dan mengatur camera default.
         self.scene_manager.push(MainScene())
 
     def fixed_update(self, dt: float, step: int) -> None:
-        # Deterministic simulation, once per fixed substep.
+        # Simulasi deterministik, sekali per fixed substep.
         self.scene_manager.update(dt)
         self.scene_manager.apply_pending()
 
     def update(self, dt: float) -> None:
-        # Per-frame render pipeline, entirely user-owned.
+        # Pipeline render per-frame, sepenuhnya dikelola user.
         self.camera.update(self.window.unscaled_dt)
         self.renderer.reset_frame()
         self.window.begin_drawing()
@@ -130,16 +149,16 @@ class GameApp(pu.App):
         self.window.end_drawing()
 ```
 
-Frame order inside `App.run()`:
+Urutan frame di dalam `App.run()`:
 
 ```text
 _start_frame()      # window clock + on_start_frame
 step_fixed()        # 0..N substeps (SceneManager.begin_step/end_step + signals)
-update(dt)          # USER HOOK — once per frame
+update(dt)          # USER HOOK — sekali per frame
 _end_frame()        # on_end_frame
 ```
 
-Substep order inside `_fixed_step(dt, step)`:
+Urutan substep di dalam `_fixed_step(dt, step)`:
 
 ```text
 SceneManager.begin_step()
@@ -153,28 +172,29 @@ EventBus.dispatch()
 SceneManager.end_step()
 ```
 
-## Migration notes
+## Catatan migrasi
 
-- **`SceneManager.update`/`apply_pending` are no longer automatic.** If you
-  never call `apply_pending()` inside `fixed_update`, queued scene transitions
-  (`push`/`pop`/`change`) are never applied.
-- **One traversal per substep.** `late_update` dispatch, its signals, and the
-  second tree traversal are gone. `_flush_pending()` and
-  `_clear_spawn_gates()` now run at the end of `SceneUnit._dispatch_update()`.
-- **`on_after_update`** fires once per substep after `fixed_update` returns.
-  Services that need a post-update hook should
-  `app.on_after_update.connect(...)` in `on_attach` and disconnect in
-  `on_destroy` — do not reintroduce per-node lifecycle methods.
-- **Camera ownership:** `Renderer.flush_all(camera=...)` is the single owner
-  of `Camera2D.start_frame()`/`end_frame()`. Never call those manually.
-- **Ordering between services** is controlled either by direct calls inside
-  `fixed_update`/`update` (static, load-bearing dependencies) or by
-  `connect()` order on `on_after_update` (optional, plugin-style systems).
+- **`SceneManager.update`/`apply_pending` tidak lagi otomatis.** Jika Anda
+  tidak memanggil `apply_pending()` di dalam `fixed_update`, transisi scene
+  yang antre (`push`/`pop`/`change`) tidak akan diterapkan.
+- **Satu traversal per substep.** Dispatch `late_update`, sinyalnya, dan
+  traversal tree kedua telah dihapus. `_flush_pending()` dan
+  `_clear_spawn_gates()` kini berjalan di akhir `SceneUnit._dispatch_update()`.
+- **`on_after_update`** dipanggil sekali per substep setelah `fixed_update`
+  selesai. Service yang butuh hook post-update sebaiknya menghubungkan
+  `app.on_after_update.connect(...)` di `on_attach` dan memutusnya di
+  `on_destroy` — jangan menambahkan kembali lifecycle per-node tambahan.
+- **Kepemilikan camera:** `Renderer.flush_all(camera=...)` adalah satu-satunya
+  pemilik `Camera2D.start_frame()`/`end_frame()`. Jangan memanggil keduanya
+  secara manual.
+- **Urutan antar service** dikendalikan lewat pemanggilan langsung di dalam
+  `fixed_update`/`update` atau lewat urutan `connect()` pada `on_after_update`.
 
 ## ImGui
 
-The service no longer wires itself to `App.on_end_render`. Call it manually
-from `update(dt)`, after `flush_all` and before `end_drawing`:
+Service ini tidak lagi menghubungkan dirinya sendiri ke `App.on_end_render`.
+Panggil manual dari `update(dt)`, setelah `flush_all` dan sebelum
+`end_drawing`:
 
 ```python
 def update(self, dt: float) -> None:
@@ -186,7 +206,7 @@ def update(self, dt: float) -> None:
     self.window.end_drawing()
 ```
 
-## Reference
+## Referensi
 
 - [architecture-layers.md](architecture-layers.md)
 - [architecture-hexagonal-audit.md](architecture-hexagonal-audit.md)

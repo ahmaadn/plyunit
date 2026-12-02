@@ -9,14 +9,14 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 import numpy as np
-import pyray as pr
+import raylib as rl
 
 import plyunit as pu
 from benchmarks.report_paths import resolve_report_path, write_text_report
 from plyunit.rendering import Layer
 
 if TYPE_CHECKING:
-    from plyunit.backends.integrations.raylib.handler import Texture2D
+    from plyunit.handler import Texture2D
 
 PROFILE_PASS_RATIO = {
     "strict": 0.95,
@@ -224,7 +224,7 @@ class BunnyBenchmarkScene(pu.SceneUnit):
 
     def on_unload(self) -> None:
         if self._texture is not None:
-            pr.unload_texture(self._texture.raw_texture)
+            rl.UnloadTexture(self._texture.raw_texture)
         self._texture = None
         self._text = None
         # Restore normal garbage collection after measurement.
@@ -305,21 +305,21 @@ class BunnyBenchmarkScene(pu.SceneUnit):
         )
 
     def _create_texture(self) -> None:
-        from plyunit.backends.integrations.raylib.handler import Image, Texture2D
+        from plyunit.handler import Image, Texture2D
 
         image = Image(
-            pr.gen_image_color(
+            rl.GenImageColor(
                 self.config.sprite_size,
                 self.config.sprite_size,
-                pr.Color(235, 235, 235, 255),
+                (235, 235, 235, 255),
             )
         )
         try:
             self._texture = Texture2D.from_raw(
-                pr.load_texture_from_image(image.raw_image)
+                rl.LoadTextureFromImage(image.raw_image)
             )
         finally:
-            pr.unload_image(image.raw_image)
+            rl.UnloadImage(image.raw_image)
 
     def _add_bunnies(self, count: int, *, source: str = "auto") -> int:
         if count <= 0:
@@ -573,7 +573,7 @@ def _resolve_key(name: str) -> int:
     normalized = name.strip().upper()
     key_name = normalized if normalized.startswith("KEY_") else f"KEY_{normalized}"
 
-    key_value = getattr(pr, key_name, None)
+    key_value = getattr(rl, key_name, None)
     if key_value is None:
         raise ValueError(f"Unknown key name: {name}")
     return int(key_value)

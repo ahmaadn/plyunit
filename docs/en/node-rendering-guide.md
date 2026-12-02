@@ -35,9 +35,9 @@ performance. After the runtime optimizations, the fastest patterns are:
 or submit app-level work in `App.update(dt)` before `flush_all`. `NodeUnit.update`
 is fixed-step work, while `App.update` runs once per render frame.
 
-Textures are `Texture2DHandle` objects from Assets or Canvas creation, not
-raw raylib structs. `Canvas2D()` is a factory returning the module-backed
-`ICanvas2D`; annotate Canvas callbacks with the port, not `pu.Canvas`.
+Textures are `Texture2D` objects from `Assets` or `Canvas2D` creation, not
+raw raylib structs. `Canvas2D` is a concrete class (`Canvas2D()`) wrapping
+raylib drawing functions; annotate Canvas callbacks with `pu.Canvas2D`.
 
 - Do not override `draw()` for nodes that only show a sprite; use `SpriteRenderer`.
 - Do not create hundreds of nodes with empty `draw()`; the default `NodeUnit` no longer submits custom draws.
@@ -243,7 +243,7 @@ empty draw. To use `draw()`, enable custom draw or override `draw()` on the
 class.
 
 ```python
-from plyunit.backends.ports.renderer import ICanvas2D
+from plyunit import Canvas2D
 
 
 class HealthBar(pu.NodeUnit):
@@ -253,7 +253,7 @@ class HealthBar(pu.NodeUnit):
         self.enable_custom_draw()
         self.hp_ratio = 1.0
 
-    def draw(self, canvas: ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         canvas.draw_rectangle(
             rect=(20.0, 20.0, 200.0, 16.0),
             color=(40, 40, 40, 255),

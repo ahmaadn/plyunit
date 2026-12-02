@@ -3,7 +3,7 @@
 Immediate-mode UI via **imgui-bundle**, rendered **after** the game pass, still
 inside `begin_drawing` / `end_drawing`.
 
-**Deps:** `uv sync --package plyunit --extra raylib --extra imgui` (workspace; not on PyPI)
+**Deps:** `uv sync --package plyunit --extra imgui` (workspace; not on PyPI)
 **Example:** `uv run --package plyunit plyunit-imgui` · `examples/example_imgui.py`
 
 ## 1. Enable
@@ -26,7 +26,9 @@ app.run()
 ```
 
 Bootstrap constructs `ImGui` → registry retention → context and renderer setup.
-The service implements `plyunit.backends.ports.imgui.ImGuiPort` structurally.
+The optional `ImGui` service lives in `plyunit.services.imgui` and is
+lazy-loaded (importing `plyunit` or `plyunit.services.imgui` does not import
+`imgui_bundle` or `OpenGL` until `ImGui` is accessed).
 
 ## 2. Draw callbacks
 
@@ -121,7 +123,7 @@ Without the gate, UI clicks also trigger game actions.
 
 | Issue | Fix |
 | --- | --- |
-| ImportError imgui | Install the `imgui` + `raylib` extras |
+| ImportError imgui | Install the `imgui` extra |
 | Blank UI | `enabled=True` + `add_draw` in `on_load` + call `frame()` in `update` |
 | UI behind the game | Call `frame()` after `flush_all`, before `end_drawing` |
 | Persisting layout | `no_ini=False` if you want `imgui.ini` |

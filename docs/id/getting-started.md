@@ -11,8 +11,6 @@ plyunit **belum dipublikasikan ke PyPI** — pasang dari repositorinya.
 - **Compiler C** untuk ekstensi native sprite-batching
   (`plyunit._plyunit_batch`): MSVC Build Tools **atau** MinGW-w64
   (`gcc` di `PATH`, mis. [MSYS2](https://www.msys2.org/))
-- Untuk game 2D raylib: extra **raylib** (window + Canvas + Renderer) —
-  sudah termasuk dalam setup di bawah
 
 ## 2. Install
 
@@ -38,10 +36,12 @@ uv run python scripts/verify_install.py
 Extras (sudah tercakup oleh setup root; ditampilkan untuk pemakaian `--package`):
 
 ```bash
-uv sync --package plyunit --extra all   # raylib + physics + imgui + native
+uv sync --package plyunit --extra all   # physics + imgui + native
 ```
 
-Base dependency: `numpy`. Host backends (raylib, pymunk, imgui) **opsional** via extras.
+Dependensi dasar: `numpy` dan `raylib` (window + Canvas + Renderer). Fitur
+opsional (`physics` via `pymunk`, `imgui` via `imgui-bundle`/`PyOpenGL`, serta
+ekstensi `native` C batching) tersedia melalui extras.
 
 ## 3. Membuat proyek baru
 
@@ -53,7 +53,7 @@ uv run python projects/my_project/main.py
 ```
 
 Ini membuat kerangka yang langsung bisa dijalankan — virtual uv workspace
-member yang bergantung pada `plyunit[raylib,native]` (perubahan engine
+member yang bergantung pada `plyunit[native]` (perubahan engine
 langsung terpakai). Semua script Python berada di `scripts/`:
 
 ```
@@ -192,7 +192,7 @@ projects/my_project/
   data/                   # aset
     images/
     maps/
-  pyproject.toml          # virtual workspace member; deps: plyunit[raylib,native]
+  pyproject.toml          # virtual workspace member; deps: plyunit[native]
 ```
 
 Isolated plyunit setup (`./new_project.sh my_project --isolated`) juga
@@ -250,13 +250,13 @@ Lihat [node-rendering-guide.md](node-rendering-guide.md) dan [rendering/index.md
 ## 9. Input cepat (poll)
 
 ```python
-import pyray as pr
+import raylib as rl
 
 
 class GameApp(pu.App):
     def on_load(self) -> None:
         self.input = pu.Input()  # service name "@Input"
-        self.input.map("jump", pr.KEY_SPACE)
+        self.input.map("jump", rl.KEY_SPACE)
         self.scene_manager.push(MainScene())
 
     def fixed_update(self, dt: float, step: int) -> None:
