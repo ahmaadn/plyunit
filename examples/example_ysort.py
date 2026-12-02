@@ -11,7 +11,7 @@ import raylib as rl
 from raylib import defines as rl_defs
 
 import plyunit as pu
-from plyunit import Canvas2D, RenderTexture, TextureFilter
+from plyunit import Canvas2D, RenderTexture
 
 
 class Tree(pu.NodeUnit):
@@ -122,7 +122,7 @@ class Character(pu.NodeUnit):
                     canvas.end_blend_mode()
             finally:
                 canvas.end_texture_mode()
-            canvas.set_texture_filter(target, TextureFilter.LINEAR)
+            canvas.set_texture_filter(target, rl.TEXTURE_FILTER_BILINEAR)
         except BaseException:
             canvas.unload_render_texture(target)
             raise

@@ -36,8 +36,8 @@ perantara, sementara backend physics opsional mengisolasi vendornya di balik
 | Window | Export root `App`, `Window` | Service raylib langsung | `services/window.py` (`Window`) |
 | Camera | Export root `Camera2D` | Service raylib langsung | `services/camera2d.py` (`Camera2D`) |
 | Canvas/rendering | `Renderer`, `DrawScope`, `RenderPass`, `Canvas2D`, `UnifiedBufferBatch` | Raylib langsung + UBR C native | `rendering/canvas.py`, `rendering/ubr.py` |
-| Resource handles | `Image`, `Texture2D`, `RenderTexture`, `Shader`, `Font`, `StreamingTexture` | Dataclass/class raylib langsung | `handler.py` |
-| Assets/images | `Assets`, `ImageProcessor` | Service raylib langsung + skema netral | `services/assets/` |
+| Resource handles & gambar CPU | `Image`, `Texture2D`, `RenderTexture`, `Shader`, `Font`, `StreamingTexture` | Dataclass/class raylib langsung (`Image` memuat operasi piksel CPU) | `handler.py` |
+| Assets | `Assets` | Service raylib langsung + skema aset | `services/assets/` |
 | Text/fonts | `Text`, `ShapedText`, `TemplateText` | Service raylib langsung + data shape | `services/text/` |
 | Shaders | `Shaders`, `Shader`, `ShaderUniform` | Service raylib langsung | `services/shaders/` |
 | Input | `Input`, `Mouse`, `Gamepad`, `Touch` | Service device raylib langsung | `services/input/` |

@@ -11,7 +11,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from plyunit.core.units.unit_registry import UnitRegistry
-from plyunit.services.assets import Assets, ImageProcessor
+from plyunit.services.assets import Assets
 
 
 @pytest.fixture(autouse=True)
@@ -25,7 +25,8 @@ def isolated_registry(monkeypatch: pytest.MonkeyPatch) -> UnitRegistry:
 
 @pytest.fixture
 def native(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
-    module = importlib.import_module("plyunit.services.assets.service")
+    service_mod = importlib.import_module("plyunit.services.assets.service")
+    handler_mod = importlib.import_module("plyunit.handler")
     native = MagicMock()
     native.ffi.addressof.side_effect = lambda x: x
     native.LoadImage.side_effect = lambda path: SimpleNamespace(
@@ -39,13 +40,14 @@ def native(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
         height=image.height,
         format=7,
     )
-    monkeypatch.setattr(module, "rl", native)
+    monkeypatch.setattr(service_mod, "rl", native)
+    monkeypatch.setattr(handler_mod, "rl", native)
     return native
 
 
 @pytest.fixture
 def manager(tmp_path: Path, native: MagicMock) -> Assets:
-    return Assets(tmp_path, image_processor=ImageProcessor())
+    return Assets(tmp_path)
 
 
 def write_config(tmp_path: Path, data: dict, name: str = "sheet.json") -> Path:
@@ -63,7 +65,7 @@ def test_assets_load_spritesheet(
         {
             "id": "sheet",
             "image_path": "image.png",
-            "texture": {"filter": "nearest"},
+            "texture": {"filter": "point"},
             "regions": {"left": [0, 0, 32, 32], "right": [32, 0, 32, 32]},
         },
     )

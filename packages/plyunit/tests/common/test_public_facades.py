@@ -30,7 +30,8 @@ def test_services_and_handles_resolve_to_concrete_modules() -> None:
     from plyunit import handler
     from plyunit.rendering.canvas import Canvas2D
     from plyunit.rendering.ubr import UnifiedBufferBatch
-    from plyunit.services.assets import Assets, ImageProcessor
+    from plyunit.services import assets as assets_facade
+    from plyunit.services.assets import Assets
     from plyunit.services.audio import Audio
     from plyunit.services.camera2d import Camera2D
     from plyunit.services.input import Gamepad, Input, Mouse, Touch
@@ -39,7 +40,8 @@ def test_services_and_handles_resolve_to_concrete_modules() -> None:
     from plyunit.services.window import Window
 
     assert plyunit.Assets is Assets
-    assert plyunit.ImageProcessor is ImageProcessor
+    assert not hasattr(assets_facade, "ImageProcessor")
+    assert "ImageProcessor" not in assets_facade.__all__
     assert plyunit.Audio is Audio
     assert plyunit.Camera2D is Camera2D
     assert plyunit.Canvas2D is Canvas2D
@@ -125,20 +127,27 @@ def test_imgui_facade_preserves_dependency_import_error(
 
 
 def test_shared_exports_resolve_cleanly() -> None:
-    from plyunit._enums import ShaderUniform, TextureFilter, TextureWrap
+    from plyunit._enums import ShaderUniform
     from plyunit.services.animations import Animations
     from plyunit.services.spatial_index import SpatialIndex
 
     assert plyunit.Animations is Animations
     assert plyunit.SpatialIndex is SpatialIndex
     assert plyunit.ShaderUniform is ShaderUniform
-    assert plyunit.TextureFilter is TextureFilter
-    assert plyunit.TextureWrap is TextureWrap
 
 
 @pytest.mark.parametrize(
     "name",
-    ["AssetsLoader", "ShaderLoader", "AudioBackend", "Canvas", "get_assets_loader"],
+    [
+        "AssetsLoader",
+        "ShaderLoader",
+        "AudioBackend",
+        "Canvas",
+        "get_assets_loader",
+        "ImageProcessor",
+        "TextureFilter",
+        "TextureWrap",
+    ],
 )
 def test_removed_api_is_not_reintroduced(name: str) -> None:
     with pytest.raises(AttributeError):

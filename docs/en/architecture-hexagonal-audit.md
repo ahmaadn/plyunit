@@ -36,8 +36,8 @@ while optional physics backends isolate their vendor library behind
 | Window | `App`, `Window` root export | Direct raylib service | `services/window.py` (`Window`) |
 | Camera | `Camera2D` root export | Direct raylib service | `services/camera2d.py` (`Camera2D`) |
 | Canvas/rendering | `Renderer`, `DrawScope`, `RenderPass`, `Canvas2D`, `UnifiedBufferBatch` | Direct raylib + native C UBR | `rendering/canvas.py`, `rendering/ubr.py` |
-| Resource handles | `Image`, `Texture2D`, `RenderTexture`, `Shader`, `Font`, `StreamingTexture` | Direct raylib dataclasses/classes | `handler.py` |
-| Assets/images | `Assets`, `ImageProcessor` | Direct raylib service + neutral schemas | `services/assets/` |
+| Resource handles & CPU images | `Image`, `Texture2D`, `RenderTexture`, `Shader`, `Font`, `StreamingTexture` | Direct raylib dataclasses/classes (`Image` owns CPU pixel operations) | `handler.py` |
+| Assets | `Assets` | Direct raylib service + asset schemas | `services/assets/` |
 | Text/fonts | `Text`, `ShapedText`, `TemplateText` | Direct raylib service + shape data | `services/text/` |
 | Shaders | `Shaders`, `Shader`, `ShaderUniform` | Direct raylib service | `services/shaders/` |
 | Input | `Input`, `Mouse`, `Gamepad`, `Touch` | Direct raylib device services | `services/input/` |

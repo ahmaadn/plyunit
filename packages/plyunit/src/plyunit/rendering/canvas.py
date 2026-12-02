@@ -13,8 +13,8 @@ from collections.abc import Callable, Sequence
 from typing import Any, TypeIs, cast
 
 import raylib as rl
+from raylib.enums import TextureFilter
 
-from plyunit._enums import TextureFilter
 from plyunit.core.types import ColorType, NPatchInfo, RectType, Vec2Type
 from plyunit.handler import Font, Image, RenderTexture, Shader, Texture2D
 from plyunit.utils.text import bstr
@@ -1008,25 +1008,24 @@ def gen_mipmaps(target: RenderTexture | Texture2D) -> None:
 
 def set_texture_filter(
     target: RenderTexture | Texture2D,
-    filter_mode: TextureFilter = TextureFilter.TRILINEAR,
+    filter_mode: TextureFilter | int = TextureFilter.TEXTURE_FILTER_TRILINEAR,
 ) -> None:
-    """Apply a portable sampling mode to a backend-owned texture.
+    """Apply a raylib ``TextureFilter`` mode to a texture or render target.
 
     Args:
         target: Texture or render target whose sampling state changes.
-        filter_mode: Nearest, linear, or trilinear filtering.
+        filter_mode: Raylib ``TextureFilter`` enum or ``TEXTURE_FILTER_*`` int.
 
     Raises:
-        ValueError: If the mode is not a supported ``TextureFilter``.
+        ValueError: If the mode is not a valid raylib ``TextureFilter``.
     """
-    if not isinstance(filter_mode, TextureFilter):
+    if isinstance(filter_mode, bool) or not isinstance(filter_mode, int):
         raise ValueError("filter_mode must be a TextureFilter")
-    filters = {
-        TextureFilter.NEAREST: rl.TEXTURE_FILTER_POINT,
-        TextureFilter.LINEAR: rl.TEXTURE_FILTER_BILINEAR,
-        TextureFilter.TRILINEAR: rl.TEXTURE_FILTER_TRILINEAR,
-    }
-    rl.SetTextureFilter(_raw_texture_of(target), filters[filter_mode])
+    try:
+        mode = TextureFilter(filter_mode)
+    except ValueError:
+        raise ValueError(f"Unknown texture filter: {filter_mode!r}") from None
+    rl.SetTextureFilter(_raw_texture_of(target), int(mode))
 
 
 def _codepoints_buffer(codepoints: Sequence[int]) -> object:

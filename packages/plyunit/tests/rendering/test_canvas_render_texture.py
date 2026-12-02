@@ -4,8 +4,8 @@ from types import SimpleNamespace
 from unittest.mock import Mock
 
 import pytest
+from raylib.enums import TextureFilter
 
-from plyunit._enums import TextureFilter
 from plyunit.handler import RenderTexture, Texture2D
 from plyunit.rendering import canvas
 
@@ -26,6 +26,9 @@ def backend(monkeypatch):
         TEXTURE_FILTER_POINT=0,
         TEXTURE_FILTER_BILINEAR=1,
         TEXTURE_FILTER_TRILINEAR=2,
+        TEXTURE_FILTER_ANISOTROPIC_4X=3,
+        TEXTURE_FILTER_ANISOTROPIC_8X=4,
+        TEXTURE_FILTER_ANISOTROPIC_16X=5,
         WHITE=(255, 255, 255, 255),
     )
     monkeypatch.setattr(canvas, "rl", fake)
@@ -55,13 +58,19 @@ def test_render_target_operations_unwrap_only_inside_adapter(backend):
 @pytest.mark.parametrize(
     ("filter_mode", "expected"),
     [
-        (TextureFilter.NEAREST, 0),
-        (TextureFilter.LINEAR, 1),
-        (TextureFilter.TRILINEAR, 2),
+        (TextureFilter.TEXTURE_FILTER_POINT, 0),
+        (TextureFilter.TEXTURE_FILTER_BILINEAR, 1),
+        (TextureFilter.TEXTURE_FILTER_TRILINEAR, 2),
+        (TextureFilter.TEXTURE_FILTER_ANISOTROPIC_4X, 3),
+        (TextureFilter.TEXTURE_FILTER_ANISOTROPIC_8X, 4),
+        (TextureFilter.TEXTURE_FILTER_ANISOTROPIC_16X, 5),
+        (0, 0),
+        (1, 1),
+        (2, 2),
     ],
 )
 @pytest.mark.parametrize("use_target", [True, False])
-def test_sampling_modes_use_explicit_enum_mapping(
+def test_sampling_modes_use_raylib_enum_or_int(
     backend, filter_mode, expected, use_target
 ):
     fake, raw = backend
@@ -70,10 +79,11 @@ def test_sampling_modes_use_explicit_enum_mapping(
     fake.SetTextureFilter.assert_called_once_with(raw.texture, expected)
 
 
-def test_sampling_does_not_accept_removed_string_modes(backend):
+@pytest.mark.parametrize("bad_mode", ["point", True, False, 99, -1])
+def test_sampling_rejects_invalid_filter_modes(backend, bad_mode):
     fake, raw = backend
-    with pytest.raises((ValueError, TypeError, KeyError)):
-        canvas.set_texture_filter(RenderTexture(raw), "point")
+    with pytest.raises(ValueError):
+        canvas.set_texture_filter(RenderTexture(raw), bad_mode)
     fake.SetTextureFilter.assert_not_called()
 
 
@@ -103,6 +113,7 @@ def character_canvas(monkeypatch):
         RL_ONE_MINUS_SRC_ALPHA=771,
         RL_ONE=1,
         RL_FUNC_ADD=32774,
+        TEXTURE_FILTER_BILINEAR=1,
     )
     monkeypatch.setattr(example, "rl", native)
     monkeypatch.setattr(example, "rl_defs", native)
@@ -130,7 +141,7 @@ def test_ysort_character_bakes_once_and_draws_one_filtered_image(
     )
     drawing.end_blend_mode.assert_called_once_with()
     drawing.end_texture_mode.assert_called_once_with()
-    drawing.set_texture_filter.assert_called_once_with(target, TextureFilter.LINEAR)
+    drawing.set_texture_filter.assert_called_once_with(target, 1)
     native.rlSetBlendFactorsSeparate.assert_called_once_with(
         770, 771, 1, 771, 32774, 32774
     )

@@ -28,10 +28,13 @@ def gpu(monkeypatch: pytest.MonkeyPatch) -> FakeGPU:
 
 
 @pytest.fixture
-def images() -> FakeImages:
-    return FakeImages()
+def images(monkeypatch: pytest.MonkeyPatch) -> FakeImages:
+    fake = FakeImages()
+    module = importlib.import_module("plyunit.handler")
+    monkeypatch.setattr(module, "rl", fake.native_module())
+    return fake
 
 
 @pytest.fixture
 def manager(tmp_path, gpu: FakeGPU, images: FakeImages) -> Assets:
-    return Assets(tmp_path, image_processor=images)
+    return Assets(tmp_path)

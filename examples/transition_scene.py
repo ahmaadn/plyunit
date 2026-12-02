@@ -27,7 +27,7 @@ from functools import partial
 import raylib as rl
 
 import plyunit as pu
-from plyunit import Assets, Canvas2D, Image, ImageProcessor
+from plyunit import Assets, Canvas2D, Image
 
 WINDOW_WIDTH = 800
 WINDOW_HEIGHT = 600
@@ -86,9 +86,7 @@ class LoadJob:
     The main thread reads ``result`` only after ``done`` becomes true.
     """
 
-    def __init__(
-        self, star_count: int = 700, image_processor: ImageProcessor | None = None
-    ) -> None:
+    def __init__(self, star_count: int = 700) -> None:
         self._lock = threading.Lock()
         self._progress = 0.0
         self._status = "Preparing..."
@@ -96,9 +94,6 @@ class LoadJob:
         self._error: BaseException | None = None
         self._cancel = threading.Event()
         self._star_count = star_count
-        if image_processor is None:
-            image_processor = ImageProcessor()
-        self.image_processor: ImageProcessor = image_processor
         self.result: LoadResult | None = None
 
     @property
@@ -179,7 +174,7 @@ class LoadJob:
         """
         for index, (asset_id, image) in enumerate(images):
             if image is not None:
-                self.image_processor.unload_image(image)
+                image.unload()
                 images[index] = (asset_id, None)
 
     def _step_config(self, payload: dict) -> None:
@@ -212,7 +207,7 @@ class LoadJob:
     def _step_assets(self, payload: dict) -> None:
         """Generate CPU image handles without accessing the graphics context.
 
-        A real game can call ``image_processor.load_image(path)`` here instead
+        A real game can call ``Image.load(path)`` here instead
         of generating solid colors. Every partial result remains owned by the
         job until it is published or released.
         """
@@ -229,7 +224,7 @@ class LoadJob:
                 max(0, base[2] - rng.randint(0, 60)),
                 255,
             )
-            image = self.image_processor.gen_image_color(TILE_SIZE, TILE_SIZE, color)
+            image = Image.gen_color(TILE_SIZE, TILE_SIZE, color)
             images.append((f"tile_{index:05d}", image))
             if index % 1000 == 0:
                 self._report(self.progress, f"Decoding assets {index}/{ASSET_COUNT}")

@@ -1,28 +1,4 @@
-from enum import Enum, IntEnum, auto
-from typing import Any
-
-
-class TextureFilter(Enum):
-    TRILINEAR = auto()
-    NEAREST = auto()
-    LINEAR = auto()
-
-    @classmethod
-    def get(cls, key: str, default: Any = None) -> Any:
-        key_upper = str(key).upper()
-        return cls.__members__.get(key_upper, default)
-
-
-class TextureWrap(Enum):
-    CLAMP = auto()
-    REPEAT = auto()
-    MIRROR = auto()
-    MIRROR_REPEAT = auto()
-
-    @classmethod
-    def get(cls, key: str, default: Any = None) -> Any:
-        key_upper = str(key).upper()
-        return cls.__members__.get(key_upper, default)
+from enum import IntEnum
 
 
 class ShaderUniform(IntEnum):

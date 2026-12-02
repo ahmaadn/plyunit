@@ -8,7 +8,8 @@ from unittest.mock import MagicMock, call
 import pytest
 from engine.tilemap._fakes import FakeCanvas, gid_entry, make_texture
 
-from plyunit._enums import TextureFilter
+from raylib.enums import TextureFilter
+
 from plyunit.rendering.canvas import Canvas2D
 from plyunit.rendering.frame_buffer import FrameBuffer
 from plyunit.rendering.renderer import Renderer
@@ -59,7 +60,7 @@ def test_tilemap_uses_canvas_from_one_renderer_query() -> None:
         ("clear", (0, 0, 0, 0)),
         ("draw", texture, (32.0, 16.0, 16.0, 16.0), (0.0, 0.0, 16.0, 16.0)),
         ("end",),
-        ("filter", target, TextureFilter.NEAREST),
+        ("filter", target, TextureFilter.TEXTURE_FILTER_POINT),
     ]
 
     node._bake_chunk_layer("0,0", _chunk(), "1")

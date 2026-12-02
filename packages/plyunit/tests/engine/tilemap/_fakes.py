@@ -6,7 +6,8 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
 from unittest.mock import MagicMock
 
-from plyunit._enums import TextureFilter
+from raylib.enums import TextureFilter
+
 from plyunit.core.types import RectType
 from plyunit.handler import RenderTexture, Texture2D, TextureTarget
 from plyunit.services.assets import Assets
@@ -157,9 +158,11 @@ class FakeCanvas:
     def set_texture_filter(
         self,
         target: TextureTarget | FakeRenderTexture | FakeTexture2D,
-        filter_mode: TextureFilter = TextureFilter.TRILINEAR,
+        filter_mode: TextureFilter | int = TextureFilter.TEXTURE_FILTER_TRILINEAR,
     ) -> None:
-        assert isinstance(filter_mode, TextureFilter)
+        if isinstance(filter_mode, bool) or not isinstance(filter_mode, int):
+            raise AssertionError("filter_mode must be a raylib TextureFilter or int")
+        TextureFilter(filter_mode)
         self.calls.append(("filter", target, filter_mode))
 
 

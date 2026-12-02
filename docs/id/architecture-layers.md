@@ -35,7 +35,7 @@ letak layer `common` / `engine` / `api` lama tidak lagi digunakan.
 Service raylib dan data domain berada langsung di `plyunit/services/`:
 
 - `window.py` (`Window`), `camera2d.py` (`Camera2D`)
-- `assets/` (`schemas.py`, `atlas.py`, `service.py` berisi `Assets`, `ImageProcessor`)
+- `assets/` (`schemas.py`, `atlas.py`, `service.py` berisi `Assets`)
 - `audio/` (`_types.py`, `spatial.py`, `service.py` berisi `Audio`)
 - `input/` (`_types.py`, `action_event.py`, `input.py`, `mouse.py`, `gamepad.py`, `touch.py`)
 - `shaders/` (`uniform.py`, `service.py` berisi `Shaders`)
@@ -43,7 +43,7 @@ Service raylib dan data domain berada langsung di `plyunit/services/`:
 - `animations.py`, `scene_manager.py`, `spatial_index.py`, `timers/`, `tween/`
 - Service opsional lazy: `services/physics/` (`_types.py` + lazy loader ke `backends.physics`) dan `services/imgui/` (lazy loader ke `services/imgui/service.py`)
 
-Resource handle raylib konkret — `Image`, `Texture2D`, `RenderTexture`, `Shader`,
+Resource handle raylib konkret — `Image` (termasuk operasi CPU loading, transform, filter, dan alpha), `Texture2D`, `RenderTexture`, `Shader`,
 `Font`, dan `StreamingTexture` (plus alias `PixelBuffer` dan `TextureTarget`) —
 berada di `plyunit/handler.py` dan di-reexport secara lazy dari `plyunit`.
 

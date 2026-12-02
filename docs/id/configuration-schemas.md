@@ -120,7 +120,7 @@ hero_texture = self.assets["hero"]
   "type": "image",
   "image_path": "characters/hero.png",
   "texture": {
-    "filter": "nearest",
+    "filter": "point",
     "wrap": "clamp",
     "mipmap": false,
     "srgb": true,
@@ -143,8 +143,8 @@ Texture fields:
 
 | Field | Values | Default |
 | --- | --- | --- |
-| `filter` | `"nearest"`, `"linear"`, `"trilinear"` | `"nearest"` |
-| `wrap` | `"repeat"`, `"clamp"`, `"mirror"`, `"mirror_repeat"` | `"clamp"` |
+| `filter` | `"point"`, `"bilinear"`, `"trilinear"`, `"anisotropic_4x"`, `"anisotropic_8x"`, `"anisotropic_16x"` | `"point"` |
+| `wrap` | `"repeat"`, `"clamp"`, `"mirror_repeat"`, `"mirror_clamp"` | `"clamp"` |
 | `mipmap` | boolean | `false` |
 | `srgb` | boolean | `true`; parsed/stored but currently ignored by raylib |
 | `premultiply_alpha` | boolean | `false` |
@@ -176,7 +176,7 @@ Baik region berupa array ringkas maupun region berupa objek dapat diterima:
   "type": "spritesheet",
   "image_path": "characters/hero.png",
   "texture": {
-    "filter": "nearest",
+    "filter": "point",
     "wrap": "clamp",
     "mipmap": false,
     "premultiply_alpha": false

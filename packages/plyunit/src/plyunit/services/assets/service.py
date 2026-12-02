@@ -1,4 +1,4 @@
-"""Raylib implementation of texture assets and CPU image processing."""
+"""Raylib implementation of texture assets and atlas management."""
 
 from __future__ import annotations
 
@@ -8,22 +8,20 @@ from collections.abc import Mapping, Sequence
 from dataclasses import replace
 from pathlib import Path
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any
 
 import raylib as rl
 
 from plyunit._constants import DEFAULT_IMAGE_EXTENSIONS
-from plyunit._enums import TextureFilter, TextureWrap
 from plyunit.core.types import ColorType, PosType, RectType, Vec2Type
 from plyunit.core.units import ServiceUnit
 from plyunit.handler import Image, Texture2D
 from plyunit.rendering.enum import Layer
 from plyunit.services.assets.atlas import pack_shelf
-from plyunit.services.assets.schemas import TextureProperty
+from plyunit.services.assets.schemas import TextureProperty, _coerce_enum_int
 from plyunit.utils.io import read_json
 from plyunit.utils.paths import resolve_config_resource, resolve_inside
 from plyunit.utils.rects import full_rect, iter_region_rects, shift_rect
-from plyunit.utils.text import bstr
 
 if TYPE_CHECKING:
     from plyunit.services.assets.atlas import AtlasPage, AtlasPlacement
@@ -32,11 +30,11 @@ if TYPE_CHECKING:
         SpriteSheetConfig,
     )
 
-type ResizeMode = Literal["bilinear", "nn", "canvas"]
-
-__all__ = ("Assets", "ImageProcessor", "ResizeMode")
+__all__ = ("Assets",)
 
 logger = logging.getLogger(__name__)
+
+TRANSPARENT: ColorType = (0, 0, 0, 0)
 
 
 def _ptr(value: Any) -> Any:
@@ -45,214 +43,6 @@ def _ptr(value: Any) -> Any:
         return rl.ffi.addressof(value)
     except (AttributeError, TypeError):
         return value
-
-
-def _tuple2color(
-    value: ColorType | None, default: ColorType = (0, 0, 0, 0)
-) -> ColorType:
-    """Return an RGBA tuple accepted by raylib (``None`` -> ``default``)."""
-    return value if value is not None else default
-
-
-def _create_rect(value: RectType) -> RectType:
-    """Return a rectangle tuple ``(x, y, w, h)`` accepted by raylib."""
-    return value
-
-
-FILTER_MODE_MAP: Mapping[TextureFilter, int] = {
-    TextureFilter.NEAREST: rl.TEXTURE_FILTER_POINT,
-    TextureFilter.LINEAR: rl.TEXTURE_FILTER_BILINEAR,
-    TextureFilter.TRILINEAR: rl.TEXTURE_FILTER_TRILINEAR,
-}
-
-WRAP_MODE_MAP: Mapping[TextureWrap, int] = {
-    TextureWrap.CLAMP: rl.TEXTURE_WRAP_CLAMP,
-    TextureWrap.MIRROR: rl.TEXTURE_WRAP_MIRROR_CLAMP,
-    TextureWrap.REPEAT: rl.TEXTURE_WRAP_REPEAT,
-    TextureWrap.MIRROR_REPEAT: rl.TEXTURE_WRAP_MIRROR_REPEAT,
-}
-
-
-TRANSPARENT: ColorType = (0, 0, 0, 0)
-ROTATE_CW_DEG = 90
-ROTATE_CCW_DEGS = (-90, 270)
-
-
-class ImageProcessor:
-    """Stateless raylib CPU image processor."""
-
-    def load_image(self, path: str | Path) -> Image:
-        """Decode an image file."""
-        return Image(rl.LoadImage(bstr(str(path))))
-
-    def load_image_from_memory(self, data: bytes, file_type: str) -> Image:
-        """Decode an encoded image held in memory (``file_type`` like ``".png"``)."""
-        # pyrefly: ignore[bad-argument-type]
-        return Image(rl.LoadImageFromMemory(bstr(file_type), data, len(data)))
-
-    def load_image_from_texture(self, texture: Texture2D) -> Image:
-        """Read the whole GPU texture back into a CPU image (needs a window)."""
-        return Image(rl.LoadImageFromTexture(texture.raw_texture))
-
-    def gen_image_color(
-        self, width: int, height: int, color: ColorType = TRANSPARENT
-    ) -> Image:
-        """Create a ``width x height`` image filled with a solid color."""
-        if width <= 0 or height <= 0:
-            raise ValueError(f"Image dimensions must be positive: {width}x{height}")
-        return Image(rl.GenImageColor(int(width), int(height), _tuple2color(color)))
-
-    def copy_image(self, image: Image) -> Image:
-        """Return an independent copy of ``image``."""
-        return Image(rl.ImageCopy(image.raw_image))
-
-    def unload_image(self, image: Image | None) -> None:
-        """Release an image (no-op for ``None``)."""
-        if image is not None:
-            rl.UnloadImage(image.raw_image)
-
-    def is_image_valid(self, image: Image) -> bool:
-        """Return ``True`` if the image holds usable pixels."""
-        return bool(rl.IsImageValid(image.raw_image))
-
-    def get_color(self, image: Image, x: int, y: int) -> ColorType:
-        """Return the RGBA color at pixel ``(x, y)``."""
-        c = rl.GetImageColor(image.raw_image, int(x), int(y))
-        return int(c.r), int(c.g), int(c.b), int(c.a)
-
-    def get_alpha_border(self, image: Image, threshold: float) -> RectType:
-        """Return the bounding box of pixels with alpha >= ``threshold``."""
-        r = rl.GetImageAlphaBorder(image.raw_image, float(threshold))
-        return float(r.x), float(r.y), float(r.width), float(r.height)
-
-    def blit(self, dst: Image, src: Image, pos: tuple[int, int]) -> None:
-        """Blit ``src`` onto ``dst`` at ``pos`` without scaling."""
-        source = src.raw_image
-        rl.ImageDrawImageRec(
-            _ptr(dst.raw_image),
-            source,
-            (0, 0, source.width, source.height),
-            pos,
-            rl.WHITE,
-        )
-
-    def transform(
-        self,
-        image: Image,
-        *,
-        crop_rect: RectType | None = None,
-        resize: tuple[int, int] | None = None,
-        resize_mode: ResizeMode = "bilinear",
-        canvas_offset: tuple[int, int] = (0, 0),
-        canvas_fill: ColorType | None = None,
-        flip_h: bool = False,
-        flip_v: bool = False,
-        rotate_deg: int = 0,
-        to_pot: bool = False,
-    ) -> None:
-        """Apply geometric transforms in the documented order."""
-        raw = image.raw_image
-        raw_ptr = _ptr(raw)
-        if crop_rect is not None:
-            rl.ImageCrop(raw_ptr, _create_rect(crop_rect))
-        if resize is not None:
-            self._resize(raw_ptr, resize, resize_mode, canvas_offset, canvas_fill)
-        if flip_h:
-            rl.ImageFlipHorizontal(raw_ptr)
-        if flip_v:
-            rl.ImageFlipVertical(raw_ptr)
-        if rotate_deg != 0:
-            self._rotate(raw_ptr, rotate_deg)
-        if to_pot:
-            rl.ImageToPOT(raw_ptr, _tuple2color(canvas_fill))
-
-    def apply_filters(
-        self,
-        image: Image,
-        *,
-        replace_color: tuple[ColorType, ColorType] | None = None,
-        tint: ColorType | None = None,
-        brightness: int = 0,
-        contrast: int = 0,
-        invert: bool = False,
-        grayscale: bool = False,
-        blur: int = 0,
-    ) -> None:
-        """Apply color adjustments in the documented order."""
-        raw_ptr = _ptr(image.raw_image)
-        if replace_color is not None:
-            old, new = replace_color
-            rl.ImageColorReplace(raw_ptr, _tuple2color(old), _tuple2color(new))
-        if tint is not None:
-            rl.ImageColorTint(raw_ptr, _tuple2color(tint))
-        if invert:
-            rl.ImageColorInvert(raw_ptr)
-        if brightness != 0:
-            rl.ImageColorBrightness(raw_ptr, brightness)
-        if contrast != 0:
-            rl.ImageColorContrast(raw_ptr, contrast)
-        if grayscale:
-            rl.ImageColorGrayscale(raw_ptr)
-        if blur > 0:
-            rl.ImageBlurGaussian(raw_ptr, blur)
-
-    def apply_alpha(
-        self,
-        image: Image,
-        *,
-        premultiply: bool = False,
-        clear_threshold: float | None = None,
-        clear_color: ColorType | None = None,
-        crop_threshold: float | None = None,
-        mask_image: Image | None = None,
-    ) -> None:
-        """Apply alpha-channel operations in the documented order."""
-        raw_ptr = _ptr(image.raw_image)
-        if premultiply:
-            rl.ImageAlphaPremultiply(raw_ptr)
-        if clear_threshold is not None:
-            rl.ImageAlphaClear(
-                raw_ptr, _tuple2color(clear_color), float(clear_threshold)
-            )
-        if crop_threshold is not None:
-            rl.ImageAlphaCrop(raw_ptr, float(crop_threshold))
-        if mask_image is not None:
-            rl.ImageAlphaMask(raw_ptr, mask_image.raw_image)
-
-    @staticmethod
-    def _resize(
-        raw_ptr: Any,
-        size: tuple[int, int],
-        mode: ResizeMode,
-        canvas_offset: tuple[int, int],
-        canvas_fill: ColorType | None,
-    ) -> None:
-        """Resize ``raw_ptr`` according to ``mode``."""
-        width, height = size
-        if width <= 0 or height <= 0:
-            raise ValueError(f"Image dimensions must be positive: {width}x{height}")
-        if mode not in {"bilinear", "nn", "canvas"}:
-            raise ValueError(f"Unknown image resize mode: {mode!r}")
-        if mode == "nn":
-            rl.ImageResizeNN(raw_ptr, width, height)
-        elif mode == "canvas":
-            offset_x, offset_y = canvas_offset
-            rl.ImageResizeCanvas(
-                raw_ptr, width, height, offset_x, offset_y, _tuple2color(canvas_fill)
-            )
-        else:
-            rl.ImageResize(raw_ptr, width, height)
-
-    @staticmethod
-    def _rotate(raw_ptr: Any, degrees: int) -> None:
-        """Rotate; quarter turns use the lossless raylib routines."""
-        degrees %= 360
-        if degrees == ROTATE_CW_DEG:
-            rl.ImageRotateCW(raw_ptr)
-        elif degrees in ROTATE_CCW_DEGS:
-            rl.ImageRotateCCW(raw_ptr)
-        elif degrees != 0:
-            rl.ImageRotate(raw_ptr, degrees)
 
 
 class Assets(ServiceUnit):
@@ -268,14 +58,12 @@ class Assets(ServiceUnit):
             (so they are not re-packed).
         _base: Absolute, symlink-free base directory for all asset paths.
         _texture_default: Default parameters for assets that give none.
-        _images: The :class:`ImageProcessor` used for all CPU-side images.
     """
 
     def __init__(
         self,
         asset_base_path: Path = Path("./"),
         *,
-        image_processor: ImageProcessor | None = None,
         texture_default: TextureProperty | None = None,
     ) -> None:
         """Initialize the asset manager.
@@ -283,7 +71,6 @@ class Assets(ServiceUnit):
         Args:
             asset_base_path: Base path (relative or absolute) of the asset
                 folder; resolved to an absolute path immediately.
-            image_processor: CPU image port; ``None`` uses the raylib adapter.
             texture_default: Default texture parameters; ``None`` uses
                 ``TextureProperty()``.
         """
@@ -299,9 +86,6 @@ class Assets(ServiceUnit):
         self._base: Path = Path(asset_base_path).resolve()
 
         self._texture_default = replace(texture_default or TextureProperty())
-        self._images: ImageProcessor = (
-            image_processor if image_processor is not None else ImageProcessor()
-        )
 
     @property
     def asset_base_path(self) -> Path:
@@ -511,17 +295,17 @@ class Assets(ServiceUnit):
     @staticmethod
     def _check_texture_params(prop: TextureProperty) -> None:
         """Raise ``ValueError`` if the filter or wrap mode of ``prop`` is unknown."""
-        if prop.filter not in FILTER_MODE_MAP:
-            raise ValueError(f"Unknown texture filter: {prop.filter!r}")
-        if prop.wrap not in WRAP_MODE_MAP:
-            raise ValueError(f"Unknown texture wrap: {prop.wrap!r}")
+        from raylib.enums import TextureFilter, TextureWrap
+
+        _coerce_enum_int(prop.filter, TextureFilter, "texture filter")
+        _coerce_enum_int(prop.wrap, TextureWrap, "texture wrap")
 
     @classmethod
     def _apply_texture_params(cls, raw_texture: Any, prop: TextureProperty) -> None:
         """Apply filter and wrap mode of ``prop`` to a raw texture."""
         cls._check_texture_params(prop)
-        rl.SetTextureFilter(raw_texture, FILTER_MODE_MAP[prop.filter])
-        rl.SetTextureWrap(raw_texture, WRAP_MODE_MAP[prop.wrap])
+        rl.SetTextureFilter(raw_texture, int(prop.filter))
+        rl.SetTextureWrap(raw_texture, int(prop.wrap))
 
     def _upload(self, image: Image, asset_id: str, prop: TextureProperty) -> Texture2D:
         """Upload ``image`` to the GPU as a root handle named ``asset_id``."""
@@ -548,9 +332,9 @@ class Assets(ServiceUnit):
 
     def _prepare_image(self, image: Image, prop: TextureProperty) -> None:
         """Replace the color key with transparency, then optionally premultiply."""
-        self._images.apply_filters(image, replace_color=(prop.color_key, TRANSPARENT))
+        image.apply_filters(replace_color=(prop.color_key, TRANSPARENT))
         if prop.premultiply_alpha:
-            self._images.apply_alpha(image, premultiply=True)
+            image.apply_alpha(premultiply=True)
 
     def _texture_from_owned_image(
         self,
@@ -567,13 +351,13 @@ class Assets(ServiceUnit):
             ValueError: If ``image`` could not be decoded.
         """
         try:
-            if not self._images.is_image_valid(image):
+            if not image.is_valid():
                 raise ValueError(f"Gagal decode gambar '{source}'")
             self._validate_region_bounds(regions, image.width, image.height)
             self._prepare_image(image, prop)
             return self._upload(image, asset_id, prop)
         finally:
-            self._images.unload_image(image)
+            image.unload()
 
     def _texture_from_file(
         self,
@@ -584,7 +368,7 @@ class Assets(ServiceUnit):
         regions: Sequence[tuple[str, RectType]] = (),
     ) -> Texture2D:
         """Decode an image file into a root texture handle using ``prop``."""
-        image = self._images.load_image(path)
+        image = Image.load(path)
         return self._texture_from_owned_image(
             image, asset_id, prop, source=path.name, regions=regions
         )
@@ -894,7 +678,7 @@ class Assets(ServiceUnit):
             raise ValueError(f"Image data for asset '{asset_id}' is empty")
 
         suffix = file_type if file_type.startswith(".") else f".{file_type}"
-        image = self._images.load_image_from_memory(data, suffix.lower())
+        image = Image.from_memory(data, suffix.lower())
         handle = self._texture_from_owned_image(
             image,
             asset_id,
@@ -915,7 +699,7 @@ class Assets(ServiceUnit):
         """Upload a CPU image as a GPU texture asset.
 
         The pixels are uploaded as-is: ``color_key`` and ``premultiply_alpha``
-        are NOT applied (edit the image with the image processor first).
+        are NOT applied (edit the image with ``Image`` methods first).
         Filter, wrap and mipmap settings are applied. Must run on the main
         thread, which makes this the upload step of staged loading.
 
@@ -930,12 +714,12 @@ class Assets(ServiceUnit):
             ValueError: If the image is not valid.
         """
         try:
-            if not self._images.is_image_valid(image):
+            if not image.is_valid():
                 raise ValueError(f"Gambar untuk aset '{asset_id}' tidak valid")
             handle = self._upload(image, asset_id, texture or self._texture_default)
         finally:
             if take_ownership:
-                self._images.unload_image(image)
+                image.unload()
 
         self._put(handle)
         logger.info(f"Aset '{asset_id}' berhasil dimuat dari image")
@@ -950,27 +734,26 @@ class Assets(ServiceUnit):
         """
         if width <= 0 or height <= 0:
             raise ValueError(f"Ukuran harus > 0, dapat: {width}x{height}")
-        image = self._images.gen_image_color(width, height, color)
+        image = Image.gen_color(width, height, color)
         self.load_from_image(asset_id, image, take_ownership=True)
 
     def copy_image(self, asset_id: str) -> Image:
         """Read an asset (its region only) back into a new CPU image.
 
-        The caller owns the result and must release it with the image
-        processor's ``unload_image``.
+        The caller owns the result and must release it with ``image.unload()``.
 
         Raises:
             KeyError: If the asset is unknown.
         """
         handle = self.get_asset(asset_id)
-        image = self._images.load_image_from_texture(handle)
+        image = Image.from_texture(handle)
         try:
-            if not self._images.is_image_valid(image):
+            if not image.is_valid():
                 raise ValueError(f"Failed to read image for asset '{asset_id}'")
             if handle.source_rect != full_rect(handle.width, handle.height):
-                self._images.transform(image, crop_rect=handle.source_rect)
+                image.transform(crop_rect=handle.source_rect)
         except BaseException:
-            self._images.unload_image(image)
+            image.unload()
             raise
         return image
 
@@ -984,7 +767,7 @@ class Assets(ServiceUnit):
             ValueError: If the image size or pixel format does not match.
         """
         handle = self.get_asset(asset_id)
-        if not self._images.is_image_valid(image):
+        if not image.is_valid():
             raise ValueError(f"Image for asset '{asset_id}' is invalid")
         x, y, w, h = handle.source_rect
         if (image.width, image.height) != (int(w), int(h)):
@@ -1144,27 +927,27 @@ class Assets(ServiceUnit):
         """
         prop = replace(self._texture_default, mipmap=False)
         self._check_texture_params(prop)
-        image = self._images.gen_image_color(page.width, page.height, TRANSPARENT)
+        image = Image.gen_color(page.width, page.height, TRANSPARENT)
         try:
-            if not self._images.is_image_valid(image):
+            if not image.is_valid():
                 raise ValueError(f"Failed to create atlas page '{page_id}'")
             for root_id, placement in entries:
                 self._blit_texture(image, self._textures[root_id], placement)
             return self._upload(image, page_id, prop)
         finally:
-            self._images.unload_image(image)
+            image.unload()
 
     def _blit_texture(
         self, dst_image: Image, handle: Texture2D, placement: AtlasPlacement
     ) -> None:
         """Copy a GPU texture's pixels onto ``dst_image`` at ``placement``."""
-        source = self._images.load_image_from_texture(handle)
+        source = Image.from_texture(handle)
         try:
-            if not self._images.is_image_valid(source):
+            if not source.is_valid():
                 raise ValueError(f"Failed to read texture '{handle.texture_id}'")
-            self._images.blit(dst_image, source, (placement.x, placement.y))
+            dst_image.blit(source, (placement.x, placement.y))
         finally:
-            self._images.unload_image(source)
+            source.unload()
 
     def _repoint_to_atlas(
         self,

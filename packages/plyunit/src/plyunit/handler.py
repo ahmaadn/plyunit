@@ -4,22 +4,29 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass, field, replace
-from typing import TYPE_CHECKING
+from pathlib import Path
+from typing import TYPE_CHECKING, Any, Literal
 
 import raylib as rl
 
+from plyunit.utils.text import bstr
+
 if TYPE_CHECKING:
-    from plyunit.core.types import RectType, TextureID
+    from plyunit.core.types import ColorType, RectType, TextureID
     from plyunit.services.assets.schemas import TextureProperty
 
 type PixelBuffer = bytes | bytearray | memoryview
 """Raw pixel memory accepted by streaming uploads."""
+
+type ResizeMode = Literal["bilinear", "nn", "canvas"]
+"""CPU image resize algorithm."""
 
 __all__ = (
     "Font",
     "Image",
     "PixelBuffer",
     "RenderTexture",
+    "ResizeMode",
     "Shader",
     "StreamingTexture",
     "Texture2D",
@@ -27,6 +34,25 @@ __all__ = (
 )
 
 logger = logging.getLogger(__name__)
+
+_TRANSPARENT: ColorType = (0, 0, 0, 0)
+_ROTATE_CW_DEG = 90
+_ROTATE_CCW_DEGS = (-90, 270)
+
+
+def _ptr(value: Any) -> Any:
+    """Return a CFFI pointer to a raylib struct when given a by-value cdata."""
+    try:
+        return rl.ffi.addressof(value)
+    except (AttributeError, TypeError):
+        return value
+
+
+def _tuple2color(
+    value: ColorType | None, default: ColorType = _TRANSPARENT
+) -> ColorType:
+    """Return an RGBA tuple accepted by raylib (``None`` -> ``default``)."""
+    return value if value is not None else default
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -38,6 +64,31 @@ class Image:
     """
 
     raw_image: rl.Image
+
+    @classmethod
+    def load(cls, path: str | Path) -> Image:
+        """Decode an image file."""
+        return cls(rl.LoadImage(bstr(str(path))))
+
+    @classmethod
+    def from_memory(cls, data: bytes, file_type: str) -> Image:
+        """Decode an encoded image held in memory (``file_type`` like ``".png"``)."""
+        # pyrefly: ignore[bad-argument-type]
+        return cls(rl.LoadImageFromMemory(bstr(file_type), data, len(data)))
+
+    @classmethod
+    def from_texture(cls, texture: Texture2D) -> Image:
+        """Read the whole GPU texture back into a CPU image (needs a window)."""
+        return cls(rl.LoadImageFromTexture(texture.raw_texture))
+
+    @classmethod
+    def gen_color(
+        cls, width: int, height: int, color: ColorType = _TRANSPARENT
+    ) -> Image:
+        """Create a ``width x height`` image filled with a solid color."""
+        if width <= 0 or height <= 0:
+            raise ValueError(f"Image dimensions must be positive: {width}x{height}")
+        return cls(rl.GenImageColor(int(width), int(height), _tuple2color(color)))
 
     @property
     def width(self) -> int:
@@ -53,6 +104,153 @@ class Image:
     def format_id(self) -> int:
         """Raylib ``PixelFormat`` of the image."""
         return self.raw_image.format
+
+    def copy(self) -> Image:
+        """Return an independent copy of this image."""
+        return Image(rl.ImageCopy(self.raw_image))
+
+    def unload(self) -> None:
+        """Release this CPU image."""
+        rl.UnloadImage(self.raw_image)
+
+    def is_valid(self) -> bool:
+        """Return ``True`` if the image holds usable pixels."""
+        return bool(rl.IsImageValid(self.raw_image))
+
+    def get_color(self, x: int, y: int) -> ColorType:
+        """Return the RGBA color at pixel ``(x, y)``."""
+        c = rl.GetImageColor(self.raw_image, int(x), int(y))
+        return int(c.r), int(c.g), int(c.b), int(c.a)
+
+    def get_alpha_border(self, threshold: float) -> RectType:
+        """Return the bounding box of pixels with alpha >= ``threshold``."""
+        r = rl.GetImageAlphaBorder(self.raw_image, float(threshold))
+        return float(r.x), float(r.y), float(r.width), float(r.height)
+
+    def blit(self, src: Image, pos: tuple[int, int]) -> None:
+        """Blit ``src`` onto this image at ``pos`` without scaling."""
+        source = src.raw_image
+        rl.ImageDrawImageRec(
+            _ptr(self.raw_image),
+            source,
+            (0, 0, source.width, source.height),
+            pos,
+            rl.WHITE,
+        )
+
+    def transform(
+        self,
+        *,
+        crop_rect: RectType | None = None,
+        resize: tuple[int, int] | None = None,
+        resize_mode: ResizeMode = "bilinear",
+        canvas_offset: tuple[int, int] = (0, 0),
+        canvas_fill: ColorType | None = None,
+        flip_h: bool = False,
+        flip_v: bool = False,
+        rotate_deg: int = 0,
+        to_pot: bool = False,
+    ) -> None:
+        """Apply geometric transforms in the documented order."""
+        raw_ptr = _ptr(self.raw_image)
+        if crop_rect is not None:
+            rl.ImageCrop(raw_ptr, crop_rect)
+        if resize is not None:
+            self._resize(raw_ptr, resize, resize_mode, canvas_offset, canvas_fill)
+        if flip_h:
+            rl.ImageFlipHorizontal(raw_ptr)
+        if flip_v:
+            rl.ImageFlipVertical(raw_ptr)
+        if rotate_deg != 0:
+            self._rotate(raw_ptr, rotate_deg)
+        if to_pot:
+            rl.ImageToPOT(raw_ptr, _tuple2color(canvas_fill))
+
+    def apply_filters(
+        self,
+        *,
+        replace_color: tuple[ColorType, ColorType] | None = None,
+        tint: ColorType | None = None,
+        brightness: int = 0,
+        contrast: int = 0,
+        invert: bool = False,
+        grayscale: bool = False,
+        blur: int = 0,
+    ) -> None:
+        """Apply color adjustments in the documented order."""
+        raw_ptr = _ptr(self.raw_image)
+        if replace_color is not None:
+            old, new = replace_color
+            rl.ImageColorReplace(raw_ptr, _tuple2color(old), _tuple2color(new))
+        if tint is not None:
+            rl.ImageColorTint(raw_ptr, _tuple2color(tint))
+        if invert:
+            rl.ImageColorInvert(raw_ptr)
+        if brightness != 0:
+            rl.ImageColorBrightness(raw_ptr, brightness)
+        if contrast != 0:
+            rl.ImageColorContrast(raw_ptr, contrast)
+        if grayscale:
+            rl.ImageColorGrayscale(raw_ptr)
+        if blur > 0:
+            rl.ImageBlurGaussian(raw_ptr, blur)
+
+    def apply_alpha(
+        self,
+        *,
+        premultiply: bool = False,
+        clear_threshold: float | None = None,
+        clear_color: ColorType | None = None,
+        crop_threshold: float | None = None,
+        mask_image: Image | None = None,
+    ) -> None:
+        """Apply alpha-channel operations in the documented order."""
+        raw_ptr = _ptr(self.raw_image)
+        if premultiply:
+            rl.ImageAlphaPremultiply(raw_ptr)
+        if clear_threshold is not None:
+            rl.ImageAlphaClear(
+                raw_ptr, _tuple2color(clear_color), float(clear_threshold)
+            )
+        if crop_threshold is not None:
+            rl.ImageAlphaCrop(raw_ptr, float(crop_threshold))
+        if mask_image is not None:
+            rl.ImageAlphaMask(raw_ptr, mask_image.raw_image)
+
+    @staticmethod
+    def _resize(
+        raw_ptr: Any,
+        size: tuple[int, int],
+        mode: ResizeMode,
+        canvas_offset: tuple[int, int],
+        canvas_fill: ColorType | None,
+    ) -> None:
+        """Resize ``raw_ptr`` according to ``mode``."""
+        width, height = size
+        if width <= 0 or height <= 0:
+            raise ValueError(f"Image dimensions must be positive: {width}x{height}")
+        if mode not in {"bilinear", "nn", "canvas"}:
+            raise ValueError(f"Unknown image resize mode: {mode!r}")
+        if mode == "nn":
+            rl.ImageResizeNN(raw_ptr, width, height)
+        elif mode == "canvas":
+            offset_x, offset_y = canvas_offset
+            rl.ImageResizeCanvas(
+                raw_ptr, width, height, offset_x, offset_y, _tuple2color(canvas_fill)
+            )
+        else:
+            rl.ImageResize(raw_ptr, width, height)
+
+    @staticmethod
+    def _rotate(raw_ptr: Any, degrees: int) -> None:
+        """Rotate; quarter turns use the lossless raylib routines."""
+        degrees %= 360
+        if degrees == _ROTATE_CW_DEG:
+            rl.ImageRotateCW(raw_ptr)
+        elif degrees in _ROTATE_CCW_DEGS:
+            rl.ImageRotateCCW(raw_ptr)
+        elif degrees != 0:
+            rl.ImageRotate(raw_ptr, degrees)
 
 
 @dataclass(frozen=True, slots=True, eq=False)

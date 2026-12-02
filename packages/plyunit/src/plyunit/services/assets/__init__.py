@@ -1,4 +1,4 @@
-"""Texture configuration, atlas packing, CPU image processing, and Assets service."""
+"""Texture configuration, atlas packing, and Assets service."""
 
 from __future__ import annotations
 
@@ -9,15 +9,14 @@ from plyunit._lazy import create_lazy_loader
 from .schemas import ImageConfig, SpriteSheetConfig, TextureConfig, TextureProperty
 
 if TYPE_CHECKING:
-    from plyunit.handler import Image
+    from plyunit.handler import Image, ResizeMode
 
-    from .service import Assets, ImageProcessor, ResizeMode
+    from .service import Assets
 
 __all__ = (
     "Assets",
     "Image",
     "ImageConfig",
-    "ImageProcessor",
     "ResizeMode",
     "SpriteSheetConfig",
     "TextureConfig",
@@ -29,8 +28,7 @@ __getattr__, __dir__ = create_lazy_loader(
     lazy_modules={
         "Assets": "plyunit.services.assets.service",
         "Image": "plyunit.handler",
-        "ImageProcessor": "plyunit.services.assets.service",
-        "ResizeMode": "plyunit.services.assets.service",
+        "ResizeMode": "plyunit.handler",
     },
     global_dict=globals(),
     all_exports=__all__,

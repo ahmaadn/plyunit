@@ -19,7 +19,8 @@ from math import ceil
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from plyunit._enums import TextureFilter
+from raylib.enums import TextureFilter
+
 from plyunit.core.units.node_unit import NodeUnit
 from plyunit.events.signal import Signal
 from plyunit.tilemap.map_data import LayerMeta, ObjectData
@@ -889,8 +890,8 @@ class TileMapNode(NodeUnit):
                 self._draw_layer_to_texture(gid_array, canvas)
             finally:
                 canvas.end_texture_mode()
-            # Nearest filtering keeps pixel tiles sharp while panning.
-            canvas.set_texture_filter(rt, TextureFilter.NEAREST)
+            # Point filtering keeps pixel tiles sharp while panning.
+            canvas.set_texture_filter(rt, TextureFilter.TEXTURE_FILTER_POINT)
         except BaseException:
             canvas.unload_render_texture(rt)
             raise

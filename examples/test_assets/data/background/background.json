@@ -4,7 +4,7 @@
   "name": "background",
   "image_path": "background/background.png",
   "texture": {
-    "filter": "linear",
+    "filter": "bilinear",
     "wrap": "clamp",
     "mipmap": false,
     "premultiply_alpha": false

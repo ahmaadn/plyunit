@@ -35,7 +35,7 @@ The source root is `packages/plyunit/src/plyunit/`; the old
 Raylib services and data live directly under `plyunit/services/`:
 
 - `window.py` (`Window`), `camera2d.py` (`Camera2D`)
-- `assets/` (`schemas.py`, `atlas.py`, `service.py` with `Assets`, `ImageProcessor`)
+- `assets/` (`schemas.py`, `atlas.py`, `service.py` with `Assets`)
 - `audio/` (`_types.py`, `spatial.py`, `service.py` with `Audio`)
 - `input/` (`_types.py`, `action_event.py`, `input.py`, `mouse.py`, `gamepad.py`, `touch.py`)
 - `shaders/` (`uniform.py`, `service.py` with `Shaders`)
@@ -43,7 +43,7 @@ Raylib services and data live directly under `plyunit/services/`:
 - `animations.py`, `scene_manager.py`, `spatial_index.py`, `timers/`, `tween/`
 - Optional lazy services: `services/physics/` (`_types.py` + lazy loader to `backends.physics`) and `services/imgui/` (lazy loader to `services/imgui/service.py`)
 
-Concrete raylib resource handles — `Image`, `Texture2D`, `RenderTexture`,
+Concrete raylib resource handles — `Image` (including CPU image loading, transform, filter, and alpha methods), `Texture2D`, `RenderTexture`,
 `Shader`, `Font`, and `StreamingTexture` (plus `PixelBuffer` and
 `TextureTarget` aliases) — live in `plyunit/handler.py` and are lazily
 re-exported from `plyunit`.

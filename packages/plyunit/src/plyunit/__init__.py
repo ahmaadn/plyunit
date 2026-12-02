@@ -10,11 +10,7 @@ from plyunit._version import __version__ as __version__
 if TYPE_CHECKING:
     from plyunit import services
     from plyunit._bootstrap import create_app, init
-    from plyunit._enums import (
-        ShaderUniform as ShaderUniform,
-        TextureFilter as TextureFilter,
-        TextureWrap as TextureWrap,
-    )
+    from plyunit._enums import ShaderUniform as ShaderUniform
     from plyunit.backends import ports as ports
     from plyunit.core.app import (
         App as App,
@@ -70,10 +66,7 @@ if TYPE_CHECKING:
         AnimationFrame as AnimationFrame,
         Animations as Animations,
     )
-    from plyunit.services.assets import (
-        Assets as Assets,
-        ImageProcessor as ImageProcessor,
-    )
+    from plyunit.services.assets import Assets as Assets
     from plyunit.services.audio import Audio as Audio, VoiceId as VoiceId
     from plyunit.services.camera2d import Camera2D as Camera2D
     from plyunit.services.imgui import ImGui as ImGui
@@ -153,7 +146,6 @@ __all__ = (
     "ImGui",
     "ImGuiConfig",
     "Image",
-    "ImageProcessor",
     "Input",
     "Layer",
     "Mouse",
@@ -190,9 +182,7 @@ __all__ = (
     "TemplateText",
     "Text",
     "Texture2D",
-    "TextureFilter",
     "TextureTarget",
-    "TextureWrap",
     "TileMapNode",
     "Timer",
     "TimerHandle",
@@ -227,8 +217,6 @@ __getattr__, __dir__ = create_lazy_loader(
         "init": "plyunit._bootstrap",
         # Shared enums
         "ShaderUniform": "plyunit._enums",
-        "TextureFilter": "plyunit._enums",
-        "TextureWrap": "plyunit._enums",
         # Physics backend ports
         "ports": "plyunit.backends",
         # App & Core Config
@@ -286,7 +274,6 @@ __getattr__, __dir__ = create_lazy_loader(
         "AnimationFrame": "plyunit.services.animations",
         "Animations": "plyunit.services.animations",
         "Assets": "plyunit.services.assets",
-        "ImageProcessor": "plyunit.services.assets",
         "Camera2D": "plyunit.services.camera2d",
         "ImGui": "plyunit.services.imgui",
         "Gamepad": "plyunit.services.input",
