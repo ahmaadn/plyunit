@@ -2,4 +2,4 @@
 
 from .entity_pool import EntityHandle, EntityPool
 
-__all__ = ["EntityHandle", "EntityPool"]
+__all__ = ("EntityHandle", "EntityPool")

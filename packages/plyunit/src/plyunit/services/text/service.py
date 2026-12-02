@@ -17,7 +17,6 @@ from plyunit.handler import Font, Image
 from plyunit.services.text.shape import (
     BASE_TEMPLATE_NAME,
     DEFAULT_TEMPLATE_SIZE,
-    RESERVED_FONT_NAME,
     ShapeCache,
     ShapedText,
     ShapeKey,
@@ -34,6 +33,9 @@ if TYPE_CHECKING:
     from plyunit.core.app import App
     from plyunit.rendering.renderer import Renderer
 
+
+__all__ = ("Text", "shape_glyphs")
+
 logger = logging.getLogger(__name__)
 
 DEFAULT_TEXT_COLOR: ColorType = (255, 255, 255, 255)
@@ -49,7 +51,7 @@ type Quad = tuple[
 
 def _font_is_valid(font: rl.Font | None) -> bool:
     """Check the metrics and atlas needed for safe glyph access."""
-    return bool(
+    return (
         font is not None
         and font.baseSize > 0
         and font.glyphCount > 0
@@ -299,11 +301,11 @@ class Text(ServiceUnit):
             OSError: If loading fails or raylib returns its default-font fallback.
             ValueError: If an existing font handle has been released.
         """
-        if name == RESERVED_FONT_NAME:
+        if name == "default":
             logger.error(
                 "Font name '%s' is reserved for raylib's built-in font and "
                 "cannot be used in config. Skipping load.",
-                RESERVED_FONT_NAME,
+                "default",
             )
             return self._default_font()
 
@@ -338,7 +340,7 @@ class Text(ServiceUnit):
         logger.debug("Loaded font '%s' from '%s'", name, path)
         return font
 
-    def get_font(self, name: str = RESERVED_FONT_NAME) -> Font:
+    def get_font(self, name: str = "default") -> Font:
         """Return a named font handle, falling back lazily to the default font.
 
         Args:
@@ -371,7 +373,7 @@ class Text(ServiceUnit):
         errors: list[Exception] = []
         for name, font in list(self._fonts.items()):
             try:
-                if name != RESERVED_FONT_NAME and font.raw_font is not None:
+                if name != "default" and font.raw_font is not None:
                     rl.UnloadFont(font.raw_font)
             except Exception as exc:
                 errors.append(exc)
@@ -384,37 +386,37 @@ class Text(ServiceUnit):
 
     def _has_font(self, name: str) -> bool:
         """Return whether ``name`` is the default font or a loaded font."""
-        return name == RESERVED_FONT_NAME or name in self._fonts
+        return name == "default" or name in self._fonts
 
     def _default_font(self) -> Font:
         """Fetch a usable borrowed default font without caching pre-window results."""
-        font = self._fonts.get(RESERVED_FONT_NAME)
+        font = self._fonts.get("default")
         if font is None or not font._valid or not _font_is_valid(font.raw_font):
-            self._glyph_index_caches.pop(RESERVED_FONT_NAME, None)
+            self._glyph_index_caches.pop("default", None)
             self._shape_cache.clear()
             if font is not None:
                 font.raw_font = None
                 font._valid = False
-                del self._fonts[RESERVED_FONT_NAME]
+                del self._fonts["default"]
             raw = rl.GetFontDefault()
             if not _font_is_valid(raw):
                 raise RuntimeError(
                     "raylib default font is unavailable; initialize the window first"
                 )
-            font = self._wrap_font(RESERVED_FONT_NAME, raw)
-            self._fonts[RESERVED_FONT_NAME] = font
+            font = self._wrap_font("default", raw)
+            self._fonts["default"] = font
         return font
 
     def _resolve(self, name: str) -> tuple[str, Font]:
         """Resolve a name without fetching the default when a custom font exists."""
-        if name != RESERVED_FONT_NAME:
+        if name != "default":
             font = self._fonts.get(name)
             if font is not None:
                 if not font._valid or not _font_is_valid(font.raw_font):
                     raise ValueError(f"font {name!r} is invalid")
                 return name, font
             logger.warning("Font '%s' not found. Using the default font.", name)
-        return RESERVED_FONT_NAME, self._default_font()
+        return "default", self._default_font()
 
     def on_detach(self, app: App) -> None:
         """Release font resources before the owning app closes its window."""
@@ -434,7 +436,7 @@ class Text(ServiceUnit):
                 raise ValueError(f"template {template_name!r} size must be an integer")
             self.set_template(
                 template_name,
-                str(data.get("font", RESERVED_FONT_NAME)),
+                str(data.get("font", "default")),
                 spacing=None if gap is None else float(gap),
                 size=int(size),
             )
@@ -601,6 +603,3 @@ class Text(ServiceUnit):
         """Measure integer layout dimensions using the shared shaping cache."""
         shaped = self.shape(text, font_size, spacing)
         return int(shaped.total_width), int(shaped.total_height)
-
-
-__all__ = ["Text", "shape_glyphs"]

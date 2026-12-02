@@ -12,6 +12,8 @@ from plyunit.core.units.service_unit import ServiceUnit
 from plyunit.utils import math
 from plyunit.utils.text import bstr
 
+__all__ = ("Window",)
+
 
 class Window(ServiceUnit):
     """Global window service with frame and fixed-timestep state."""
@@ -261,6 +263,3 @@ class Window(ServiceUnit):
         self.fixed_steps = 0
         self._scale_before_pause = 1.0
         self._frame_time_samples.clear()
-
-
-__all__ = ["Window"]

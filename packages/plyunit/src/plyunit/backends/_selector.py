@@ -10,6 +10,8 @@ Physics selection is consumed by ``plyunit.backends.physics`` lazy dispatch.
 
 from __future__ import annotations
 
+from . import _registry
+
 try:
     # For build only
     # pyrefly: ignore [missing-import]
@@ -17,7 +19,12 @@ try:
 except ImportError:
     from .._config import NATIVE_BUILD, PHYSICS_BACKEND
 
-from . import _registry
+
+__all__ = (
+    "NATIVE_BUILD",
+    "PHYSICS_BACKEND",
+    "physics_module",
+)
 
 
 def _physics(name: str) -> str:
@@ -44,10 +51,3 @@ def _physics(name: str) -> str:
 def physics_module() -> str:
     """Return the module path of the currently active physics backend."""
     return _physics(PHYSICS_BACKEND)
-
-
-__all__ = [
-    "NATIVE_BUILD",
-    "PHYSICS_BACKEND",
-    "physics_module",
-]

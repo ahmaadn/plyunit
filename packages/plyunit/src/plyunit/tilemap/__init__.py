@@ -32,7 +32,7 @@ from .map_data import (
 from .physics_bridge import TileMapPhysicsBridge
 from .tilemap import TileMapNode
 
-__all__ = [
+__all__ = (
     "DEFAULT_RENDER_MODE",
     "GID",
     "MAP_TYPE_ORTHOGONAL",
@@ -59,4 +59,4 @@ __all__ = [
     "encode_array",
     "encode_base64_zlib",
     "encode_csv",
-]
+)

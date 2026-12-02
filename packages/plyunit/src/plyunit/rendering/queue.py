@@ -16,6 +16,9 @@ if TYPE_CHECKING:
     from .canvas import Canvas2D
 
 
+__all__ = ("_Y_SORT_LAYERS", "CustomItem", "RenderItem", "TextItem")
+
+
 @dataclass(slots=True)
 class TextItem:
     """Text payload; ``payload`` holds kwargs for ``canvas.draw_text``."""
@@ -50,10 +53,3 @@ class RenderItem:
 
 
 _Y_SORT_LAYERS: set[int] = set()
-
-__all__ = [
-    "_Y_SORT_LAYERS",
-    "CustomItem",
-    "RenderItem",
-    "TextItem",
-]

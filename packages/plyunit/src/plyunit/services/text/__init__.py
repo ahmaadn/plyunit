@@ -3,7 +3,6 @@ from typing import TYPE_CHECKING
 from plyunit._lazy import create_lazy_loader
 
 from .shape import (
-    RESERVED_FONT_NAME,
     ShapeCache,
     ShapedText,
     ShapeKey,
@@ -17,7 +16,6 @@ if TYPE_CHECKING:
     from .service import Text
 
 __all__ = (
-    "RESERVED_FONT_NAME",
     "Font",
     "ShapeCache",
     "ShapeKey",

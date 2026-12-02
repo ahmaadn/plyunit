@@ -16,6 +16,15 @@ from plyunit.utils import ffi
 
 logger = logging.getLogger(__name__)
 
+__all__ = (
+    "create_streaming_texture",
+    "destroy_streaming_texture",
+    "init_streaming",
+    "is_streaming_available",
+    "reset_streaming",
+    "update_streaming_texture",
+)
+
 GL_PIXEL_UNPACK_BUFFER = 0x88EC
 GL_PIXEL_UNPACK_BUFFER_BINDING = 0x88EF
 GL_STREAM_DRAW = 0x88E0
@@ -321,13 +330,3 @@ def destroy_streaming_texture(streaming: StreamingTexture | None) -> None:
             streaming.alive = False
             streaming.pbo_ids = []
             streaming._primed = False
-
-
-__all__ = [
-    "create_streaming_texture",
-    "destroy_streaming_texture",
-    "init_streaming",
-    "is_streaming_available",
-    "reset_streaming",
-    "update_streaming_texture",
-]

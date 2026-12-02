@@ -12,7 +12,7 @@ from .geometry import (
 )
 from .utils import clamp, lerp, lerp_vector2
 
-__all__ = [
+__all__ = (
     "EASINGS",
     "aabb_contains",
     "aabb_from_center",
@@ -25,4 +25,4 @@ __all__ = [
     "get_easing",
     "lerp",
     "lerp_vector2",
-]
+)

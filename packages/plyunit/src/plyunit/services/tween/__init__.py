@@ -9,7 +9,7 @@ from plyunit.services.tween.tween import (
 )
 from plyunit.utils.math.easing import EASINGS, get_easing
 
-__all__ = [
+__all__ = (
     "EASINGS",
     "ParallelTween",
     "SequenceTween",
@@ -17,4 +17,4 @@ __all__ = [
     "Tween",
     "TweenAnimation",
     "get_easing",
-]
+)

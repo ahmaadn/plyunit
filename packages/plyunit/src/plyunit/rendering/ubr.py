@@ -24,6 +24,15 @@ from plyunit.utils import ffi
 if TYPE_CHECKING:
     import numpy.typing as npt
 
+
+__all__ = (
+    "FrameArray",
+    "NativeBatchModule",
+    "UnifiedBufferBatch",
+    "get_unified_buffer_batch",
+    "reset_unified_buffer_batch",
+)
+
 type FrameArray = npt.NDArray[np.generic]
 
 logger = logging.getLogger(__name__)
@@ -402,12 +411,3 @@ def reset_unified_buffer_batch() -> None:
     _ubr = None
     if batch is not None:
         batch.shutdown()
-
-
-__all__ = [
-    "FrameArray",
-    "NativeBatchModule",
-    "UnifiedBufferBatch",
-    "get_unified_buffer_batch",
-    "reset_unified_buffer_batch",
-]

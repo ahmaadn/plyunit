@@ -18,6 +18,9 @@ if TYPE_CHECKING:
     from plyunit.services.scene_manager import SceneManager
 
 
+__all__ = ("DEFAULT", "Service", "create_app", "init")
+
+
 type Service[T: App, S] = Callable[[T], S]
 
 DEFAULT = Sentinel("DEFAULT")
@@ -144,6 +147,3 @@ def create_app(config: AppConfig | str | None = None) -> App:
     from plyunit.core.app import App
 
     return init(App(), config)
-
-
-__all__ = ["DEFAULT", "Service", "create_app", "init"]

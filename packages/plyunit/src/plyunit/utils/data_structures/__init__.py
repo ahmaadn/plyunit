@@ -2,6 +2,4 @@
 
 from .quad_tree import QuadTree
 
-__all__ = [
-    "QuadTree",
-]
+__all__ = ("QuadTree",)

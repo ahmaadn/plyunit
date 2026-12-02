@@ -40,14 +40,7 @@ if TYPE_CHECKING:
     from plyunit.services.camera2d import Camera2D
     from plyunit.services.text.shape import ShapedText
 
-__all__ = [
-    "_Y_SORT_LAYERS",
-    "CustomItem",
-    "RenderItem",
-    "Renderer",
-    "TextItem",
-    "_intersect_rects",
-]
+__all__ = ("Renderer",)
 
 
 def _xy(value: Vec2Type) -> tuple[float, float]:
@@ -1577,7 +1570,7 @@ class Renderer(ServiceUnit):
         state = self.state_cache.get(next_state_id)
         if state.scissor is not None:
             sx, sy, sw, sh = (
-                _intersect_rects(viewport, state.scissor)
+                aabb_intersection(viewport, state.scissor)
                 if viewport is not None
                 else state.scissor
             )
@@ -1615,8 +1608,3 @@ class Renderer(ServiceUnit):
             self.canvas.draw_text(**payload.payload)
         elif isinstance(payload, CustomItem):
             payload.draw_func(self.canvas)
-
-
-def _intersect_rects(a: RectType | None, b: RectType) -> RectType:
-    """Intersects two rects, returning ``b`` when ``a`` is ``None``."""
-    return aabb_intersection(a, b) if a is not None else b
