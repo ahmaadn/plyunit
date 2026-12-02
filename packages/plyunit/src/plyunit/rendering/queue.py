@@ -1,4 +1,4 @@
-"""Queue for non-sprite render items (primitives, text, custom).
+"""Queue for non-sprite render items (text, custom).
 
 Sprites are written directly to
 :class:`~plyunit.rendering.frame_buffer.FrameBuffer`.
@@ -10,23 +10,10 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
-from .enum import PrimitiveKind, RenderKind
+from .enum import RenderKind
 
 if TYPE_CHECKING:
     from .canvas import Canvas2D
-
-
-@dataclass(slots=True)
-class PrimitiveItem:
-    """A single primitive item flushed through ``draw_primitive``.
-
-    Attributes:
-        kind: The primitive kind (``PrimitiveKind``).
-        payload: Kwargs dict forwarded to the ``canvas.draw_*`` method.
-    """
-
-    kind: PrimitiveKind
-    payload: dict[str, Any]
 
 
 @dataclass(slots=True)
@@ -48,7 +35,7 @@ class RenderItem:
     """A single non-sprite entry in the renderer queue."""
 
     kind: RenderKind
-    payload: PrimitiveItem | TextItem | CustomItem
+    payload: TextItem | CustomItem
     pass_name: str
     layer: int
     sort_key: float
@@ -57,12 +44,9 @@ class RenderItem:
     screen_space: bool
 
     @property
-    def batch_key(self) -> tuple[str, int, int, RenderKind, PrimitiveKind | None]:
+    def batch_key(self) -> tuple[str, int, int, RenderKind]:
         """Grouping key used to batch compatible render items together."""
-        material = None
-        if isinstance(self.payload, PrimitiveItem):
-            material = self.payload.kind
-        return (self.pass_name, self.layer, self.state_id, self.kind, material)
+        return (self.pass_name, self.layer, self.state_id, self.kind)
 
 
 _Y_SORT_LAYERS: set[int] = set()

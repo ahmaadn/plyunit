@@ -176,11 +176,48 @@ def test_removed_api_is_not_reintroduced(name: str) -> None:
         "plyunit.core.components.physics",
         "plyunit.backends.physics.pymunk.pymunk_adapter",
         "plyunit.backends.physics.pymunk.static_body",
+        "plyunit.rendering.draw_primitive",
     ],
 )
 def test_removed_packages_have_no_compatibility_shims(module_name: str) -> None:
     with pytest.raises(ModuleNotFoundError):
         importlib.import_module(module_name)
+
+
+def test_removed_primitive_rendering_apis_stay_removed_while_canvas_keeps_draw() -> None:
+    import plyunit.rendering as rendering
+    from plyunit.rendering import Canvas2D, RenderKind, Renderer
+
+    assert not hasattr(rendering, "PrimitiveKind")
+    assert "PrimitiveKind" not in rendering.__all__
+    assert not hasattr(RenderKind, "PRIMITIVE")
+    for method_name in (
+        "render_rect",
+        "render_circle",
+        "render_line",
+        "render_triangle",
+        "render_rects",
+        "render_circles",
+        "render_lines",
+        "render_triangles",
+    ):
+        assert not hasattr(Renderer, method_name)
+
+    for canvas_method in (
+        "draw_pixel",
+        "draw_line",
+        "draw_circle",
+        "draw_ellipse",
+        "draw_ring",
+        "draw_rectangle",
+        "draw_triangle",
+        "draw_poly",
+        "draw_rectangle_batch",
+        "draw_circle_batch",
+        "draw_line_batch",
+        "draw_triangle_batch",
+    ):
+        assert hasattr(Canvas2D, canvas_method)
 
 
 @pytest.mark.parametrize("name", ["PhysicsBackend", "build_physics_service"])

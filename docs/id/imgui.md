@@ -91,11 +91,13 @@ def update(self, dt: float) -> None:
     self.window.begin_drawing()
     self.window.clear_background(self.config.background_color)
     self.scene_manager.render(self.renderer)
-    self.renderer.render_rect(
+    self.renderer.render_custom(
         z=0,
         layer=pu.Layer.WORLD,
-        rect=(80, 80, 160, 100),
-        color=(70, 110, 180, 255),
+        draw_func=lambda canvas: canvas.draw_rectangle(
+            rect=(80, 80, 160, 100),
+            color=(70, 110, 180, 255),
+        ),
     )
     self.renderer.flush_all()
     self.one("@ImGui").frame(dt)

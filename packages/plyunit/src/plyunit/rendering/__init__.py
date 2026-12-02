@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 from plyunit._lazy import create_lazy_loader
 
-from .enum import BlendMode, Layer, PrimitiveKind, RenderKind
+from .enum import BlendMode, Layer, RenderKind
 from .frame_buffer import FrameBuffer
 from .render_context import RenderContext
 from .render_state import RenderPass, RenderState, RenderStateCache
@@ -19,7 +19,6 @@ __all__ = (
     "Canvas2D",
     "FrameBuffer",
     "Layer",
-    "PrimitiveKind",
     "RenderContext",
     "RenderKind",
     "RenderPass",

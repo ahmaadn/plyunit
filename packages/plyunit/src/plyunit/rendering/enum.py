@@ -7,7 +7,6 @@ from enum import Enum, IntEnum, auto
 __all__ = [
     "BlendMode",
     "Layer",
-    "PrimitiveKind",
     "RenderKind",
 ]
 
@@ -18,48 +17,14 @@ class RenderKind(Enum):
     Attributes:
         SPRITE: A single sprite.
         SPRITE_BATCH: Many sprites batched together.
-        PRIMITIVE: Primitive shape (pixel, line, circle, etc.).
         TEXT: Text rendered through a font.
         CUSTOM: Custom draw call (Callable).
     """
 
     SPRITE = auto()
     SPRITE_BATCH = auto()
-    PRIMITIVE = auto()
     TEXT = auto()
     CUSTOM = auto()
-
-
-class PrimitiveKind(Enum):
-    """Primitive variant recognized by ``draw_primitive``.
-
-    Attributes:
-        PIXEL: A single pixel.
-        LINE: A single line.
-        CIRCLE: A circle.
-        ELLIPSE: An ellipse.
-        RING: A ring (annulus).
-        RECTANGLE: A single rectangle.
-        TRIANGLE: A single triangle.
-        POLY: A regular polygon.
-        RECTANGLES: Batch of rectangles.
-        CIRCLES: Batch of circles.
-        LINES: Batch of lines.
-        TRIANGLES: Batch of triangles.
-    """
-
-    PIXEL = auto()
-    LINE = auto()
-    CIRCLE = auto()
-    ELLIPSE = auto()
-    RING = auto()
-    RECTANGLE = auto()
-    TRIANGLE = auto()
-    POLY = auto()
-    RECTANGLES = auto()
-    CIRCLES = auto()
-    LINES = auto()
-    TRIANGLES = auto()
 
 
 class BlendMode(IntEnum):
