@@ -75,6 +75,14 @@ if TYPE_CHECKING:
         Mouse as Mouse,
         Touch as Touch,
     )
+    from plyunit.services.particles import (
+        ParticlePool as ParticlePool,
+        ParticleView as ParticleView,
+        SpriteSheetAnimation as SpriteSheetAnimation,
+        TileMapCollider as TileMapCollider,
+        particle_effect as particle_effect,
+        register_particle as register_particle,
+    )
     from plyunit.services.physics import (
         AABB as AABB,
         BodyType as BodyType,
@@ -151,6 +159,8 @@ __all__ = (
     "MultipleResultsFound",
     "NoResultFound",
     "NodeUnit",
+    "ParticlePool",
+    "ParticleView",
     "Physics",
     "PhysicsArea",
     "PhysicsBody",
@@ -175,12 +185,14 @@ __all__ = (
     "ShapedText",
     "Signal",
     "SpatialIndex",
+    "SpriteSheetAnimation",
     "StaticBody",
     "StreamingTexture",
     "TemplateText",
     "Text",
     "Texture2D",
     "TextureTarget",
+    "TileMapCollider",
     "TileMapNode",
     "Timer",
     "TimerHandle",
@@ -201,7 +213,9 @@ __all__ = (
     "create_app",
     "init",
     "on",
+    "particle_effect",
     "ports",
+    "register_particle",
     "services",
     "units",
 )
@@ -276,6 +290,13 @@ __getattr__, __dir__ = create_lazy_loader(
         "Input": "plyunit.services.input",
         "Mouse": "plyunit.services.input",
         "Touch": "plyunit.services.input",
+        # Particle Service
+        "ParticlePool": "plyunit.services.particles",
+        "ParticleView": "plyunit.services.particles",
+        "SpriteSheetAnimation": "plyunit.services.particles",
+        "TileMapCollider": "plyunit.services.particles",
+        "particle_effect": "plyunit.services.particles",
+        "register_particle": "plyunit.services.particles",
         # Physics Service
         "AABB": "plyunit.services.physics",
         "BodyType": "plyunit.services.physics",

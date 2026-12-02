@@ -78,6 +78,7 @@ class Assets(ServiceUnit):
         self._texture_owners: dict[int, str] = {}
         self._regions: dict[str, set[str]] = {}
         self._sheet_regions: dict[str, set[str]] = {}
+        self._sheet_region_order: dict[str, list[str]] = {}
         self._region_sheets: dict[str, str] = {}
         self._config_paths: dict[str, Path] = {}
         self._atlases: set[str] = set()
@@ -132,6 +133,55 @@ class Assets(ServiceUnit):
         handle = self._textures.get(asset_id)
         return (handle.parent_id or asset_id) if handle is not None else asset_id
 
+    def get_spritesheet_regions(self, sheet_id: str) -> tuple[str, ...]:
+        """Return ordered region IDs registered for spritesheet ``sheet_id``.
+
+        Raises:
+            KeyError: If ``sheet_id`` is not a loaded spritesheet.
+        """
+        if sheet_id in self._sheet_region_order:
+            return tuple(self._sheet_region_order[sheet_id])
+        if sheet_id in self._sheet_regions:
+            return tuple(sorted(self._sheet_regions[sheet_id]))
+        raise KeyError(f"Spritesheet '{sheet_id}' tidak ditemukan")
+
+    def get_spritesheet_frames(
+        self,
+        sheet_id: str,
+        region_ids: Sequence[str] | None = None,
+    ) -> tuple[Texture2D, ...]:
+        """Return ordered ``Texture2D`` frame handles for a loaded spritesheet.
+
+        Args:
+            sheet_id: ID of the loaded spritesheet asset.
+            region_ids: Optional subset/order of region IDs within ``sheet_id``.
+                When ``None``, returns all regions in declaration order.
+
+        Raises:
+            KeyError: If ``sheet_id`` or a region handle is not found.
+            ValueError: If a requested region does not belong to ``sheet_id``
+                or the resulting frame list is empty.
+        """
+        ordered = self.get_spritesheet_regions(sheet_id)
+        if region_ids is None:
+            target_ids = ordered
+        else:
+            member_set = self._sheet_regions.get(sheet_id, set())
+            target_list: list[str] = []
+            for rid in region_ids:
+                if rid not in member_set:
+                    if rid not in self._textures:
+                        raise KeyError(f"Region '{rid}' tidak ditemukan")
+                    raise ValueError(
+                        f"Region '{rid}' does not belong to spritesheet '{sheet_id}'"
+                    )
+                target_list.append(rid)
+            target_ids = tuple(target_list)
+
+        if not target_ids:
+            raise ValueError(f"Spritesheet '{sheet_id}' has no regions")
+        return tuple(self.get_asset(rid) for rid in target_ids)
+
     def __getitem__(self, key: str) -> Texture2D:
         """Shorthand for :meth:`get_asset`."""
         return self.get_asset(key)
@@ -148,6 +198,7 @@ class Assets(ServiceUnit):
         self._texture_owners.clear()
         self._regions.clear()
         self._sheet_regions.clear()
+        self._sheet_region_order.clear()
         self._region_sheets.clear()
         self._config_paths.clear()
         self._atlases.clear()
@@ -177,9 +228,13 @@ class Assets(ServiceUnit):
         self._textures.pop(asset_id, None)
         self._config_paths.pop(asset_id, None)
         self._sheet_regions.pop(asset_id, None)
+        self._sheet_region_order.pop(asset_id, None)
         sheet_id = self._region_sheets.pop(asset_id, None)
         if sheet_id is not None:
             self._sheet_regions.get(sheet_id, set()).discard(asset_id)
+            order = self._sheet_region_order.get(sheet_id)
+            if order is not None and asset_id in order:
+                order.remove(asset_id)
         if handle._is_root:
             self._texture_owners.pop(self._texture_key(handle.raw_texture), None)
             self._regions.pop(asset_id, None)
@@ -498,6 +553,7 @@ class Assets(ServiceUnit):
 
         if kind == "spritesheet":
             self._sheet_regions[resolved_id] = set()
+            self._sheet_region_order[resolved_id] = []
             for region_id, rect in regions:
                 self._put(
                     root.derive(
@@ -505,6 +561,7 @@ class Assets(ServiceUnit):
                     )
                 )
                 self._sheet_regions[resolved_id].add(region_id)
+                self._sheet_region_order[resolved_id].append(region_id)
                 self._region_sheets[region_id] = resolved_id
                 if config_path is not None:
                     self._config_paths[region_id] = config_path
@@ -852,6 +909,10 @@ class Assets(ServiceUnit):
         )
         try:
             self._remap_animation_references(delta_map, texture_map)
+            particles = self.one_or_none("@ParticlePool")
+            remap_particles = getattr(particles, "_remap_atlas_references", None)
+            if callable(remap_particles):
+                remap_particles(self, delta_map, texture_map)
         finally:
             for raw_texture in old_textures.values():
                 self._unload_texture(raw_texture)

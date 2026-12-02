@@ -91,34 +91,53 @@ Hybrid render per layer meta: `render_mode` (`auto`/`baked`/`tiles`, default aut
 
 ## 3. Particles
 
-### Path A — Explicit ParticlePool
+### Path A — `ParticlePool` ServiceUnit (satu pool untuk semua efek)
+
+`ParticlePool` adalah `ServiceUnit` global (`@ParticlePool`) yang menampung
+seluruh behavior dan efek gabungan dalam satu pool NumPy SoA terpadu, termasuk
+animasi spritesheet dari `Assets` dan `Animations`.
 
 ```python
-from plyunit.core.particles import Particle, ParticlePool
+import plyunit as pu
 
-self.particles = ParticlePool(renderer=self.renderer)
-self.particles.spawn(
-    Particle(
-        position=(x, y),
-        velocity=(vx, vy),
-        lifetime=0.5,
-        size=4.0,
-        tint=(255, 200, 50, 255),
-    )
-)
+@pu.register_particle("fire_puff")
+class FirePuffView(pu.ParticleView):
+    def init(self) -> None:
+        self.acc_y = -60.0
+        self.set_spritesheet("explosion_sheet", fps=12.0, loop=False)
+
+    def behave(self, dt: float) -> None:
+        self.alpha = self.life_ratio * 255.0
+
+# App.on_load:
+self.particles = pu.ParticlePool()  # terdaftar sebagai @ParticlePool
+self.particles.play_effect("explosion", (x, y))
+self.particles.emit_burst(16, behavior="fire_puff", position=(x, y), speed_range=(40.0, 120.0))
+
+# fixed_update (atau pakai auto_update=True pada ParticlePool):
 self.particles.update(dt)
 
-# render_submit
+# update / render_submit:
 self.particles.submit(layer=pu.Layer.EFFECTS)
 ```
 
+Helper animasi spritesheet pada `ParticleView`:
+- `set_spritesheet("sheet_id", regions=..., fps=..., loop=...)`: memakai region yang terdaftar di `Assets`.
+- `set_frames(["frame_0", "frame_1"], ...)`: memakai daftar ID `Assets` atau handle `Texture2D`.
+- `set_spritesheet_grid("sheet_id", frame_count, sheet_cols, frame_size, ...)`: pemotongan grid seragam.
+- `set_animation_clip("clip_name", ...)`: memakai clip dari service `Animations`.
+
 **Contoh:** `plyunit-particles` · `examples/example_particles.py`
 
-### Path B — Component emitter
+### Path B — Component `ParticleEmitter`
 
-`ParticleEmitter` saat ini hanya helper spawn dengan pool yang belum terikat
-renderer; component ini tidak otomatis update atau submit. Gunakan explicit
-`ParticlePool` untuk lifecycle lengkap.
+`ParticleEmitter` dapat dipasang ke `NodeUnit`, membaca posisi world (`+ offset`),
+dan men-spawn partikel langsung ke singleton `@ParticlePool` (atau `pool=` eksplisit):
+
+```python
+emitter = pu.builtin.ParticleEmitter(behavior="spark", rate=40.0, playing=True)
+node.add_component(emitter)
+```
 
 ### Path C — Flat batch (maks performa)
 

@@ -164,11 +164,11 @@ Semua path di bawah ini relatif terhadap `packages/plyunit/`.
 | Area | Path saat ini |
 | --- | --- |
 | App/config/logging | `src/plyunit/core/` |
-| Unit tree/components/particles | `src/plyunit/core/units/`, `core/components/`, `core/particles/` |
+| Unit tree/components | `src/plyunit/core/units/`, `core/components/` |
 | Events | `src/plyunit/events/` |
 | Raylib handles | `src/plyunit/handler.py` |
 | Renderer, Canvas2D, UBR, stencil | `src/plyunit/rendering/` |
-| Core services (assets, audio, camera2d, input, scene, shaders, text, timers, tween, window) | `src/plyunit/services/` |
+| Core services (assets, audio, camera2d, input, particles, scene, shaders, text, timers, tween, window) | `src/plyunit/services/` |
 | Service ImGui opsional | `src/plyunit/services/imgui/` |
 | Tipe & facade service physics lazy | `src/plyunit/services/physics/` |
 | Physics ports (kontrak netral-backend) | `src/plyunit/backends/ports/` |
