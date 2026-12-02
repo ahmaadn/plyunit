@@ -37,7 +37,7 @@ Perintah dan native: [batch-render.md](batch-render.md).
 
 - **Transform:** data datar cepat saat node di scene
 - **Sprite batch:** disusun per frame saat digambar (bukan registry sprite global)
-- **Particle:** explicit `ParticlePool`; `ParticleEmitter` belum auto-update/render
+- **Particle:** singleton `ParticlePool(ServiceUnit)` untuk semua efek; `ParticleEmitter` men-spawn ke `@ParticlePool`
 
 ## Physics → transform
 

@@ -94,34 +94,53 @@ bake, L>1 per-tile. Map type is orthogonal only. Details:
 
 ## 3. Particles
 
-### Path A — explicit ParticlePool
+### Path A — `ParticlePool` ServiceUnit (single pool for all effects)
+
+`ParticlePool` is a global `ServiceUnit` (`@ParticlePool`) holding all behaviors
+and composite effects in one dense NumPy Structure-of-Arrays (SoA) pool, with
+optional spritesheet animation backed by `Assets` and `Animations`.
 
 ```python
-from plyunit.core.particles import Particle, ParticlePool
+import plyunit as pu
 
-self.particles = ParticlePool(renderer=self.renderer)
-self.particles.spawn(
-    Particle(
-        position=(x, y),
-        velocity=(vx, vy),
-        lifetime=0.5,
-        size=4.0,
-        tint=(255, 200, 50, 255),
-    )
-)
+@pu.register_particle("fire_puff")
+class FirePuffView(pu.ParticleView):
+    def init(self) -> None:
+        self.acc_y = -60.0
+        self.set_spritesheet("explosion_sheet", fps=12.0, loop=False)
+
+    def behave(self, dt: float) -> None:
+        self.alpha = self.life_ratio * 255.0
+
+# App.on_load:
+self.particles = pu.ParticlePool()  # registered as @ParticlePool
+self.particles.play_effect("explosion", (x, y))
+self.particles.emit_burst(16, behavior="fire_puff", position=(x, y), speed_range=(40.0, 120.0))
+
+# fixed_update (or set auto_update=True on ParticlePool):
 self.particles.update(dt)
 
-# render_submit
+# update / render_submit:
 self.particles.submit(layer=pu.Layer.EFFECTS)
 ```
 
+Spritesheet animation helpers on `ParticleView`:
+- `set_spritesheet("sheet_id", regions=..., fps=..., loop=...)`: uses regions registered in `Assets`.
+- `set_frames(["frame_0", "frame_1"], ...)`: uses ordered `Assets` IDs or `Texture2D` handles.
+- `set_spritesheet_grid("sheet_id", frame_count, sheet_cols, frame_size, ...)`: uniform grid slicing.
+- `set_animation_clip("clip_name", ...)`: uses clips from `Animations`.
+
 **Example:** `plyunit-particles` · `examples/example_particles.py`
 
-### Path B — component emitter
+### Path B — `ParticleEmitter` component
 
-`ParticleEmitter` is currently only a spawn helper bound to a pool without a
-renderer; the component does not update or submit automatically. Use an
-explicit `ParticlePool` for the full lifecycle.
+`ParticleEmitter` attaches to any `NodeUnit`, reads its world position (`+ offset`),
+and emits into the singleton `@ParticlePool` service (or an explicit `pool=`):
+
+```python
+emitter = pu.builtin.ParticleEmitter(behavior="spark", rate=40.0, playing=True)
+node.add_component(emitter)
+```
 
 ### Path C — flat batch (maximum performance)
 

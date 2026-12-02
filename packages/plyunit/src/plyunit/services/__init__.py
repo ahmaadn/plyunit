@@ -13,6 +13,7 @@ from . import (
     camera2d as camera2d,
     imgui as imgui,
     input as input,
+    particles as particles,
     physics as physics,
     scene_manager as scene_manager,
     shaders as shaders,

@@ -117,7 +117,9 @@ def test_imgui_facade_preserves_dependency_import_error(
 ) -> None:
     error = ModuleNotFoundError(f"No module named {dependency!r}", name=dependency)
     monkeypatch.delitem(vars(imgui_facade), "ImGui", raising=False)
-    monkeypatch.setattr("plyunit._lazy.importlib.import_module", Mock(side_effect=error))
+    monkeypatch.setattr(
+        "plyunit._lazy.importlib.import_module", Mock(side_effect=error)
+    )
 
     with pytest.raises(ModuleNotFoundError) as caught:
         _ = imgui_facade.ImGui
@@ -128,9 +130,23 @@ def test_imgui_facade_preserves_dependency_import_error(
 
 def test_shared_exports_resolve_cleanly() -> None:
     from plyunit.services.animations import Animations
+    from plyunit.services.particles import (
+        ParticlePool,
+        ParticleView,
+        SpriteSheetAnimation,
+        TileMapCollider,
+        particle_effect,
+        register_particle,
+    )
     from plyunit.services.spatial_index import SpatialIndex
 
     assert plyunit.Animations is Animations
+    assert plyunit.ParticlePool is ParticlePool
+    assert plyunit.ParticleView is ParticleView
+    assert plyunit.SpriteSheetAnimation is SpriteSheetAnimation
+    assert plyunit.TileMapCollider is TileMapCollider
+    assert plyunit.particle_effect is particle_effect
+    assert plyunit.register_particle is register_particle
     assert plyunit.SpatialIndex is SpatialIndex
 
 
@@ -174,6 +190,8 @@ def test_removed_api_is_not_reintroduced(name: str) -> None:
         "plyunit.backends.ports.shaders",
         "plyunit.backends.ports.text",
         "plyunit.core.components.physics",
+        "plyunit.core.particles",
+        "plyunit.core.particles.pool",
         "plyunit.backends.physics.pymunk.pymunk_adapter",
         "plyunit.backends.physics.pymunk.static_body",
         "plyunit.rendering.draw_primitive",
@@ -184,7 +202,9 @@ def test_removed_packages_have_no_compatibility_shims(module_name: str) -> None:
         importlib.import_module(module_name)
 
 
-def test_removed_primitive_rendering_apis_stay_removed_while_canvas_keeps_draw() -> None:
+def test_removed_primitive_rendering_apis_stay_removed_while_canvas_keeps_draw() -> (
+    None
+):
     import plyunit.rendering as rendering
     from plyunit.rendering import Canvas2D, RenderKind, Renderer
 

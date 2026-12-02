@@ -37,7 +37,7 @@ Commands and native path: [batch-render.md](batch-render.md).
 
 - **Transforms:** flat fast data while the node is in a scene
 - **Sprite batches:** assembled per frame when drawn (not a global sprite registry)
-- **Particles:** explicit `ParticlePool`; `ParticleEmitter` does not yet auto-update/render
+- **Particles:** singleton `ParticlePool(ServiceUnit)` holding all effects; `ParticleEmitter` emits into `@ParticlePool`
 
 ## Physics → transforms
 
