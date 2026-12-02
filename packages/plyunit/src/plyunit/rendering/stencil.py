@@ -13,7 +13,9 @@ from __future__ import annotations
 
 import logging
 
-from .gl_ffi import flush_render_batch, get_gl_func, reset_gl_funcs
+import raylib as rl
+
+from plyunit.utils import ffi
 
 logger = logging.getLogger(__name__)
 
@@ -38,15 +40,17 @@ def init_stencil() -> bool:
     if _initialized:
         return True
     try:
-        get_gl_func("glEnable", "void(*)(unsigned int)")
-        get_gl_func("glDisable", "void(*)(unsigned int)")
-        get_gl_func("glIsEnabled", "unsigned char(*)(unsigned int)")
-        get_gl_func("glClear", "void(*)(unsigned int)")
-        get_gl_func("glClearStencil", "void(*)(int)")
-        get_gl_func("glStencilFunc", "void(*)(unsigned int, int, unsigned int)")
-        get_gl_func("glStencilOp", "void(*)(unsigned int, unsigned int, unsigned int)")
-        get_gl_func("glStencilMask", "void(*)(unsigned int)")
-        get_gl_func(
+        ffi.get_gl_func("glEnable", "void(*)(unsigned int)")
+        ffi.get_gl_func("glDisable", "void(*)(unsigned int)")
+        ffi.get_gl_func("glIsEnabled", "unsigned char(*)(unsigned int)")
+        ffi.get_gl_func("glClear", "void(*)(unsigned int)")
+        ffi.get_gl_func("glClearStencil", "void(*)(int)")
+        ffi.get_gl_func("glStencilFunc", "void(*)(unsigned int, int, unsigned int)")
+        ffi.get_gl_func(
+            "glStencilOp", "void(*)(unsigned int, unsigned int, unsigned int)"
+        )
+        ffi.get_gl_func("glStencilMask", "void(*)(unsigned int)")
+        ffi.get_gl_func(
             "glColorMask",
             "void(*)(unsigned char, unsigned char, unsigned char, unsigned char)",
         )
@@ -54,7 +58,7 @@ def init_stencil() -> bool:
         return True
     except RuntimeError as exc:
         logger.warning("Stencil init failed: %s", exc)
-        reset_gl_funcs()
+        ffi.reset_gl_funcs()
         _initialized = False
         return False
 
@@ -83,24 +87,24 @@ def begin_stencil_mask() -> None:
     if not _initialized and not init_stencil():
         return
 
-    flush_render_batch()
+    rl.rlDrawRenderBatchActive()
 
-    gl_enable = get_gl_func("glEnable", "void(*)(unsigned int)")
-    gl_disable = get_gl_func("glDisable", "void(*)(unsigned int)")
-    gl_is_enabled = get_gl_func("glIsEnabled", "unsigned char(*)(unsigned int)")
-    gl_stencil_func = get_gl_func(
+    gl_enable = ffi.get_gl_func("glEnable", "void(*)(unsigned int)")
+    gl_disable = ffi.get_gl_func("glDisable", "void(*)(unsigned int)")
+    gl_is_enabled = ffi.get_gl_func("glIsEnabled", "unsigned char(*)(unsigned int)")
+    gl_stencil_func = ffi.get_gl_func(
         "glStencilFunc", "void(*)(unsigned int, int, unsigned int)"
     )
-    gl_stencil_op = get_gl_func(
+    gl_stencil_op = ffi.get_gl_func(
         "glStencilOp", "void(*)(unsigned int, unsigned int, unsigned int)"
     )
-    gl_stencil_mask = get_gl_func("glStencilMask", "void(*)(unsigned int)")
-    gl_color_mask = get_gl_func(
+    gl_stencil_mask = ffi.get_gl_func("glStencilMask", "void(*)(unsigned int)")
+    gl_color_mask = ffi.get_gl_func(
         "glColorMask",
         "void(*)(unsigned char, unsigned char, unsigned char, unsigned char)",
     )
-    gl_clear = get_gl_func("glClear", "void(*)(unsigned int)")
-    gl_clear_stencil = get_gl_func("glClearStencil", "void(*)(int)")
+    gl_clear = ffi.get_gl_func("glClear", "void(*)(unsigned int)")
+    gl_clear_stencil = ffi.get_gl_func("glClearStencil", "void(*)(int)")
 
     _depth_was_enabled = bool(gl_is_enabled(GL_DEPTH_TEST))
     if _depth_was_enabled:
@@ -122,16 +126,16 @@ def _end_stencil_mask(*, equal: bool) -> None:
     if not _initialized:
         return
 
-    flush_render_batch()
+    rl.rlDrawRenderBatchActive()
 
-    gl_stencil_func = get_gl_func(
+    gl_stencil_func = ffi.get_gl_func(
         "glStencilFunc", "void(*)(unsigned int, int, unsigned int)"
     )
-    gl_stencil_op = get_gl_func(
+    gl_stencil_op = ffi.get_gl_func(
         "glStencilOp", "void(*)(unsigned int, unsigned int, unsigned int)"
     )
-    gl_stencil_mask = get_gl_func("glStencilMask", "void(*)(unsigned int)")
-    gl_color_mask = get_gl_func(
+    gl_stencil_mask = ffi.get_gl_func("glStencilMask", "void(*)(unsigned int)")
+    gl_color_mask = ffi.get_gl_func(
         "glColorMask",
         "void(*)(unsigned char, unsigned char, unsigned char, unsigned char)",
     )
@@ -158,12 +162,12 @@ def end_stencil_mode() -> None:
     if not _initialized:
         return
 
-    flush_render_batch()
+    rl.rlDrawRenderBatchActive()
 
-    gl_enable = get_gl_func("glEnable", "void(*)(unsigned int)")
-    gl_disable = get_gl_func("glDisable", "void(*)(unsigned int)")
-    gl_stencil_mask = get_gl_func("glStencilMask", "void(*)(unsigned int)")
-    gl_color_mask = get_gl_func(
+    gl_enable = ffi.get_gl_func("glEnable", "void(*)(unsigned int)")
+    gl_disable = ffi.get_gl_func("glDisable", "void(*)(unsigned int)")
+    gl_stencil_mask = ffi.get_gl_func("glStencilMask", "void(*)(unsigned int)")
+    gl_color_mask = ffi.get_gl_func(
         "glColorMask",
         "void(*)(unsigned char, unsigned char, unsigned char, unsigned char)",
     )

@@ -1,10 +1,13 @@
+"""Unit tests for ``plyunit.rendering.streaming_texture`` and Canvas wrappers."""
+
 from __future__ import annotations
 
 from types import SimpleNamespace
+from typing import Any, cast
+from unittest.mock import MagicMock
 
 import pytest
 
-import plyunit.rendering.gl_ffi as gl_ffi
 import plyunit.rendering.streaming_texture as stream_mod
 from plyunit.handler import StreamingTexture, Texture2D
 from plyunit.rendering.streaming_texture import (
@@ -12,15 +15,23 @@ from plyunit.rendering.streaming_texture import (
     destroy_streaming_texture,
     init_streaming,
     is_streaming_available,
+    reset_streaming,
     update_streaming_texture,
 )
+from plyunit.utils import ffi
 
 
 @pytest.fixture(autouse=True)
-def streaming_gl_state(monkeypatch: pytest.MonkeyPatch) -> None:
+def streaming_gl_state(monkeypatch: pytest.MonkeyPatch):
     """Isolate availability and native scalar queries from other GL tests."""
-    monkeypatch.setattr(stream_mod, "_initialized", False)
-    monkeypatch.setattr(stream_mod, "get_gl_integer", lambda parameter: 4 if parameter == stream_mod.GL_UNPACK_ALIGNMENT else 0)
+    reset_streaming()
+    monkeypatch.setattr(
+        ffi,
+        "get_gl_integer",
+        lambda parameter: 4 if parameter == stream_mod.GL_UNPACK_ALIGNMENT else 0,
+    )
+    yield
+    reset_streaming()
 
 
 def test_create_streaming_rejects_bad_channels() -> None:
@@ -28,19 +39,50 @@ def test_create_streaming_rejects_bad_channels() -> None:
         create_streaming_texture(16, 16, channels=2)
 
 
-def test_create_streaming_rejects_bad_size() -> None:
+@pytest.mark.parametrize(("width", "height"), [(0, 16), (-1, 16), (16, 0), (16, -2)])
+def test_create_streaming_rejects_bad_size(width: int, height: int) -> None:
     with pytest.raises(ValueError, match="width"):
-        create_streaming_texture(0, 16, channels=4)
+        create_streaming_texture(width, height, channels=4)
+
+
+def test_create_streaming_returns_none_when_init_fails(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        ffi,
+        "proc_address",
+        lambda name: (_ for _ in ()).throw(RuntimeError("no GL context")),
+    )
+    assert create_streaming_texture(4, 4, channels=4) is None
+    assert is_streaming_available() is False
+
+
+def _fake_tex(tex_id: int, width: int, height: int) -> Texture2D:
+    raw: Any = SimpleNamespace(id=tex_id, width=width, height=height, format=7)
+    return Texture2D.from_raw(raw)
+
+
+def test_update_rejects_uninitialized_or_dead() -> None:
+    tex = _fake_tex(1, 2, 2)
+    st = StreamingTexture(texture=tex, width=2, height=2, channels=4, pbo_ids=[10, 11])
+    assert update_streaming_texture(st, b"\x00" * 16) is False
+
+    stream_mod._initialized = True
+    st.alive = False
+    assert update_streaming_texture(st, b"\x00" * 16) is False
 
 
 def test_update_size_mismatch(monkeypatch: pytest.MonkeyPatch) -> None:
     stream_mod._initialized = True
-    monkeypatch.setattr(stream_mod, "flush_render_batch", lambda: None)
+    flush = MagicMock()
+    monkeypatch.setattr(stream_mod.rl, "rlDrawRenderBatchActive", flush, raising=False)
 
-    tex = Texture2D.from_raw(SimpleNamespace(id=1, width=2, height=2, format=7))
+    tex = _fake_tex(1, 2, 2)
     st = StreamingTexture(texture=tex, width=2, height=2, channels=4, pbo_ids=[10, 11])
     assert st.buffer_size == 16
     assert update_streaming_texture(st, b"\x00" * 8) is False
+    assert update_streaming_texture(st, memoryview(b"\x00" * 20)) is False
+    flush.assert_not_called()
 
 
 def test_update_map_failure(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -48,27 +90,33 @@ def test_update_map_failure(monkeypatch: pytest.MonkeyPatch) -> None:
 
     def fake_get(name: str, signature: str):
         if name == "glMapBuffer":
-            return lambda *a: stream_mod.rl.ffi.NULL
+            return lambda *a: ffi.NULL_POINTER
         return lambda *a: None
 
-    monkeypatch.setattr(stream_mod, "get_gl_func", fake_get)
-    monkeypatch.setattr(stream_mod, "flush_render_batch", lambda: None)
-
-    tex = Texture2D.from_raw(SimpleNamespace(id=7, width=2, height=2, format=7))
-    st = StreamingTexture(
-        texture=tex,
-        width=2,
-        height=2,
-        channels=4,
-        pbo_ids=[10, 11],
+    monkeypatch.setattr(ffi, "get_gl_func", fake_get)
+    monkeypatch.setattr(
+        stream_mod.rl, "rlDrawRenderBatchActive", lambda: None, raising=False
     )
-    ok = update_streaming_texture(st, b"\x00" * 16)
-    assert ok is False
+
+    tex = _fake_tex(7, 2, 2)
+    st = StreamingTexture(texture=tex, width=2, height=2, channels=4, pbo_ids=[10, 11])
+    assert update_streaming_texture(st, b"\x00" * 16) is False
 
 
-def test_update_success_swaps_pbo(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize(
+    "payload",
+    [
+        b"\x01" * 16,
+        bytearray(b"\x02" * 16),
+        memoryview(b"\x03" * 16),
+    ],
+)
+def test_update_success_swaps_pbo(
+    monkeypatch: pytest.MonkeyPatch, payload: bytes | bytearray | memoryview
+) -> None:
     mapped = object()
-    moves: list[tuple] = []
+    moves: list[tuple[object, object, int]] = []
+    flushes: list[str] = []
 
     stream_mod._initialized = True
 
@@ -79,36 +127,38 @@ def test_update_success_swaps_pbo(monkeypatch: pytest.MonkeyPatch) -> None:
             return lambda *a: 1
         return lambda *a: None
 
-    monkeypatch.setattr(stream_mod, "get_gl_func", fake_get)
-    monkeypatch.setattr(stream_mod, "flush_render_batch", lambda: None)
+    monkeypatch.setattr(ffi, "get_gl_func", fake_get)
     monkeypatch.setattr(
         stream_mod.rl,
+        "rlDrawRenderBatchActive",
+        lambda: flushes.append("flush"),
+        raising=False,
+    )
+    monkeypatch.setattr(
+        ffi.rl,
         "ffi",
         SimpleNamespace(
             NULL=None,
-            memmove=lambda ptr, data, size: moves.append((ptr, len(data), size)),
+            memmove=lambda ptr, data, size: moves.append((ptr, data, size)),
         ),
         raising=False,
     )
 
-    tex = Texture2D.from_raw(SimpleNamespace(id=3, width=2, height=2, format=7))
-    st = StreamingTexture(
-        texture=tex,
-        width=2,
-        height=2,
-        channels=4,
-        pbo_ids=[100, 101],
-    )
-    payload = b"\x01" * 16
+    tex = _fake_tex(3, 2, 2)
+    st = StreamingTexture(texture=tex, width=2, height=2, channels=4, pbo_ids=[100, 101])
     assert st.update(payload) is True
     assert st.current_pbo == 1
-    assert moves and moves[0][1] == 16
+    assert flushes == ["flush"]
+    assert moves == [(mapped, payload, 16)]
 
 
-def test_destroy_marks_dead(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_destroy_marks_dead_and_handles_none(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     deleted: list[int] = []
-    unloaded: list = []
+    unloaded: list[object] = []
 
+    destroy_streaming_texture(None)
     stream_mod._initialized = True
 
     def fake_get(name: str, signature: str):
@@ -116,13 +166,14 @@ def test_destroy_marks_dead(monkeypatch: pytest.MonkeyPatch) -> None:
             return lambda n, ids: deleted.append(n)
         return lambda *a: None
 
-    monkeypatch.setattr(stream_mod, "get_gl_func", fake_get)
-    monkeypatch.setattr(stream_mod, "flush_render_batch", lambda: None)
+    monkeypatch.setattr(ffi, "get_gl_func", fake_get)
     monkeypatch.setattr(
-        stream_mod.rl,
-        "ffi",
-        SimpleNamespace(new=lambda *a, **k: [0, 0]),
-        raising=False,
+        ffi,
+        "new_uint_buffer",
+        lambda size, values=None: list(values) if values is not None else [0] * size,
+    )
+    monkeypatch.setattr(
+        stream_mod.rl, "rlDrawRenderBatchActive", lambda: None, raising=False
     )
     monkeypatch.setattr(
         stream_mod.rl,
@@ -131,10 +182,8 @@ def test_destroy_marks_dead(monkeypatch: pytest.MonkeyPatch) -> None:
         raising=False,
     )
 
-    tex = Texture2D.from_raw(SimpleNamespace(id=5, width=4, height=4, format=7))
-    st = StreamingTexture(
-        texture=tex, width=4, height=4, channels=4, pbo_ids=[1, 2]
-    )
+    tex = _fake_tex(5, 4, 4)
+    st = StreamingTexture(texture=tex, width=4, height=4, channels=4, pbo_ids=[1, 2])
     destroy_streaming_texture(st)
     assert st.alive is False
     assert deleted == [2]
@@ -143,25 +192,38 @@ def test_destroy_marks_dead(monkeypatch: pytest.MonkeyPatch) -> None:
     assert deleted == [2]
 
 
-def test_init_streaming_idempotent(monkeypatch: pytest.MonkeyPatch) -> None:
-    stream_mod.reset_streaming()
-    gl_ffi.reset_gl_funcs()
-
+def test_init_streaming_idempotent_and_failure(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     fake_addr = object()
     monkeypatch.setattr(
-        gl_ffi.rl, "rlGetProcAddress", lambda name: fake_addr, raising=False
+        ffi.rl, "rlGetProcAddress", lambda name: fake_addr, raising=False
     )
     monkeypatch.setattr(
-        gl_ffi.rl,
+        ffi.rl,
         "ffi",
-        SimpleNamespace(NULL=None, cast=lambda signature, addr: 1234 if signature == "uintptr_t" else lambda *a, **k: None),
+        SimpleNamespace(
+            NULL=None,
+            cast=lambda signature, addr: (
+                1234 if signature == "uintptr_t" else lambda *a, **k: None
+            ),
+        ),
         raising=False,
     )
     assert init_streaming() is True
     assert is_streaming_available() is True
     assert init_streaming() is True
-    stream_mod.reset_streaming()
-    gl_ffi.reset_gl_funcs()
+
+    reset_streaming()
+    assert is_streaming_available() is False
+    monkeypatch.setattr(
+        ffi.rl, "rlGetProcAddress", lambda name: None, raising=False
+    )
+    monkeypatch.setattr(
+        ffi.rl, "glfwGetProcAddress", lambda name: None, raising=False
+    )
+    assert init_streaming() is False
+    assert is_streaming_available() is False
 
 
 def test_canvas_streaming_wrappers(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -184,5 +246,5 @@ def test_canvas_streaming_wrappers(monkeypatch: pytest.MonkeyPatch) -> None:
 
     assert Canvas.init_streaming() is True
     assert Canvas.create_streaming_texture(8, 4, channels=4) == "tex"
-    Canvas.destroy_streaming_texture("tex")
+    Canvas.destroy_streaming_texture(cast(StreamingTexture, "tex"))
     assert calls == ["init", "create:8x4:4", "destroy:tex"]

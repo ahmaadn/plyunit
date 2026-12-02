@@ -50,8 +50,8 @@ re-exported from `plyunit`.
 
 Rendering components live directly under `plyunit/rendering/`, including
 `Canvas2D` (`canvas.py`), `UnifiedBufferBatch` (`ubr.py`), `Renderer`
-(`renderer.py`), `FrameBuffer` (`frame_buffer.py`), `stencil.py`, `gl_ffi.py`,
-and `streaming_texture.py`.
+(`renderer.py`), `FrameBuffer` (`frame_buffer.py`), `stencil.py`, and
+`streaming_texture.py` (with shared CFFI/GL helpers in `plyunit/utils/ffi.py`).
 
 `Texture2D.texture_id` is a logical string asset ID. Only
 `UnifiedBufferBatch.texture_id(handle)` resolves the numeric GPU ID used by

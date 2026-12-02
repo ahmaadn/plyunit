@@ -49,8 +49,8 @@ berada di `plyunit/handler.py` dan di-reexport secara lazy dari `plyunit`.
 
 Komponen rendering berada langsung di `plyunit/rendering/`, mencakup
 `Canvas2D` (`canvas.py`), `UnifiedBufferBatch` (`ubr.py`), `Renderer`
-(`renderer.py`), `FrameBuffer` (`frame_buffer.py`), `stencil.py`, `gl_ffi.py`,
-dan `streaming_texture.py`.
+(`renderer.py`), `FrameBuffer` (`frame_buffer.py`), `stencil.py`, dan
+`streaming_texture.py` (dengan helper CFFI/GL bersama di `plyunit/utils/ffi.py`).
 
 `Texture2D.texture_id` adalah string asset ID logis. Hanya
 `UnifiedBufferBatch.texture_id(handle)` yang me-resolve numeric GPU ID untuk run

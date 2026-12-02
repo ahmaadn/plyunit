@@ -19,14 +19,7 @@ import raylib as rl
 
 from plyunit._constants import MAX_SPRITES
 from plyunit.handler import RenderTexture, Texture2D
-
-from .gl_ffi import (
-    address_of,
-    get_gl_func,
-    new_float_buffer,
-    proc_address,
-    to_int,
-)
+from plyunit.utils import ffi
 
 if TYPE_CHECKING:
     import numpy.typing as npt
@@ -146,14 +139,14 @@ def _rlgl_address(name: str) -> int:
     symbol: object | None = getattr(rl.rl, name, None)
     if symbol is None:
         raise AttributeError(f"rlgl symbol missing: {name}")
-    return address_of(symbol)
+    return ffi.address_of(symbol)
 
 
 def _bind_dispatch(ext: NativeBatchModule, *, sampler_loc: int) -> None:
     """Pass rlgl/GL function addresses and constants to the native module."""
     dispatch: dict[str, int] = {
         **{key: _rlgl_address(name) for key, name in _RLGL_SYMBOLS.items()},
-        **{key: proc_address(name) for key, name in _GL_SYMBOLS.items()},
+        **{key: ffi.proc_address(name) for key, name in _GL_SYMBOLS.items()},
         "rl_float": _RL_FLOAT,
         "rl_unsigned_byte": _RL_UNSIGNED_BYTE,
         "sampler_uniform_loc": int(sampler_loc),
@@ -171,14 +164,14 @@ def _bind_dispatch(ext: NativeBatchModule, *, sampler_loc: int) -> None:
 def _query_sampler_location(shader_id: int, default_locs: list[int]) -> int:
     """Locate the ``texture0`` sampler uniform of the default shader."""
     try:
-        get_location = get_gl_func(
+        get_location = ffi.get_gl_func(
             "glGetUniformLocation", "int(*)(unsigned int, const char *)"
         )
-        use_program = get_gl_func("glUseProgram", "void(*)(unsigned int)")
+        use_program = ffi.get_gl_func("glUseProgram", "void(*)(unsigned int)")
     except RuntimeError:
         return int(default_locs[int(rl.SHADER_LOC_MAP_ALBEDO)])
     use_program(shader_id)
-    location = to_int(get_location(shader_id, _SAMPLER_UNIFORM))
+    location = ffi.to_int(get_location(shader_id, _SAMPLER_UNIFORM))
     use_program(0)
     return location
 
@@ -195,7 +188,7 @@ def _resolve_shader_state() -> _ShaderState:
         loc_mvp=locs[int(rl.SHADER_LOC_MATRIX_MVP)],
         loc_diff=locs[int(rl.SHADER_LOC_COLOR_DIFFUSE)],
         uniform_vec4=int(rl.SHADER_UNIFORM_VEC4),
-        white=new_float_buffer(_WHITE),
+        white=ffi.new_float_buffer(_WHITE),
     )
 
 
