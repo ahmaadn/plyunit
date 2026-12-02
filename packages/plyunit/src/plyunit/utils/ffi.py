@@ -1,26 +1,44 @@
-"""Shared OpenGL FFI helper for raylib rendering modules.
-
-Used by stencil masking, PBO streaming textures and the native UBR. Loads GL
-entry points via ``rlGetProcAddress`` / ``glfwGetProcAddress`` and caches
-them. This module is the *only* place that touches raw cffi objects: every
-other module sees the small typed facade below (no ``Any`` leaks out).
-"""
-
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Protocol, cast
+from typing import TYPE_CHECKING, Any, Protocol, TypeVar, cast
 
 import raylib as rl
 
-from plyunit.handler import PixelBuffer
 from plyunit.utils.text import bstr
 
 if TYPE_CHECKING:
     # The native CFFI extension is installed but does not ship a type stub.
     from _cffi_backend import FFI  # pyrefly: ignore [missing-import]
 
+    from plyunit.handler import PixelBuffer
+
     type _CData = FFI.CData
+
+
+__all__ = (
+    "NULL_POINTER",
+    "FloatBuffer",
+    "GlFunction",
+    "NativeBuffer",
+    "UIntBuffer",
+    "address_of",
+    "copy_to_native",
+    "ctype_of",
+    "get_gl_func",
+    "get_gl_integer",
+    "has_gl_func",
+    "is_null",
+    "new_float_buffer",
+    "new_uint_buffer",
+    "proc_address",
+    "ptr",
+    "reset_gl_funcs",
+    "to_int",
+)
+
+
+_T = TypeVar("_T", int, float)
 
 
 class GlFunction(Protocol):
@@ -31,18 +49,38 @@ class GlFunction(Protocol):
         ...
 
 
-class UIntBuffer(Protocol):
-    """Native ``unsigned int[N]`` array (e.g. buffer object names)."""
+class NativeBuffer(Protocol[_T]):
+    """Native C array buffer supporting indexed read/write access."""
 
-    def __getitem__(self, index: int, /) -> int:
+    def __getitem__(self, index: int, /) -> _T:
         """Return the element at ``index``."""
         ...
 
+    def __setitem__(self, index: int, value: _T, /) -> None:
+        """Set the element at ``index``."""
+        ...
+
+    def __len__(self) -> int:
+        """Return the number of elements in the buffer."""
+        ...
+
+
+type UIntBuffer = NativeBuffer[int]
+type FloatBuffer = NativeBuffer[float]
 
 NULL_POINTER: object = rl.ffi.NULL
 """cffi ``NULL``; compare with :func:`is_null`."""
 
 _gl_funcs: dict[str, GlFunction] = {}
+_scratch_int: _CData = rl.ffi.new("int[1]")
+
+
+def ptr(value: Any) -> Any:
+    """Return a CFFI pointer to a raylib struct when given a by-value cdata."""
+    try:
+        return rl.ffi.addressof(value)
+    except (AttributeError, TypeError):
+        return value
 
 
 def _native(value: object) -> _CData:
@@ -60,11 +98,18 @@ def ctype_of(value: object) -> object:
     return rl.ffi.typeof(_native(value))
 
 
-def to_int(value: object) -> int:
-    """Convert a GL return value (Python int or cffi integer) to ``int``."""
+def to_int(value: object, *, unsigned: bool = False) -> int:
+    """Convert a GL return value (Python int or cffi integer) to ``int``.
+
+    Args:
+        value: Python integer or cffi scalar integer.
+        unsigned: Cast as ``uint64_t`` instead of ``int64_t`` to preserve high bits
+            for 64-bit handles/sync objects.
+    """
     if isinstance(value, int):
         return value
-    return int(rl.ffi.cast("long long", _native(value)))
+    target_type = "uint64_t" if unsigned else "int64_t"
+    return int(rl.ffi.cast(target_type, _native(value)))
 
 
 def address_of(symbol: object) -> int:
@@ -72,8 +117,24 @@ def address_of(symbol: object) -> int:
     return int(rl.ffi.cast("uintptr_t", _native(symbol)))
 
 
+def _lookup_proc(name: str) -> int | None:
+    """Try raylib's loader first, then GLFW's; ``None`` if both fail."""
+    encoded = bstr(name)
+    for loader_name in ("rlGetProcAddress", "glfwGetProcAddress"):
+        loader = getattr(rl, loader_name, None)
+        if loader is None:
+            continue
+        try:
+            raw = loader(encoded)
+            if not is_null(raw) and raw != 0:
+                return address_of(raw)
+        except (AttributeError, TypeError, ValueError, RuntimeError):
+            continue
+    return None
+
+
 def proc_address(name: str) -> int:
-    """Resolve a GL function address through ``rlGetProcAddress``.
+    """Resolve a GL function address through available context loaders.
 
     Args:
         name: GL function name (e.g. ``"glDrawElements"``).
@@ -84,10 +145,10 @@ def proc_address(name: str) -> int:
     Raises:
         RuntimeError: If the symbol cannot be resolved.
     """
-    raw = rl.rlGetProcAddress(bstr(name))
-    if is_null(raw):
-        raise RuntimeError(f"glGetProcAddress failed for {name}")
-    return address_of(raw)
+    addr = _lookup_proc(name)
+    if addr is None:
+        raise RuntimeError(f"Failed to resolve OpenGL symbol: {name}")
+    return addr
 
 
 def get_gl_func(name: str, signature: str) -> GlFunction:
@@ -107,29 +168,10 @@ def get_gl_func(name: str, signature: str) -> GlFunction:
     if cached is not None:
         return cached
 
-    addr = _lookup_proc(name)
-    if addr is None:
-        raise RuntimeError(f"Failed to get OpenGL function: {name}")
-
+    addr = proc_address(name)
     func: GlFunction = rl.ffi.cast(signature, addr)
     _gl_funcs[name] = func
     return func
-
-
-def _lookup_proc(name: str) -> int | None:
-    """Try raylib's loader first, then GLFW's; ``None`` if both fail."""
-    encoded = bstr(name)
-    for loader_name in ("rlGetProcAddress", "glfwGetProcAddress"):
-        loader = getattr(rl, loader_name, None)
-        if loader is None:
-            continue
-        try:
-            raw = loader(encoded)
-            if not is_null(raw) and raw != 0:
-                return address_of(raw)
-        except (AttributeError, TypeError, ValueError, RuntimeError):
-            continue
-    return None
 
 
 def new_uint_buffer(size: int, values: Sequence[int] | None = None) -> UIntBuffer:
@@ -140,7 +182,12 @@ def new_uint_buffer(size: int, values: Sequence[int] | None = None) -> UIntBuffe
         values: Optional initial values.
     """
     init = list(values) if values is not None else None
-    return rl.ffi.new(f"unsigned int[{size}]", init)
+    return cast("UIntBuffer", rl.ffi.new(f"unsigned int[{size}]", init))
+
+
+def new_float_buffer(values: Sequence[float]) -> FloatBuffer:
+    """Allocate a native ``float[N]`` array initialised from ``values``."""
+    return cast("FloatBuffer", rl.ffi.new(f"float[{len(values)}]", list(values)))
 
 
 def get_gl_integer(parameter: int) -> int:
@@ -152,25 +199,19 @@ def get_gl_integer(parameter: int) -> int:
     Returns:
         The current state value.
     """
-    value = rl.ffi.new("int[1]")
-    get_gl_func("glGetIntegerv", "void(*)(unsigned int, int*)")(parameter, value)
-    return int(value[0])
-
-
-def new_float_buffer(values: Sequence[float]) -> object:
-    """Allocate a native ``float[N]`` array initialised from ``values``."""
-    return rl.ffi.new(f"float[{len(values)}]", list(values))
+    _scratch_int[0] = 0
+    get_gl_func("glGetIntegerv", "void(*)(unsigned int, int*)")(parameter, _scratch_int)
+    return int(_scratch_int[0])
 
 
 def copy_to_native(destination: object, source: PixelBuffer, size: int) -> None:
     """Copy ``size`` bytes of ``source`` into a native pointer (``memmove``)."""
-    data = source if isinstance(source, (bytes, bytearray)) else bytes(source)
+    data: PixelBuffer = (
+        source.tobytes()
+        if isinstance(source, memoryview) and not source.c_contiguous
+        else source
+    )
     rl.ffi.memmove(_native(destination), data, size)
-
-
-def flush_render_batch() -> None:
-    """Flush pending raylib/rlgl batched rendering before GL state changes."""
-    rl.rlDrawRenderBatchActive()
 
 
 def reset_gl_funcs() -> None:
@@ -181,23 +222,3 @@ def reset_gl_funcs() -> None:
 def has_gl_func(name: str) -> bool:
     """Return ``True`` if ``name`` is already cached in ``_gl_funcs``."""
     return name in _gl_funcs
-
-
-__all__ = [
-    "NULL_POINTER",
-    "GlFunction",
-    "UIntBuffer",
-    "address_of",
-    "copy_to_native",
-    "ctype_of",
-    "flush_render_batch",
-    "get_gl_func",
-    "get_gl_integer",
-    "has_gl_func",
-    "is_null",
-    "new_float_buffer",
-    "new_uint_buffer",
-    "proc_address",
-    "reset_gl_funcs",
-    "to_int",
-]

@@ -8,23 +8,11 @@ from __future__ import annotations
 
 import logging
 from dataclasses import replace
-from typing import Any
 
 import raylib as rl
 
 from plyunit.handler import Image, PixelBuffer, StreamingTexture, Texture2D
-
-from .gl_ffi import (
-    NULL_POINTER,
-    copy_to_native,
-    flush_render_batch,
-    get_gl_func,
-    get_gl_integer,
-    is_null,
-    new_uint_buffer,
-    reset_gl_funcs,
-    to_int,
-)
+from plyunit.utils import ffi
 
 logger = logging.getLogger(__name__)
 
@@ -71,16 +59,16 @@ def init_streaming() -> bool:
     if _initialized:
         return True
     try:
-        get_gl_func("glGenBuffers", _SIG_GEN_BUFFERS)
-        get_gl_func("glDeleteBuffers", _SIG_DELETE_BUFFERS)
-        get_gl_func("glBindBuffer", _SIG_BIND_BUFFER)
-        get_gl_func("glBufferData", _SIG_BUFFER_DATA)
-        get_gl_func("glMapBuffer", _SIG_MAP_BUFFER)
-        get_gl_func("glUnmapBuffer", _SIG_UNMAP_BUFFER)
-        get_gl_func("glBindTexture", _SIG_BIND_TEXTURE)
-        get_gl_func("glTexSubImage2D", _SIG_TEX_SUB_IMAGE_2D)
-        get_gl_func("glPixelStorei", _SIG_PIXEL_STORE)
-        get_gl_func("glGetIntegerv", _SIG_GET_INTEGER)
+        ffi.get_gl_func("glGenBuffers", _SIG_GEN_BUFFERS)
+        ffi.get_gl_func("glDeleteBuffers", _SIG_DELETE_BUFFERS)
+        ffi.get_gl_func("glBindBuffer", _SIG_BIND_BUFFER)
+        ffi.get_gl_func("glBufferData", _SIG_BUFFER_DATA)
+        ffi.get_gl_func("glMapBuffer", _SIG_MAP_BUFFER)
+        ffi.get_gl_func("glUnmapBuffer", _SIG_UNMAP_BUFFER)
+        ffi.get_gl_func("glBindTexture", _SIG_BIND_TEXTURE)
+        ffi.get_gl_func("glTexSubImage2D", _SIG_TEX_SUB_IMAGE_2D)
+        ffi.get_gl_func("glPixelStorei", _SIG_PIXEL_STORE)
+        ffi.get_gl_func("glGetIntegerv", _SIG_GET_INTEGER)
     except RuntimeError as exc:
         logger.warning("PBO streaming init failed: %s", exc)
         _initialized = False
@@ -97,7 +85,7 @@ def reset_streaming() -> None:
     """
     global _initialized
     _initialized = False
-    reset_gl_funcs()
+    ffi.reset_gl_funcs()
 
 
 def is_streaming_available() -> bool:
@@ -113,14 +101,6 @@ def _validate_stream_args(width: int, height: int, channels: int) -> None:
         raise ValueError("width and height must be > 0")
 
 
-def _ptr(value: Any) -> Any:
-    """Return a cffi pointer to a struct value (pass-through if already a pointer)."""
-    try:
-        return rl.ffi.addressof(value)
-    except (AttributeError, TypeError):
-        return value
-
-
 def _load_blank_texture(width: int, height: int, channels: int) -> Texture2D | None:
     """Upload blank pixels in the requested format and release the CPU image."""
     pixel_format = (
@@ -130,7 +110,7 @@ def _load_blank_texture(width: int, height: int, channels: int) -> Texture2D | N
     )
     image = Image(rl.GenImageColor(width, height, rl.BLANK))
     try:
-        rl.ImageFormat(_ptr(image.raw_image), pixel_format)
+        rl.ImageFormat(ffi.ptr(image.raw_image), pixel_format)
         raw = rl.LoadTextureFromImage(image.raw_image)
     finally:
         rl.UnloadImage(image.raw_image)
@@ -163,7 +143,7 @@ def create_streaming_texture(
     if not _initialized and not init_streaming():
         return None
 
-    flush_render_batch()
+    rl.rlDrawRenderBatchActive()
     texture = _load_blank_texture(width, height, channels)
     if texture is None:
         return None
@@ -172,11 +152,11 @@ def create_streaming_texture(
     previous_buffer = None
     gl_bind_buffer = None
     try:
-        gl_bind_buffer = get_gl_func("glBindBuffer", _SIG_BIND_BUFFER)
-        previous_buffer = get_gl_integer(GL_PIXEL_UNPACK_BUFFER_BINDING)
-        gl_gen_buffers = get_gl_func("glGenBuffers", _SIG_GEN_BUFFERS)
-        gl_buffer_data = get_gl_func("glBufferData", _SIG_BUFFER_DATA)
-        pbo_names = new_uint_buffer(_PBO_COUNT)
+        gl_bind_buffer = ffi.get_gl_func("glBindBuffer", _SIG_BIND_BUFFER)
+        previous_buffer = ffi.get_gl_integer(GL_PIXEL_UNPACK_BUFFER_BINDING)
+        gl_gen_buffers = ffi.get_gl_func("glGenBuffers", _SIG_GEN_BUFFERS)
+        gl_buffer_data = ffi.get_gl_func("glBufferData", _SIG_BUFFER_DATA)
+        pbo_names = ffi.new_uint_buffer(_PBO_COUNT)
         gl_gen_buffers(_PBO_COUNT, pbo_names)
         pbo_ids = [int(pbo_names[i]) for i in range(_PBO_COUNT)]
         if any(name == 0 for name in pbo_ids):
@@ -186,7 +166,7 @@ def create_streaming_texture(
             gl_buffer_data(
                 GL_PIXEL_UNPACK_BUFFER,
                 width * height * channels,
-                NULL_POINTER,
+                ffi.NULL_POINTER,
                 GL_STREAM_DRAW,
             )
     except Exception:
@@ -197,8 +177,8 @@ def create_streaming_texture(
                     int(pbo_names[i]) for i in range(_PBO_COUNT) if pbo_names[i]
                 ]
                 if allocated:
-                    get_gl_func("glDeleteBuffers", _SIG_DELETE_BUFFERS)(
-                        len(allocated), new_uint_buffer(len(allocated), allocated)
+                    ffi.get_gl_func("glDeleteBuffers", _SIG_DELETE_BUFFERS)(
+                        len(allocated), ffi.new_uint_buffer(len(allocated), allocated)
                     )
         finally:
             rl.UnloadTexture(texture.raw_texture)
@@ -215,12 +195,12 @@ def create_streaming_texture(
 
 def _queue_texture_upload(streaming: StreamingTexture, pbo: int) -> None:
     """Copy a filled buffer into the texture without changing unpack alignment."""
-    gl_bind_buffer = get_gl_func("glBindBuffer", _SIG_BIND_BUFFER)
-    gl_bind_texture = get_gl_func("glBindTexture", _SIG_BIND_TEXTURE)
-    gl_pixel_store = get_gl_func("glPixelStorei", _SIG_PIXEL_STORE)
-    gl_tex_sub_image_2d = get_gl_func("glTexSubImage2D", _SIG_TEX_SUB_IMAGE_2D)
+    gl_bind_buffer = ffi.get_gl_func("glBindBuffer", _SIG_BIND_BUFFER)
+    gl_bind_texture = ffi.get_gl_func("glBindTexture", _SIG_BIND_TEXTURE)
+    gl_pixel_store = ffi.get_gl_func("glPixelStorei", _SIG_PIXEL_STORE)
+    gl_tex_sub_image_2d = ffi.get_gl_func("glTexSubImage2D", _SIG_TEX_SUB_IMAGE_2D)
     gl_format = GL_RGBA if streaming.channels == _CHANNELS_RGBA else GL_RGB
-    previous_alignment = get_gl_integer(GL_UNPACK_ALIGNMENT)
+    previous_alignment = ffi.get_gl_integer(GL_UNPACK_ALIGNMENT)
 
     gl_bind_texture(GL_TEXTURE_2D, streaming.texture_id)
     gl_bind_buffer(GL_PIXEL_UNPACK_BUFFER, pbo)
@@ -235,7 +215,7 @@ def _queue_texture_upload(streaming: StreamingTexture, pbo: int) -> None:
             streaming.height,
             gl_format,
             GL_UNSIGNED_BYTE,
-            NULL_POINTER,
+            ffi.NULL_POINTER,
         )
     finally:
         gl_pixel_store(GL_UNPACK_ALIGNMENT, previous_alignment)
@@ -243,24 +223,27 @@ def _queue_texture_upload(streaming: StreamingTexture, pbo: int) -> None:
 
 def _fill_pbo(streaming: StreamingTexture, pbo: int, data: PixelBuffer) -> bool:
     """Orphan and fill a buffer, rejecting failed mapping or corrupted unmapping."""
-    gl_bind_buffer = get_gl_func("glBindBuffer", _SIG_BIND_BUFFER)
-    gl_buffer_data = get_gl_func("glBufferData", _SIG_BUFFER_DATA)
-    gl_map_buffer = get_gl_func("glMapBuffer", _SIG_MAP_BUFFER)
-    gl_unmap_buffer = get_gl_func("glUnmapBuffer", _SIG_UNMAP_BUFFER)
+    gl_bind_buffer = ffi.get_gl_func("glBindBuffer", _SIG_BIND_BUFFER)
+    gl_buffer_data = ffi.get_gl_func("glBufferData", _SIG_BUFFER_DATA)
+    gl_map_buffer = ffi.get_gl_func("glMapBuffer", _SIG_MAP_BUFFER)
+    gl_unmap_buffer = ffi.get_gl_func("glUnmapBuffer", _SIG_UNMAP_BUFFER)
 
     gl_bind_buffer(GL_PIXEL_UNPACK_BUFFER, pbo)
     try:
         gl_buffer_data(
-            GL_PIXEL_UNPACK_BUFFER, streaming.buffer_size, NULL_POINTER, GL_STREAM_DRAW
+            GL_PIXEL_UNPACK_BUFFER,
+            streaming.buffer_size,
+            ffi.NULL_POINTER,
+            GL_STREAM_DRAW,
         )
         pointer = gl_map_buffer(GL_PIXEL_UNPACK_BUFFER, GL_WRITE_ONLY)
-        if is_null(pointer):
+        if ffi.is_null(pointer):
             logger.warning("Failed to map a streaming pixel-unpack buffer")
             return False
         try:
-            copy_to_native(pointer, data, streaming.buffer_size)
+            ffi.copy_to_native(pointer, data, streaming.buffer_size)
         finally:
-            unmapped = to_int(gl_unmap_buffer(GL_PIXEL_UNPACK_BUFFER))
+            unmapped = ffi.to_int(gl_unmap_buffer(GL_PIXEL_UNPACK_BUFFER))
         if not unmapped:
             logger.warning("Streaming pixel-unpack buffer data was corrupted")
             return False
@@ -290,11 +273,11 @@ def update_streaming_texture(streaming: StreamingTexture, pixels: PixelBuffer) -
         )
         return False
 
-    flush_render_batch()
-    gl_bind_buffer = get_gl_func("glBindBuffer", _SIG_BIND_BUFFER)
-    gl_bind_texture = get_gl_func("glBindTexture", _SIG_BIND_TEXTURE)
-    previous_buffer = get_gl_integer(GL_PIXEL_UNPACK_BUFFER_BINDING)
-    previous_texture = get_gl_integer(GL_TEXTURE_BINDING_2D)
+    rl.rlDrawRenderBatchActive()
+    gl_bind_buffer = ffi.get_gl_func("glBindBuffer", _SIG_BIND_BUFFER)
+    gl_bind_texture = ffi.get_gl_func("glBindTexture", _SIG_BIND_TEXTURE)
+    previous_buffer = ffi.get_gl_integer(GL_PIXEL_UNPACK_BUFFER_BINDING)
+    previous_texture = ffi.get_gl_integer(GL_TEXTURE_BINDING_2D)
     next_pbo = 1 - streaming.current_pbo
     try:
         if streaming._primed:
@@ -323,12 +306,12 @@ def destroy_streaming_texture(streaming: StreamingTexture | None) -> None:
     if streaming is None or not streaming.alive:
         return
 
-    flush_render_batch()
+    rl.rlDrawRenderBatchActive()
     try:
         if streaming.pbo_ids:
-            get_gl_func("glDeleteBuffers", _SIG_DELETE_BUFFERS)(
+            ffi.get_gl_func("glDeleteBuffers", _SIG_DELETE_BUFFERS)(
                 len(streaming.pbo_ids),
-                new_uint_buffer(len(streaming.pbo_ids), streaming.pbo_ids),
+                ffi.new_uint_buffer(len(streaming.pbo_ids), streaming.pbo_ids),
             )
     finally:
         try:

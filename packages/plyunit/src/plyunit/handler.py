@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 import raylib as rl
 
-from plyunit.utils.text import bstr
+from plyunit.utils import bstr, ffi
 
 if TYPE_CHECKING:
     from plyunit.core.types import ColorType, RectType, TextureID
@@ -38,14 +38,6 @@ logger = logging.getLogger(__name__)
 _TRANSPARENT: ColorType = (0, 0, 0, 0)
 _ROTATE_CW_DEG = 90
 _ROTATE_CCW_DEGS = (-90, 270)
-
-
-def _ptr(value: Any) -> Any:
-    """Return a CFFI pointer to a raylib struct when given a by-value cdata."""
-    try:
-        return rl.ffi.addressof(value)
-    except (AttributeError, TypeError):
-        return value
 
 
 def _tuple2color(
@@ -131,7 +123,7 @@ class Image:
         """Blit ``src`` onto this image at ``pos`` without scaling."""
         source = src.raw_image
         rl.ImageDrawImageRec(
-            _ptr(self.raw_image),
+            ffi.ptr(self.raw_image),
             source,
             (0, 0, source.width, source.height),
             pos,
@@ -152,7 +144,7 @@ class Image:
         to_pot: bool = False,
     ) -> None:
         """Apply geometric transforms in the documented order."""
-        raw_ptr = _ptr(self.raw_image)
+        raw_ptr = ffi.ptr(self.raw_image)
         if crop_rect is not None:
             rl.ImageCrop(raw_ptr, crop_rect)
         if resize is not None:
@@ -178,7 +170,7 @@ class Image:
         blur: int = 0,
     ) -> None:
         """Apply color adjustments in the documented order."""
-        raw_ptr = _ptr(self.raw_image)
+        raw_ptr = ffi.ptr(self.raw_image)
         if replace_color is not None:
             old, new = replace_color
             rl.ImageColorReplace(raw_ptr, _tuple2color(old), _tuple2color(new))
@@ -205,7 +197,7 @@ class Image:
         mask_image: Image | None = None,
     ) -> None:
         """Apply alpha-channel operations in the documented order."""
-        raw_ptr = _ptr(self.raw_image)
+        raw_ptr = ffi.ptr(self.raw_image)
         if premultiply:
             rl.ImageAlphaPremultiply(raw_ptr)
         if clear_threshold is not None:

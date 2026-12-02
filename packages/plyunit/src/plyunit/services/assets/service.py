@@ -19,9 +19,15 @@ from plyunit.handler import Image, Texture2D
 from plyunit.rendering.enum import Layer
 from plyunit.services.assets.atlas import pack_shelf
 from plyunit.services.assets.schemas import TextureProperty, _coerce_enum_int
-from plyunit.utils.io import read_json
-from plyunit.utils.paths import resolve_config_resource, resolve_inside
-from plyunit.utils.rects import full_rect, iter_region_rects, shift_rect
+from plyunit.utils import (
+    ffi,
+    full_rect,
+    iter_region_rects,
+    read_json,
+    resolve_config_resource,
+    resolve_inside,
+    shift_rect,
+)
 
 if TYPE_CHECKING:
     from plyunit.services.assets.atlas import AtlasPage, AtlasPlacement
@@ -35,14 +41,6 @@ __all__ = ("Assets",)
 logger = logging.getLogger(__name__)
 
 TRANSPARENT: ColorType = (0, 0, 0, 0)
-
-
-def _ptr(value: Any) -> Any:
-    """Return a CFFI pointer to a raylib struct when given a by-value cdata."""
-    try:
-        return rl.ffi.addressof(value)
-    except (AttributeError, TypeError):
-        return value
 
 
 class Assets(ServiceUnit):
@@ -317,7 +315,7 @@ class Assets(ServiceUnit):
             if not rl.IsTextureValid(raw):
                 raise ValueError(f"Failed to upload texture for asset '{asset_id}'")
             if prop.mipmap:
-                rl.GenTextureMipmaps(_ptr(raw))
+                rl.GenTextureMipmaps(ffi.ptr(raw))
             self._apply_texture_params(raw, prop)
             return Texture2D(
                 raw_texture=raw,

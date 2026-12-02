@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import plyunit.rendering.gl_ffi as gl_ffi
+import plyunit.utils.ffi as gl_ffi
 
 
 def test_get_gl_func_glfw_fallback(monkeypatch: pytest.MonkeyPatch):

@@ -10,16 +10,15 @@ from __future__ import annotations
 
 import math
 from collections.abc import Callable, Sequence
-from typing import Any, TypeIs, cast
+from typing import TypeIs, cast
 
 import raylib as rl
 from raylib.enums import TextureFilter
 
 from plyunit.core.types import ColorType, NPatchInfo, RectType, Vec2Type
 from plyunit.handler import Font, Image, RenderTexture, Shader, Texture2D
-from plyunit.utils.text import bstr
+from plyunit.utils import bstr, ffi
 
-from .gl_ffi import ctype_of
 from .stencil import (
     begin_stencil_mask,
     end_stencil_mask,
@@ -102,21 +101,13 @@ _RECT_T = rl.ffi.typeof("struct Rectangle")
 _BLACK: ColorType = (0, 0, 0, 255)
 
 
-def _ptr(value: Any) -> Any:
-    """Return a cffi pointer to a struct value (pass-through if already a pointer)."""
-    try:
-        return rl.ffi.addressof(value)
-    except (AttributeError, TypeError):
-        return value
-
-
 def is_vec2(value: object) -> TypeIs[rl.Vector2]:
     """Check whether the value is a native/duck-typed Vector2 (not a sequence)."""
     t = type(value)
     if t is tuple or t is list:
         return False
     try:
-        return ctype_of(value) is _VEC2_T
+        return ffi.ctype_of(value) is _VEC2_T
     except TypeError:
         return (
             getattr(value, "x", None) is not None
@@ -130,7 +121,7 @@ def is_color(value: object) -> TypeIs[rl.Color]:
     if t is tuple or t is list:
         return False
     try:
-        return ctype_of(value) is _COLOR_T
+        return ffi.ctype_of(value) is _COLOR_T
     except TypeError:
         return (
             getattr(value, "r", None) is not None
@@ -146,7 +137,7 @@ def is_rect(value: object) -> TypeIs[rl.Rectangle]:
     if t is tuple or t is list:
         return False
     try:
-        return ctype_of(value) is _RECT_T
+        return ffi.ctype_of(value) is _RECT_T
     except TypeError:
         return (
             getattr(value, "x", None) is not None
@@ -1003,7 +994,7 @@ def _raw_texture_of(target: RenderTexture | Texture2D) -> rl.Texture:
 
 def gen_mipmaps(target: RenderTexture | Texture2D) -> None:
     """Generate mipmaps for the ``target`` texture."""
-    rl.GenTextureMipmaps(_ptr(_raw_texture_of(target)))
+    rl.GenTextureMipmaps(ffi.ptr(_raw_texture_of(target)))
 
 
 def set_texture_filter(
@@ -1033,7 +1024,7 @@ def _codepoints_buffer(codepoints: Sequence[int]) -> object:
     if isinstance(codepoints, (list, tuple)):
         return rl.ffi.new("int[]", list(codepoints))
     try:
-        ctype_of(codepoints)
+        ffi.ctype_of(codepoints)
         return codepoints
     except TypeError:
         return rl.ffi.new("int[]", list(codepoints))
@@ -1205,7 +1196,7 @@ def _bake_to_texture(
             end_texture_mode()
         image = Image(rl.LoadImageFromTexture(target.texture.raw_texture))
         try:
-            rl.ImageFlipVertical(_ptr(image.raw_image))
+            rl.ImageFlipVertical(ffi.ptr(image.raw_image))
             return Texture2D.from_raw(rl.LoadTextureFromImage(image.raw_image))
         finally:
             rl.UnloadImage(image.raw_image)
