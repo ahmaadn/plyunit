@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import time
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 import numpy as np
@@ -24,7 +25,6 @@ from .frame_buffer import (
     runs_from_ordered,
     set_depth_sort_layers,
 )
-from .queue import _Y_SORT_LAYERS, CustomItem, RenderItem, TextItem
 from .render_state import (
     DEFAULT_RENDER_STATE,
     RenderContext,
@@ -40,31 +40,42 @@ if TYPE_CHECKING:
     from plyunit.services.camera2d import Camera2D
     from plyunit.services.text.shape import ShapedText
 
-__all__ = ("Renderer",)
+__all__ = ("CustomItem", "RenderItem", "Renderer", "TextItem")
+
+Y_SORT_LAYERS: set[int] = set()
 
 
-def _xy(value: Vec2Type) -> tuple[float, float]:
-    """Convert a position tuple to floating-point coordinates.
+@dataclass(slots=True)
+class TextItem:
+    """Text payload; ``payload`` holds kwargs for ``canvas.draw_text``."""
 
-    Args:
-        value: Position ``(x, y)``.
-
-    Returns:
-        Floating-point position components.
-    """
-    return float(value[0]), float(value[1])
+    payload: dict[str, Any]
 
 
-def _rgba(tint: ColorType) -> tuple[int, int, int, int]:
-    """Convert an RGBA tuple to integer color components.
+@dataclass(slots=True)
+class CustomItem:
+    """Custom draw call payload; ``draw_func`` is invoked at flush time."""
 
-    Args:
-        tint: Red, green, blue, and alpha components.
+    draw_func: Callable[[Canvas2D], None]
 
-    Returns:
-        Integer RGBA components for the frame buffer.
-    """
-    return int(tint[0]), int(tint[1]), int(tint[2]), int(tint[3])
+
+@dataclass(slots=True)
+class RenderItem:
+    """A single non-sprite entry in the renderer queue."""
+
+    kind: RenderKind
+    payload: TextItem | CustomItem
+    pass_name: str
+    layer: int
+    sort_key: float
+    submit_index: int
+    state_id: int
+    screen_space: bool
+
+    @property
+    def batch_key(self) -> tuple[str, int, int, RenderKind]:
+        """Grouping key used to batch compatible render items together."""
+        return (self.pass_name, self.layer, self.state_id, self.kind)
 
 
 class Renderer(ServiceUnit):
@@ -309,7 +320,7 @@ class Renderer(ServiceUnit):
             item_state_id = self.intern_state(
                 scissor=scissor, blend_mode=blend_mode, shader=shader
             )
-        use_y_sort = y_sort or layer_int in _Y_SORT_LAYERS
+        use_y_sort = y_sort or layer_int in Y_SORT_LAYERS
         sort_key = float(y_sort_origin if use_y_sort else z)
         self._items.append(
             RenderItem(
@@ -387,7 +398,7 @@ class Renderer(ServiceUnit):
             raise RuntimeError("cannot submit to renderer during flush_all")
 
         layer_int = int(layer)
-        use_y_sort = y_sort or layer_int in _Y_SORT_LAYERS
+        use_y_sort = y_sort or layer_int in Y_SORT_LAYERS
         item_pass = pass_name or ("ui" if layer_int >= int(Layer.UI) else "world")
         if item_pass == "default":
             item_pass = "world"
@@ -408,11 +419,11 @@ class Renderer(ServiceUnit):
             px, py = float(dest[0]), float(dest[1])
             dw, dh = float(dest[2]), float(dest[3])
         else:
-            px, py = _xy(pos)
+            px, py = pos
             dw = abs(float(source[2])) * float(scale)
             dh = abs(float(source[3])) * float(scale)
-        ox, oy = _xy(origin)
-        r, g, b, a = _rgba(tint)
+        ox, oy = origin
+        r, g, b, a = tint
         uv = resolve_uv(source, tw, th)
         idx = self._frame_buffer.append(
             pos=(px, py),
@@ -490,7 +501,7 @@ class Renderer(ServiceUnit):
             return
 
         layer_int = int(layer)
-        use_y_sort = y_sort or layer_int in _Y_SORT_LAYERS
+        use_y_sort = y_sort or layer_int in Y_SORT_LAYERS
         item_pass = pass_name or ("ui" if layer_int >= int(Layer.UI) else "world")
         if item_pass == "default":
             item_pass = "world"
@@ -509,8 +520,8 @@ class Renderer(ServiceUnit):
         source = texture.source_rect if source is None else source
         dw = abs(float(source[2])) * float(scale)
         dh = abs(float(source[3])) * float(scale)
-        ox, oy = _xy(origin)
-        r, g, b, a = _rgba(tint)
+        ox, oy = origin
+        r, g, b, a = tint
         uv = resolve_uv(source, tw, th)
 
         if pos_xy is not None:
@@ -520,7 +531,7 @@ class Renderer(ServiceUnit):
             n = len(positions)
             arr = np.empty((n, 2), dtype=np.float32)
             for i, p in enumerate(positions):
-                arr[i, 0], arr[i, 1] = _xy(p)
+                arr[i, 0], arr[i, 1] = p
 
         written = self._frame_buffer.append_batch(
             pos_xy=arr,
@@ -655,14 +666,14 @@ class Renderer(ServiceUnit):
             sizes[i, 0] = sw * scale
             sizes[i, 1] = sh * scale
             if origins is not None:
-                ox, oy = _xy(origins[i])
+                ox, oy = origins[i]
                 orig[i, 0] = ox
                 orig[i, 1] = oy
             if rotations is not None:
                 rots[i] = float(rotations[i])
-            rgba[i] = _rgba(tints[i]) if tints is not None else (255, 255, 255, 255)
+            rgba[i] = tints[i] if tints is not None else (255, 255, 255, 255)
             if pos_xy is None:
-                px, py = _xy(positions[i])  # type: ignore[index]
+                px, py = positions[i]  # type: ignore[index]
                 pos_arr[i, 0] = px
                 pos_arr[i, 1] = py
 
@@ -679,7 +690,7 @@ class Renderer(ServiceUnit):
                 return
 
         layer_int = int(layer)
-        use_y_sort = y_sort or layer_int in _Y_SORT_LAYERS
+        use_y_sort = y_sort or layer_int in Y_SORT_LAYERS
         item_pass = pass_name or ("ui" if layer_int >= int(Layer.UI) else "world")
         if item_pass == "default":
             item_pass = "world"
@@ -882,9 +893,9 @@ class Renderer(ServiceUnit):
             )
         )
         sort_key = float(z)
-        px, py = _xy(pos)
-        ox, oy = _xy(origin)
-        r, g, b, a = _rgba(color)
+        px, py = pos
+        ox, oy = origin
+        r, g, b, a = color
         rot = float(rotation)
 
         offsets = shaped.offsets_xy
@@ -1026,9 +1037,9 @@ class Renderer(ServiceUnit):
             enabled: True to add to the set; False to remove.
         """
         if enabled:
-            _Y_SORT_LAYERS.add(int(layer))
+            Y_SORT_LAYERS.add(int(layer))
         else:
-            _Y_SORT_LAYERS.discard(int(layer))
+            Y_SORT_LAYERS.discard(int(layer))
 
     def create_pass(
         self,
