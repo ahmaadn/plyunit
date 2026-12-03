@@ -11,13 +11,13 @@ cd "$(dirname "$0")"
 
 echo "==> Syncing workspace (uv sync)"
 # Root project pulls in plyunit[all] (incl. plyunit-native) + dev group.
-# plyunit-native compiles plyunit._plyunit_batch / plyunit._fb_fast when a
-# C compiler is present and copies the .pyd/.so into packages/plyunit/src.
+# plyunit-native compiles plyunit._native (with batch/fb/particle/transform
+# submodules) when a C compiler is present and copies the .pyd/.so into packages/plyunit/src.
 uv sync
 
-# If the C extensions are still missing (uv cache hit from a toolchain-less
+# If the C extension is still missing (uv cache hit from a toolchain-less
 # build), force a rebuild of plyunit-native.
-if ! uv run --no-sync python -c "import plyunit._plyunit_batch, plyunit._fb_fast" 2>/dev/null; then
+if ! uv run --no-sync python -c "import plyunit._native" 2>/dev/null; then
     echo "==> Native extension missing; rebuilding plyunit-native"
     uv sync --reinstall-package plyunit-native
 fi

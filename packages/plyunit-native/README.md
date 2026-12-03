@@ -1,6 +1,7 @@
 # plyunit-native
 
-C extension for [plyunit](../plyunit) **UBR** sprite rendering (`plyunit._plyunit_batch`).
+Unified C extension for [plyunit](../plyunit) (`plyunit._native`, exposing submodules
+`batch`, `fb`, `particle`, and `transform`).
 
 Sprite draw is **C-only**. Installing this package should produce the extension
 whenever a compiler is present — **no env var required**.
@@ -16,7 +17,7 @@ plyunit is **not published to PyPI** — use the monorepo workspace:
 uv sync --package plyunit --extra native
 ```
 
-On install, `setup.py` **attempts to compile** `plyunit._plyunit_batch` if
+On install, `setup.py` **attempts to compile** `plyunit._native` if
 `cl` / `gcc` / `clang` (or VS Build Tools) is available.
 
 **Compiler selection (Windows):** setuptools defaults to MSVC; when MSVC is
@@ -25,7 +26,7 @@ absent but a MinGW-w64 `gcc` is on `PATH`, the build automatically uses
 
 **Editable installs (uv workspace):** after a successful build, `setup.py`
 copies the built `plyunit/*.pyd`/`*.so` into the sibling editable tree
-`../plyunit/src/plyunit/`, where `from plyunit import _plyunit_batch`
+`../plyunit/src/plyunit/`, where `import plyunit._native`
 resolves. Without this step the artifacts would stay in `build/lib.*` and
 never be importable.
 
@@ -79,18 +80,24 @@ import plyunit_native
 assert plyunit_native.is_extension_available(), "rebuild plyunit-native"
 print(plyunit_native.extension_version())
 
-from plyunit import _plyunit_batch
-print(_plyunit_batch.version())  # e.g. 0.2.0-ubr
+from plyunit.native import load_native
+native = load_native()
+print(native.version(), native.batch.version())
 ```
 
 ## Layout
 
 ```
 include/plyunit_batch.h
+include/plyunit_native_internal.h
+src/native_init.c         # PyInit__native aggregator
 src/ubr.c                 # expand + VBO + draw
-src/module.c              # Python module
+src/module.c              # plyunit._native.batch submodule
+src/fb_fast.c             # plyunit._native.fb submodule
+src/particle_fast.c       # plyunit._native.particle submodule
+src/transform_fast.c      # plyunit._native.transform submodule
 python/plyunit_native/    # meta helpers
-setup.py                  # build-by-default Extension
+setup.py                  # build-by-default single Extension (plyunit._native)
 ```
 
 Never links a second raylib — rlgl function pointers are bound from the

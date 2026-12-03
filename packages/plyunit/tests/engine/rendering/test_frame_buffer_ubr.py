@@ -38,7 +38,7 @@ def test_frame_buffer_requires_native_fb_fast_no_numpy_fallback(
 ) -> None:
     import sys
 
-    monkeypatch.setitem(sys.modules, "plyunit._fb_fast", None)
+    monkeypatch.setitem(sys.modules, "plyunit._native", None)
     with pytest.raises(RuntimeError, match="no NumPy/Python fallback"):
         FrameBuffer(capacity=4)
 

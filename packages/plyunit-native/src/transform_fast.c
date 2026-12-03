@@ -10,6 +10,8 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "plyunit_native_internal.h"
+
 #define SLOT_NONE (-1)
 #define DEFAULT_INITIAL_CAP 64
 
@@ -2666,7 +2668,7 @@ static PyBufferProcs view_as_buffer = {
 
 static PyTypeObject TransformArrayViewType = {
     .ob_base = PyVarObject_HEAD_INIT(NULL, 0)
-    .tp_name = "plyunit._transform_fast.TransformArrayView",
+    .tp_name = "plyunit._native.transform.TransformArrayView",
     .tp_basicsize = sizeof(TransformArrayViewObject),
     .tp_itemsize = 0,
     .tp_dealloc = (destructor)view_dealloc,
@@ -2798,7 +2800,7 @@ static PyMethodDef store_methods[] = {
 
 static PyTypeObject NativeTransformStoreType = {
     .ob_base = PyVarObject_HEAD_INIT(NULL, 0)
-    .tp_name = "plyunit._transform_fast.NativeTransformStore",
+    .tp_name = "plyunit._native.transform.NativeTransformStore",
     .tp_basicsize = sizeof(NativeTransformStoreObject),
     .tp_itemsize = 0,
     .tp_dealloc = (destructor)store_dealloc,
@@ -2826,7 +2828,7 @@ static PyMethodDef module_methods[] = {
 
 static struct PyModuleDef moduledef = {
     PyModuleDef_HEAD_INIT,
-    "plyunit._transform_fast",
+    "plyunit._native.transform",
     "plyunit TransformStore native C fast path",
     -1,
     module_methods,
@@ -2836,7 +2838,7 @@ static struct PyModuleDef moduledef = {
     NULL,
 };
 
-PyMODINIT_FUNC PyInit__transform_fast(void)
+PyObject *plyunit_create_transform_module(void)
 {
     _Static_assert(sizeof(int) == sizeof(int32_t), "int must be 32-bit");
 

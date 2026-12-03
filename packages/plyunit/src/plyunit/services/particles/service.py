@@ -6,7 +6,6 @@ physics, and batched renderer submission.
 from __future__ import annotations
 
 import contextlib
-import importlib
 import math
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -18,6 +17,7 @@ from raylib.enums import TextureFilter
 
 from plyunit.core.units.service_unit import ServiceUnit
 from plyunit.handler import Texture2D
+from plyunit.native import NativeParticleModule, load_particle
 from plyunit.rendering.enum import BlendMode, Layer
 from plyunit.utils import ffi
 
@@ -28,57 +28,6 @@ if TYPE_CHECKING:
     from plyunit.services.animations import Animations
     from plyunit.services.assets import Assets
     from plyunit.tilemap import TileMapNode
-
-
-class _NativeParticleModule(Protocol):
-    """Typed surface of the mandatory ``plyunit._particle_fast`` C extension."""
-
-    def pool_bind(self, *args: Any) -> Any: ...
-    def step_age_rot(self, pool_cap: Any, n: int, dt: float) -> None: ...
-    def step_physics(
-        self,
-        pool_cap: Any,
-        n: int,
-        dt: float,
-        solid_grid: Any,
-        origin_gx: int,
-        origin_gy: int,
-        grid_w: int,
-        grid_h: int,
-        tile_size: float,
-        eps: float,
-        query_cb: Any,
-    ) -> None: ...
-    def compact(self, pool_cap: Any, n: int, cur_n: int) -> int: ...
-    def update_anim_clip(
-        self,
-        pool_cap: Any,
-        start: int,
-        end: int,
-        aid: int,
-        clip_rects: Any,
-        frame_count: int,
-        clip_frames: Any,
-    ) -> None: ...
-    def submit_circles_to_fb(self, *args: Any) -> tuple[int, int]: ...
-    def submit_sprites_to_fb(self, *args: Any) -> tuple[int, int]: ...
-    def version(self) -> str: ...
-
-
-def _load_native() -> _NativeParticleModule:
-    """Import ``plyunit._particle_fast`` or fail fast without fallback."""
-    try:
-        module = importlib.import_module("plyunit._particle_fast")
-    except Exception as exc:
-        raise RuntimeError(
-            "C-extension plyunit._particle_fast is required for ParticlePool "
-            "(no NumPy/Python fallback). Reinstall with a C compiler available:\n"
-            "  uv sync --reinstall-package plyunit-native\n"
-            "  cd packages/plyunit-native && "
-            "python setup.py build_ext --inplace --compiler=mingw32\n"
-            "See also: ./init.sh and ./verify.sh in the repository root."
-        ) from exc
-    return cast("_NativeParticleModule", module)
 
 
 _DEFAULT_INITIAL = 512
@@ -867,7 +816,7 @@ class ParticlePool(ServiceUnit):
         self._anim_clips: dict[int, SpriteSheetAnimation] = {}
         self._anim_cache: dict[tuple[Any, ...], int] = {}
         self._next_anim_id = 1
-        self._ext: _NativeParticleModule = _load_native()
+        self._ext: NativeParticleModule = load_particle()
         self._native_pool: Any = None
         self._circle_tex: Texture2D | None = None
         self._tex_meta_cache: dict[

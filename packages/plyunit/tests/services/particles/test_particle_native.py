@@ -1,4 +1,4 @@
-"""Tests for mandatory CPython ``plyunit._particle_fast`` simulation and UBR submit."""
+"""Tests for mandatory CPython ``plyunit._native.particle`` simulation and UBR submit."""
 
 from __future__ import annotations
 
@@ -11,7 +11,7 @@ from typing import Any, cast
 import numpy as np
 import pytest
 
-from plyunit import _particle_fast
+from plyunit.native import load_particle
 from plyunit.core.units.unit_registry import UnitRegistry
 from plyunit.handler import Texture2D
 from plyunit.rendering.canvas import Canvas2D
@@ -116,7 +116,7 @@ def _make_tilemap() -> TileMapNode:
 def test_particle_fast_version_grow_rebind_and_fail_fast(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    assert _particle_fast.version() == "0.2.0"
+    assert load_particle().version() == "0.2.0"
 
     pool = ParticlePool(initial_capacity=2, max_alive=16)
     first_cap_obj = pool._native_pool
@@ -128,8 +128,8 @@ def test_particle_fast_version_grow_rebind_and_fail_fast(
     assert pool._native_pool is not None
     assert pool._native_pool is not first_cap_obj
 
-    monkeypatch.setitem(sys.modules, "plyunit._particle_fast", None)
-    with pytest.raises(RuntimeError, match="plyunit._particle_fast is required"):
+    monkeypatch.setitem(sys.modules, "plyunit._native", None)
+    with pytest.raises(RuntimeError, match="plyunit._native is required"):
         ParticlePool(initial_capacity=4, max_alive=8)
 
 

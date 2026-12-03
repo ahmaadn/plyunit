@@ -9,6 +9,8 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "plyunit_native_internal.h"
+
 #define PARTICLE_VIEWS_NAME "plyunit.particle_views"
 #define P_N_ARRAYS 28
 #define FB_N_ARRAYS 14
@@ -1138,7 +1140,7 @@ static PyMethodDef methods[] = {
 
 static struct PyModuleDef moduledef = {
     PyModuleDef_HEAD_INIT,
-    "plyunit._particle_fast",
+    "plyunit._native.particle",
     "plyunit ParticlePool C fast path",
     -1,
     methods,
@@ -1148,7 +1150,7 @@ static struct PyModuleDef moduledef = {
     NULL,
 };
 
-PyMODINIT_FUNC PyInit__particle_fast(void)
+PyObject *plyunit_create_particle_module(void)
 {
     return PyModule_Create(&moduledef);
 }

@@ -1,4 +1,4 @@
-"""Build ``plyunit._plyunit_batch`` (UBR C extension).
+"""Build ``plyunit._native`` (unified C extension).
 
 **Default: always attempt to compile** when a C compiler is available.
 No ``PLYUNIT_BUILD_NATIVE`` env is required for ``uv sync`` (or ``./init.sh``
@@ -9,9 +9,9 @@ Opt-out (CI / docs-only meta package without toolchain)::
     PLYUNIT_SKIP_NATIVE_BUILD=1
 
 If the compiler is missing or the build fails, install still succeeds as a
-meta package, but the **engine fail-fast at Renderer init** (no Python draw
-path). That is intentional — a successful sync without a ``.pyd`` must not
-silently look "working" at game runtime.
+meta package, but the **engine fail-fast at runtime** (no Python draw
+or NumPy fallback). That is intentional — a successful sync without a
+``.pyd`` must not silently look "working" at game runtime.
 """
 
 from __future__ import annotations
@@ -89,7 +89,7 @@ def _copy_exts_into_monorepo_plyunit(build_lib: str) -> None:
     ``uv sync`` installs workspace members in editable
     mode, so ``plyunit`` resolves to ``packages/plyunit/src/plyunit``. Without
     this copy the freshly built ``.pyd``/``.so`` files stay stranded in
-    ``build/lib.*`` and ``from plyunit import _plyunit_batch`` fails.
+    ``build/lib.*`` and ``from plyunit import _native`` fails.
 
     No-op outside the monorepo (no sibling tree) or when nothing was built.
     """
@@ -169,32 +169,24 @@ if _want_build():
     if not _looks_like_compiler_available():
         print(
             "WARNING: plyunit-native: no C compiler on PATH (cl/gcc/clang).\n"
-            "  Installing meta package only (no _plyunit_batch).\n"
+            "  Installing meta package only (no _native).\n"
             f"{_BUILD_HELP}",
             file=sys.stderr,
         )
     else:
         ext_modules = [
             Extension(
-                "plyunit._plyunit_batch",
+                "plyunit._native",
                 sources=[
+                    "src/native_init.c",
                     "src/ubr.c",
                     "src/module.c",
+                    "src/fb_fast.c",
+                    "src/particle_fast.c",
+                    "src/transform_fast.c",
                 ],
                 include_dirs=["include"],
                 define_macros=[("PLYUNIT_BATCH_EXPORTS", "1")],
-            ),
-            Extension(
-                "plyunit._fb_fast",
-                sources=["src/fb_fast.c"],
-            ),
-            Extension(
-                "plyunit._particle_fast",
-                sources=["src/particle_fast.c"],
-            ),
-            Extension(
-                "plyunit._transform_fast",
-                sources=["src/transform_fast.c"],
             ),
         ]
 else:

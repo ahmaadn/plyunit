@@ -1,4 +1,4 @@
-"""Frame buffer SoA + run builder (data layer only — no GPU math).
+"""Frame buffer
 
 Allocated once; reset per frame. UV is resolved at submit time. Vertex
 expansion happens only in the C extension.
@@ -6,13 +6,12 @@ expansion happens only in the C extension.
 
 from __future__ import annotations
 
-import importlib
 from collections.abc import Callable
-from typing import Any, Protocol, cast
 
 import numpy as np
 
 from plyunit._constants import MAX_SPRITES
+from plyunit.native import load_fb
 
 __all__ = (
     "FrameBuffer",
@@ -24,29 +23,6 @@ __all__ = (
     "runs_from_ordered",
     "set_depth_sort_layers",
 )
-
-
-class _NativeFrameBufferModule(Protocol):
-    """Typed surface of the mandatory ``plyunit._fb_fast`` C extension."""
-
-    def fb_bind_buffers(self, *args: Any) -> Any: ...
-    def fb_append(self, *args: Any) -> None: ...
-
-
-def _load_native() -> _NativeFrameBufferModule:
-    """Import ``plyunit._fb_fast`` or fail fast without NumPy fallback."""
-    try:
-        module = importlib.import_module("plyunit._fb_fast")
-    except Exception as exc:
-        raise RuntimeError(
-            "C-extension plyunit._fb_fast is required for FrameBuffer "
-            "(no NumPy/Python fallback). Reinstall with a C compiler available:\n"
-            "  uv sync --reinstall-package plyunit-native\n"
-            "  cd packages/plyunit-native && "
-            "python setup.py build_ext --inplace --compiler=mingw32\n"
-            "See also: ./init.sh and ./verify.sh in the repository root."
-        ) from exc
-    return cast("_NativeFrameBufferModule", module)
 
 
 _DEPTH_SORT_LAYERS: frozenset[int] = frozenset()
@@ -201,7 +177,7 @@ class FrameBuffer:
         """
         if isinstance(capacity, bool) or not isinstance(capacity, int) or capacity <= 0:
             raise ValueError("capacity must be a positive integer")
-        ext = _load_native()
+        ext = load_fb()
         self.capacity = capacity
         c = self.capacity
         self.pos_xy = np.empty((c, 2), dtype=np.float32)
@@ -231,7 +207,7 @@ class FrameBuffer:
         self._g_run_starts = np.empty(c, dtype=np.int32)
         self._g_run_counts = np.empty(c, dtype=np.int32)
         self._g_run_tex = np.empty(c, dtype=np.uint32)
-        # Mandatory C extension (plyunit._fb_fast): binds writable SoA pointers
+        # Mandatory C extension (plyunit._native.fb): binds writable SoA pointers
         # for fixed-capacity buffer writes (no NumPy/Python fallback).
         self._native = ext.fb_bind_buffers(
             self.pos_xy,
@@ -306,7 +282,7 @@ class FrameBuffer:
         depth_sorted: bool,
         screen_space: bool,
     ) -> int:
-        """Appends a single sprite's SoA fields via ``plyunit._fb_fast``.
+        """Appends a single sprite's SoA fields via ``plyunit._native.fb``.
 
         Args:
             pos: Sprite position ``(x, y)``.

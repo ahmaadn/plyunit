@@ -359,16 +359,17 @@ def test_transform_store_fails_fast_without_native_extension(monkeypatch):
     import pytest
 
     import plyunit.core.units.transform_store as ts_mod
+    import plyunit.native as native_mod
 
     real_import = importlib.import_module
 
     def fake_import(name: str, package: str | None = None):
-        if name == "plyunit._transform_fast":
+        if name == "plyunit._native":
             raise ImportError("simulated missing extension")
         return real_import(name, package)
 
-    monkeypatch.setattr(ts_mod.importlib, "import_module", fake_import)
-    with pytest.raises(RuntimeError, match="plyunit._transform_fast"):
+    monkeypatch.setattr(native_mod.importlib, "import_module", fake_import)
+    with pytest.raises(RuntimeError, match="plyunit._native"):
         ts_mod.TransformStore()
 
 

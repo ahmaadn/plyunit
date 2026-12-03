@@ -10,7 +10,9 @@ bootstrap scripts are bash.
 - `packages/plyunit` — the engine, src layout. `plyunit/__init__.py` is a lazy
   facade (`__getattr__`): optional deps (`pymunk`, `imgui`) are not loaded
   by a plain `import plyunit`.
-- `packages/plyunit-native` — builds `plyunit._plyunit_batch` / `plyunit._fb_fast`.
+- `packages/plyunit-native` — builds a single unified native module
+  `plyunit._native` (exposing `batch`, `fb`, `particle`, and `transform`
+  submodules), loaded centrally via `packages/plyunit/src/plyunit/native.py`.
   Its setup.py copies the built `.pyd`/`.so` into `packages/plyunit/src/plyunit/`
   (workspace installs are editable, so they must land there; the binaries are
   gitignored).

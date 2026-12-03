@@ -1,8 +1,8 @@
 #define PY_SSIZE_T_CLEAN
-#define PLYUNIT_BATCH_EXPORTS
 #include <Python.h>
 
 #include "plyunit_batch.h"
+#include "plyunit_native_internal.h"
 
 #include <stdint.h>
 #include <string.h>
@@ -299,13 +299,17 @@ static PyMethodDef methods[] = {
 
 static struct PyModuleDef moduledef = {
     PyModuleDef_HEAD_INIT,
-    "plyunit._plyunit_batch",
+    "plyunit._native.batch",
     "plyunit UBR C extension",
     -1,
     methods,
+    NULL,
+    NULL,
+    NULL,
+    NULL,
 };
 
-PyMODINIT_FUNC PyInit__plyunit_batch(void)
+PyObject *plyunit_create_batch_module(void)
 {
     return PyModule_Create(&moduledef);
 }

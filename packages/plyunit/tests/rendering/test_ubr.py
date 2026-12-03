@@ -10,6 +10,7 @@ import pytest
 
 import plyunit.rendering.ubr as ubr_module
 from plyunit.handler import RenderTexture, Texture2D
+from plyunit.native import NativeBatchModule
 from plyunit.rendering import Canvas2D, canvas
 
 
@@ -48,7 +49,7 @@ def _live_batch(
         The ready batch and native extension mock.
     """
     batch = ubr_module.UnifiedBufferBatch(max_sprites=capacity)
-    ext = MagicMock(spec=ubr_module.NativeBatchModule)
+    ext = MagicMock(spec=NativeBatchModule)
     batch._ext = ext
     batch._shader = SimpleNamespace()
     batch._capacity = capacity
@@ -198,10 +199,10 @@ def test_shader_is_disabled_after_prepare_failure(
 
 def test_failed_init_releases_native_buffers(monkeypatch: pytest.MonkeyPatch) -> None:
     """An unsuccessful native initialization releases partial allocations."""
-    ext = MagicMock(spec=ubr_module.NativeBatchModule)
+    ext = MagicMock(spec=NativeBatchModule)
     ext.ubr_is_ready.return_value = False
     shader = SimpleNamespace(sampler_loc=2)
-    monkeypatch.setattr(ubr_module, "_load_native", lambda: ext)
+    monkeypatch.setattr(ubr_module, "load_batch", lambda: ext)
     monkeypatch.setattr(ubr_module, "_resolve_shader_state", lambda: shader)
     monkeypatch.setattr(ubr_module, "_bind_dispatch", lambda *args, **kwargs: None)
     batch = ubr_module.UnifiedBufferBatch(max_sprites=8)
