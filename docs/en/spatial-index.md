@@ -1,35 +1,6 @@
-# EntityPool and SpatialIndex
+# SpatialIndex
 
-## 1. EntityPool
-
-Generation-checked reuse of `NodeUnit`s.
-
-```python
-from plyunit import EntityPool, EntityHandle
-
-pool = EntityPool(factory=lambda: EnemyNode(), capacity=64)
-handle = pool.acquire()
-node = pool.get(handle)
-scene.root.attach(node)
-
-pool.release(handle)  # detach, spatial remove, reset unit+components, bump gen
-assert not pool.is_alive(handle)
-assert pool.get(handle) is None
-```
-
-### Release contract (order)
-
-1. Generation / alive check (stale = no-op)
-2. Resolve `@SpatialIndex` (before detach)
-3. Detach from scene tree
-4. `SpatialIndex.remove(entity)`
-5. `entity.reset()` if present
-6. Each component `reset()` if present
-7. Free slot + bump generation
-
-Implement `reset()` on pooled units/components to clear state for reuse.
-
-## 2. SpatialIndex
+## 1. SpatialIndex
 
 Optional service (spatial hash) for area queries and off-screen culling.
 
@@ -80,16 +51,14 @@ Without the service: AABB fallback.
 
 Details: [rendering/layers-sort-cull.md](rendering/layers-sort-cull.md).
 
-## 3. Gotchas
+## 2. Gotchas
 
 | Issue | Fix |
 | --- | --- |
-| Stale handle | Always check `is_alive` / `get` |
-| Spatial not removed | The service must be resolvable **before** detach (the pool already does this) |
 | Weak unique registry tests | Keep a strong ref to the service in tests |
 | cell_size | ~2–4× the average entity size |
 
-## 4. See also
+## 3. See also
 
 - [engine-core.md](engine-core.md)
 - [frame-execution-order.md](frame-execution-order.md)

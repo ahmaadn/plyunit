@@ -10,7 +10,6 @@ Apa yang sudah ada di plyunit, dalam bahasa praktis (bukan nomor fitur internal)
 | Registry scene | registry per `SceneUnit` |
 | Komponen per node | `add_component`, satu tipe per node |
 | Transform cepat (banyak node) | `TransformStore` per scene |
-| Pool entitas | `EntityPool` + handle generation |
 | Event | `Signal`, `@on`, `EventBus` (dua dispatch per step bila terdaftar) |
 | Banyak sprite satu texture | `render_batch` → FrameBuffer → `ubr_submit_frame` (`plyunit-native` wajib) |
 | Urutan gambar | pass/layer, lalu depth/y-sort atau texture grouping sesuai layer |

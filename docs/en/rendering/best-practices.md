@@ -147,7 +147,6 @@ of FPS drops in Python.
 | Pattern | Recommended N | Why |
 | --- | --- | --- |
 | `NodeUnit` + `SpriteRenderer` (actor) | < 500 | Per-node tree + component overhead |
-| `EntityPool` (recycled bullets / enemies) | 100s–low 1000s | Reuse avoids attach/destroy churn; `SpatialIndex` supported |
 | `render_batch` (particles / FX) | 1000s–10k+ | One Python call + native runs; zero per-item NodeUnit cost |
 | Bunny-class (8k+ homogeneous sprites) | 8000–10000 | Flat SoA + UBR; **not 8k NodeUnits** |
 
@@ -180,7 +179,7 @@ Intel HD 520 reference machine). Three optimizations brought it down to ~8µs
 
 With 400 active `NodeUnit`s: fixed-step ~3–4ms/substep, render submit
 ~13ms/frame, UBR flush <1ms. The rule of thumb stays: **>500 actors → move to
-`EntityPool`/`render_batch`** — the optimizations above lower the constant,
+`render_batch`** — the optimizations above lower the constant,
 not the O(node) complexity.
 
 ## 6. Pre-ship checklist

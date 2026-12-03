@@ -29,7 +29,7 @@ Each command exits non-zero if the average FPS falls below target.
 - **SpatialIndex OFF** during bunny runs. The bunny hot path is the flat
   `render_batch` → FrameBuffer → `ubr_submit_frame`; there are no
   per-bunny bounds nodes to index. Enabling SpatialIndex here would measure
-  the wrong thing and add cost. (See [pooling-and-spatial.md](../pooling-and-spatial.md).)
+  the wrong thing and add cost. (See [spatial-index.md](../spatial-index.md).)
 - Ensure `plyunit-native` is installed (`uv sync --package plyunit --extra native`).
   Without the extension, `Renderer` fails at init (no Python draw fallback).
 - Run on the same machine / power profile for comparability.

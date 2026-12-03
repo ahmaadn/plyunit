@@ -90,7 +90,7 @@ spatial = app.one("@SpatialIndex")  # or scene.one_or_none
 hits = spatial.query_aabb(0, 0, 100, 100)
 ```
 
-Key = identity `NodeUnit` (atau objek apa pun) — konsisten dengan `remove` di EntityPool release.
+Key = identity `NodeUnit` (atau objek apa pun).
 
 ## 6. Render state inheritance
 

@@ -23,7 +23,7 @@ Index panduan engine `plyunit` — mulai dari sini.
 | [audio.md](audio.md) | Audio, SFX/music, spatial, bank, AudioSource |
 | [assets-tilemap-particles.md](assets-tilemap-particles.md) | Assets, TileMapNode, particles (ringkas) |
 | [tilemap-system.md](tilemap-system.md) | **Arsitektur tilemap lengkap** (chunk, bake, physics, Y-sort) |
-| [pooling-and-spatial.md](pooling-and-spatial.md) | EntityPool, SpatialIndex |
+| [spatial-index.md](spatial-index.md) | SpatialIndex |
 | [gameplay-utilities.md](gameplay-utilities.md) | Timer, TweenAnimation, animation.finished |
 
 ## Rendering

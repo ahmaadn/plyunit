@@ -10,7 +10,6 @@ What already exists in plyunit, in practical language (not internal feature numb
 | Scene registry | per-`SceneUnit` registry |
 | Components per node | `add_component`, one type per node |
 | Fast transforms (many nodes) | `TransformStore` per scene |
-| Entity pooling | `EntityPool` + handle generations |
 | Events | `Signal`, `@on`, `EventBus` (two dispatches per step when registered) |
 | Many sprites, one texture | `render_batch` → FrameBuffer → `ubr_submit_frame` (`plyunit-native` required) |
 | Draw ordering | pass/layer, then depth/y-sort or texture grouping depending on the layer |

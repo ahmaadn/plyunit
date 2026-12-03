@@ -26,7 +26,6 @@ class SpatialIndex(ServiceUnit):
       - ``apply_physics_state`` (dynamic bodies — flagged by
         :class:`Physics._post_step_sync`)
       - ``attach`` / ``detach`` (immediate upsert / remove)
-      - ``EntityPool.release`` (already calls ``remove``)
 
     """
 

@@ -146,7 +146,6 @@ drop di Python.
 | Pola | Direkomendasikan N | Kenapa |
 | --- | --- | --- |
 | `NodeUnit` + `SpriteRenderer` (actor) | < 500 | Tree + component overhead per node |
-| `EntityPool` (bullets / enemies recycled) | 100s–low 1000s | Reuse hindari attach/destroy churn; `SpatialIndex` didukung |
 | `render_batch` (particles / FX) | 1000s–10k+ | Satu call Python + native run; nol cost per-item NodeUnit |
 | Bunny-class (8k+ sprite homogen) | 8000–10000 | Flat SoA + UBR; **jangan 8k NodeUnit** |
 
@@ -178,7 +177,7 @@ mesin referensi Intel HD 520). Tiga optimasi menurunkannya ke ~8µs
 
 Dengan 400 `NodeUnit` aktif: fixed-step ~3–4ms/substep, render submit
 ~13ms/frame, flush UBR <1ms. Pedoman tetap: **>500 actor → pindah ke
-`EntityPool`/`render_batch`** — optimasi di atas menurunkan konstanta,
+`render_batch`** — optimasi di atas menurunkan konstanta,
 bukan mengubah kompleksitas O(node).
 
 ## 6. Checklist sebelum ship

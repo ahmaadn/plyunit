@@ -253,9 +253,9 @@ window = app.one("@Window")
 
 Detail frame: [frame-execution-order.md](frame-execution-order.md).
 
-## 10. EntityPool & SpatialIndex
+## 10. SpatialIndex
 
-Lihat [pooling-and-spatial.md](pooling-and-spatial.md).
+Lihat [spatial-index.md](spatial-index.md).
 
 ## 11. Gotchas
 

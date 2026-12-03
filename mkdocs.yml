@@ -57,7 +57,7 @@ plugins:
             "Input & events": "Input & event"
             "Assets, tilemap & particles": "Assets, tilemap & partikel"
             Tilemap system: Sistem tilemap
-            "Pooling & spatial": "Pooling & spasial"
+            "Spatial index": "Index spasial"
             Gameplay utilities: Utilitas gameplay
             Rendering: Rendering
             Overview: Ringkasan
@@ -92,7 +92,7 @@ nav:
       - Audio: audio.md
       - "Assets, tilemap & particles": assets-tilemap-particles.md
       - Tilemap system: tilemap-system.md
-      - "Pooling & spatial": pooling-and-spatial.md
+      - "Spatial index": spatial-index.md
       - Gameplay utilities: gameplay-utilities.md
   - Rendering:
       - Overview: rendering/index.md
