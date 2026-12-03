@@ -4,9 +4,10 @@ Run from the monorepo root::
 
     uv run python scripts/verify_install.py   # or ./verify.sh
 
-Checks that the Python env, raylib and both compiled extension modules
-(``plyunit._plyunit_batch``, ``plyunit._fb_fast``) are importable, then
-prints versions. Exits non-zero with actionable hints on failure.
+Checks that the Python env, raylib and compiled extension modules
+(``plyunit._plyunit_batch``, ``plyunit._fb_fast``, ``plyunit._particle_fast``,
+``plyunit._transform_fast``) are importable, then prints versions.
+Exits non-zero with actionable hints on failure.
 """
 
 from __future__ import annotations
@@ -60,7 +61,7 @@ def main() -> int:
         failures.append("raylib")
         _fail("raylib", f"import failed: {exc}")
 
-    for name in ("_plyunit_batch", "_fb_fast"):
+    for name in ("_plyunit_batch", "_fb_fast", "_particle_fast", "_transform_fast"):
         try:
             ext = importlib.import_module(f"plyunit.{name}")
             _ok(name, _ext_version(ext))
@@ -68,7 +69,7 @@ def main() -> int:
             failures.append(name)
             _fail(name, f"import failed: {exc}")
 
-    if "_plyunit_batch" in failures or "_fb_fast" in failures:
+    if failures:
         print(_FIX_HINTS)
         return 1
 

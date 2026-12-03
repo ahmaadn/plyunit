@@ -2,8 +2,16 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from plyunit.utils.math.utils import lerp
+
+if TYPE_CHECKING:
+    from plyunit.core.units.transform_store import TransformStore
+
+_KIND_LOCAL = 0
+_KIND_WORLD = 1
+_KIND_PREV_WORLD = 2
 
 
 @dataclass(slots=True)
@@ -35,6 +43,15 @@ class Transform2D:
     position: tuple[float, float] = (0.0, 0.0)
     rotation: float = 0.0  # degrees
     scale: tuple[float, float] = (1.0, 1.0)
+
+    def __eq__(self, other: object) -> bool:
+        if not isinstance(other, Transform2D):
+            return NotImplemented
+        return (
+            self.position == other.position
+            and self.rotation == other.rotation
+            and self.scale == other.scale
+        )
 
     def copy(self) -> Transform2D:
         """Creates a copy of this transform."""
@@ -118,6 +135,118 @@ class Transform2D:
         )
 
 
+class _BoundTransform2D(Transform2D):
+    """Live Transform2D proxy reading/writing directly into a TransformStore slot."""
+
+    __slots__ = ("_kind", "_state")
+
+    def __init__(self, state: TransformState, kind: int) -> None:
+        self._state: TransformState = state
+        self._kind: int = kind
+
+    def _read_tuple(
+        self,
+    ) -> tuple[tuple[float, float], float, tuple[float, float]]:
+        state = self._state
+        store = state._store
+        idx = state._store_index
+        if store is not None and idx >= 0:
+            return store._native.get_slot_transform(idx, self._kind)
+        raw = state._raw_transform(self._kind)
+        return raw.position, raw.rotation, raw.scale
+
+    @property
+    def position(self) -> tuple[float, float]:
+        state = self._state
+        store = state._store
+        idx = state._store_index
+        if store is not None and idx >= 0:
+            return store._native.get_slot_pos(idx, self._kind)
+        return state._raw_transform(self._kind).position
+
+    @position.setter
+    def position(self, value: tuple[float, float]) -> None:
+        fx, fy = float(value[0]), float(value[1])
+        state = self._state
+        store = state._store
+        idx = state._store_index
+        if store is not None and idx >= 0:
+            store._native.set_slot_pos(idx, self._kind, fx, fy)
+            return
+        state._raw_transform(self._kind).position = (fx, fy)
+
+    @property
+    def rotation(self) -> float:
+        state = self._state
+        store = state._store
+        idx = state._store_index
+        if store is not None and idx >= 0:
+            return store._native.get_slot_rot(idx, self._kind)
+        return state._raw_transform(self._kind).rotation
+
+    @rotation.setter
+    def rotation(self, value: float) -> None:
+        fr = float(value)
+        state = self._state
+        store = state._store
+        idx = state._store_index
+        if store is not None and idx >= 0:
+            store._native.set_slot_rot(idx, self._kind, fr)
+            return
+        state._raw_transform(self._kind).rotation = fr
+
+    @property
+    def scale(self) -> tuple[float, float]:
+        state = self._state
+        store = state._store
+        idx = state._store_index
+        if store is not None and idx >= 0:
+            return store._native.get_slot_scale(idx, self._kind)
+        return state._raw_transform(self._kind).scale
+
+    @scale.setter
+    def scale(self, value: tuple[float, float]) -> None:
+        fx, fy = float(value[0]), float(value[1])
+        state = self._state
+        store = state._store
+        idx = state._store_index
+        if store is not None and idx >= 0:
+            store._native.set_slot_scale(idx, self._kind, fx, fy)
+            return
+        state._raw_transform(self._kind).scale = (fx, fy)
+
+    def copy(self) -> Transform2D:
+        """Creates a detached Transform2D snapshot from this view."""
+        pos, rot, scale = self._read_tuple()
+        return Transform2D(position=pos, rotation=rot, scale=scale)
+
+    def set_from(self, other: Transform2D) -> None:
+        """Copies values from another Transform2D into this view."""
+        state = self._state
+        store = state._store
+        idx = state._store_index
+        if store is not None and idx >= 0:
+            if isinstance(other, _BoundTransform2D):
+                pos, rot, scale = other._read_tuple()
+            else:
+                pos, rot, scale = other.position, other.rotation, other.scale
+            store._native.set_slot_transform(
+                idx,
+                self._kind,
+                pos[0],
+                pos[1],
+                rot,
+                scale[0],
+                scale[1],
+            )
+            return
+        state._raw_transform(self._kind).set_from(other)
+
+    def __repr__(self) -> str:
+        pos, rot, scale = self._read_tuple()
+        return f"Transform2D(position={pos!r}, rotation={rot!r}, scale={scale!r})"
+
+
 class TransformState:
     """Local/world transform state plus a cache for cross-frame interpolation.
 
@@ -194,26 +323,132 @@ class TransformState:
     """
 
     __slots__ = (
+        "_dirty",
+        "_local",
+        "_local_view",
+        "_prev_world_view",
+        "_previous_world",
         "_store",
         "_store_index",
-        "dirty",
-        "local",
-        "previous_world",
-        "world",
+        "_world",
+        "_world_view",
     )
 
     def __init__(self) -> None:
         """
         Initializes the local transform, current world, previous world, and dirty flag.
         """
-        self.local = Transform2D()
-        self.world = self.local.copy()
-        self.previous_world = self.local.copy()
-        self.dirty = True
-        self._store = None
+        self._local = Transform2D()
+        self._world = self._local.copy()
+        self._previous_world = self._local.copy()
+        self._dirty = True
+        self._store: TransformStore | None = None
         self._store_index = -1
+        self._local_view: _BoundTransform2D | None = None
+        self._world_view: _BoundTransform2D | None = None
+        self._prev_world_view: _BoundTransform2D | None = None
 
-    def bind_store(self, store, index: int) -> None:
+    def _raw_transform(self, kind: int) -> Transform2D:
+        if kind == _KIND_LOCAL:
+            return self._local
+        if kind == _KIND_WORLD:
+            return self._world
+        return self._previous_world
+
+    @property
+    def local(self) -> Transform2D:
+        """Local transform (live C SoA view when bound, Transform2D off-tree)."""
+        if self._store is not None and self._store_index >= 0:
+            view = self._local_view
+            if view is None:
+                view = _BoundTransform2D(self, _KIND_LOCAL)
+                self._local_view = view
+            return view
+        return self._local
+
+    @local.setter
+    def local(self, value: Transform2D) -> None:
+        if self._store is not None and self._store_index >= 0:
+            self._store._native.set_slot_transform(
+                self._store_index,
+                _KIND_LOCAL,
+                value.position[0],
+                value.position[1],
+                value.rotation,
+                value.scale[0],
+                value.scale[1],
+            )
+            return
+        self._local = value
+
+    @property
+    def world(self) -> Transform2D:
+        """World transform (live C SoA view when bound, Transform2D off-tree)."""
+        if self._store is not None and self._store_index >= 0:
+            view = self._world_view
+            if view is None:
+                view = _BoundTransform2D(self, _KIND_WORLD)
+                self._world_view = view
+            return view
+        return self._world
+
+    @world.setter
+    def world(self, value: Transform2D) -> None:
+        if self._store is not None and self._store_index >= 0:
+            self._store._native.set_slot_transform(
+                self._store_index,
+                _KIND_WORLD,
+                value.position[0],
+                value.position[1],
+                value.rotation,
+                value.scale[0],
+                value.scale[1],
+            )
+            return
+        self._world = value
+
+    @property
+    def previous_world(self) -> Transform2D:
+        """Previous world transform (live C SoA view when bound, or off-tree)."""
+        if self._store is not None and self._store_index >= 0:
+            view = self._prev_world_view
+            if view is None:
+                view = _BoundTransform2D(self, _KIND_PREV_WORLD)
+                self._prev_world_view = view
+            return view
+        return self._previous_world
+
+    @previous_world.setter
+    def previous_world(self, value: Transform2D) -> None:
+        if self._store is not None and self._store_index >= 0:
+            self._store._native.set_slot_transform(
+                self._store_index,
+                _KIND_PREV_WORLD,
+                value.position[0],
+                value.position[1],
+                value.rotation,
+                value.scale[0],
+                value.scale[1],
+            )
+            return
+        self._previous_world = value
+
+    @property
+    def dirty(self) -> bool:
+        """Whether world transform is stale (live C SoA flag when bound)."""
+        if self._store is not None and self._store_index >= 0:
+            return self._store._native.get_dirty(self._store_index)
+        return self._dirty
+
+    @dirty.setter
+    def dirty(self, value: bool) -> None:
+        flag = bool(value)
+        if self._store is not None and self._store_index >= 0:
+            self._store._native.set_dirty(self._store_index, flag)
+            return
+        self._dirty = flag
+
+    def bind_store(self, store: TransformStore, index: int) -> None:
         """
         Internal hook: links this state to a ``TransformStore`` at slot ``index``.
         """
@@ -222,6 +457,23 @@ class TransformState:
 
     def unbind_store(self) -> None:
         """Internal hook: unlinks this state from its ``TransformStore``."""
+        store = self._store
+        idx = self._store_index
+        if store is not None and idx >= 0:
+            native = store._native
+            lpos, lrot, lscale = native.get_slot_transform(idx, _KIND_LOCAL)
+            self._local.position = lpos
+            self._local.rotation = lrot
+            self._local.scale = lscale
+            wpos, wrot, wscale = native.get_slot_transform(idx, _KIND_WORLD)
+            self._world.position = wpos
+            self._world.rotation = wrot
+            self._world.scale = wscale
+            ppos, prot, pscale = native.get_slot_transform(idx, _KIND_PREV_WORLD)
+            self._previous_world.position = ppos
+            self._previous_world.rotation = prot
+            self._previous_world.scale = pscale
+            self._dirty = native.get_dirty(idx)
         self._store = None
         self._store_index = -1
 
@@ -242,12 +494,11 @@ class TransformState:
         Args:
             x, y: Local coordinates as floats.
         """
-        fx, fy = float(x), float(y)
-        self.local.position = (fx, fy)
         if self._store is not None and self._store_index >= 0:
-            self._store.write_local(self._store_index, x=fx, y=fy)
-        else:
-            self.mark_dirty()
+            self._store._native.write_local(self._store_index, x, y, None, None, None)
+            return
+        self._local.position = (float(x), float(y))
+        self._dirty = True
 
     def set_rotation(self, deg: float) -> None:
         """Sets the local rotation (degrees), then marks the state dirty.
@@ -258,12 +509,13 @@ class TransformState:
         Args:
             deg: Rotation in degrees.
         """
-        fr = float(deg)
-        self.local.rotation = fr
         if self._store is not None and self._store_index >= 0:
-            self._store.write_local(self._store_index, rot=fr)
-        else:
-            self.mark_dirty()
+            self._store._native.write_local(
+                self._store_index, None, None, deg, None, None
+            )
+            return
+        self._local.rotation = float(deg)
+        self._dirty = True
 
     def set_scale(self, x: float, y: float) -> None:
         """Sets the local scale, then marks the state dirty.
@@ -274,12 +526,11 @@ class TransformState:
         Args:
             x, y: Local scale for the X and Y axes.
         """
-        fx, fy = float(x), float(y)
-        self.local.scale = (fx, fy)
         if self._store is not None and self._store_index >= 0:
-            self._store.write_local(self._store_index, sx=fx, sy=fy)
-        else:
-            self.mark_dirty()
+            self._store._native.write_local(self._store_index, None, None, None, x, y)
+            return
+        self._local.scale = (float(x), float(y))
+        self._dirty = True
 
     def mark_dirty(self) -> None:
         """Marks that the world transform needs to be recomputed.
@@ -291,9 +542,10 @@ class TransformState:
         Optimization: the system does not need to recompute world if nothing
         changed.
         """
-        self.dirty = True
         if self._store is not None and self._store_index >= 0:
-            self._store.mark_dirty_subtree(self._store_index)
+            self._store._native.mark_dirty_subtree(self._store_index)
+            return
+        self._dirty = True
 
     def apply_physics_state(
         self,
@@ -309,7 +561,7 @@ class TransformState:
     ) -> None:
         """Write local+world without full dirty cascade (physics post-step)."""
         if self._store is not None and self._store_index >= 0:
-            self._store.apply_physics_state(
+            self._store._native.apply_physics_state(
                 self._store_index,
                 local_pos,
                 local_rot,
@@ -317,29 +569,29 @@ class TransformState:
                 world_rot,
                 previous_world_pos,
                 previous_world_rot,
-                previous_world_scale=previous_world_scale,
-                world_scale=world_scale,
+                previous_world_scale,
+                world_scale,
             )
             return
-        self.local.position = (float(local_pos[0]), float(local_pos[1]))
-        self.local.rotation = float(local_rot)
-        self.world.position = (float(world_pos[0]), float(world_pos[1]))
-        self.world.rotation = float(world_rot)
+        self._local.position = (float(local_pos[0]), float(local_pos[1]))
+        self._local.rotation = float(local_rot)
+        self._world.position = (float(world_pos[0]), float(world_pos[1]))
+        self._world.rotation = float(world_rot)
         if world_scale is not None:
-            self.world.scale = (float(world_scale[0]), float(world_scale[1]))
-        self.previous_world.position = (
+            self._world.scale = (float(world_scale[0]), float(world_scale[1]))
+        self._previous_world.position = (
             float(previous_world_pos[0]),
             float(previous_world_pos[1]),
         )
-        self.previous_world.rotation = float(previous_world_rot)
+        self._previous_world.rotation = float(previous_world_rot)
         if previous_world_scale is not None:
-            self.previous_world.scale = (
+            self._previous_world.scale = (
                 float(previous_world_scale[0]),
                 float(previous_world_scale[1]),
             )
         else:
-            self.previous_world.scale = self.world.scale
-        self.dirty = False
+            self._previous_world.scale = self._world.scale
+        self._dirty = False
 
     def recalc_world(self, parent_world: Transform2D | None) -> None:
         """Computes the new world transform and stores the previous world snapshot
@@ -379,7 +631,10 @@ class TransformState:
         this frame.
         Called on teleport or when an entity has just been spawned.
         """
-        self.previous_world.set_from(self.world)
+        if self._store is not None and self._store_index >= 0:
+            self._store._native.reset_interpolation(self._store_index)
+            return
+        self._previous_world.set_from(self._world)
 
     def lerp_world(self, alpha: float) -> Transform2D:
         """Linearly interpolates from previous_world to world with alpha in the
@@ -418,17 +673,22 @@ class TransformState:
             A Transform2D representing the interpolated world position.
             This is the one that must be used for rendering this frame.
         """
+        if self._store is not None and self._store_index >= 0:
+            pos, rot, scale = self._store._native.lerp_world(
+                self._store_index, float(alpha)
+            )
+            return Transform2D(position=pos, rotation=rot, scale=scale)
         # Fast path alpha >= 1.0: result is identical to world — skip the 6
         # lerp calls + tuple arithmetic (the hot render traversal path
         # calls this per sprite per frame with alpha=1.0).
-        world = self.world
+        world = self._world
         if alpha >= 1.0:
             return Transform2D(
                 position=world.position,
                 rotation=world.rotation,
                 scale=world.scale,
             )
-        previous = self.previous_world
+        previous = self._previous_world
         return Transform2D(
             position=(
                 lerp(previous.position[0], world.position[0], alpha),

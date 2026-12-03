@@ -188,6 +188,14 @@ if _want_build():
                 "plyunit._fb_fast",
                 sources=["src/fb_fast.c"],
             ),
+            Extension(
+                "plyunit._particle_fast",
+                sources=["src/particle_fast.c"],
+            ),
+            Extension(
+                "plyunit._transform_fast",
+                sources=["src/transform_fast.c"],
+            ),
         ]
 else:
     print(
