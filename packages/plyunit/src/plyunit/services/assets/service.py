@@ -1,5 +1,6 @@
 """Raylib implementation of texture assets and atlas management."""
 
+
 from __future__ import annotations
 
 import logging
@@ -30,6 +31,7 @@ from plyunit.utils import (
 )
 
 if TYPE_CHECKING:
+    from plyunit.services.particles.service import ParticlePool
     from plyunit.services.assets.atlas import AtlasPage, AtlasPlacement
     from plyunit.services.assets.schemas import (
         ImageConfig,
@@ -909,10 +911,9 @@ class Assets(ServiceUnit):
         )
         try:
             self._remap_animation_references(delta_map, texture_map)
-            particles = self.one_or_none("@ParticlePool")
-            remap_particles = getattr(particles, "_remap_atlas_references", None)
-            if callable(remap_particles):
-                remap_particles(self, delta_map, texture_map)
+            particles: ParticlePool | None = self.one_or_none("@ParticlePool")
+            if particles:
+                particles._remap_atlas_references(self, delta_map,  texture_map)
         finally:
             for raw_texture in old_textures.values():
                 self._unload_texture(raw_texture)

@@ -189,7 +189,7 @@ class ParticleApp(pu.App):
         self.particles = pu.ParticlePool(
             physics_source=self.collider,
             initial_capacity=512,
-            max_alive=8192,
+            max_alive=16384,
         )
 
     def fixed_update(self, dt: float, step: int) -> None:
@@ -259,11 +259,12 @@ class ParticleApp(pu.App):
             font_size=16,
             color=(235, 238, 255, 255),
         )
+        fps = self.window.get_fps()
         self.text.render(
             z=0,
             layer=pu.Layer.UI,
             text=(
-                f"Alive: {particles.count}/{particles.max_alive}  "
+                f"FPS: {fps} | Alive: {particles.count}/{particles.max_alive}  "
                 f"cap={particles.capacity}  rejected={particles.spawn_rejected}"
             ),
             pos=(42, 36),

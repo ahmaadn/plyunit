@@ -10,7 +10,7 @@ uv sync --package plyunit
 uv run --package plyunit pytest
 ```
 
-Optional extras: `physics`, `imgui`, `native`, `all`. (`raylib` is a core dependency.)
+Optional extras: `physics`, `imgui`, `all`. (`raylib` and `plyunit-native` are core dependencies.)
 
 ## Examples & benchmarks (dev-only)
 
@@ -57,7 +57,7 @@ uv run --group docs mkdocs serve
 - 8000 sprites @ ≥60 FPS (strict)
 - 10000 sprites @ ≥30 FPS (strict)
 
-Native bulk: package **`plyunit-native`** (`plyunit[native]`).
+Native bulk: package **`plyunit-native`** (included as a core dependency).
 Reports: `benchmarks/reports/*_<timestamp>.txt`.
 
 ### Platform support
@@ -68,9 +68,8 @@ Reports: `benchmarks/reports/*_<timestamp>.txt`.
 | Linux x64, Python 3.13 | CI green | Source builds locally; not in CI |
 | macOS | Community-tested | Source builds locally; not in CI |
 
-Install the native extra with `uv sync --package plyunit --extra native`.
-No `PLYUNIT_BUILD_NATIVE` flag is required. `Renderer` fails fast when the
-native UBR extension cannot be loaded; there is no Python sprite fallback.
+`plyunit-native` is installed as a core dependency (`uv sync --package plyunit`).
+The engine fails fast when `plyunit._native` cannot be loaded; there is no Python/NumPy fallback.
 See [packages/plyunit-native/README.md](../plyunit-native/README.md).
 
 ## Quick start

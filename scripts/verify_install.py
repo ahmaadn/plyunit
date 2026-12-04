@@ -4,9 +4,10 @@ Run from the monorepo root::
 
     uv run python scripts/verify_install.py   # or ./verify.sh
 
-Checks that the Python env, raylib and both compiled extension modules
-(``plyunit._plyunit_batch``, ``plyunit._fb_fast``) are importable, then
-prints versions. Exits non-zero with actionable hints on failure.
+Checks that the Python env, raylib and compiled unified extension module
+(``plyunit._native`` with submodules ``batch``, ``fb``, ``particle``,
+``transform``) are importable, then prints versions.
+Exits non-zero with actionable hints on failure.
 """
 
 from __future__ import annotations
@@ -60,15 +61,24 @@ def main() -> int:
         failures.append("raylib")
         _fail("raylib", f"import failed: {exc}")
 
-    for name in ("_plyunit_batch", "_fb_fast"):
-        try:
-            ext = importlib.import_module(f"plyunit.{name}")
-            _ok(name, _ext_version(ext))
-        except Exception as exc:
-            failures.append(name)
-            _fail(name, f"import failed: {exc}")
+    try:
+        native = importlib.import_module("plyunit._native")
+        _ok("_native", _ext_version(native))
+    except Exception as exc:
+        failures.append("_native")
+        _fail("_native", f"import failed: {exc}")
+        native = None
 
-    if "_plyunit_batch" in failures or "_fb_fast" in failures:
+    if native is not None:
+        for sub in ("batch", "fb", "particle", "transform"):
+            submod = getattr(native, sub, None)
+            if submod is None:
+                failures.append(f"_native.{sub}")
+                _fail(f"_native.{sub}", "missing submodule")
+            else:
+                _ok(f"_native.{sub}", _ext_version(submod))
+
+    if failures:
         print(_FIX_HINTS)
         return 1
 

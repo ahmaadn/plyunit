@@ -33,6 +33,22 @@ def test_build_runs():
     assert runs.shape[0] == 2
 
 
+def test_frame_buffer_requires_native_fb_fast_no_numpy_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import sys
+
+    monkeypatch.setitem(sys.modules, "plyunit._native", None)
+    with pytest.raises(RuntimeError, match="no NumPy/Python fallback"):
+        FrameBuffer(capacity=4)
+
+
+@pytest.mark.parametrize("capacity", [0, -2, True, 1.5])
+def test_frame_buffer_rejects_invalid_capacity(capacity: object) -> None:
+    with pytest.raises(ValueError, match="positive integer"):
+        FrameBuffer(capacity=capacity)  # type: ignore[arg-type]
+
+
 def test_frame_buffer_force_flush_on_full():
     flushes = []
 

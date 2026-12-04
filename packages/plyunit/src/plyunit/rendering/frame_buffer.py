@@ -1,4 +1,4 @@
-"""Frame buffer SoA + run builder (data layer only — no GPU math).
+"""Frame buffer
 
 Allocated once; reset per frame. UV is resolved at submit time. Vertex
 expansion happens only in the C extension.
@@ -11,6 +11,7 @@ from collections.abc import Callable
 import numpy as np
 
 from plyunit._constants import MAX_SPRITES
+from plyunit.native import load_fb
 
 __all__ = (
     "FrameBuffer",
@@ -174,6 +175,9 @@ class FrameBuffer:
         Args:
             capacity: Maximum number of sprites the buffer can hold.
         """
+        if isinstance(capacity, bool) or not isinstance(capacity, int) or capacity <= 0:
+            raise ValueError("capacity must be a positive integer")
+        ext = load_fb()
         self.capacity = capacity
         c = self.capacity
         self.pos_xy = np.empty((c, 2), dtype=np.float32)
@@ -203,36 +207,26 @@ class FrameBuffer:
         self._g_run_starts = np.empty(c, dtype=np.int32)
         self._g_run_counts = np.empty(c, dtype=np.int32)
         self._g_run_tex = np.empty(c, dtype=np.uint32)
-        # C fast path (plyunit._fb_fast): writes the SoA via raw pointer.
-        # Arrays are fixed-capacity (never reallocated), so views are safe
-        # to hold for the buffer's lifetime. Falls back to numpy if the
-        # module is absent.
-        self._native = None
-        self._native_append = None
-        try:
-            from plyunit import _fb_fast as _ext
-
-            self._native = _ext.fb_bind_buffers(
-                self.pos_xy,
-                self.size_wh,
-                self.origin_xy,
-                self.rotation_deg,
-                self.rgba,
-                self.uv_rect,
-                self.tex_id,
-                self.sort_key,
-                self.layer,
-                self.state_id,
-                self.pass_hash,
-                self.submit_index,
-                self.depth_sorted,
-                self.screen_space,
-                c,
-            )
-            self._native_append = _ext.fb_append
-        except Exception:  # pragma: no cover - fallback numpy path
-            self._native = None
-            self._native_append = None
+        # Mandatory C extension (plyunit._native.fb): binds writable SoA pointers
+        # for fixed-capacity buffer writes (no NumPy/Python fallback).
+        self._native = ext.fb_bind_buffers(
+            self.pos_xy,
+            self.size_wh,
+            self.origin_xy,
+            self.rotation_deg,
+            self.rgba,
+            self.uv_rect,
+            self.tex_id,
+            self.sort_key,
+            self.layer,
+            self.state_id,
+            self.pass_hash,
+            self.submit_index,
+            self.depth_sorted,
+            self.screen_space,
+            c,
+        )
+        self._native_append = ext.fb_append
 
     def set_on_full(self, cb: Callable[[], None] | None) -> None:
         """Sets the force-flush callback fired when the buffer is full.
@@ -288,9 +282,7 @@ class FrameBuffer:
         depth_sorted: bool,
         screen_space: bool,
     ) -> int:
-        """Appends a single sprite's SoA fields.
-
-        Uses the C fast path when available, otherwise numpy.
+        """Appends a single sprite's SoA fields via ``plyunit._native.fb``.
 
         Args:
             pos: Sprite position ``(x, y)``.
@@ -316,60 +308,33 @@ class FrameBuffer:
         """
         self._ensure_space(1)
         i = self.count
-        native_append = self._native_append
-        if native_append is not None:
-            # C fast path — a single FASTCALL writes all 14 SoA fields via
-            # raw pointer (vs ~17 numpy __setitem__, ~3-4us per sprite).
-            native_append(
-                self._native,
-                i,
-                pos[0],
-                pos[1],
-                size[0],
-                size[1],
-                origin[0],
-                origin[1],
-                rotation,
-                rgba[0],
-                rgba[1],
-                rgba[2],
-                rgba[3],
-                uv[0],
-                uv[1],
-                uv[2],
-                uv[3],
-                tex_id,
-                sort_key,
-                layer,
-                state_id,
-                pass_hash,
-                submit_index,
-                depth_sorted,
-                screen_space,
-            )
-            self.count = i + 1
-            return i
-
-        # Numpy fallback. Per-field strategy from microbenchmarks: scalars
-        # for 2-element fields (pos/size/origin), row-tuples for 4-element
-        # fields (rgba/uv).
-        self.pos_xy[i, 0] = pos[0]
-        self.pos_xy[i, 1] = pos[1]
-        self.size_wh[i, 0] = size[0]
-        self.size_wh[i, 1] = size[1]
-        self.origin_xy[i, 0] = origin[0]
-        self.origin_xy[i, 1] = origin[1]
-        self.rotation_deg[i] = rotation
-        self.rgba[i] = rgba
-        self.uv_rect[i] = uv
-        self.tex_id[i] = tex_id
-        self.sort_key[i] = sort_key
-        self.layer[i] = layer
-        self.state_id[i] = state_id
-        self.pass_hash[i] = pass_hash
-        self.submit_index[i] = submit_index
-        self.depth_sorted[i] = depth_sorted
-        self.screen_space[i] = screen_space
+        self._native_append(
+            self._native,
+            i,
+            pos[0],
+            pos[1],
+            size[0],
+            size[1],
+            origin[0],
+            origin[1],
+            rotation,
+            rgba[0],
+            rgba[1],
+            rgba[2],
+            rgba[3],
+            uv[0],
+            uv[1],
+            uv[2],
+            uv[3],
+            tex_id,
+            sort_key,
+            layer,
+            state_id,
+            pass_hash,
+            submit_index,
+            depth_sorted,
+            screen_space,
+        )
         self.count = i + 1
         return i
 

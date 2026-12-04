@@ -25,10 +25,10 @@ cd plyunit
 What `init.sh` does:
 
 1. `uv sync` — installs all workspace deps (`plyunit[all]` + dev group).
-   `plyunit-native` compiles `plyunit._plyunit_batch` / `plyunit._fb_fast`
-   (auto-picks MinGW gcc when MSVC is absent) and copies the built
-   `.pyd`/`.so` into `packages/plyunit/src/plyunit/` so the editable install
-   can import them.
+   `plyunit-native` compiles `plyunit._native` (exposing `batch`, `fb`,
+   `particle`, and `transform` submodules; auto-picks MinGW gcc when MSVC is
+   absent) and copies the built `.pyd`/`.so` into `packages/plyunit/src/plyunit/`
+   so the editable install can import it.
 2. Verifies the env via `scripts/verify_install.py` — fails loudly with fix
    hints if the C extension is missing.
 
@@ -56,7 +56,7 @@ Scaffold a project inside the workspace at `projects/<name>`:
 uv run python projects/my_game/main.py
 ```
 
-Standard structure (a virtual uv workspace member; deps `plyunit[native]`
+Standard structure (a virtual uv workspace member; deps `plyunit`
 resolved from the workspace — engine changes are picked up immediately):
 
 ```
@@ -64,7 +64,7 @@ projects/my_game/
   main.py                 # entrypoint — run with uv from repo root
   scripts/                # all Python scripts here (scenes, units, components)
   data/                   # assets
-  pyproject.toml          # deps: plyunit[native] (workspace)
+  pyproject.toml          # deps: plyunit (workspace)
 ```
 
 Isolated plyunit setup — embed a copy of the engine (source + built C

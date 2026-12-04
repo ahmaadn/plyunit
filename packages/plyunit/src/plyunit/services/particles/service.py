@@ -12,19 +12,28 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Protocol, cast
 
 import numpy as np
+import raylib as rl
+from raylib.enums import TextureFilter
 
 from plyunit.core.units.service_unit import ServiceUnit
-from plyunit.rendering.enum import Layer
+from plyunit.handler import Texture2D
+from plyunit.native import NativeParticleModule, load_particle
+from plyunit.rendering.enum import BlendMode, Layer
+from plyunit.utils import ffi
 
 if TYPE_CHECKING:
     from plyunit.core.app import App
     from plyunit.handler import Texture2D
-    from plyunit.rendering.canvas import Canvas2D
+    from plyunit.rendering import Renderer
+    from plyunit.services.animations import Animations
     from plyunit.services.assets import Assets
+    from plyunit.tilemap import TileMapNode
+
 
 _DEFAULT_INITIAL = 512
 _DEFAULT_MAX_ALIVE = 8192
 _COLLISION_EPS = 1e-3
+_MAX_GRID_CELLS = 4_000_000
 
 PARTICLE_VIEW_CLASSES: dict[str, type[ParticleView]] = {}
 PARTICLE_EFFECTS: dict[str, Callable[..., None]] = {}
@@ -108,7 +117,7 @@ class TileMapCollider:
 
     def __init__(
         self,
-        tilemap: Any,
+        tilemap: TileMapNode,
         *,
         layer_id: str = "1",
         solid_gids: set[int] | None = None,
@@ -128,16 +137,27 @@ class TileMapCollider:
         self.layer_id = layer_id
         self.solid_gids = solid_gids
         self.require_physics = require_physics
+        self._solid_grid: np.ndarray | None = None
+        self._grid_origin: tuple[int, int] = (0, 0)
+        self._grid_size: tuple[int, int] = (0, 0)
+        self._grid_tile_size: float = 0.0
+        self._grid_cfg_id: int = 0
+        self._grid_dirty: bool = True
 
-    def query_solid_rect(
-        self, x: float, y: float
-    ) -> tuple[float, float, float, float] | None:
-        """Query whether world point ``(x, y)`` lies inside a solid tile."""
-        gid = self.tilemap.get_gid_at(x, y, self.layer_id)
+        self.tilemap.tile_changed.connect(self._on_tile_changed)
+
+    def _on_tile_changed(self, *_args: Any) -> None:
+        self._grid_dirty = True
+
+    def invalidate(self) -> None:
+        """Mark the cached dense solid grid dirty so it rebuilds on next step."""
+        self._grid_dirty = True
+
+    def _is_gid_solid(self, gid: int | None) -> bool:
         if gid is None or gid == 0:
-            return None
+            return False
         if self.solid_gids is not None and gid not in self.solid_gids:
-            return None
+            return False
         if self.require_physics:
             cfg = getattr(self.tilemap, "config", None)
             tilesets = getattr(cfg, "tilesets", None)
@@ -152,7 +172,16 @@ class TileMapCollider:
                 else getattr(entry, "physics", None)
             )
             if not phys or phys.get("is_one_way", False):
-                return None
+                return False
+        return True
+
+    def query_solid_rect(
+        self, x: float, y: float
+    ) -> tuple[float, float, float, float] | None:
+        """Query whether world point ``(x, y)`` lies inside a solid tile."""
+        gid = self.tilemap.get_gid_at(x, y, self.layer_id)
+        if not self._is_gid_solid(gid):
+            return None
 
         ts = float(self.tilemap.tile_size)
         if ts <= 0.0:
@@ -162,6 +191,83 @@ class TileMapCollider:
         left = gx * ts
         top = gy * ts
         return (left, top, left + ts, top + ts)
+
+    def get_solid_grid(
+        self,
+    ) -> tuple[np.ndarray, int, int, int, int, float] | None:
+        """Return a cached dense uint8 solid grid for native O(1) collision."""
+        cfg = getattr(self.tilemap, "config", None)
+        chunks = getattr(cfg, "chunks", None)
+        decode_fn = getattr(self.tilemap, "_decode_chunk_layer", None)
+        if cfg is None or not chunks or not callable(decode_fn):
+            return None
+
+        cfg_id = id(cfg)
+        ts = float(getattr(self.tilemap, "tile_size", 0.0))
+        if ts <= 0.0:
+            return None
+
+        if (
+            not self._grid_dirty
+            and self._solid_grid is not None
+            and self._grid_cfg_id == cfg_id
+            and self._grid_tile_size == ts
+        ):
+            return (
+                self._solid_grid,
+                self._grid_origin[0],
+                self._grid_origin[1],
+                self._grid_size[0],
+                self._grid_size[1],
+                ts,
+            )
+
+        cs = int(getattr(self.tilemap, "chunk_size", 0))
+        if cs <= 0:
+            return None
+
+        chunk_list = list(chunks.values())
+        min_cx = min(c.chunk_x for c in chunk_list)
+        max_cx = max(c.chunk_x for c in chunk_list)
+        min_cy = min(c.chunk_y for c in chunk_list)
+        max_cy = max(c.chunk_y for c in chunk_list)
+
+        origin_gx = min_cx * cs
+        origin_gy = min_cy * cs
+        grid_w = (max_cx - min_cx + 1) * cs
+        grid_h = (max_cy - min_cy + 1) * cs
+        if grid_w <= 0 or grid_h <= 0 or grid_w * grid_h > _MAX_GRID_CELLS:
+            return None
+
+        grid = np.zeros((grid_h, grid_w), dtype=np.uint8)
+        gid_solid: dict[int, bool] = {0: False}
+        cs_sq = cs * cs
+
+        for chunk in chunk_list:
+            arr = cast("Sequence[int] | None", decode_fn(chunk, self.layer_id))
+            if arr is None:
+                continue
+            bx = chunk.chunk_x * cs - origin_gx
+            by = chunk.chunk_y * cs - origin_gy
+            limit = min(len(arr), cs_sq)
+            for idx in range(limit):
+                gid = int(arr[idx])
+                if gid == 0:
+                    continue
+                solid = gid_solid.get(gid)
+                if solid is None:
+                    solid = self._is_gid_solid(gid)
+                    gid_solid[gid] = solid
+                if solid:
+                    grid[by + (idx // cs), bx + (idx % cs)] = 1
+
+        self._solid_grid = grid
+        self._grid_origin = (origin_gx, origin_gy)
+        self._grid_size = (grid_w, grid_h)
+        self._grid_tile_size = ts
+        self._grid_cfg_id = cfg_id
+        self._grid_dirty = False
+        return (grid, origin_gx, origin_gy, grid_w, grid_h, ts)
 
 
 def _raw_texture_identity(texture: Any) -> int:
@@ -501,7 +607,8 @@ class ParticleView:
 
     def set_asset(self, asset_id: str) -> None:
         """Assign a static texture or spritesheet region registered in ``Assets``."""
-        handle = self._pool._resolve_asset_required(asset_id)
+        assets: Assets = self._pool.one("@Assets")
+        handle = assets.get_asset(asset_id)
         idx = self._idx
         self._pool.textures[idx] = handle
         self._pool.has_texture[idx] = True
@@ -656,8 +763,6 @@ class ParticlePool(ServiceUnit):
         self,
         name: str | None = None,
         *,
-        renderer: Any | None = None,
-        assets: Any | None = None,
         physics_source: TileCollider
         | Callable[[float, float], tuple[float, float, float, float] | None]
         | Any
@@ -667,16 +772,11 @@ class ParticlePool(ServiceUnit):
         seed: int | None = None,
         auto_update: bool = False,
         center_sprites: bool = True,
-        tags: set[str] | None = None,
     ) -> None:
         """Initialize the singleton particle pool service.
 
         Args:
             name: Service name (defaults to ``"ParticlePool"``).
-            renderer: Optional explicit renderer (resolved from ``App``/registry
-                when ``None``).
-            assets: Optional explicit ``Assets`` service (resolved from
-                ``App``/registry when ``None``).
             physics_source: Optional tile collision source (``TileCollider``,
                 ``TileMapNode``, or callable returning ``(l, t, r, b) | None``).
             initial_capacity: Initial NumPy buffer capacity (``>= 1``).
@@ -697,8 +797,6 @@ class ParticlePool(ServiceUnit):
             raise ValueError("initial_capacity must be >= 1")
 
         self._app: App | None = None
-        self._renderer = renderer
-        self._assets = assets
         self.physics_source = self._coerce_physics_source(physics_source)
         self.max_alive = int(max_alive)
         self._count = 0
@@ -718,16 +816,19 @@ class ParticlePool(ServiceUnit):
         self._anim_clips: dict[int, SpriteSheetAnimation] = {}
         self._anim_cache: dict[tuple[Any, ...], int] = {}
         self._next_anim_id = 1
+        self._ext: NativeParticleModule = load_particle()
+        self._native_pool: Any = None
+        self._circle_tex: Texture2D | None = None
+        self._tex_meta_cache: dict[
+            Any, tuple[int, float, float, float, float, float, float]
+        ] = {}
+        self._tex_meta_renderer_id: int = 0
 
-        cap = min(int(initial_capacity), self.max_alive)
-        self._alloc(cap)
-
-        service_tags = {"service", "particles"}
-        if tags:
-            service_tags.update(tags)
-        super().__init__(name or "ParticlePool", tags=service_tags)
+        self._alloc(min(int(initial_capacity), self.max_alive))
+        super().__init__(name or "ParticlePool", tags={"service", "particles"})
 
     def _alloc(self, capacity: int) -> None:
+        self._native_pool = None
         self.capacity = capacity
         self.pos_x = np.zeros(capacity, dtype=np.float32)
         self.pos_y = np.zeros(capacity, dtype=np.float32)
@@ -761,6 +862,10 @@ class ParticlePool(ServiceUnit):
         self.anim_loop = np.zeros(capacity, dtype=np.bool_)
         self.anim_phase = np.zeros(capacity, dtype=np.float32)
 
+        self._native_pool = self._ext.pool_bind(
+            *(getattr(self, attr) for attr in self._ARRAY_ATTRS), self.capacity
+        )
+
     def _grow(self) -> bool:
         if self.capacity >= self.max_alive:
             return False
@@ -774,7 +879,14 @@ class ParticlePool(ServiceUnit):
             getattr(self, k)[:n] = arr[:n]
         return True
 
-    # --- ServiceUnit Lifecycle ---
+    def _release_circle_texture(self) -> None:
+        tex = self._circle_tex
+        if tex is None:
+            return
+        self._circle_tex = None
+        self._tex_meta_cache.pop(tex, None)
+        rl.UnloadTexture(tex.raw_texture)
+
     def on_attach(self, app: App) -> None:
         """Wire this service to ``app`` (and optionally subscribe to fixed ticks)."""
         self._app = app
@@ -788,11 +900,15 @@ class ParticlePool(ServiceUnit):
             app.on_fixed_update.disconnect(self._on_fixed_update)
             self._connected_fixed = False
         self.clear()
+        self._tex_meta_cache.clear()
+        self._release_circle_texture()
         self._app = None
 
     def destroy(self) -> None:
         """Clear particles and cached clips, then unregister the service."""
         self.clear()
+        self._tex_meta_cache.clear()
+        self._release_circle_texture()
         self._anim_clips.clear()
         self._anim_cache.clear()
         super().destroy()
@@ -814,14 +930,6 @@ class ParticlePool(ServiceUnit):
         """Resume particle simulation updates."""
         self._paused = False
 
-    def set_renderer(self, renderer: Any | None) -> None:
-        """Explicitly override or clear the target renderer."""
-        self._renderer = renderer
-
-    def set_assets(self, assets: Any | None) -> None:
-        """Explicitly override or clear the ``Assets`` service reference."""
-        self._assets = assets
-
     def set_physics_source(self, physics_source: Any | None) -> None:
         """Set or replace the tile collision source."""
         self.physics_source = self._coerce_physics_source(physics_source)
@@ -840,47 +948,6 @@ class ParticlePool(ServiceUnit):
             "physics_source must be None, a TileCollider, TileMapNode, or callable"
         )
 
-    def _resolve_renderer(self) -> Any | None:
-        if self._renderer is not None:
-            return self._renderer
-        if self._app is not None and getattr(self._app, "renderer", None) is not None:
-            return self._app.renderer
-        return self.one_or_none("@Renderer")
-
-    def _resolve_assets(self) -> Assets | None:
-        if self._assets is not None:
-            return self._assets
-        if self._app is not None and getattr(self._app, "assets", None) is not None:
-            return self._app.assets
-        return self.one_or_none("@Assets")
-
-    def _resolve_assets_required(self) -> Assets:
-        assets = self._resolve_assets()
-        if assets is None:
-            raise RuntimeError(
-                "ParticlePool requires a registered Assets service to resolve "
-                "asset or spritesheet IDs"
-            )
-        return assets
-
-    def _resolve_asset_required(self, asset_id: str) -> Texture2D:
-        return self._resolve_assets_required().get_asset(asset_id)
-
-    def _resolve_animations(self) -> Any | None:
-        if self._app is not None and getattr(self._app, "animations", None) is not None:
-            return self._app.animations
-        return self.one_or_none("@Animations")
-
-    def _resolve_animations_required(self) -> Any:
-        anims = self._resolve_animations()
-        if anims is None:
-            raise RuntimeError(
-                "ParticlePool requires a registered Animations service to resolve "
-                "animation clips"
-            )
-        return anims
-
-    # --- Behavior & Effect Registry ---
     def register_behavior(self, name: str, view_cls: type[ParticleView]) -> None:
         """Register or override a behavior class locally on this pool."""
         if not isinstance(name, str) or not name.strip():
@@ -936,7 +1003,6 @@ class ParticlePool(ServiceUnit):
         self._view_busy.add(bid)
         return self._id_to_view[bid]._bind(idx), True
 
-    # --- Spritesheet Clip Management ---
     def _register_anim_clip(
         self, clip: SpriteSheetAnimation, cache_key: tuple[Any, ...] | None = None
     ) -> tuple[int, SpriteSheetAnimation]:
@@ -981,7 +1047,7 @@ class ParticlePool(ServiceUnit):
     def _build_spritesheet_clip(
         self, sheet_id: str, regions: tuple[str, ...] | None
     ) -> SpriteSheetAnimation:
-        assets = self._resolve_assets_required()
+        assets: Assets = self.one("@Assets")
         frames = assets.get_spritesheet_frames(sheet_id, regions)
         resolved_regions = (
             regions if regions is not None else assets.get_spritesheet_regions(sheet_id)
@@ -1006,27 +1072,19 @@ class ParticlePool(ServiceUnit):
         if not frames:
             raise ValueError("Spritesheet animation requires at least 1 frame")
         all_str = all(isinstance(f, str) for f in frames)
+        assets: Assets = self.one("@Assets")
         if all_str:
             key: tuple[Any, ...] = ("frames_str", frames)
             existing_id = self._anim_cache.get(key)
             if existing_id is not None:
                 return existing_id, self._anim_clips[existing_id]
-            assets = self._resolve_assets_required()
             resolved = tuple(assets.get_asset(name) for name in frames)
             region_ids: tuple[str, ...] | None = frames
         else:
-            assets = self._resolve_assets()
-            resolved_list = []
-            for item in frames:
-                if isinstance(item, str):
-                    if assets is None:
-                        raise RuntimeError(
-                            "ParticlePool requires Assets to resolve frame IDs"
-                        )
-                    resolved_list.append(assets.get_asset(item))
-                else:
-                    resolved_list.append(item)
-            resolved = tuple(resolved_list)
+            resolved = tuple(
+                assets.get_asset(item) if isinstance(item, str) else item
+                for item in frames
+            )
             key = ("frames_id", tuple(id(f) for f in resolved))
             existing_id = self._anim_cache.get(key)
             if existing_id is not None:
@@ -1105,7 +1163,7 @@ class ParticlePool(ServiceUnit):
         existing_id = self._anim_cache.get(key)
         if existing_id is not None:
             return existing_id, self._anim_clips[existing_id]
-        tex = self._resolve_asset_required(texture) if is_str else texture
+        tex = self.one("@Assets").get_asset(texture) if is_str else texture
         clip = self._build_grid_clip(
             tex,
             asset_id=texture if is_str else None,
@@ -1116,20 +1174,17 @@ class ParticlePool(ServiceUnit):
         )
         return self._register_anim_clip(clip, key)
 
-    def _build_animations_clip(
-        self, anim_clip: Any, assets: Assets | None
-    ) -> SpriteSheetAnimation:
+    def _build_animations_clip(self, anim_clip: Any) -> SpriteSheetAnimation:
         resolved_frames = []
         rects = np.empty((len(anim_clip.frames), 4), dtype=np.float32)
         for i, frame in enumerate(anim_clip.frames):
             if frame.texture is not None:
                 tex = frame.texture
-            else:
-                if assets is None or frame.asset_id is None:
-                    raise RuntimeError(
-                        "Cannot resolve AnimationFrame without Assets or texture"
-                    )
+            elif frame.asset_id is not None:
+                assets: Assets = self.one("@Assets")
                 tex = assets.get_asset(frame.asset_id)
+            else:
+                raise RuntimeError("AnimationFrame requires either texture or asset_id")
             resolved_frames.append(tex)
             rects[i] = (
                 frame.source_rect if frame.source_rect is not None else tex.source_rect
@@ -1139,7 +1194,7 @@ class ParticlePool(ServiceUnit):
     def _get_or_create_animations_clip(
         self, clip_name: str
     ) -> tuple[int, SpriteSheetAnimation, float, bool]:
-        anims = self._resolve_animations_required()
+        anims: Animations = self.one("@Animations")
         anim_clip = anims.get_clip(clip_name)
         total_dur = sum(f.duration for f in anim_clip.frames)
         default_fps = (
@@ -1157,13 +1212,13 @@ class ParticlePool(ServiceUnit):
                 bool(anim_clip.loop),
             )
 
-        clip = self._build_animations_clip(anim_clip, self._resolve_assets())
+        clip = self._build_animations_clip(anim_clip)
         clip_id, stored = self._register_anim_clip(clip, key)
         return clip_id, stored, default_fps, bool(anim_clip.loop)
 
     def refresh_asset_handles(self) -> None:
         """Re-resolve cached asset-backed clips and live handles from ``Assets``."""
-        assets = self._resolve_assets()
+        assets = self.one_or_none("@Assets")
         if assets is None:
             return
         self._remap_atlas_references(assets, {}, {})
@@ -1175,6 +1230,7 @@ class ParticlePool(ServiceUnit):
         texture_map: dict[int, tuple[Any, float, float]] | Any,
     ) -> None:
         """Update cached clips and live particles after atlas packing."""
+        self._tex_meta_cache.clear()
         for key, clip_id in list(self._anim_cache.items()):
             clip = self._anim_clips.get(clip_id)
             if clip is None:
@@ -1209,10 +1265,10 @@ class ParticlePool(ServiceUnit):
                     )
             elif kind == "anim_clip":
                 clip_name = key[1]
-                anims = self._resolve_animations()
+                anims = self.one_or_none("@Animations")
                 if anims is not None and clip_name in anims.clips:
                     self._anim_clips[clip_id] = self._build_animations_clip(
-                        anims.clips[clip_name], assets
+                        anims.clips[clip_name]
                     )
 
         n = self._count
@@ -1264,9 +1320,8 @@ class ParticlePool(ServiceUnit):
                 mask_idx = anim_indices[self.anim_id[anim_indices] == aid]
                 if not clip.multi_texture:
                     self.textures[mask_idx] = clip.frames[0]
-            self._apply_animation_frames(anim_indices)
+            self._apply_animation_frames(0, n)
 
-    # --- Pool State & Spawning ---
     @property
     def count(self) -> int:
         """Current number of alive particles."""
@@ -1282,6 +1337,7 @@ class ParticlePool(ServiceUnit):
         if self._count > 0:
             self.textures[: self._count] = None
         self._count = 0
+        self._tex_meta_cache.clear()
 
     def _reset_slice(self, idx: int | slice) -> None:
         self.age[idx] = 0.0
@@ -1308,72 +1364,33 @@ class ParticlePool(ServiceUnit):
         self.anim_loop[idx] = False
         self.anim_phase[idx] = 0.0
 
-    def _apply_animation_frames(self, idx: slice | np.ndarray) -> None:
-        anim_ids = self.anim_id[idx]
-        if isinstance(idx, slice):
-            start = 0 if idx.start is None else idx.start
-            stop = 0 if idx.stop is None else idx.stop
-            slot_indices = np.arange(start, stop, dtype=np.intp)
-        else:
-            slot_indices = np.asarray(idx, dtype=np.intp)
-
-        active_mask = anim_ids > 0
-        if not np.any(active_mask):
+    def _apply_animation_frames(self, start: int, stop: int) -> None:
+        if stop <= start or not self._anim_clips:
             return
-        active_slots = slot_indices[active_mask]
-        active_aids = anim_ids[active_mask]
-
-        for aid in np.unique(active_aids):
-            clip = self._anim_clips.get(int(aid))
+        anim_ids = self.anim_id[start:stop]
+        if not np.any(anim_ids > 0):
+            return
+        ext = self._ext
+        native = self._native_pool
+        for aid in np.unique(anim_ids[anim_ids > 0]):
+            aid_int = int(aid)
+            clip = self._anim_clips.get(aid_int)
             if clip is None or clip.frame_count <= 0:
                 continue
-            sub = active_slots[active_aids == aid]
-            fc = clip.frame_count
-            fps = self.anim_fps[sub]
-            age = self.age[sub]
-            phase = self.anim_phase[sub]
-            loop = self.anim_loop[sub]
-
-            frame_idx = np.empty(sub.size, dtype=np.int32)
-            fps_mask = fps > 0.0
-            if np.any(fps_mask):
-                sub_fps = np.flatnonzero(fps_mask)
-                raw_frame = np.floor(
-                    age[sub_fps] * fps[sub_fps] + phase[sub_fps]
-                ).astype(np.int32)
-                loop_m = loop[sub_fps]
-                if np.any(loop_m):
-                    raw_frame[loop_m] = raw_frame[loop_m] % fc
-                if np.any(~loop_m):
-                    raw_frame[~loop_m] = np.clip(raw_frame[~loop_m], 0, fc - 1)
-                frame_idx[sub_fps] = raw_frame
-
-            if np.any(~fps_mask):
-                sub_life = np.flatnonzero(~fps_mask)
-                safe_lt = np.maximum(self.lifetime[sub[sub_life]], np.float32(1e-6))
-                progress = (age[sub_life] / safe_lt) + phase[sub_life]
-                loop_m = loop[sub_life]
-                if np.any(loop_m):
-                    progress[loop_m] = np.mod(progress[loop_m], np.float32(1.0))
-                if np.any(~loop_m):
-                    progress[~loop_m] = np.clip(
-                        progress[~loop_m], np.float32(0.0), np.float32(0.999999)
-                    )
-                frame_idx[sub_life] = np.clip(
-                    (progress * fc).astype(np.int32), 0, fc - 1
-                )
-
-            self.source_rect[sub] = clip.rects[frame_idx]
-            self.has_source[sub] = True
-            if clip.multi_texture:
-                self.textures[sub] = clip.frame_array[frame_idx]
+            ext.update_anim_clip(
+                native,
+                start,
+                stop,
+                aid_int,
+                clip.rects,
+                clip.frame_count,
+                clip.frame_array if clip.multi_texture else None,
+            )
 
     def _update_animations(self, n: int) -> None:
-        if n <= 0:
+        if n <= 0 or not self._anim_clips:
             return
-        anim_idx = np.flatnonzero(self.anim_id[:n] > 0)
-        if anim_idx.size > 0:
-            self._apply_animation_frames(anim_idx)
+        self._apply_animation_frames(0, n)
 
     def emit(
         self,
@@ -1409,7 +1426,7 @@ class ParticlePool(ServiceUnit):
             for key, val in overrides.items():
                 setattr(view, key, val)
             if self.anim_id[start] > 0:
-                self._apply_animation_frames(slice(start, start + 1))
+                self._apply_animation_frames(start, start + 1)
         except BaseException:
             self.textures[start : self._count] = None
             self._count = start
@@ -1507,7 +1524,7 @@ class ParticlePool(ServiceUnit):
             for key, val in overrides.items():
                 setattr(view, key, val)
             if np.any(self.anim_id[sl] > 0):
-                self._apply_animation_frames(sl)
+                self._apply_animation_frames(start, end)
         except BaseException:
             self.textures[start : self._count] = None
             self._count = start
@@ -1528,66 +1545,14 @@ class ParticlePool(ServiceUnit):
             raise KeyError(f"Unknown particle effect: {effect_name!r}")
         effect_fn(self, position, **kwargs)
 
-    @staticmethod
-    def _normalize_vec(vel: np.ndarray, amount: np.ndarray) -> np.ndarray:
-        safe_amount = np.maximum(np.float32(0.0), amount)
-        return (
-            np.sign(vel) * np.maximum(np.float32(0.0), np.abs(vel) - safe_amount)
-        ).astype(np.float32, copy=False)
-
-    def _query_tile_rect(
-        self, x: float, y: float
-    ) -> tuple[float, float, float, float] | None:
-        src = self.physics_source
-        if src is None:
-            return None
-        if hasattr(src, "query_solid_rect"):
-            return cast("TileCollider", src).query_solid_rect(x, y)
-        return cast(
-            "Callable[[float, float], tuple[float, float, float, float] | None]", src
-        )(x, y)
-
-    def _resolve_tile_collision_axis(
-        self, n: int, delta: np.ndarray, *, axis: int
-    ) -> None:
-        if self.physics_source is None:
-            return
-        moving = np.flatnonzero(self.collides[:n] & (delta != 0.0))
-        if moving.size == 0:
-            return
-        pos_x = self.pos_x
-        pos_y = self.pos_y
-        pos_axis = pos_x if axis == 0 else pos_y
-        vel_axis = self.vel_x if axis == 0 else self.vel_y
-        bounce = self.bounce
-        for i in moving:
-            ii = int(i)
-            rect = self._query_tile_rect(float(pos_x[ii]), float(pos_y[ii]))
-            if rect is None:
-                continue
-            lo = rect[0] if axis == 0 else rect[1]
-            hi = rect[2] if axis == 0 else rect[3]
-            pos_axis[ii] = (
-                lo - _COLLISION_EPS if delta[ii] > 0.0 else hi + _COLLISION_EPS
-            )
-            vel_axis[ii] *= -bounce[ii]
-
-    def update(self, dt: float) -> None:
-        """Advance behaviors, physics, compaction, and animations."""
-        if self._paused or self._count == 0 or dt <= 0.0:
-            return
-        n = self._count
-        dt32 = np.float32(dt)
+    def _run_behaviors(self, n: int, dt: float) -> None:
         sl = slice(0, n)
-
-        # 1. Age & Angular Integration
-        self.age[sl] += dt32 * self.decay_rate[sl]
-        self.rotation[sl] += self.angular_velocity[sl] * dt32
-
-        # 2. Vectorized Behavior Hooks (grouped by behavior_id)
         active_bids = np.unique(self.behavior_id[sl])
         for bid in active_bids:
             bid_int = int(bid)
+            view_proto = self._id_to_view[bid_int]
+            if type(view_proto).behave is ParticleView.behave:
+                continue
             idx = np.flatnonzero(self.behavior_id[sl] == bid_int)
             view, borrowed = self._bind_view(bid_int, idx)
             try:
@@ -1596,46 +1561,103 @@ class ParticlePool(ServiceUnit):
                 if borrowed:
                     self._view_busy.discard(bid_int)
 
-        # 3. Semi-implicit Euler Physics & Axis-separated Tile Collisions
-        self.vel_x[sl] += self.acc_x[sl] * dt32
-        self.vel_y[sl] += self.acc_y[sl] * dt32
-        self.vel_x[sl] = self._normalize_vec(self.vel_x[sl], self.norm_x[sl] * dt32)
-        self.vel_y[sl] = self._normalize_vec(self.vel_y[sl], self.norm_y[sl] * dt32)
-        cap_x = np.abs(self.vel_cap_x[sl])
-        cap_y = np.abs(self.vel_cap_y[sl])
-        self.vel_x[sl] = np.clip(self.vel_x[sl], -cap_x, cap_x)
-        self.vel_y[sl] = np.clip(self.vel_y[sl], -cap_y, cap_y)
+    def update(self, dt: float) -> None:
+        """Advance behaviors, C physics/collisions, compaction, and animations."""
+        if self._paused or self._count == 0 or dt <= 0.0:
+            return
+        n = self._count
+        ext = self._ext
 
-        dx = self.vel_x[sl] * dt32
-        dy = self.vel_y[sl] * dt32
-        self.pos_x[sl] += dx
-        self._resolve_tile_collision_axis(n, dx, axis=0)
-        self.pos_y[sl] += dy
-        self._resolve_tile_collision_axis(n, dy, axis=1)
+        ext.step_age_rot(self._native_pool, n, float(dt))
 
-        # 4. Compaction (preserving any child particles spawned during behave())
-        cur_n = self._count
-        spawned_n = cur_n - n
-        alive = self.age[sl] < self.lifetime[sl]
-        alive_n = int(np.count_nonzero(alive))
-        if alive_n < n:
-            if alive_n == 0 and spawned_n == 0:
-                self.textures[:cur_n] = None
-                self._count = 0
-                return
-            alive_idx = np.nonzero(alive)[0] if alive_n > 0 else None
-            dst_end = alive_n + spawned_n
-            for attr in self._ARRAY_ATTRS:
-                arr = getattr(self, attr)
-                if alive_idx is not None:
-                    arr[:alive_n] = arr[alive_idx]
-                if spawned_n > 0:
-                    arr[alive_n:dst_end] = arr[n:cur_n]
-            self.textures[dst_end:cur_n] = None
-            self._count = dst_end
+        self._run_behaviors(n, dt)
 
-        # 5. Update Spritesheet Animations for all surviving particles
+        native = self._native_pool
+
+        phys = self.physics_source
+        if phys is None:
+            ext.step_physics(
+                native, n, float(dt), None, 0, 0, 0, 0, 1.0, _COLLISION_EPS, None
+            )
+        else:
+            grid_fn = getattr(phys, "get_solid_grid", None)
+            grid_info = cast(
+                "tuple[np.ndarray, int, int, int, int, float] | None",
+                grid_fn() if callable(grid_fn) else None,
+            )
+            if grid_info is not None:
+                grid, ox, oy, gw, gh, ts = grid_info
+                ext.step_physics(
+                    native,
+                    n,
+                    float(dt),
+                    grid,
+                    ox,
+                    oy,
+                    gw,
+                    gh,
+                    ts,
+                    _COLLISION_EPS,
+                    None,
+                )
+            else:
+                query_cb = (
+                    phys.query_solid_rect if hasattr(phys, "query_solid_rect") else phys
+                )
+                ext.step_physics(
+                    native,
+                    n,
+                    float(dt),
+                    None,
+                    0,
+                    0,
+                    0,
+                    0,
+                    1.0,
+                    _COLLISION_EPS,
+                    query_cb,
+                )
+
+        # 4. Compaction (preserving child particles spawned during behave()) (C)
+        self._count = int(ext.compact(self._native_pool, n, self._count))
+
+        # 5. Update Spritesheet Animations for all surviving particles (C)
         self._update_animations(self._count)
+
+    def _get_or_create_circle_texture(self) -> Texture2D:
+        tex = self._circle_tex
+        if tex is not None:
+            return tex
+
+        img = rl.GenImageColor(32, 32, (0, 0, 0, 0))
+        try:
+            rl.ImageDrawCircle(ffi.ptr(img), 16, 16, 15, (255, 255, 255, 255))
+            raw = rl.LoadTextureFromImage(img)
+        finally:
+            rl.UnloadImage(img)
+        rl.SetTextureFilter(raw, int(TextureFilter.TEXTURE_FILTER_BILINEAR))
+        tex = Texture2D.from_raw(raw, texture_id="__particle_circle__")
+        self._circle_tex = tex
+        return tex
+
+    @staticmethod
+    def _make_tex_meta_resolver(
+        renderer: Any,
+    ) -> Callable[[Any], tuple[int, float, float, float, float, float, float]]:
+        ubr = renderer._ubr
+
+        def _resolve(tex: Any) -> tuple[int, float, float, float, float, float, float]:
+            gpu_id = int(ubr.texture_id(tex))
+            tw = float(tex.width) or 1.0
+            th = float(tex.height) or 1.0
+            sr = getattr(tex, "source_rect", None)
+            if sr is not None:
+                sx, sy, sw, sh = float(sr[0]), float(sr[1]), float(sr[2]), float(sr[3])
+            else:
+                sx, sy, sw, sh = 0.0, 0.0, tw, th
+            return (gpu_id, 1.0 / tw, 1.0 / th, sx, sy, sw, sh)
+
+        return _resolve
 
     def submit(
         self,
@@ -1644,128 +1666,149 @@ class ParticlePool(ServiceUnit):
         z: float = 0.0,
         **kwargs: Any,
     ) -> None:
-        """Submit visible particles to renderer (circles + grouped sprites)."""
-        renderer = self._resolve_renderer()
+        """Submit visible particles directly to the renderer's UBR ``FrameBuffer``."""
+        renderer: Renderer = self.one("@Renderer")
         n = self._count
-        if renderer is None or n == 0:
+        if n == 0:
             return
 
-        visible = (self.size[:n] > 0.0) & (self.tint[:n, 3] > 0)
-        if not np.any(visible):
-            return
+        if renderer._is_rendering:
+            raise RuntimeError("cannot submit to renderer during flush_all")
 
+        from plyunit.rendering.frame_buffer import is_depth_sorted_layer, pass_name_hash
+        from plyunit.rendering.renderer import Y_SORT_LAYERS
+
+        layer_int = int(layer)
+        y_sort = bool(kwargs.get("y_sort", False))
+        use_y_sort = y_sort or layer_int in Y_SORT_LAYERS
+        y_sort_origin = float(kwargs.get("y_sort_origin", 0.0))
+        pass_name = kwargs.get("pass_name")
+        screen_space = kwargs.get("screen_space")
+        scissor = kwargs.get("scissor")
+        blend_mode = kwargs.get("blend_mode", BlendMode.ALPHA)
+        shader = kwargs.get("shader")
+        state_id = kwargs.get("state_id")
+
+        item_pass = pass_name or ("ui" if layer_int >= int(Layer.UI) else "world")
+        if item_pass == "default":
+            item_pass = "world"
+        item_screen_space = (
+            layer_int >= int(Layer.UI) if screen_space is None else bool(screen_space)
+        )
+        item_state_id = (
+            int(state_id)
+            if state_id is not None
+            else int(
+                renderer.intern_state(
+                    scissor=scissor, blend_mode=blend_mode, shader=shader
+                )
+            )
+        )
+        sort_key = float(y_sort_origin if use_y_sort else z)
+        p_hash = pass_name_hash(item_pass)
+        depth = is_depth_sorted_layer(layer_int, use_y_sort)
+
+        n = self._count
+        ext = self._ext
+        native = self._native_pool
+        fb = renderer._frame_buffer
+        total_written = 0
         has_tex = self.has_texture[:n]
-        circle_idx = np.flatnonzero(visible & ~has_tex)
-        tex_idx = np.flatnonzero(visible & has_tex)
+        need_circles = not bool(np.all(has_tex))
+        need_sprites = bool(np.any(has_tex))
 
-        if circle_idx.size > 0:
-            centers = tuple(
-                zip(
-                    self.pos_x[circle_idx].tolist(),
-                    self.pos_y[circle_idx].tolist(),
-                    strict=True,
+        if need_circles:
+            circle_tex = self._get_or_create_circle_texture()
+            circle_tex_id = int(renderer._ubr.texture_id(circle_tex))
+            idx = 0
+            while idx < n:
+                if fb.remaining() <= 0:
+                    fb._ensure_space(1)
+                idx, written = ext.submit_circles_to_fb(
+                    native,
+                    n,
+                    idx,
+                    fb.pos_xy,
+                    fb.size_wh,
+                    fb.origin_xy,
+                    fb.rotation_deg,
+                    fb.rgba,
+                    fb.uv_rect,
+                    fb.tex_id,
+                    fb.sort_key,
+                    fb.layer,
+                    fb.state_id,
+                    fb.pass_hash,
+                    fb.submit_index,
+                    fb.depth_sorted,
+                    fb.screen_space,
+                    fb.count,
+                    fb.capacity,
+                    circle_tex_id,
+                    sort_key,
+                    layer_int,
+                    item_state_id,
+                    p_hash,
+                    renderer._next_submit_index,
+                    depth,
+                    item_screen_space,
                 )
-            )
-            radii = tuple(self.size[circle_idx].tolist())
-            colors = tuple(map(tuple, self.tint[circle_idx].tolist()))
+                fb.count += written
+                renderer._next_submit_index += written
+                total_written += written
+                if idx < n and fb.remaining() <= 0:
+                    fb._ensure_space(1)
 
-            def draw_circles(canvas: Canvas2D) -> None:
-                canvas.draw_circle_batch(centers=centers, radii=radii, colors=colors)
-
-            renderer.render_custom(draw_func=draw_circles, layer=layer, z=z, **kwargs)
-
-        if tex_idx.size == 0:
-            return
-
-        textures = self.textures
-        groups: dict[int, list[int]] = {}
-        for i in tex_idx.tolist():
-            tex = textures[i]
-            if tex is None:
-                continue
-            tid = _raw_texture_identity(tex)
-            bucket = groups.get(tid)
-            if bucket is None:
-                groups[tid] = [i]
-            else:
-                bucket.append(i)
-
-        if not groups:
-            return
-
-        ordered = [ii for indices in groups.values() for ii in indices]
-        idx_arr = np.asarray(ordered, dtype=np.intp)
-        tex_list = [textures[ii] for ii in ordered]
-        scales_list = self.size[idx_arr].tolist()
-        rots_list = self.rotation[idx_arr].tolist()
-        tints_list = [tuple(c) for c in self.tint[idx_arr].tolist()]
-        has_src_arr = self.has_source[idx_arr]
-        src_arr = self.source_rect[idx_arr]
-
-        sources_list: list[tuple[float, float, float, float] | None] = []
-        origins_list: list[tuple[float, float]] = []
-        center = self._center_sprites
-        for pos_i in range(len(ordered)):
-            tex = tex_list[pos_i]
-            if has_src_arr[pos_i]:
-                sr = src_arr[pos_i]
-                src_tuple = (
-                    float(sr[0]),
-                    float(sr[1]),
-                    float(sr[2]),
-                    float(sr[3]),
+        if need_sprites:
+            if self._tex_meta_renderer_id != id(renderer):
+                self._tex_meta_cache.clear()
+                self._tex_meta_renderer_id = id(renderer)
+            resolve_cb = self._make_tex_meta_resolver(renderer)
+            idx = 0
+            while idx < n:
+                if fb.remaining() <= 0:
+                    fb._ensure_space(1)
+                idx, written = ext.submit_sprites_to_fb(
+                    native,
+                    n,
+                    idx,
+                    fb.pos_xy,
+                    fb.size_wh,
+                    fb.origin_xy,
+                    fb.rotation_deg,
+                    fb.rgba,
+                    fb.uv_rect,
+                    fb.tex_id,
+                    fb.sort_key,
+                    fb.layer,
+                    fb.state_id,
+                    fb.pass_hash,
+                    fb.submit_index,
+                    fb.depth_sorted,
+                    fb.screen_space,
+                    fb.count,
+                    fb.capacity,
+                    self._tex_meta_cache,
+                    resolve_cb,
+                    self._center_sprites,
+                    sort_key,
+                    layer_int,
+                    item_state_id,
+                    p_hash,
+                    renderer._next_submit_index,
+                    depth,
+                    item_screen_space,
                 )
-                sources_list.append(src_tuple)
-                sw, sh = abs(src_tuple[2]), abs(src_tuple[3])
-            else:
-                sources_list.append(None)
-                tr = getattr(tex, "source_rect", None)
-                if tr is not None:
-                    sw, sh = abs(float(tr[2])), abs(float(tr[3]))
-                else:
-                    sw = abs(float(getattr(tex, "width", 0.0)))
-                    sh = abs(float(getattr(tex, "height", 0.0)))
+                fb.count += written
+                renderer._next_submit_index += written
+                total_written += written
+                if idx < n and fb.remaining() <= 0:
+                    fb._ensure_space(1)
 
-            if center:
-                sc = float(scales_list[pos_i])
-                origins_list.append((sw * sc * 0.5, sh * sc * 0.5))
-            else:
-                origins_list.append((0.0, 0.0))
-
-        render_sprites_fn = getattr(renderer, "render_sprites", None)
-        if callable(render_sprites_fn):
-            pos_xy = np.column_stack((self.pos_x[idx_arr], self.pos_y[idx_arr])).astype(
-                np.float32, copy=False
-            )
-            render_sprites_fn(
-                textures=tex_list,
-                pos_xy=pos_xy,
-                sources=sources_list,
-                origins=origins_list,
-                rotations=rots_list,
-                scales=scales_list,
-                tints=tints_list,
-                layer=layer,
-                z=z,
-                **kwargs,
-            )
-            return
-
-        px_list = self.pos_x[idx_arr].tolist()
-        py_list = self.pos_y[idx_arr].tolist()
-        for pos_i in range(len(ordered)):
-            renderer.render_sprite(
-                texture=tex_list[pos_i],
-                pos=(px_list[pos_i], py_list[pos_i]),
-                source=sources_list[pos_i],
-                origin=origins_list[pos_i],
-                rotation=rots_list[pos_i],
-                scale=scales_list[pos_i],
-                tint=tints_list[pos_i],
-                layer=layer,
-                z=z,
-                **kwargs,
-            )
+        if renderer.profile_enabled and total_written:
+            renderer.frame_profile["sprite_count"] = renderer.frame_profile.get(
+                "sprite_count", 0.0
+            ) + float(total_written)
 
 
 @register_particle("spark")

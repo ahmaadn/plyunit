@@ -10,7 +10,9 @@ bootstrap scripts are bash.
 - `packages/plyunit` — the engine, src layout. `plyunit/__init__.py` is a lazy
   facade (`__getattr__`): optional deps (`pymunk`, `imgui`) are not loaded
   by a plain `import plyunit`.
-- `packages/plyunit-native` — builds `plyunit._plyunit_batch` / `plyunit._fb_fast`.
+- `packages/plyunit-native` — builds a single unified native module
+  `plyunit._native` (exposing `batch`, `fb`, `particle`, and `transform`
+  submodules), loaded centrally via `packages/plyunit/src/plyunit/native.py`.
   Its setup.py copies the built `.pyd`/`.so` into `packages/plyunit/src/plyunit/`
   (workspace installs are editable, so they must land there; the binaries are
   gitignored).
@@ -23,9 +25,8 @@ bootstrap scripts are bash.
 
 ## Native extension (critical)
 
-- Compiles by default during `uv sync` when a compiler exists; opt out with
-  `PLYUNIT_SKIP_NATIVE_BUILD=1`. On Windows, setup.py auto-picks MinGW gcc when
-  MSVC is absent.
+- Compiles by default during `uv sync` when a compiler exists. On Windows,
+  setup.py auto-picks MinGW gcc when MSVC is absent.
 - `Renderer` fail-fasts at init without the `.pyd` — there is intentionally no
   pure-Python draw fallback. Do not add one.
 - If a sync left the extension missing (e.g. a compiler was installed later):
@@ -72,3 +73,34 @@ bootstrap scripts are bash.
 - Physics port/adapter boundary: optional switchable physics backends (currently
   `pymunk`) sit behind `backends/ports/physics.py` (`IPhysics`) and
   `backends/physics/` (`docs/en/architecture-*.md`).
+
+## Explicit lookups (no `_resolve_*` helpers)
+
+Look up dependencies directly and explicitly where they are needed. Do not hide
+lookups behind `_resolve_*` / `_get_*` wrappers or hand-written fallbacks.
+`self.one(...)` already raises an error when the target is missing.
+
+Do not:
+
+```py
+def _resolve_assets(self) -> Assets:
+    assets = self.one_or_none("@Assets")
+    if assets is None:
+        raise RuntimeError("Assets not found")  # redundant fallback
+    return assets
+
+assets = self._resolve_assets()
+```
+
+Do:
+
+```py
+assets: Assets = self.one("@Assets")  # raises automatically if missing
+```
+
+- Required dependency: use `self.one(...)` with a type annotation on the target.
+- Do not re-check the result for `None` or re-raise a custom error after `one()`.
+- Use `self.one_or_none(...)` only when absence is a valid state with its own
+  behavior, never as a step toward raising an error.
+- When touching code that has such a helper, replace its call sites with the
+  direct lookup and delete the helper.

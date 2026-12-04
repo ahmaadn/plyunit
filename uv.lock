@@ -730,6 +730,7 @@ version = "0.1.0"
 source = { editable = "packages/plyunit" }
 dependencies = [
     { name = "numpy" },
+    { name = "plyunit-native" },
     { name = "raylib" },
     { name = "typing-extensions" },
 ]
@@ -737,16 +738,12 @@ dependencies = [
 [package.optional-dependencies]
 all = [
     { name = "imgui-bundle" },
-    { name = "plyunit-native" },
     { name = "pymunk" },
     { name = "pyopengl" },
 ]
 imgui = [
     { name = "imgui-bundle" },
     { name = "pyopengl" },
-]
-native = [
-    { name = "plyunit-native" },
 ]
 physics = [
     { name = "pymunk" },
@@ -764,8 +761,7 @@ requires-dist = [
     { name = "imgui-bundle", marker = "extra == 'all'", specifier = ">=1.92.0" },
     { name = "imgui-bundle", marker = "extra == 'imgui'", specifier = ">=1.92.0" },
     { name = "numpy", specifier = ">=2.0.0" },
-    { name = "plyunit-native", marker = "extra == 'all'", editable = "packages/plyunit-native" },
-    { name = "plyunit-native", marker = "extra == 'native'", editable = "packages/plyunit-native" },
+    { name = "plyunit-native", editable = "packages/plyunit-native" },
     { name = "pymunk", marker = "extra == 'all'", specifier = ">=6.0.0" },
     { name = "pymunk", marker = "extra == 'physics'", specifier = ">=6.0.0" },
     { name = "pyopengl", marker = "extra == 'all'", specifier = ">=3.1.0" },
@@ -773,7 +769,7 @@ requires-dist = [
     { name = "raylib", specifier = ">=6.2.0.0" },
     { name = "typing-extensions", specifier = ">=4.16.0" },
 ]
-provides-extras = ["physics", "imgui", "native", "all"]
+provides-extras = ["physics", "imgui", "all"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -1135,11 +1131,11 @@ name = "test-editor-assets"
 version = "0.1.0"
 source = { virtual = "projects/test-editor-assets" }
 dependencies = [
-    { name = "plyunit", extra = ["native"] },
+    { name = "plyunit" },
 ]
 
 [package.metadata]
-requires-dist = [{ name = "plyunit", extras = ["native"], editable = "packages/plyunit" }]
+requires-dist = [{ name = "plyunit", editable = "packages/plyunit" }]
 
 [[package]]
 name = "typing-extensions"

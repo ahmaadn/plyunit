@@ -13,7 +13,7 @@
 
 | Pemakaian lama / dihapus | Kontrak saat ini |
 | --- | --- |
-| Extra `plyunit[raylib]` atau `plyunit[raylib,native]` | `raylib` adalah dependensi inti; pakai `plyunit` atau `plyunit[native]` |
+| Extra `plyunit[raylib]`, `plyunit[native]`, atau `plyunit[raylib,native]` | `raylib` dan `plyunit-native` kini dependensi inti; pakai `plyunit` |
 | Env var `PLYUNIT_BACKEND` / `backends._config.BACKEND` | Dihapus; raylib bawaan langsung (hanya `PLYUNIT_PHYSICS` yang tersisa untuk physics) |
 | `plyunit.backends.integrations.raylib` / `plyunit.backends.integrations` | Modul konkret di `plyunit.handler`, `plyunit.rendering.*`, `plyunit.services.*` |
 | `plyunit.backends.imgui.raylib_integration` / `plyunit.backends.imgui` | `plyunit.services.imgui` (opsional `plyunit[imgui]`, lazy-loaded) |

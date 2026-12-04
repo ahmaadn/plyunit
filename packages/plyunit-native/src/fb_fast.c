@@ -16,6 +16,8 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "plyunit_native_internal.h"
+
 #define FB_VIEWS_NAME "plyunit.fb_views"
 #define FB_N_ARRAYS 14
 
@@ -209,7 +211,7 @@ static PyMethodDef methods[] = {
 
 static struct PyModuleDef moduledef = {
     PyModuleDef_HEAD_INIT,
-    "plyunit._fb_fast",
+    "plyunit._native.fb",
     "plyunit FrameBuffer C fast path",
     -1,
     methods,
@@ -219,7 +221,7 @@ static struct PyModuleDef moduledef = {
     NULL,
 };
 
-PyMODINIT_FUNC PyInit__fb_fast(void)
+PyObject *plyunit_create_fb_module(void)
 {
     return PyModule_Create(&moduledef);
 }

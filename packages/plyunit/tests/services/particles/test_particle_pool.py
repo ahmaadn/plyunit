@@ -10,7 +10,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
-from unittest.mock import MagicMock, Mock
+from unittest.mock import MagicMock
 
 import numpy as np
 import pytest
@@ -18,8 +18,11 @@ import pytest
 from plyunit.core.app import App
 from plyunit.core.components.builtin import ParticleEmitter
 from plyunit.core.units.node_unit import NodeUnit
-from plyunit.core.units.unit_registry import UnitRegistry
+from plyunit.core.units.unit_registry import NoResultFound, UnitRegistry
+from plyunit.rendering.canvas import Canvas2D
 from plyunit.rendering.enum import Layer
+from plyunit.rendering.frame_buffer import FrameBuffer
+from plyunit.rendering.renderer import Renderer
 from plyunit.services.animations import AnimationClip, AnimationFrame, Animations
 from plyunit.services.assets import Assets
 from plyunit.services.assets.schemas import TextureProperty
@@ -108,32 +111,16 @@ def make_texture(
     )
 
 
-class LegacyRendererDouble:
-    """Renderer supporting only render_custom + render_sprite (fallback path)."""
+class _StubUbr:
+    """Minimal UBR texture-id stub for headless UBR FrameBuffer tests."""
 
-    def __init__(self) -> None:
-        self.custom: list[dict] = []
-        self.sprites: list[dict] = []
-
-    def render_custom(self, **kwargs) -> None:
-        self.custom.append(kwargs)
-
-    def render_sprite(self, **kwargs) -> None:
-        self.sprites.append(kwargs)
-
-
-class BatchRendererDouble:
-    """Renderer supporting render_custom + bulk render_sprites fast path."""
-
-    def __init__(self) -> None:
-        self.custom: list[dict] = []
-        self.batches: list[dict] = []
-
-    def render_custom(self, **kwargs) -> None:
-        self.custom.append(kwargs)
-
-    def render_sprites(self, **kwargs) -> None:
-        self.batches.append(kwargs)
+    def texture_id(self, handle: Any) -> int:
+        if getattr(handle, "texture_id", None) == "__particle_circle__":
+            return 999
+        raw = getattr(handle, "raw_texture", None)
+        if raw is not None and isinstance(getattr(raw, "id", None), int):
+            return int(raw.id)
+        return 100
 
 
 @pytest.fixture
@@ -214,17 +201,10 @@ def _write_spritesheet(
 
 def test_particle_pool_is_service_unit_and_attaches_to_app() -> None:
     app = App()
-    renderer = BatchRendererDouble()
-    assets = Mock()
-    app.renderer = renderer  # type: ignore[assignment]
-    app.assets = assets
-
     pool = ParticlePool(auto_update=True, seed=42)
     assert app.one("@ParticlePool") is pool
     assert app.one(ParticlePool) is pool
     assert pool.singleton_kind == "service"
-    assert pool._resolve_renderer() is renderer
-    assert pool._resolve_assets() is assets
 
     pool.emit(
         behavior="idle", position=(10.0, 20.0), velocity=(40.0, 0.0), lifetime=2.0
@@ -246,19 +226,86 @@ def test_particle_pool_is_service_unit_and_attaches_to_app() -> None:
     assert app.one_or_none("@ParticlePool") is None
 
 
-def test_particle_pool_resolves_services_from_registry_when_app_absent(
-    assets_env: tuple[Assets, MagicMock, Path],
-) -> None:
-    assets, _, _ = assets_env
-    renderer = BatchRendererDouble()
-    renderer_svc = SimpleNamespace(name="Renderer")
-    _ = renderer_svc
+def test_particle_pool_requires_explicit_services_via_query_one() -> None:
     pool = ParticlePool()
-    assert pool._resolve_assets() is assets
-    pool.set_renderer(renderer)
-    assert pool._resolve_renderer() is renderer
-    pool.set_assets(None)
-    assert pool._resolve_assets() is assets
+
+    with pytest.raises(NoResultFound):
+        pool.submit()
+
+    @register_particle("needs_asset")
+    class NeedsAssetView(ParticleView):
+        def init(self) -> None:
+            self.set_asset("missing")
+
+    with pytest.raises(NoResultFound):
+        pool.emit("needs_asset")
+
+    @register_particle("needs_sheet")
+    class NeedsSheetView(ParticleView):
+        def init(self) -> None:
+            self.set_spritesheet("fx")
+
+    with pytest.raises(NoResultFound):
+        pool.emit("needs_sheet")
+
+    @register_particle("needs_grid")
+    class NeedsGridView(ParticleView):
+        def init(self) -> None:
+            self.set_spritesheet_grid("fx", 2, 2, (8.0, 8.0))
+
+    with pytest.raises(NoResultFound):
+        pool.emit("needs_grid")
+
+    @register_particle("needs_clip")
+    class NeedsClipView(ParticleView):
+        def init(self) -> None:
+            self.set_animation_clip("pop")
+
+    with pytest.raises(NoResultFound):
+        pool.emit("needs_clip")
+
+    tex_direct = make_texture(3, 8, 8, texture_id="direct")
+
+    @register_particle("needs_mixed_frame_asset")
+    class NeedsMixedFrameAssetView(ParticleView):
+        def init(self) -> None:
+            self.set_frames(cast(Any, [tex_direct, "missing_id"]))
+
+    with pytest.raises(NoResultFound):
+        pool.emit("needs_mixed_frame_asset")
+
+    # Animations registered without Assets works when frames carry direct Texture2D,
+    # and raises NoResultFound for asset_id frames when @Assets is absent.
+    anims = Animations()
+    anims.add_clip(
+        AnimationClip(
+            name="asset_clip",
+            frames=[AnimationFrame(asset_id="f0", duration=0.2)],
+        )
+    )
+
+    @register_particle("needs_clip_asset")
+    class NeedsClipAssetView(ParticleView):
+        def init(self) -> None:
+            self.set_animation_clip("asset_clip")
+
+    with pytest.raises(NoResultFound):
+        pool.emit("needs_clip_asset")
+
+    anims.add_clip(
+        AnimationClip(
+            name="direct_clip",
+            frames=[AnimationFrame(texture=cast(Any, tex_direct), duration=0.2)],
+        )
+    )
+
+    @register_particle("direct_clip_view")
+    class DirectClipView(ParticleView):
+        def init(self) -> None:
+            self.set_animation_clip("direct_clip")
+
+    pool.emit("direct_clip_view")
+    assert pool.count == 1
 
 
 def test_particle_pool_invalid_constructor_args() -> None:
@@ -539,37 +586,47 @@ def test_tilemap_collider_with_real_tilemap_node_and_require_physics() -> None:
     tilemap = TileMapNode("Arena")
     tilemap.tile_size = 32
     tilemap.chunk_size = 4
-    tilemap.config = parse_map_config(
-        {
-            "settings": {"tile_size": [32, 32], "chunk_size": 4, "encoding": "array"},
-            "tilesets": {
-                "1": {
-                    "gid": 1,
-                    "asset_id": "wall",
-                    "physics": {"is_one_way": False},
-                },
-                "2": {
-                    "gid": 2,
-                    "asset_id": "bridge",
-                    "physics": {"is_one_way": True},
-                },
+    tilemap.config = parse_map_config({
+        "settings": {"tile_size": [32, 32], "chunk_size": 4, "encoding": "array"},
+        "tilesets": {
+            "1": {
+                "gid": 1,
+                "asset_id": "wall",
+                "physics": {"is_one_way": False},
             },
-            "chunks": {
-                "0,0": {
-                    "chunk_x": 0,
-                    "chunk_y": 0,
-                    "layers": {
-                        "1": [
-                            0, 0, 0, 0,
-                            0, 2, 0, 0,
-                            0, 1, 0, 0,
-                            0, 0, 0, 0,
-                        ]
-                    },
-                }
+            "2": {
+                "gid": 2,
+                "asset_id": "bridge",
+                "physics": {"is_one_way": True},
             },
-        }
-    )
+        },
+        "chunks": {
+            "0,0": {
+                "chunk_x": 0,
+                "chunk_y": 0,
+                "layers": {
+                    "1": [
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        2,
+                        0,
+                        0,
+                        0,
+                        1,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                    ]
+                },
+            }
+        },
+    })
 
     collider = TileMapCollider(tilemap, layer_id="1", require_physics=True)
     # Cell (1, 1) has GID 2 (one-way) -> skipped; cell (1, 2) has GID 1 (solid)
@@ -633,7 +690,7 @@ def test_spritesheet_animation_from_assets_lifetime_and_fps_and_atlas_remap(
             self.lifetime = 5.0
             self.set_spritesheet("smoke_sheet", fps=4.0, loop=True)
 
-    pool = ParticlePool(assets=assets)
+    pool = ParticlePool()
     pool.emit("sheet_lifetime", (10.0, 10.0))
     pool.emit("sheet_fps_loop", (20.0, 20.0))
 
@@ -711,7 +768,7 @@ def test_set_frames_grid_and_animation_clip_and_static_reset(
             self.lifetime = 2.0
             self.set_animation_clip("pop")
 
-    pool = ParticlePool(assets=assets)
+    pool = ParticlePool()
     pool.emit("multi_tex_frames")
     pool.emit("grid_anim")
     pool.emit("clip_anim")
@@ -749,9 +806,12 @@ def test_set_frames_grid_and_animation_clip_and_static_reset(
     )
 
 
-def test_submit_batches_circles_and_grouped_sprites_with_centered_origins() -> None:
-    renderer = BatchRendererDouble()
-    pool = ParticlePool(renderer=renderer, center_sprites=True)
+def test_submit_ubr_batches_circles_and_sprites_with_origins() -> None:
+    fb = FrameBuffer(capacity=16)
+    renderer = Renderer(canvas=Canvas2D(), ubr=cast(Any, _StubUbr()), frame_buffer=fb)
+    renderer.reset_frame()
+
+    pool = ParticlePool(center_sprites=True)
     tex_a = make_texture(1, 16, 16, texture_id="a")
     tex_b = make_texture(2, 8, 8, texture_id="b")
     tex_a_region = tex_a.derive(
@@ -768,46 +828,53 @@ def test_submit_batches_circles_and_grouped_sprites_with_centered_origins() -> N
 
     pool.submit(layer=Layer.EFFECTS, z=5.0, scissor=(0.0, 0.0, 100.0, 100.0))
 
-    # Circle batch immutability check after clear()
-    assert len(renderer.custom) == 1
-    assert renderer.custom[0]["layer"] == Layer.EFFECTS
-    assert renderer.custom[0]["z"] == 5.0
-    assert renderer.custom[0]["scissor"] == (0.0, 0.0, 100.0, 100.0)
-    canvas = Mock()
-    pool.clear()
-    renderer.custom[0]["draw_func"](canvas)
-    batch_call = canvas.draw_circle_batch.call_args.kwargs
-    assert batch_call["centers"] == ((1.0, 2.0),)
-    assert batch_call["radii"] == (3.0,)
-    assert batch_call["colors"] == ((10, 20, 30, 40),)
+    assert fb.count == 4
+    expected_state = renderer.intern_state(scissor=(0.0, 0.0, 100.0, 100.0))
+    assert np.all(fb.state_id[:4] == expected_state)
+    assert np.all(fb.layer[:4] == int(Layer.EFFECTS))
+    assert np.allclose(fb.sort_key[:4], 5.0)
 
-    # Textured sprites grouped by raw GPU texture identity in one render_sprites call
-    assert len(renderer.batches) == 1
-    batch = renderer.batches[0]
-    assert batch["textures"] == [tex_a_region, tex_a, tex_b]
-    assert np.allclose(batch["pos_xy"], [[10.0, 20.0], [50.0, 60.0], [30.0, 40.0]])
-    assert batch["origins"] == [(8.0, 8.0), (12.0, 12.0), (4.0, 4.0)]
-    assert batch["scales"] == [2.0, 1.5, 1.0]
+    # Slot 0: circle -> 6x6 centered at (3, 3)
+    assert tuple(fb.pos_xy[0]) == pytest.approx((1.0, 2.0))
+    assert tuple(fb.size_wh[0]) == pytest.approx((6.0, 6.0))
+    assert tuple(fb.origin_xy[0]) == pytest.approx((3.0, 3.0))
+    assert tuple(fb.rgba[0]) == (10, 20, 30, 40)
+    assert int(fb.tex_id[0]) == 999
+
+    # Slots 1..3: textured sprites in pool order with scaled centered origins
+    assert np.allclose(fb.pos_xy[1:4], [[10.0, 20.0], [30.0, 40.0], [50.0, 60.0]])
+    assert np.allclose(fb.origin_xy[1:4], [[8.0, 8.0], [4.0, 4.0], [12.0, 12.0]])
+    assert [int(x) for x in fb.tex_id[1:4]] == [1, 2, 1]
+    assert float(fb.rotation_deg[1]) == pytest.approx(45.0)
 
 
-def test_submit_fallback_render_sprite_and_noop_cases() -> None:
-    pool_none = ParticlePool(renderer=None)
-    pool_none.emit("idle", (1.0, 1.0))
-    pool_none.submit()
+def test_submit_noop_non_centered_and_requires_renderer_service() -> None:
+    pool_unregistered = ParticlePool(center_sprites=False)
+    # Without a registered @Renderer, submit raises NoResultFound automatically via .one()
+    with pytest.raises(NoResultFound):
+        pool_unregistered.submit()
+    pool_unregistered.emit("idle", (1.0, 1.0))
+    with pytest.raises(NoResultFound):
+        pool_unregistered.submit()
 
-    renderer = LegacyRendererDouble()
-    pool = ParticlePool(renderer=renderer, center_sprites=False)
-    pool.submit()
-    assert renderer.custom == [] and renderer.sprites == []
+    fb = FrameBuffer(capacity=8)
+    renderer = Renderer(canvas=Canvas2D(), ubr=cast(Any, _StubUbr()), frame_buffer=fb)
+    renderer.reset_frame()
+    pool_unregistered.clear()
+    # Empty pool submit with registered @Renderer is a no-op
+    pool_unregistered.submit()
+    assert fb.count == 0
 
     tex = make_texture(5, 10, 10)
-    pool.emit("idle", (3.0, 4.0), texture=tex, source_rect=(1.0, 1.0, 4.0, 6.0))
-    pool.submit(layer=77)
-    assert len(renderer.sprites) == 1
-    assert renderer.sprites[0]["pos"] == (3.0, 4.0)
-    assert renderer.sprites[0]["source"] == (1.0, 1.0, 4.0, 6.0)
-    assert renderer.sprites[0]["origin"] == (0.0, 0.0)
-    assert renderer.sprites[0]["layer"] == 77
+    pool_unregistered.emit(
+        "idle", (3.0, 4.0), texture=cast(Any, tex), source_rect=(1.0, 1.0, 4.0, 6.0)
+    )
+    pool_unregistered.submit(layer=77)
+    assert fb.count == 1
+    assert tuple(fb.pos_xy[0]) == pytest.approx((3.0, 4.0))
+    assert tuple(fb.origin_xy[0]) == pytest.approx((0.0, 0.0))
+    assert tuple(fb.uv_rect[0]) == pytest.approx((0.1, 0.1, 0.5, 0.7))
+    assert int(fb.layer[0]) == 77
 
 
 def test_particle_emitter_component_targets_singleton_pool() -> None:
@@ -855,7 +922,7 @@ def test_particle_view_asset_helpers_and_sequence_textures(
             self.asset_id = "f1"
             self.size = float(self.rand_int(2, 3))
 
-    pool = ParticlePool(assets=assets)
+    pool = ParticlePool()
     pool.emit("by_asset")
     assert pool.textures[0] is assets["f1"]
     assert float(pool.size[0]) == pytest.approx(2.0)

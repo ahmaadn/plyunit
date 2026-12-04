@@ -8,17 +8,17 @@ on raylib-python-cffi (verified).
 from __future__ import annotations
 
 import contextlib
-import importlib
 import logging
 from collections.abc import Mapping
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Protocol, cast
+from typing import TYPE_CHECKING
 
 import numpy as np
 import raylib as rl
 
 from plyunit._constants import MAX_SPRITES
 from plyunit.handler import RenderTexture, Texture2D
+from plyunit.native import NativeBatchModule, load_batch
 from plyunit.utils import ffi
 
 if TYPE_CHECKING:
@@ -73,48 +73,6 @@ _GL_SYMBOLS: Mapping[str, str] = {
 }
 
 
-class NativeBatchModule(Protocol):
-    """Surface of the ``plyunit._plyunit_batch`` C extension used here."""
-
-    def set_rlgl(self, dispatch: Mapping[str, int], /) -> None:
-        """Hand rlgl/GL function addresses and constants to the extension."""
-        ...
-
-    def has_rlgl(self) -> bool:
-        """Return whether :meth:`set_rlgl` took effect."""
-        ...
-
-    def ubr_init(self, max_sprites: int, /) -> None:
-        """Allocate the persistent VBO/EBO for ``max_sprites`` sprites."""
-        ...
-
-    def ubr_is_ready(self) -> bool:
-        """Return whether :meth:`ubr_init` completed."""
-        ...
-
-    def ubr_shutdown(self) -> None:
-        """Free the native buffers."""
-        ...
-
-    def ubr_submit_frame(
-        self,
-        pos: npt.NDArray[np.float32],
-        size: npt.NDArray[np.float32],
-        origin: npt.NDArray[np.float32],
-        rotation: npt.NDArray[np.float32],
-        rgba: npt.NDArray[np.uint8],
-        uv: npt.NDArray[np.float32],
-        run_starts: npt.NDArray[np.int32],
-        run_counts: npt.NDArray[np.int32],
-        run_tex_ids: npt.NDArray[np.uint32],
-        n_sprites: int,
-        n_runs: int,
-        /,
-    ) -> None:
-        """Expand, upload and draw one frame of sprites."""
-        ...
-
-
 @dataclass(frozen=True, slots=True)
 class _ShaderState:
     """Default-shader bindings resolved once after the GL context exists."""
@@ -125,22 +83,6 @@ class _ShaderState:
     loc_diff: int
     uniform_vec4: int
     white: object
-
-
-def _load_native() -> NativeBatchModule:
-    """Import the native batch C-extension or raise a helpful RuntimeError."""
-    try:
-        module = importlib.import_module("plyunit._plyunit_batch")
-    except Exception as exc:
-        raise RuntimeError(
-            "C-extension plyunit._plyunit_batch is required for sprite rendering "
-            "(no Python draw path). Reinstall with a C compiler available:\n"
-            "  uv sync --reinstall-package plyunit-native\n"
-            "  cd packages/plyunit-native && "
-            "python setup.py build_ext --inplace --compiler=mingw32\n"
-            "See also: ./init.sh and ./verify.sh in the repository root."
-        ) from exc
-    return cast(NativeBatchModule, module)
 
 
 def _rlgl_address(name: str) -> int:
@@ -289,7 +231,7 @@ class UnifiedBufferBatch:
                 raise ValueError("UBR capacity cannot change before shutdown()")
             return
         self._max_sprites = requested
-        ext = _load_native()
+        ext = load_batch()
         shader = _resolve_shader_state()
 
         _bind_dispatch(ext, sampler_loc=shader.sampler_loc)
