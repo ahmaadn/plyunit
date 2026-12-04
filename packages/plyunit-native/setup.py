@@ -1,13 +1,5 @@
 """Build ``plyunit._native`` (unified C extension).
 
-**Default: always attempt to compile** when a C compiler is available.
-No ``PLYUNIT_BUILD_NATIVE`` env is required for ``uv sync`` (or ``./init.sh``
-in the monorepo; plyunit is not published to PyPI).
-
-Opt-out (CI / docs-only meta package without toolchain)::
-
-    PLYUNIT_SKIP_NATIVE_BUILD=1
-
 If the compiler is missing or the build fails, install still succeeds as a
 meta package, but the **engine fail-fast at runtime** (no Python draw
 or NumPy fallback). That is intentional — a successful sync without a
@@ -21,31 +13,7 @@ import shutil
 import sys
 
 from setuptools import Extension, setup
-from setuptools.command.build_ext import build_ext as _build_ext
-
-
-def _env_truthy(name: str) -> bool:
-    """Return True when the env var is set to an affirmative value."""
-    return os.environ.get(name, "").lower() in {"1", "true", "yes", "on"}
-
-
-def _env_falsey(name: str) -> bool:
-    """Return True when the env var is set to a negative value."""
-    return os.environ.get(name, "").lower() in {"0", "false", "no", "off"}
-
-
-def _want_build() -> bool:
-    """Decide whether the C extension should be compiled.
-
-    Explicit skip (``PLYUNIT_SKIP_NATIVE_BUILD``) always wins; the legacy
-    ``PLYUNIT_BUILD_NATIVE=0`` opt-out is still honored. When neither is
-    set, the build is on by default.
-    """
-    # Explicit skip wins.
-    if _env_truthy("PLYUNIT_SKIP_NATIVE_BUILD"):
-        return False
-    # Legacy opt-out still honored if set to 0/false; if unset → build.
-    return not _env_falsey("PLYUNIT_BUILD_NATIVE")
+from setuptools.command.build_ext import build_ext
 
 
 def _msvc_looks_available() -> bool:
@@ -74,12 +42,11 @@ _MONOREPO_PLYUNIT_SRC = os.path.normpath(
 )
 
 _BUILD_HELP = (
-    "  UBR requires this extension at runtime (no Python sprite draw path).\n"
+    "  plyunit requires plyunit._native at runtime (no Python/NumPy fallback).\n"
     "  Install a C toolchain, then reinstall:\n"
     "    uv sync --reinstall-package plyunit-native\n"
     "  Windows MinGW example:\n"
-    "    python setup.py build_ext --inplace --compiler=mingw32\n"
-    "  Opt-out of compile attempts: PLYUNIT_SKIP_NATIVE_BUILD=1"
+    "    python setup.py build_ext --inplace --compiler=mingw32"
 )
 
 
@@ -105,7 +72,7 @@ def _copy_exts_into_monorepo_plyunit(build_lib: str) -> None:
             print(f"plyunit-native: installed {name} -> {_MONOREPO_PLYUNIT_SRC}")
 
 
-class SoftFailBuildExt(_build_ext):
+class SoftFailBuildExt(build_ext):
     """Install succeeds even if compile fails; runtime will fail-fast clearly."""
 
     def finalize_options(self) -> None:
@@ -165,37 +132,29 @@ class SoftFailBuildExt(_build_ext):
 
 
 ext_modules: list[Extension] = []
-if _want_build():
-    if not _looks_like_compiler_available():
-        print(
-            "WARNING: plyunit-native: no C compiler on PATH (cl/gcc/clang).\n"
-            "  Installing meta package only (no _native).\n"
-            f"{_BUILD_HELP}",
-            file=sys.stderr,
-        )
-    else:
-        ext_modules = [
-            Extension(
-                "plyunit._native",
-                sources=[
-                    "src/native_init.c",
-                    "src/ubr.c",
-                    "src/module.c",
-                    "src/fb_fast.c",
-                    "src/particle_fast.c",
-                    "src/transform_fast.c",
-                ],
-                include_dirs=["include"],
-                define_macros=[("PLYUNIT_BATCH_EXPORTS", "1")],
-            ),
-        ]
-else:
+if not _looks_like_compiler_available():
     print(
-        "plyunit-native: skipping C build (PLYUNIT_SKIP_NATIVE_BUILD or "
-        "PLYUNIT_BUILD_NATIVE=0).",
+        "WARNING: plyunit-native: no C compiler on PATH (cl/gcc/clang).\n"
+        "  Installing meta package only (no _native).\n"
+        f"{_BUILD_HELP}",
         file=sys.stderr,
     )
-
+else:
+    ext_modules = [
+        Extension(
+            "plyunit._native",
+            sources=[
+                "src/native_init.c",
+                "src/ubr.c",
+                "src/module.c",
+                "src/fb_fast.c",
+                "src/particle_fast.c",
+                "src/transform_fast.c",
+            ],
+            include_dirs=["include"],
+            define_macros=[("PLYUNIT_BATCH_EXPORTS", "1")],
+        ),
+    ]
 setup(
     name="plyunit-native",
     ext_modules=ext_modules,

@@ -45,13 +45,13 @@ resolves the numeric ID without coupling `FrameBuffer` to raw texture fields.
 
 ## C / plyunit-native
 
-- Package: **`plyunit-native`**
-- Module: `plyunit._plyunit_batch`
+- Package: **`plyunit-native`** (core dependency)
+- Module: `plyunit._native.batch` (`plyunit.native.load_batch`)
 - API: `ubr_init` / `ubr_submit_frame` / `ubr_shutdown` / `set_rlgl`
 - Wiring: `plyunit._bootstrap.init` constructs `Window`, `Canvas2D()`, and `UnifiedBufferBatch()` → `Renderer(canvas=…, ubr=…)` → `App.init` opens the window and sets up the camera → `Renderer.init` initializes UBR
 
 ```bash
-uv sync --package plyunit --extra native
+uv sync --package plyunit
 ```
 
 | Condition | Path |

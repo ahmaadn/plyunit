@@ -8,9 +8,8 @@ plyunit **belum dipublikasikan ke PyPI** — pasang dari repositorinya.
 
 - **[uv](https://docs.astral.sh/uv/)** (manajer package/dependency)
 - Python **≥ 3.13**
-- **Compiler C** untuk ekstensi native sprite-batching
-  (`plyunit._plyunit_batch`): MSVC Build Tools **atau** MinGW-w64
-  (`gcc` di `PATH`, mis. [MSYS2](https://www.msys2.org/))
+- **Compiler C** untuk ekstensi native C terpadu (`plyunit._native`): MSVC
+  Build Tools **atau** MinGW-w64 (`gcc` di `PATH`, mis. [MSYS2](https://www.msys2.org/))
 
 ## 2. Install
 
@@ -36,12 +35,12 @@ uv run python scripts/verify_install.py
 Extras (sudah tercakup oleh setup root; ditampilkan untuk pemakaian `--package`):
 
 ```bash
-uv sync --package plyunit --extra all   # physics + imgui + native
+uv sync --package plyunit --extra all   # physics + imgui
 ```
 
-Dependensi dasar: `numpy` dan `raylib` (window + Canvas + Renderer). Fitur
-opsional (`physics` via `pymunk`, `imgui` via `imgui-bundle`/`PyOpenGL`, serta
-ekstensi `native` C batching) tersedia melalui extras.
+Dependensi dasar: `numpy`, `raylib`, dan `plyunit-native` (ekstensi C
+`plyunit._native`). Fitur opsional (`physics` via `pymunk` dan `imgui` via
+`imgui-bundle`/`PyOpenGL`) tersedia melalui extras.
 
 ## 3. Membuat proyek baru
 
@@ -53,7 +52,7 @@ uv run python projects/my_project/main.py
 ```
 
 Ini membuat kerangka yang langsung bisa dijalankan — virtual uv workspace
-member yang bergantung pada `plyunit[native]` (perubahan engine
+member yang bergantung pada `plyunit` (perubahan engine
 langsung terpakai). Semua script Python berada di `scripts/`:
 
 ```
@@ -192,7 +191,7 @@ projects/my_project/
   data/                   # aset
     images/
     maps/
-  pyproject.toml          # virtual workspace member; deps: plyunit[native]
+  pyproject.toml          # virtual workspace member; deps: plyunit
 ```
 
 Isolated plyunit setup (`./new_project.sh my_project --isolated`) juga

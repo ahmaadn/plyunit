@@ -41,7 +41,7 @@ FrameBuffer SoA  →  sort (tex_id / depth)  →  runs
     └─ render_custom          → queued Canvas drawing (not sprite-batched)
 ```
 
-Install: `./init.sh` or `uv sync --package plyunit --extra native` — see [ubr.md](ubr.md).
+Install: `./init.sh` or `uv sync --package plyunit` — see [ubr.md](ubr.md).
 
 
 ## Pick a path (quick)
@@ -69,4 +69,4 @@ in load hooks after bootstrap; use queued Canvas callbacks for changing
 geometry. Render-target, font-atlas, and streaming attachments are borrowed,
 so never transfer them into `Assets` or free them separately.
 
-Details: [ubr.md](ubr.md), [best-practices.md](best-practices.md). Install: `plyunit[native]`.
+Details: [ubr.md](ubr.md), [best-practices.md](best-practices.md). Native C extension: `plyunit-native` (included with `plyunit`).

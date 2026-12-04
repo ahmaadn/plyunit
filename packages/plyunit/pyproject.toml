@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Lightweight 2D game engine units for Python (raylib + optional pymunk/imgui)"
 readme = "README.md"
 requires-python = ">=3.13"
-dependencies = ["numpy>=2.0.0", "raylib>=6.2.0.0", "typing-extensions>=4.16.0"]
+dependencies = ["numpy>=2.0.0", "raylib>=6.2.0.0", "typing-extensions>=4.16.0", "plyunit-native"]
 
 [project.optional-dependencies]
 # Optional feature extras. ImGui needs a live OpenGL context (raylib window).
@@ -12,14 +12,10 @@ physics = ["pymunk>=6.0.0"]
 # Prefer: uv sync --package plyunit --extra imgui (workspace;
 # plyunit is not published to PyPI at this time).
 imgui = ["imgui-bundle>=1.92.0", "pyopengl>=3.1.0"]
-# UBR C extension (builds by default on install if a compiler is present).
-# No PLYUNIT_BUILD_NATIVE env required. Runtime fail-fast if .pyd missing.
-native = ["plyunit-native"]
 all = [
   "pymunk>=6.0.0",
   "imgui-bundle>=1.92.0",
   "pyopengl>=3.1.0",
-  "plyunit-native",
 ]
 
 [build-system]

@@ -41,13 +41,13 @@ Kapasitas default: **16384** (`MAX_SPRITES` / `max_sprites`).
 
 ## C / plyunit-native
 
-- Package: **`plyunit-native`**
-- Module: `plyunit._plyunit_batch`
+- Package: **`plyunit-native`** (dependensi inti)
+- Module: `plyunit._native.batch` (`plyunit.native.load_batch`)
 - API: `ubr_init` / `ubr_submit_frame` / `ubr_shutdown` / `set_rlgl`
 - Wire: `plyunit._bootstrap.init` mengonstruksi `Window`, `Canvas2D()`, dan `UnifiedBufferBatch()` → `Renderer(canvas=…, ubr=…)`
 
 ```bash
-uv sync --package plyunit --extra native
+uv sync --package plyunit
 ```
 
 | Condition | Path |

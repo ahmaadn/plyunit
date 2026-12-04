@@ -9,18 +9,16 @@ plyunit belum ada di PyPI — gunakan workspace monorepo:
 
 ```bash
 ./init.sh   # setup penuh setelah clone, atau:
-uv sync --package plyunit --extra native
+uv sync --package plyunit
 ```
 
 `plyunit-native` **mencoba compile otomatis** saat install jika `cl`/`gcc`/`clang`
-ada di PATH. **Tidak perlu** `PLYUNIT_BUILD_NATIVE=1`. Di Windows, `gcc`
-MinGW-w64 dipilih otomatis saat MSVC tidak ada.
+ada di PATH. Di Windows, `gcc` MinGW-w64 dipilih otomatis saat MSVC tidak ada.
 
 | Situasi | Perilaku |
 |---------|----------|
 | Compiler ada, build OK | `.pyd` terpasang → UBR aktif lewat bootstrap |
 | Compiler tidak ada / build gagal | sync bisa sukses (meta only) → **fail-fast di `Renderer` init** |
-| Skip compile sengaja | `PLYUNIT_SKIP_NATIVE_BUILD=1` |
 
 Fallback MinGW manual (jarang diperlukan):
 
@@ -54,7 +52,7 @@ Kalau `.pyd` load → dipakai. Kalau tidak → error jelas, bukan silent Python 
 | API | `UnifiedBufferBatch.texture_id(handle)` / `submit_frame` |
 | Domain | `FrameBuffer` SoA + sort/runs (no trig/UV expansion) |
 | Binding | `rendering/ubr.py` binds rlgl → native |
-| Native | `plyunit._plyunit_batch`: `ubr_init` / `ubr_submit_frame` |
+| Native | `plyunit._native.batch` (`plyunit.native.load_batch`): `ubr_init` / `ubr_submit_frame` |
 
 ## Flow
 

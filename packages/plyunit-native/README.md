@@ -13,8 +13,8 @@ plyunit is **not published to PyPI** — use the monorepo workspace:
 ```bash
 # one-liner from a fresh clone (setup + native build + verify):
 ./init.sh
-# or target the plyunit package + extras directly:
-uv sync --package plyunit --extra native
+# or target the plyunit package directly (plyunit-native is a core dependency):
+uv sync --package plyunit
 ```
 
 On install, `setup.py` **attempts to compile** `plyunit._native` if
@@ -32,18 +32,8 @@ never be importable.
 
 | Result | Meaning |
 |--------|---------|
-| `.pyd` / `.so` present | Runtime UBR works after `bootstrap_app` |
-| Meta-only (no compiler / build error) | `pip` may still succeed; **engine raises at Renderer init** |
-
-### Opt-out of compile (rare)
-
-```bash
-export PLYUNIT_SKIP_NATIVE_BUILD=1
-uv sync --reinstall-package plyunit-native
-```
-
-Legacy: `PLYUNIT_BUILD_NATIVE=0` also skips.  
-`PLYUNIT_BUILD_NATIVE=1` is **no longer required** (build is default).
+| `.pyd` / `.so` present | Unified `plyunit._native` works at runtime |
+| Meta-only (no compiler / build error) | `pip`/`uv` may still succeed; **engine fail-fasts at runtime** |
 
 ### Windows MinGW (manual fallback)
 

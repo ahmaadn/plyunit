@@ -25,9 +25,8 @@ bootstrap scripts are bash.
 
 ## Native extension (critical)
 
-- Compiles by default during `uv sync` when a compiler exists; opt out with
-  `PLYUNIT_SKIP_NATIVE_BUILD=1`. On Windows, setup.py auto-picks MinGW gcc when
-  MSVC is absent.
+- Compiles by default during `uv sync` when a compiler exists. On Windows,
+  setup.py auto-picks MinGW gcc when MSVC is absent.
 - `Renderer` fail-fasts at init without the `.pyd` — there is intentionally no
   pure-Python draw fallback. Do not add one.
 - If a sync left the extension missing (e.g. a compiler was installed later):

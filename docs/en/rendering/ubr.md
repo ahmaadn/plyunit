@@ -9,18 +9,16 @@ plyunit is not published to PyPI — use the monorepo workspace:
 
 ```bash
 ./init.sh   # full setup after cloning, or:
-uv sync --package plyunit --extra native
+uv sync --package plyunit
 ```
 
 `plyunit-native` **attempts to compile automatically** at install time when
-`cl`/`gcc`/`clang` is on PATH. `PLYUNIT_BUILD_NATIVE=1` is **not** needed.
-On Windows, MinGW-w64 `gcc` is picked automatically when MSVC is absent.
+`cl`/`gcc`/`clang` is on PATH. On Windows, MinGW-w64 `gcc` is picked automatically when MSVC is absent.
 
 | Situation | Behavior |
 |---------|----------|
 | Compiler present, build OK | `.pyd` installed → UBR active via bootstrap |
 | Compiler missing / build fails | sync can still succeed (meta only) → **fail-fast at `Renderer` init** |
-| Deliberately skipping compile | `PLYUNIT_SKIP_NATIVE_BUILD=1` |
 
 Manual MinGW fallback (rarely needed):
 
@@ -57,7 +55,7 @@ Python path.
 | API | `UnifiedBufferBatch.texture_id(handle)` / `submit_frame` |
 | Domain | `FrameBuffer` SoA + sort/runs (no trig/UV expansion) |
 | Binding | `rendering/ubr.py` binds rlgl → native |
-| Native | `plyunit._plyunit_batch`: `ubr_init` / `ubr_submit_frame` |
+| Native | `plyunit._native.batch` (`plyunit.native.load_batch`): `ubr_init` / `ubr_submit_frame` |
 
 ## Flow
 

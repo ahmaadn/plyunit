@@ -13,7 +13,7 @@
 
 | Removed / old usage | Current contract |
 | --- | --- |
-| `plyunit[raylib]` extra or `plyunit[raylib,native]` | `raylib` is a core dependency; use `plyunit` or `plyunit[native]` |
+| `plyunit[raylib]`, `plyunit[native]`, or `plyunit[raylib,native]` | Both `raylib` and `plyunit-native` are core dependencies; use `plyunit` |
 | `PLYUNIT_BACKEND` env var / `backends._config.BACKEND` | Removed; raylib is built in (only `PLYUNIT_PHYSICS` remains for physics) |
 | `plyunit.backends.integrations.raylib` / `plyunit.backends.integrations` | Concrete modules in `plyunit.handler`, `plyunit.rendering.*`, `plyunit.services.*` |
 | `plyunit.backends.imgui.raylib_integration` / `plyunit.backends.imgui` | `plyunit.services.imgui` (optional `plyunit[imgui]`, lazy-loaded) |

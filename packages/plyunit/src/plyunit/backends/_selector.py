@@ -15,13 +15,12 @@ from . import _registry
 try:
     # For build only
     # pyrefly: ignore [missing-import]
-    from ._build_lock import NATIVE_BUILD, PHYSICS_BACKEND
+    from ._build_lock import PHYSICS_BACKEND
 except ImportError:
-    from .._config import NATIVE_BUILD, PHYSICS_BACKEND
+    from .._config import PHYSICS_BACKEND
 
 
 __all__ = (
-    "NATIVE_BUILD",
     "PHYSICS_BACKEND",
     "physics_module",
 )
