@@ -16,6 +16,7 @@ from plyunit.core.units.service_unit import ServiceUnit
 from plyunit.services.audio._types import VoiceId
 from plyunit.services.audio.spatial import compute_spatial
 from plyunit.utils.io import read_json
+from plyunit.utils.math import clamp, finite_float
 from plyunit.utils.text import bstr
 
 if TYPE_CHECKING:
@@ -118,27 +119,7 @@ class _Voice:
         self._released = True
         return True
 
-
-def _finite_float(value: float, name: str) -> float:
-    """Convert a numeric parameter and reject non-finite native inputs.
-
-    Args:
-        value: Numeric value to convert.
-        name: Parameter name for validation errors.
-
-    Returns:
-        The finite floating-point value.
-
-    Raises:
-        ValueError: If the value is infinite or NaN.
-    """
-    result = float(value)
-    if not math.isfinite(result):
-        raise ValueError(f"{name} must be finite")
-    return result
-
-
-def _clamp_volume(volume: float) -> float:
+def clamp_volume(volume: float) -> float:
     """Return a finite volume clamped to the public bus range.
 
     Args:
@@ -150,7 +131,7 @@ def _clamp_volume(volume: float) -> float:
     Raises:
         ValueError: If the volume is not finite.
     """
-    return max(0.0, min(1.0, _finite_float(volume, "volume")))
+    return clamp(finite_float(volume, "volume"), 0.0, 1.0)
 
 
 def _native_pan(pan: float) -> float:
@@ -215,9 +196,9 @@ class Audio(ServiceUnit):
                 is non-finite, or spatial parameters are invalid.
         """
         self._asset_base_path = Path(assets_path).resolve()
-        self._master_volume = _clamp_volume(master_volume)
-        self._sfx_volume = _clamp_volume(sfx_volume)
-        self._music_volume = _clamp_volume(music_volume)
+        self._master_volume = clamp_volume(master_volume)
+        self._sfx_volume = clamp_volume(sfx_volume)
+        self._music_volume = clamp_volume(music_volume)
         if isinstance(max_voices, bool) or not isinstance(max_voices, int):
             raise ValueError("max_voices must be a positive integer")
         if max_voices <= 0:
@@ -280,8 +261,6 @@ class Audio(ServiceUnit):
         self.clear_all()
         logger.warning("Audio device lost; discarded its resource handles")
         return False
-
-    # --- lifecycle ---------------------------------------------------------
 
     def on_attach(self, app: App) -> None:
         """Open or borrow the audio device and subscribe to frame updates.
@@ -366,8 +345,6 @@ class Audio(ServiceUnit):
         if not self.active:
             raise RuntimeError("Audio is not active (device not ready)")
 
-    # --- paths -------------------------------------------------------------
-
     def set_assets_path(self, path: str | Path) -> None:
         """Set the base path for subsequent sound/music loads.
 
@@ -396,8 +373,6 @@ class Audio(ServiceUnit):
             raise ValueError(f"Audio path escapes base path: {path}") from exc
         return candidate
 
-    # --- volume buses ------------------------------------------------------
-
     @property
     def master_volume(self) -> float:
         """Master bus volume (0.0-1.0)."""
@@ -419,7 +394,7 @@ class Audio(ServiceUnit):
         Args:
             volume: Finite volume clamped to ``[0.0, 1.0]``.
         """
-        self._master_volume = _clamp_volume(volume)
+        self._master_volume = clamp_volume(volume)
         if self.active:
             rl.SetMasterVolume(self._master_volume)
 
@@ -429,7 +404,7 @@ class Audio(ServiceUnit):
         Args:
             volume: The new volume; clamped to ``[0.0, 1.0]``.
         """
-        self._sfx_volume = _clamp_volume(volume)
+        self._sfx_volume = clamp_volume(volume)
         if not self.active:
             return
         self._prune_finished_voices()
@@ -448,7 +423,7 @@ class Audio(ServiceUnit):
         Args:
             volume: The new volume; clamped to ``[0.0, 1.0]``.
         """
-        self._music_volume = _clamp_volume(volume)
+        self._music_volume = clamp_volume(volume)
         self._reapply_music_volume()
 
     def _sfx_gain(self, instance: float, attenuation: float = 1.0) -> float:
@@ -484,8 +459,6 @@ class Audio(ServiceUnit):
                 entry.raw, self._music_gain(self._active_music_instance_volume)
             )
 
-    # --- spatial / listener ------------------------------------------------
-
     def set_listener(self, x: float | NodeUnit, y: float | None = None) -> None:
         """Set the global listener position (fixed coordinates or a follow node).
 
@@ -506,8 +479,8 @@ class Audio(ServiceUnit):
             try:
                 pos = node.transform.world.position
                 position = (
-                    _finite_float(pos[0], "listener.x"),
-                    _finite_float(pos[1], "listener.y"),
+                    finite_float(pos[0], "listener.x"),
+                    finite_float(pos[1], "listener.y"),
                 )
             except (AttributeError, IndexError, TypeError, ValueError) as exc:
                 raise TypeError(
@@ -520,8 +493,8 @@ class Audio(ServiceUnit):
             return
 
         position = (
-            _finite_float(cast("float", x), "listener.x"),
-            _finite_float(y, "listener.y"),
+            finite_float(cast("float", x), "listener.x"),
+            finite_float(y, "listener.y"),
         )
         self._listener_node = None
         self._listener = position
@@ -543,8 +516,8 @@ class Audio(ServiceUnit):
             try:
                 pos = self._listener_node.transform.world.position
                 self._listener = (
-                    _finite_float(pos[0], "listener.x"),
-                    _finite_float(pos[1], "listener.y"),
+                    finite_float(pos[0], "listener.x"),
+                    finite_float(pos[1], "listener.y"),
                 )
             except Exception:
                 logger.debug("Listener node invalid; clearing follow", exc_info=True)
@@ -572,9 +545,9 @@ class Audio(ServiceUnit):
         Raises:
             ValueError: If a parameter is outside the valid range.
         """
-        min_distance = _finite_float(min_distance, "spatial_min_distance")
-        max_distance = _finite_float(max_distance, "spatial_max_distance")
-        rolloff = _finite_float(rolloff, "spatial_rolloff")
+        min_distance = finite_float(min_distance, "spatial_min_distance")
+        max_distance = finite_float(max_distance, "spatial_max_distance")
+        rolloff = finite_float(rolloff, "spatial_rolloff")
         if min_distance < 0:
             raise ValueError("spatial_min_distance must be >= 0")
         if max_distance <= min_distance:
@@ -640,7 +613,7 @@ class Audio(ServiceUnit):
         resolved = self._resolve_under_base(path)
         if not resolved.is_file():
             raise FileNotFoundError(f"Sound file not found: {resolved}")
-        default_volume = _finite_float(default_volume, "default_volume")
+        default_volume = finite_float(default_volume, "default_volume")
         raw = rl.LoadSound(bstr(str(resolved)))
         owner = _Sound(raw, resolved, default_volume, group)
         try:
@@ -687,7 +660,7 @@ class Audio(ServiceUnit):
         resolved = self._resolve_under_base(path)
         if not resolved.is_file():
             raise FileNotFoundError(f"Music file not found: {resolved}")
-        default_volume = _finite_float(default_volume, "default_volume")
+        default_volume = finite_float(default_volume, "default_volume")
         raw = rl.LoadMusicStream(bstr(str(resolved)))
         owner = _Music(raw, resolved, default_volume, default_loop, group)
         try:
@@ -821,8 +794,6 @@ class Audio(ServiceUnit):
         else:
             raise ValueError(f"Unknown bank entry kind {kind!r} for {eid}")
 
-    # --- playback SFX ------------------------------------------------------
-
     def play_sound(
         self,
         sound_id: str,
@@ -848,13 +819,13 @@ class Audio(ServiceUnit):
         """
         self._require_active()
         entry = self._get_sound(sound_id)
-        inst = _finite_float(
+        inst = finite_float(
             entry.default_volume if volume is None else volume, "volume"
         )
-        pitch = _finite_float(pitch, "pitch")
+        pitch = finite_float(pitch, "pitch")
         if pitch <= 0:
             raise ValueError("pitch must be > 0")
-        pan = max(0.0, min(1.0, _finite_float(pan, "pan")))
+        pan = clamp(finite_float(pan, "pan"), 0.0, 1.0)
         self._ensure_voice_slot()
         voice_raw = self._start_voice(entry, sound_id, self._sfx_gain(inst), pitch, pan)
         return self._register_voice(
@@ -896,14 +867,14 @@ class Audio(ServiceUnit):
         """
         self._require_active()
         entry = self._get_sound(sound_id)
-        inst = _finite_float(
+        inst = finite_float(
             entry.default_volume if volume is None else volume, "volume"
         )
-        pitch = _finite_float(pitch, "pitch")
+        pitch = finite_float(pitch, "pitch")
         if pitch <= 0:
             raise ValueError("pitch must be > 0")
-        x = _finite_float(x, "source.x")
-        y = _finite_float(y, "source.y")
+        x = finite_float(x, "source.x")
+        y = finite_float(y, "source.y")
         att, pan = compute_spatial(
             self.listener,
             (x, y),
@@ -1025,7 +996,7 @@ class Audio(ServiceUnit):
         rec = self._voices.get(voice_id)
         if rec is None or not rec.tracked:
             return
-        position = (_finite_float(x, "source.x"), _finite_float(y, "source.y"))
+        position = (finite_float(x, "source.x"), finite_float(y, "source.y"))
         rec.x, rec.y = position
         if self.active:
             self._apply_spatial(rec)
@@ -1096,8 +1067,6 @@ class Audio(ServiceUnit):
         for vid in finished:
             self.stop_voice(vid)
 
-    # --- music -------------------------------------------------------------
-
     def play_music(
         self,
         music_id: str,
@@ -1123,7 +1092,7 @@ class Audio(ServiceUnit):
         entry = self._music.get(music_id)
         if entry is None:
             raise KeyError(f"Unknown music id: {music_id}")
-        inst = _finite_float(
+        inst = finite_float(
             entry.default_volume if volume is None else volume, "volume"
         )
         if self._active_music_id is not None:

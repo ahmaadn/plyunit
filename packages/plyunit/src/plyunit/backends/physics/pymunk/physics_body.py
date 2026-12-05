@@ -3,11 +3,10 @@
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 import pymunk
 
-from plyunit.core.components.component import Component
 from plyunit.events.signal import Signal
 from plyunit.services.physics._types import (
     BodyType,
@@ -16,11 +15,13 @@ from plyunit.services.physics._types import (
     PhysicsShape,
 )
 
+from ._node_component import _PymunkNodeComponent
+
 if TYPE_CHECKING:
     from plyunit.backends.ports.physics import IPhysics
 
 
-class PhysicsBody(Component):
+class PhysicsBody(_PymunkNodeComponent):
     """Physics body with collision response.
 
     This body automatically registers with Physics when it enters the
@@ -88,34 +89,14 @@ class PhysicsBody(Component):
         """Return the component name."""
         return self._name
 
-    @property
-    def transform(self):
-        """Return the owning unit's transform.
+    def _sync_shapes(self, service: IPhysics) -> None:
+        service.sync_body_shapes(self)
 
-        Raises:
-            RuntimeError: If the body is not attached to a NodeUnit.
-        """
-        if self.unit is None:
-            raise RuntimeError("PhysicsBody must be attached to a NodeUnit")
-        return self.unit.transform
+    def _register_with_physics(self, service: IPhysics) -> None:
+        service.register_body(self)
 
-    @property
-    def parent(self):
-        """Return the owning unit's parent, or ``None`` when unattached."""
-        return None if self.unit is None else self.unit.parent
-
-    def world_transform_lerp(self, alpha: float | None = None):
-        """Return the owning unit's world transform, optionally interpolated.
-
-        Args:
-            alpha: Interpolation alpha; ``None`` uses the unit's default.
-
-        Raises:
-            RuntimeError: If the body is not attached to a NodeUnit.
-        """
-        if self.unit is None:
-            raise RuntimeError("PhysicsBody must be attached to a NodeUnit")
-        return self.unit.world_transform_lerp(alpha)
+    def _unregister_from_physics(self, service: IPhysics) -> None:
+        service.unregister_body(self)
 
     def add_shape(self, shape: PhysicsShape) -> PhysicsShape:
         """Add a collision shape to the body.
@@ -133,19 +114,6 @@ class PhysicsBody(Component):
         if self._registered and self._physics_service is not None:
             self._physics_service.sync_body_shapes(self)
         return shape
-
-    def remove_shape(self, shape: PhysicsShape) -> None:
-        """Remove a collision shape from the body."""
-        if shape in self.shapes:
-            self.shapes.remove(shape)
-            if self._registered and self._physics_service is not None:
-                self._physics_service.sync_body_shapes(self)
-
-    def clear_shapes(self) -> None:
-        """Remove all shapes."""
-        self.shapes.clear()
-        if self._registered and self._physics_service is not None:
-            self._physics_service.sync_body_shapes(self)
 
     def apply_force(self, fx: float, fy: float) -> None:
         """Apply a continuous force to the body's center.
@@ -214,30 +182,3 @@ class PhysicsBody(Component):
         """Force the body to sleep."""
         if self._pm_body is not None and not self._pm_body.is_sleeping:
             self._pm_body.sleep()
-
-    def on_start(self) -> None:
-        """Automatically register with Physics when the owning node starts updating."""
-        if self.unit is None:
-            return
-
-        if self.transform.dirty:
-            parent_world = self.parent.transform.world if self.parent else None
-            self.transform.recalc_world(parent_world)
-            self.transform.reset_interpolation()
-
-        svc = cast("IPhysics", self.unit.one("@Physics", scope="global"))
-        self._physics_service = svc
-        svc.register_body(self)
-
-    def on_destroy(self) -> None:
-        """Clean up pymunk references when the component is destroyed."""
-        if self._physics_service is not None:
-            self._physics_service.unregister_body(self)
-            self._physics_service = None
-
-    def destroy(self) -> None:
-        """Destroy this component through its owning node when possible."""
-        if self.unit is not None:
-            self.unit.destroy_component(self)
-        else:
-            self.on_destroy()

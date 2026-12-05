@@ -31,12 +31,9 @@ from plyunit.utils import (
 )
 
 if TYPE_CHECKING:
-    from plyunit.services.particles.service import ParticlePool
     from plyunit.services.assets.atlas import AtlasPage, AtlasPlacement
-    from plyunit.services.assets.schemas import (
-        ImageConfig,
-        SpriteSheetConfig,
-    )
+    from plyunit.services.assets.schemas import ImageConfig, SpriteSheetConfig
+    from plyunit.services.particles.service import ParticlePool
 
 __all__ = ("Assets",)
 
@@ -101,7 +98,7 @@ class Assets(ServiceUnit):
     def set_assets_path(self, path: str | Path) -> None:
         """Set the base path for the asset folder (resolved immediately)."""
         self._base = Path(path).resolve()
-        logger.info(f"Path dasar aset diubah menjadi: {self._base}")
+        logger.info(f"Asset base path updated to: {self._base}")
 
     def set_default_texture(self, config: TextureProperty) -> None:
         """Set the default texture parameters used when an asset gives none."""
@@ -118,8 +115,8 @@ class Assets(ServiceUnit):
         try:
             return self._textures[key]
         except KeyError:
-            logger.error(f"Aset dengan ID '{key}' tidak ditemukan dalam cache")
-            raise KeyError(f"Aset dengan ID '{key}' tidak ditemukan") from None
+            logger.error(f"Asset ID '{key}' not found in cache")
+            raise KeyError(f"Asset ID '{key}' not found") from None
 
     def get_config_path_for(self, asset_id: str) -> Path | None:
         """Return the JSON config path an asset was loaded from, or ``None``."""
@@ -145,7 +142,7 @@ class Assets(ServiceUnit):
             return tuple(self._sheet_region_order[sheet_id])
         if sheet_id in self._sheet_regions:
             return tuple(sorted(self._sheet_regions[sheet_id]))
-        raise KeyError(f"Spritesheet '{sheet_id}' tidak ditemukan")
+        raise KeyError(f"Spritesheet '{sheet_id}' not found")
 
     def get_spritesheet_frames(
         self,
@@ -173,7 +170,7 @@ class Assets(ServiceUnit):
             for rid in region_ids:
                 if rid not in member_set:
                     if rid not in self._textures:
-                        raise KeyError(f"Region '{rid}' tidak ditemukan")
+                        raise KeyError(f"Region '{rid}' not found")
                     raise ValueError(
                         f"Region '{rid}' does not belong to spritesheet '{sheet_id}'"
                     )
@@ -204,7 +201,7 @@ class Assets(ServiceUnit):
         self._region_sheets.clear()
         self._config_paths.clear()
         self._atlases.clear()
-        logger.info("Semua aset di-unload dan cache dibersihkan.")
+        logger.info("All assets unloaded and cache cleared.")
 
     def destroy(self) -> None:
         """Unload all textures still stored in the cache."""
@@ -327,7 +324,7 @@ class Assets(ServiceUnit):
                 source_rect=full_rect(texture.width, texture.height),
             )
         )
-        logger.debug(f"Texture untuk aset '{asset_id}' disimpan dari luar")
+        logger.debug(f"Stored external texture for asset '{asset_id}'")
 
     def store_textures(self, textures: Mapping[str, Texture2D]) -> None:
         """Store many GPU textures at once; existing IDs are overwritten.
@@ -407,7 +404,7 @@ class Assets(ServiceUnit):
         """
         try:
             if not image.is_valid():
-                raise ValueError(f"Gagal decode gambar '{source}'")
+                raise ValueError(f"Failed to decode image '{source}'")
             self._validate_region_bounds(regions, image.width, image.height)
             self._prepare_image(image, prop)
             return self._upload(image, asset_id, prop)
@@ -437,7 +434,7 @@ class Assets(ServiceUnit):
                 escapes the base path.
         """
         asset_path = resolve_inside(self._base, path)
-        logger.debug(f"Memproses pemuatan aset: {asset_path}")
+        logger.debug(f"Loading asset: {asset_path}")
 
         if asset_path.suffix.lower() == ".json":
             self.load_from_dict(self._read_config(asset_path), asset_id=asset_id)
@@ -454,7 +451,7 @@ class Assets(ServiceUnit):
             ValueError: If ``image_path`` is missing, no asset ID can be
                 determined, or a region is malformed.
         """
-        logger.debug(f"Memuat spritesheet dari {config_path}")
+        logger.debug(f"Loading spritesheet from {config_path}")
         config = self._read_config(resolve_inside(self._base, config_path))
         config.setdefault("type", "spritesheet")
         self.load_from_dict(config, asset_id=asset_id)
@@ -510,7 +507,7 @@ class Assets(ServiceUnit):
             resolved_id = Path(config_path).stem
         if not resolved_id.strip():
             raise ValueError(
-                "Asset ID wajib ada (asset_id, data['id'], atau config_path)"
+                "Asset ID is required (asset_id, data['id'], or config_path)"
             )
 
         self._check_asset_id(resolved_id)
@@ -540,7 +537,7 @@ class Assets(ServiceUnit):
 
         if not image_path.is_file():
             message = (
-                f"File gambar '{image_path.name}' tidak ada untuk aset '{resolved_id}'"
+                f"Image file '{image_path.name}' not found for asset '{resolved_id}'"
             )
             logger.error(message)
             raise FileNotFoundError(message)
@@ -597,7 +594,7 @@ class Assets(ServiceUnit):
         self, asset_path: Path, *, asset_id: str | None = None
     ) -> None:
         """Load an image directly (no JSON) using the default parameters."""
-        logger.debug(f"Memproses aset gambar langsung: {asset_path.name}")
+        logger.debug(f"Loading standalone image asset: {asset_path.name}")
 
         if not asset_path.is_file():
             raise FileNotFoundError(f"Image file not found: {asset_path}")
@@ -606,7 +603,7 @@ class Assets(ServiceUnit):
         self._put(
             self._texture_from_file(asset_path, resolved_id, self._texture_default)
         )
-        logger.info(f"Aset '{resolved_id}' berhasil dimuat")
+        logger.info(f"Loaded asset '{resolved_id}'")
 
     def load_folder(
         self,
@@ -633,16 +630,16 @@ class Assets(ServiceUnit):
         folder_path = resolve_inside(self._base, path)
 
         if not folder_path.is_dir():
-            logger.error(f"Folder tidak ada: {folder_path}")
-            raise FileNotFoundError(f"Folder tidak ada: {folder_path}")
+            logger.error(f"Folder not found: {folder_path}")
+            raise FileNotFoundError(f"Folder not found: {folder_path}")
 
-        logger.info(f"Mulai memproses folder di path '{path}'")
+        logger.info(f"Processing asset folder '{path}'")
 
         config_images = self._load_folder_configs(folder_path)
         self._load_folder_images(folder_path, extensions, config_images)
 
         logger.info(
-            f"Folder berhasil diproses ({len(config_images)} aset dengan config dimuat)"
+            f"Folder processed ({len(config_images)} config-backed assets loaded)"
         )
 
     def _load_folder_configs(self, folder_path: Path) -> set[Path]:
@@ -655,7 +652,7 @@ class Assets(ServiceUnit):
             FileNotFoundError: If the image file for a config is not found.
         """
         config_files = sorted(folder_path.glob("*.json"))
-        logger.debug(f"Menemukan {len(config_files)} file konfigurasi")
+        logger.debug(f"Found {len(config_files)} config files")
 
         loaded_images: set[Path] = set()
         for config_file in config_files:
@@ -669,17 +666,17 @@ class Assets(ServiceUnit):
 
                 image_path = self._load_config(config, asset_id=None)
             except Exception as error:
-                logger.error(f"Gagal memproses config '{config_file.name}': {error}")
+                logger.error(f"Failed to process config '{config_file.name}': {error}")
                 raise
 
             loaded_images.add(image_path)
             if image_path.parent != config_file.parent:
                 logger.warning(
-                    f"Disarankan file config '{config_file.name}' dan gambar "
-                    f"{image_path.name!r} berada di folder yang sama."
+                    f"Config '{config_file.name}' and image {image_path.name!r} "
+                    "should be in the same folder."
                 )
             logger.debug(
-                f"Config diproses: {config_file.stem} (gambar: {image_path.name})"
+                f"Config processed: {config_file.stem} (image: {image_path.name})"
             )
 
         return loaded_images
@@ -701,15 +698,15 @@ class Assets(ServiceUnit):
                 continue
 
             try:
-                logger.debug(f"Memproses gambar standalone: {image_path.stem}")
+                logger.debug(f"Processing standalone image: {image_path.stem}")
                 self._load_image_asset(image_path)
                 count += 1
             except Exception as error:
-                logger.error(f"Gagal memproses gambar '{image_file.name}': {error}")
+                logger.error(f"Failed to process image '{image_file.name}': {error}")
                 raise
 
         if count > 0:
-            logger.info(f"{count} gambar standalone dimuat dari '{folder_path}'")
+            logger.info(f"Loaded {count} standalone images from '{folder_path}'")
 
     def load_from_memory(
         self,
@@ -743,7 +740,7 @@ class Assets(ServiceUnit):
             source=f"memory:{asset_id}",
         )
         self._put(handle)
-        logger.info(f"Aset '{asset_id}' berhasil dimuat dari memori")
+        logger.info(f"Loaded asset '{asset_id}' from memory")
 
     def load_from_image(
         self,
@@ -772,14 +769,14 @@ class Assets(ServiceUnit):
         """
         try:
             if not image.is_valid():
-                raise ValueError(f"Gambar untuk aset '{asset_id}' tidak valid")
+                raise ValueError(f"Image for asset '{asset_id}' is invalid")
             handle = self._upload(image, asset_id, texture or self._texture_default)
         finally:
             if take_ownership:
                 image.unload()
 
         self._put(handle)
-        logger.info(f"Aset '{asset_id}' berhasil dimuat dari image")
+        logger.info(f"Loaded asset '{asset_id}' from image")
 
     def create_solid_color(
         self, asset_id: str, width: int, height: int, color: ColorType
@@ -790,7 +787,7 @@ class Assets(ServiceUnit):
             ValueError: If ``width`` or ``height`` is not positive.
         """
         if width <= 0 or height <= 0:
-            raise ValueError(f"Ukuran harus > 0, dapat: {width}x{height}")
+            raise ValueError(f"Dimensions must be > 0, got: {width}x{height}")
         image = Image.gen_color(width, height, color)
         self.load_from_image(asset_id, image, take_ownership=True)
 
@@ -829,11 +826,13 @@ class Assets(ServiceUnit):
         x, y, w, h = handle.source_rect
         if (image.width, image.height) != (int(w), int(h)):
             raise ValueError(
-                f"Ukuran image {image.width}x{image.height} tidak sama dengan "
-                f"aset '{asset_id}' ({int(w)}x{int(h)})"
+                f"Image size {image.width}x{image.height} does not match "
+                f"asset '{asset_id}' ({int(w)}x{int(h)})"
             )
         if image.format_id != handle.format_id:
-            raise ValueError(f"Format pixel image tidak sama dengan aset '{asset_id}'")
+            raise ValueError(
+                f"Image pixel format does not match asset '{asset_id}'"
+            )
 
         # Assets is the raylib adapter, so ``Image.data`` (the pixels) is safe here.
         rl.UpdateTextureRec(handle.raw_texture, (x, y, w, h), image.raw_image.data)
@@ -873,11 +872,11 @@ class Assets(ServiceUnit):
         if max_size <= 0:
             raise ValueError(f"max_size must be positive: {max_size}")
         if padding < 0:
-            raise ValueError(f"padding tidak boleh negatif, dapat: {padding}")
+            raise ValueError(f"padding must be non-negative, got: {padding}")
 
         entries = self._atlas_entries(self._collect_atlas_roots(asset_ids), max_size)
         if not entries:
-            logger.warning("build_texture_atlas: tidak ada aset yang layak di-pack.")
+            logger.warning("build_texture_atlas: no eligible assets to pack.")
             return []
 
         pages, placements = pack_shelf(entries, max_size=max_size, padding=padding)
@@ -919,7 +918,7 @@ class Assets(ServiceUnit):
                 self._unload_texture(raw_texture)
 
         logger.info(
-            f"Texture atlas dibuat: {len(entries)} aset -> {len(pages)} halaman "
+            f"Texture atlas built: {len(entries)} assets -> {len(pages)} pages "
             f"({', '.join(f'{p.width}x{p.height}' for p in pages)}), "
             f"{len(old_textures)} texture lama di-unload."
         )
@@ -942,10 +941,10 @@ class Assets(ServiceUnit):
         for asset_id in asset_ids:
             handle = self._textures.get(asset_id)
             if handle is None:
-                raise KeyError(f"Aset dengan ID '{asset_id}' tidak ditemukan")
+                raise KeyError(f"Asset ID '{asset_id}' not found")
             root_id = handle.parent_id or asset_id
             if root_id in self._atlases:
-                logger.debug(f"Aset '{asset_id}' sudah berada di atlas; dilewati.")
+                logger.debug(f"Asset '{asset_id}' is already in an atlas; skipped.")
                 continue
             roots[root_id] = None
         return list(roots)
@@ -963,13 +962,13 @@ class Assets(ServiceUnit):
             width, height = handle.width, handle.height
             if width <= 0 or height <= 0:
                 logger.warning(
-                    f"build_texture_atlas: aset '{root_id}' berdimensi tidak "
-                    f"valid ({width}x{height}); dilewati."
+                    f"build_texture_atlas: asset '{root_id}' has invalid "
+                    f"dimensions ({width}x{height}); skipped."
                 )
             elif width > max_size or height > max_size:
                 logger.info(
-                    f"build_texture_atlas: aset '{root_id}' ({width}x{height}) "
-                    f"melebihi max_size={max_size}; tetap sebagai texture mandiri."
+                    f"build_texture_atlas: asset '{root_id}' ({width}x{height}) "
+                    f"exceeds max_size={max_size}; keeping as standalone texture."
                 )
             else:
                 entries.append((root_id, width, height))
@@ -1068,7 +1067,7 @@ class Assets(ServiceUnit):
                 self._regions[page_id].add(region_id)
                 delta_map[region_id] = (dx, dy)
 
-            logger.debug(f"Aset '{root_id}' dipindah ke atlas '{page_id}'")
+            logger.debug(f"Moved asset '{root_id}' to atlas '{page_id}'")
         return old_textures, delta_map, texture_map
 
     def _remap_animation_references(
@@ -1155,7 +1154,7 @@ class Assets(ServiceUnit):
         """
         handle = self.get_asset(asset_id)
         logger.debug(
-            f"Rendering aset '{asset_id}' pada z={z}, layer={layer} dengan "
+            f"Rendering asset '{asset_id}' at z={z}, layer={layer} with "
             f"params: pos = {pos} tint = {tint} rotation = {rotation} scale = {scale} "
             f"source = {source} dest = {dest} origin = {origin}"
         )

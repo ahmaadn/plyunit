@@ -17,6 +17,7 @@ import raylib as rl
 from plyunit.core.types import PosType, SizeType
 from plyunit.core.units.service_unit import ServiceUnit
 from plyunit.utils import math
+from plyunit.utils.math import finite_float
 
 if TYPE_CHECKING:
     from plyunit.core.units.node_unit import NodeUnit
@@ -78,8 +79,7 @@ class Camera2D(ServiceUnit):
         """
         if size[0] <= 0 or size[1] <= 0:
             raise ValueError("camera size must have positive width and height")
-        if not isfinite(zoom):
-            raise ValueError("zoom must be finite")
+        zoom = finite_float(zoom, "zoom")
         super().__init__("Camera2D", tags={"service", "camera2d", "camera"})
 
         self.size = size
@@ -277,8 +277,7 @@ class Camera2D(ServiceUnit):
 
     def set_zoom(self, zoom: float) -> None:
         """Set the user zoom (multiplied with the letterbox base zoom)."""
-        if not isfinite(zoom):
-            raise ValueError("zoom must be finite")
+        zoom = finite_float(zoom, "zoom")
         self._zoom = max(0.0, float(zoom))
         if self._camera is not None:
             self._recalc_zoom_and_viewport()

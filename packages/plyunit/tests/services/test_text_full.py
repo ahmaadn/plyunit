@@ -52,7 +52,16 @@ def env(monkeypatch: pytest.MonkeyPatch):
     renderer = SimpleNamespace(
         canvas=SimpleNamespace(draw_text=Mock()), render_shaped_text=Mock()
     )
-    service = Text(renderer=renderer)
+    service = Text()
+    original_one = service.one
+    monkeypatch.setattr(
+        service,
+        "one",
+        lambda key, *a, **k: renderer
+        if key == "@Renderer"
+        else original_one(key, *a, **k),
+        raising=False,
+    )
     yield SimpleNamespace(
         text=service,
         rl=fake_rl,

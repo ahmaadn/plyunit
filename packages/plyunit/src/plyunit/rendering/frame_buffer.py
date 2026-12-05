@@ -25,17 +25,11 @@ __all__ = (
 )
 
 
-_DEPTH_SORT_LAYERS: frozenset[int] = frozenset()
-
-
-def set_depth_sort_layers(layers: set[int] | frozenset[int]) -> None:
-    """Sets the layers that require depth sorting.
-
-    Args:
-        layers: Layer IDs whose sprites must be depth-sorted.
-    """
-    global _DEPTH_SORT_LAYERS
-    _DEPTH_SORT_LAYERS = frozenset(x for x in layers)
+from plyunit.utils.rendering import (
+    is_depth_sorted_layer,
+    pass_name_hash,
+    set_depth_sort_layers,
+)
 
 
 def resolve_uv(
@@ -94,44 +88,6 @@ def build_depth_runs(
         return np.empty(0, dtype=np.int64), np.empty((0, 3), dtype=np.int32)
     order = np.argsort(sort_key[:count], kind="stable")
     return order, runs_from_ordered(tex_id[:count][order], count)
-
-
-def is_depth_sorted_layer(layer: int, y_sort: bool) -> bool:
-    """Returns whether ``layer`` requires depth sorting.
-
-    Args:
-        layer: Layer ID to check.
-        y_sort: Global y-sort flag; when ``True`` every layer is sorted.
-
-    Returns:
-        ``True`` if ``y_sort`` is set or ``layer`` is a registered
-        depth-sorted layer.
-    """
-    return bool(y_sort) or int(layer) in _DEPTH_SORT_LAYERS
-
-
-_PASS_HASH_CACHE: dict[str, int] = {}
-_PASS_HASH_CACHE_LIMIT = 256
-
-
-def pass_name_hash(name: str) -> int:
-    """FNV-1a hash of a pass name, with a memo dict.
-
-    Pass names are a small, stable set (``world``/``ui``/custom user
-    passes); without the memo, strings would be re-hashed per sprite
-    per frame.
-    """
-    cached = _PASS_HASH_CACHE.get(name)
-    if cached is not None:
-        return cached
-    h = 2166136261
-    for ch in name.encode("utf-8"):
-        h ^= ch
-        h = (h * 16777619) & 0xFFFFFFFF
-    h = int(h)
-    if len(_PASS_HASH_CACHE) < _PASS_HASH_CACHE_LIMIT:
-        _PASS_HASH_CACHE[name] = h
-    return h
 
 
 class FrameBuffer:

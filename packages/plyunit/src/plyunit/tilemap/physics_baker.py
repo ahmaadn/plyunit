@@ -355,7 +355,7 @@ def bake_all_chunks(
     gid_physics = build_gid_physics_map(map_config.get("tilesets", {}))
 
     if not gid_physics:
-        logger.info("Tidak ada tile dengan data fisika, skip baking.")
+        logger.info("No tiles with physics data; skipping baking.")
         return {}
 
     result: dict[ChunkKey, dict[LayerID, BakedPhysicsChunk]] = {}
@@ -372,7 +372,7 @@ def bake_all_chunks(
         if baked:
             result[chunk_key] = baked
 
-    logger.info("Physics baking selesai: %d chunk dengan collision data.", len(result))
+    logger.info("Physics baking complete: %d chunks with collision data.", len(result))
     return result
 
 
@@ -439,7 +439,7 @@ def bake_all_chunks_runtime(
     chunk_size = config.settings.chunk_size
     gid_physics = build_gid_physics_map_runtime(config.tilesets)
     if not gid_physics:
-        logger.info("Tidak ada tile dengan data fisika, skip baking.")
+        logger.info("No tiles with physics data; skipping baking.")
         return {}
 
     result: dict[ChunkKey, dict[LayerID, BakedPhysicsChunk]] = {}
@@ -447,5 +447,5 @@ def bake_all_chunks_runtime(
         baked = bake_chunk_from_arrays(chunk, chunk_size, tile_size, gid_physics)
         if baked:
             result[chunk_key] = baked
-    logger.info("Physics baking selesai: %d chunk dengan collision data.", len(result))
+    logger.info("Physics baking complete: %d chunks with collision data.", len(result))
     return result

@@ -11,7 +11,8 @@ from __future__ import annotations
 import warnings
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, Literal
-from weakref import WeakMethod
+
+from plyunit.events._listener_ref import _ListenerRef
 
 if TYPE_CHECKING:
     from plyunit.core.components.component import Component
@@ -19,59 +20,6 @@ if TYPE_CHECKING:
 
 # Attribute name attached to methods by @on
 _BINDING_ATTR = "_plyunit_on_bindings"
-
-
-class _ListenerRef:
-    """Listener reference holding a weakref for bound methods.
-
-    Bound methods (``obj.method``) are held via ``WeakMethod`` so the listener
-    is released automatically when the ``obj`` instance is garbage-collected.
-    Plain functions are held strongly because they have no lifecycle owner.
-
-    Attributes:
-        _strong: Strongly held callable (plain function), or ``None``.
-        _weak: ``WeakMethod`` for a bound method, or ``None``.
-    """
-
-    __slots__ = ("_strong", "_weak")
-
-    def __init__(self, callback: Callable[..., None]) -> None:
-        """Create a ``_ListenerRef`` from a callback.
-
-        Args:
-            callback: A plain callable or a bound method.
-        """
-        self._strong: Callable[..., None] | None = None
-        self._weak: Callable[[], Callable[..., None] | None] | None = None
-        if hasattr(callback, "__self__") and callback.__self__ is not None:
-            self._weak = WeakMethod(callback)
-            return
-        self._strong = callback
-
-    def resolve(self) -> Callable[..., None] | None:
-        """Resolve the original callable, or ``None`` if the target was GC'd.
-
-        Returns:
-            Callable[..., None] | None: The live callable, or ``None`` if the
-            bound method target has been garbage-collected.
-        """
-        if self._strong is not None:
-            return self._strong
-        if self._weak is None:
-            return None
-        return self._weak()
-
-    def matches(self, callback: Callable[..., None]) -> bool:
-        """Check whether this ref belongs to the same ``callback``.
-
-        Args:
-            callback: The callable to match against.
-
-        Returns:
-            True if the resolved callable equals ``callback``.
-        """
-        resolved = self.resolve()
-        return resolved is not None and resolved == callback
 
 
 class Signal:
@@ -257,10 +205,10 @@ def on(
     """
 
     if component is not None and not isinstance(component, type):
-        raise ValueError("component harus berupa tipe class, bukan instance")
+        raise ValueError("component must be a class type, not an instance")
 
     if scope not in {"scene", "global", "mixed"}:
-        raise ValueError("scope harus salah satu: scene, global, mixed")
+        raise ValueError("scope must be one of: scene, global, mixed")
 
     binding = _SignalBinding(target, component, event_name=event, scope=scope)
 
@@ -371,8 +319,8 @@ def _resolve_signal(unit: Unit, binding: _SignalBinding) -> list[Signal]:
 
         if len(owners) == 0:
             warnings.warn(
-                f"@on: target unit '{binding.target}' tidak ditemukan "
-                "Binding diabaikan.",
+                f"@on: target unit '{binding.target}' not found. "
+                "Binding ignored.",
                 stacklevel=3,
             )
             return []
@@ -386,8 +334,8 @@ def _resolve_signal(unit: Unit, binding: _SignalBinding) -> list[Signal]:
             # binding is ignored.
             if not hasattr(owner, "components"):
                 warnings.warn(
-                    f"@on: unit '{owner.name}' tidak punya components. "
-                    "Binding diabaikan.",
+                    f"@on: unit '{owner.name}' has no components. "
+                    "Binding ignored.",
                     stacklevel=3,
                 )
                 continue
@@ -402,8 +350,8 @@ def _resolve_signal(unit: Unit, binding: _SignalBinding) -> list[Signal]:
                     else binding.component_type
                 )
                 warnings.warn(
-                    f"@on: unit '{owner.name}' tidak punya component "
-                    f"'{component_name}'. Binding diabaikan.",
+                    f"@on: unit '{owner.name}' does not have component "
+                    f"'{component_name}'. Binding ignored.",
                     stacklevel=3,
                 )
                 continue
@@ -423,7 +371,7 @@ def _resolve_signal(unit: Unit, binding: _SignalBinding) -> list[Signal]:
         if signal is None or not isinstance(signal, Signal):
             warnings.warn(
                 f"@on: '{type(holder).__name__}.{binding.event_name}' "
-                f"bukan Signal atau tidak ada. Binding diabaikan.",
+                "is not a Signal or does not exist. Binding ignored.",
                 stacklevel=3,
             )
             continue

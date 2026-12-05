@@ -27,14 +27,16 @@ from plyunit.services.animations import AnimationClip, AnimationFrame, Animation
 from plyunit.services.assets import Assets
 from plyunit.services.assets.schemas import TextureProperty
 from plyunit.services.particles import (
-    PARTICLE_EFFECTS,
-    PARTICLE_VIEW_CLASSES,
     ParticlePool,
     ParticleView,
-    SpriteSheetAnimation,
     TileMapCollider,
     particle_effect,
     register_particle,
+)
+from plyunit.services.particles.service import (
+    PARTICLE_EFFECTS,
+    PARTICLE_VIEW_CLASSES,
+    SpriteSheetAnimation,
 )
 
 
@@ -484,7 +486,9 @@ def test_physics_euler_friction_caps_and_tile_collisions() -> None:
 
 def test_tilemap_collider_with_tilemap_node_like_and_inelastic_stop() -> None:
     fake_tilemap = SimpleNamespace(
+        tile_changed=SimpleNamespace(connect=lambda _cb: None),
         tile_size=16,
+        chunk_size=0,
         config=SimpleNamespace(
             tilesets={
                 "1": {"gid": 1, "physics": {"is_one_way": False}},

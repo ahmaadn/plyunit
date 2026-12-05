@@ -9,7 +9,13 @@ from unittest.mock import Mock
 import pytest
 
 import plyunit._bootstrap as bootstrap
-from plyunit.core.app import App, AppConfig, AudioConfig, ImGuiConfig, PhysicsConfig
+from plyunit.core.app import App
+from plyunit.core.schema_config import (
+    AppConfig,
+    AudioConfig,
+    ImGuiConfig,
+    PhysicsConfig,
+)
 
 
 @pytest.fixture

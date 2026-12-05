@@ -8,7 +8,8 @@ from typing import TYPE_CHECKING, Any
 import raylib as rl
 
 from plyunit._constants import DEFAULT_DEADZONE
-from plyunit.core.units.service_unit import ServiceUnit
+
+from ._base import _InputServiceBase
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -155,7 +156,7 @@ def _apply_deadzone(value: float, deadzone: float = DEFAULT_DEADZONE) -> float:
 
 
 # TODO : CURRENTLY NOT TESTED TO REAL GAMEPAD
-class Gamepad(ServiceUnit):
+class Gamepad(_InputServiceBase):
     """Poll a single gamepad by player index (device service).
 
     Does not use an action map; polls the raylib bindings directly
@@ -178,24 +179,6 @@ class Gamepad(ServiceUnit):
         self.player = player
         self.deadzone = deadzone
         self._app = None
-
-    def on_attach(self, app):
-        self._app = app
-
-    def on_detach(self, app):
-        self._app = None
-
-    def _allow_edge(self) -> bool:
-        """Check whether edge polling is allowed on this substep.
-
-        Returns ``True`` when there is no App (e.g. isolated unit
-        tests) or when this is the first fixed step within the
-        current wall-clock frame.
-
-        Returns:
-            bool: ``True`` if edge polling is allowed.
-        """
-        return self._app is None or bool(self._app.is_first_fixed_step)
 
     def is_available(self) -> bool:
         """Check whether a gamepad is available at this player index.

@@ -8,6 +8,7 @@ import pytest
 
 import plyunit.services.camera2d as camera2d_module
 from plyunit.core.units.node_unit import NodeUnit
+from plyunit.core.units.unit import Unit
 from plyunit.core.units.unit_registry import UnitRegistry
 
 
@@ -26,6 +27,19 @@ def isolated_registry(monkeypatch: pytest.MonkeyPatch) -> UnitRegistry:
         importlib.import_module("plyunit.core.units.unit"), "units", registry
     )
     return registry
+
+
+class FakeWindow(Unit):
+    def __init__(self, alpha: float = 1.0) -> None:
+        super().__init__(name="Window", is_unique=True)
+        self.alpha = alpha
+
+
+@pytest.fixture(autouse=True)
+def window(isolated_registry: UnitRegistry) -> FakeWindow:
+    fake = FakeWindow()
+    isolated_registry.register(fake)
+    return fake
 
 
 class FakeVector2:
@@ -194,7 +208,7 @@ def test_noninstant_teleport_keeps_current_position(
 
 
 def test_camera2d_follows_interpolated_render_position(
-    camera_rl: dict[str, object], monkeypatch: pytest.MonkeyPatch
+    camera_rl: dict[str, object], window: FakeWindow
 ) -> None:
     """The follow target uses the drawn (lerped) position, not raw simulation."""
     camera = camera2d_module.Camera2D(
@@ -205,15 +219,7 @@ def test_camera2d_follows_interpolated_render_position(
     node.transform.previous_world.position = (0.0, 0.0)
     node.transform.world.position = (10.0, 20.0)
 
-    class FakeWindow:
-        alpha = 0.5
-
-    window = FakeWindow()
-    monkeypatch.setattr(
-        node,
-        "one_or_none",
-        lambda ref, scope="mixed": window if ref == "Window" else None,
-    )
+    window.alpha = 0.5
 
     camera.set_target(node)
 

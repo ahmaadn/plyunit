@@ -14,12 +14,7 @@ from plyunit.core.logging import configure_logging
 from plyunit.core.units.service_unit import ServiceUnit
 from plyunit.events.signal import Signal
 
-from .schema_config import (
-    AppConfig,
-    AudioConfig,
-    ImGuiConfig,
-    PhysicsConfig,
-)
+from .schema_config import AppConfig
 
 if TYPE_CHECKING:
     from plyunit.rendering import Canvas2D, Renderer
@@ -30,13 +25,7 @@ if TYPE_CHECKING:
     from plyunit.services.window import Window
 
 
-__all__ = (
-    "App",
-    "AppConfig",
-    "AudioConfig",
-    "ImGuiConfig",
-    "PhysicsConfig",
-)
+__all__ = ("App",)
 
 logger = logging.getLogger(__name__)
 

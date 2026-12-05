@@ -41,11 +41,21 @@ class FakeRenderer:
         self.primitives.append(("line", kwargs | self._state))
 
 
+class FakeCamera(pu.Unit):
+    def __init__(self, view_rect=None) -> None:
+        super().__init__(name="Camera2D", is_unique=True)
+        self.viewport = (0, 0, 200, 200)
+        if view_rect is not None:
+            self.get_view_rect = lambda: view_rect
+
+
 class FakeUnit(pu.NodeUnit):
-    def __init__(self, service) -> None:
+    def __init__(self, service, view_rect=None) -> None:
         super().__init__(name="debug-node")
         self.global_units = pu.UnitRegistry()
         self.global_units.register(service)
+        self.camera = FakeCamera(view_rect)
+        self.global_units.register(self.camera)
         self.window = None
 
     def one_or_none(self, unit_ref, *, scope: pu.QueryScope = "mixed"):
@@ -187,7 +197,7 @@ def test_debug_bounds_are_lazy_and_reused(
     import pymunk
 
     service = pu.Physics(enable_spatial_hash=False)
-    node = FakeUnit(service)
+    node = FakeUnit(service, view_rect)
     shapes: list[pu.PhysicsShape] = [
         pu.CircleShape(radius=3),
         pu.CircleShape(radius=9, offset=(30, 0)),
@@ -208,12 +218,6 @@ def test_debug_bounds_are_lazy_and_reused(
         pu.PhysicsDebugDraw(draw_aabb=draw_aabb, draw_contacts=False)
     )
     debug.on_start()
-    camera = (
-        SimpleNamespace(get_view_rect=lambda: view_rect, viewport=(0, 0, 200, 200))
-        if view_rect is not None
-        else None
-    )
-    monkeypatch.setattr(debug, "_resolve_camera", lambda: camera)
     original_bb = pymunk.Shape.bb.fget
     assert original_bb is not None
     reads: Counter[int] = Counter()

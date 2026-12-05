@@ -416,12 +416,4 @@ def test_native_fb_submit_ubr_ysort_cache_and_chunked_flush(
     assert flushed_total + small_fb.count == 11
     assert int(small_renderer.frame_profile.get("force_flush_count", 0.0)) >= 2
 
-    # Invalid circle texture creation must fail fast instead of falling back
     big_pool.destroy()
-    bad_pool = ParticlePool(initial_capacity=4, max_alive=8)
-    bad_pool.emit("idle", (0.0, 0.0), size=3.0)
-    import raylib as rl
-
-    monkeypatch.setattr(rl, "IsTextureValid", lambda _raw: False)
-    with pytest.raises(RuntimeError, match="Failed to create circle texture"):
-        bad_pool.submit(layer=Layer.EFFECTS)

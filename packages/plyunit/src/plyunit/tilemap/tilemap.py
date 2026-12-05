@@ -143,7 +143,7 @@ def parse_map_config(raw: dict) -> MapConfig:
     map_type = raw.get("map_type", "orthogonal")
     if map_type != "orthogonal":
         logger.debug(
-            "map_type %r tidak didukung — dinormalisasi ke orthogonal.",
+            "map_type %r is not supported — normalized to orthogonal.",
             map_type,
         )
         map_type = "orthogonal"
@@ -228,10 +228,6 @@ class TileMapNode(NodeUnit):
         if config_path is not None:
             self.load_map(config_path, on_objects=on_objects)
 
-    def _canvas(self) -> Canvas2D:
-        """Return the renderer's canvas through a single service query."""
-        return self.one("@Renderer").canvas
-
     @property
     def max_loaded_chunks(self) -> int:
         """Maximum capacity of chunks active in memory.
@@ -292,7 +288,7 @@ class TileMapNode(NodeUnit):
         self._spawned_physics.clear()
 
         if self._baked_render:
-            canvas = self._canvas()
+            canvas: Canvas2D = self.one("@Renderer").canvas
             for rt in self._baked_render.values():
                 canvas.unload_render_texture(rt)
         self._baked_render.clear()
@@ -354,7 +350,7 @@ class TileMapNode(NodeUnit):
         self.tile_size = self.config.settings.tile_size[0]
         self.chunk_size = self.config.settings.chunk_size
         self._ensure_baked_physics()
-        logger.info("Map dimuat dari: %s", path.name)
+        logger.info("Map loaded from: %s", path.name)
         if on_objects is not None:
             on_objects(self.config.objects)
 
@@ -436,13 +432,13 @@ class TileMapNode(NodeUnit):
                     oversized=oversized,
                 )
             except KeyError:
-                logger.warning("Asset '%s' (GID %d) tidak ditemukan.", asset_id, gid)
+                logger.warning("Asset '%s' (GID %d) not found.", asset_id, gid)
 
         self._max_overhang = (max_over_x, max_over_y)
         logger.debug("GID map: %d entries.", len(self._gid_map))
         if max_over_x or max_over_y:
             logger.debug(
-                "Tile oversized terdeteksi; overhang maks (kanan, atas)=%s",
+                "Oversized tile detected; max overhang (right, top)=%s",
                 self._max_overhang,
             )
 
@@ -682,8 +678,8 @@ class TileMapNode(NodeUnit):
             return
 
         logger.warning(
-            "Map belum punya baked_physics — baking di background thread. "
-            "Editor sebaiknya pre-bake physics saat simpan."
+            "Map is missing baked_physics — baking on a background thread. "
+            "Editor should pre-bake physics on save."
         )
         self._start_background_bake()
 
@@ -713,7 +709,7 @@ class TileMapNode(NodeUnit):
             try:
                 self._bake_physics_sync()
             except Exception:
-                logger.exception("Background physics bake gagal.")
+                logger.exception("Background physics bake failed.")
             finally:
                 self._physics_baking = False
 
@@ -744,7 +740,9 @@ class TileMapNode(NodeUnit):
 
         bridge = self.get_bridge()
         if bridge is None:
-            logger.debug("Tidak ada Physics — spawn fisika chunk %s di-skip.", key)
+            logger.debug(
+                "Physics service missing — skipping chunk %s physics spawn.", key
+            )
             return
         ids = bridge.spawn_bodies(bodies)
         if ids:
@@ -845,7 +843,7 @@ class TileMapNode(NodeUnit):
             mode = meta.get("render_mode", "auto")
             if mode == "baked":
                 logger.debug(
-                    "Layer %s: render_mode=baked diabaikan karena y_sort_enabled",
+                    "Layer %s: render_mode=baked ignored because y_sort_enabled",
                     layer_id,
                 )
             return "tiles"
@@ -881,7 +879,7 @@ class TileMapNode(NodeUnit):
             return
 
         px = self.chunk_size * self.tile_size
-        canvas = self._canvas()
+        canvas: Canvas2D = self.one("@Renderer").canvas
         rt = canvas.load_render_texture(px, px)
         try:
             canvas.begin_texture_mode(rt)

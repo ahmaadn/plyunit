@@ -104,3 +104,30 @@ assets: Assets = self.one("@Assets")  # raises automatically if missing
   behavior, never as a step toward raising an error.
 - When touching code that has such a helper, replace its call sites with the
   direct lookup and delete the helper.
+
+## Explicit signatures (no `**kwargs` forwarding)
+ 
+Do not accept `**kwargs` in a function only to pass it on to another call. List
+every parameter that is needed, with its type, and pass each one explicitly.
+ 
+Do not:
+ 
+```py
+def call(self, x: int, **kwargs):
+    call_something(x, **kwargs)
+```
+ 
+Do:
+ 
+```py
+def call(self, x: int, y: int, /, *, scale: float = 1.0, visible: bool = True) -> None:
+    call_something(x, y, scale=scale, visible=visible)
+```
+ 
+- Parameters that are identified by order go before `/` (positional-only).
+- Parameters that are identified by name go after `*` (keyword-only).
+- Use only the markers the signature needs: `/` alone, `*` alone, or both.
+- Declare only the parameters that are actually used; add new ones explicitly.
+- When touching code that forwards `**kwargs`, replace it with explicit
+  parameters and update its call sites.
+ 

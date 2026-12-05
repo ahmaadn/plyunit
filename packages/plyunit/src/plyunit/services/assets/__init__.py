@@ -6,11 +6,10 @@ from typing import TYPE_CHECKING
 
 from plyunit._lazy import create_lazy_loader
 
-from .schemas import ImageConfig, SpriteSheetConfig, TextureConfig, TextureProperty
-
 if TYPE_CHECKING:
     from plyunit.handler import Image, ResizeMode
 
+    from .schemas import ImageConfig, SpriteSheetConfig, TextureConfig, TextureProperty
     from .service import Assets
 
 __all__ = (
@@ -27,6 +26,10 @@ __getattr__, __dir__ = create_lazy_loader(
     package_name=__name__,
     lazy_modules={
         "Assets": "plyunit.services.assets.service",
+        "ImageConfig": "plyunit.services.assets.schemas",
+        "SpriteSheetConfig": "plyunit.services.assets.schemas",
+        "TextureConfig": "plyunit.services.assets.schemas",
+        "TextureProperty": "plyunit.services.assets.schemas",
         "Image": "plyunit.handler",
         "ResizeMode": "plyunit.handler",
     },

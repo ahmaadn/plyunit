@@ -249,32 +249,20 @@ class UnitRegistry:
         """
         if not isinstance(unit_ref, str):
             bucket = self._by_type.get(unit_ref)
-            if not bucket:
-                raise NoResultFound(f"No rows found for {unit_ref} one()")
-            if len(bucket) > 1:
-                raise MultipleResultsFound(f"Multiple rows found for {unit_ref} one()")
-            return next(iter(bucket.values()))
-        if unit_ref:
-            prefix = unit_ref[0]
-            if prefix == TAG_QUERY:
-                bucket = self._by_tag.get(unit_ref[1:].lower())
-                if not bucket:
-                    raise NoResultFound(f"No rows found for {unit_ref} one()")
-                if len(bucket) > 1:
-                    raise MultipleResultsFound(
-                        f"Multiple rows found for {unit_ref} one()"
-                    )
-                return next(iter(bucket.values()))
-            if prefix == UNIQUE_QUERY:
-                unit = self._unique_name.get(unit_ref[1:])
-                if unit is None:
-                    raise NoResultFound(f"No rows found for {unit_ref} one()")
-                return unit
-        bucket = self._by_name.get(unit_ref)
+        elif unit_ref.startswith(UNIQUE_QUERY):
+            unit = self._unique_name.get(unit_ref[1:])
+            if unit is None:
+                raise NoResultFound(f"No unit found for {unit_ref} one()")
+            return unit
+        elif unit_ref.startswith(TAG_QUERY):
+            bucket = self._by_tag.get(unit_ref[1:].lower())
+        else:
+            bucket = self._by_name.get(unit_ref)
+
         if not bucket:
-            raise NoResultFound(f"No rows found for {unit_ref} one()")
+            raise NoResultFound(f"No unit found for {unit_ref} one()")
         if len(bucket) > 1:
-            raise MultipleResultsFound(f"Multiple rows found for {unit_ref} one()")
+            raise MultipleResultsFound(f"Multiple units found for {unit_ref} one()")
         return next(iter(bucket.values()))
 
     @overload
@@ -295,32 +283,18 @@ class UnitRegistry:
         """
         if not isinstance(unit_ref, str):
             bucket = self._by_type.get(unit_ref)
-            if bucket is None:
-                return None
-            if len(bucket) > 1:
-                raise MultipleResultsFound(
-                    f"Multiple rows found for {unit_ref} one_or_none()"
-                )
-            return next(iter(bucket.values()))
-        if unit_ref:
-            prefix = unit_ref[0]
-            if prefix == TAG_QUERY:
-                bucket = self._by_tag.get(unit_ref[1:].lower())
-                if bucket is None:
-                    return None
-                if len(bucket) > 1:
-                    raise MultipleResultsFound(
-                        f"Multiple rows found for {unit_ref} one_or_none()"
-                    )
-                return next(iter(bucket.values()))
-            if prefix == UNIQUE_QUERY:
-                return self._unique_name.get(unit_ref[1:])
-        bucket = self._by_name.get(unit_ref)
-        if bucket is None:
+        elif unit_ref.startswith(UNIQUE_QUERY):
+            return self._unique_name.get(unit_ref[1:])
+        elif unit_ref.startswith(TAG_QUERY):
+            bucket = self._by_tag.get(unit_ref[1:].lower())
+        else:
+            bucket = self._by_name.get(unit_ref)
+
+        if not bucket:
             return None
         if len(bucket) > 1:
             raise MultipleResultsFound(
-                f"Multiple rows found for {unit_ref} one_or_none()"
+                f"Multiple units found for {unit_ref} one_or_none()"
             )
         return next(iter(bucket.values()))
 

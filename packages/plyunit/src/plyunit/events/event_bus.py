@@ -6,60 +6,9 @@ from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
 from typing import Any
-from weakref import WeakMethod
 
 from plyunit.core.units.service_unit import ServiceUnit
-
-
-class _ListenerRef:
-    """Wrap a listener for weak referencing of bound methods.
-
-    Bound methods are stored via :class:`weakref.WeakMethod` (auto-cleaned
-    when the owner dies). Plain callables are stored strongly.
-
-    Attributes:
-        _strong: Strong reference to a non-method callable.
-        _weak: Weak ref to a bound method (``None`` if not a method).
-    """
-
-    __slots__ = ("_strong", "_weak")
-
-    def __init__(self, callback: Callable[..., None]) -> None:
-        """Initialize the wrapper: weak for bound methods, strong for the rest.
-
-        Args:
-            callback: The listener to wrap.
-        """
-        self._strong: Callable[..., None] | None = None
-        self._weak: Callable[[], Callable[..., None] | None] | None = None
-
-        if hasattr(callback, "__self__") and callback.__self__ is not None:
-            self._weak = WeakMethod(callback)
-            return
-
-        self._strong = callback
-
-    def resolve(self) -> Callable[..., None] | None:
-        """Resolve the original callable; ``None`` if the weak ref is dead."""
-        if self._strong is not None:
-            return self._strong
-        if self._weak is None:
-            return None
-        return self._weak()
-
-    def matches(self, callback: Callable[..., None]) -> bool:
-        """Compare the resolved callable with a target callback.
-
-        Args:
-            callback: The listener to match against.
-
-        Returns:
-            bool: ``True`` if it equals the live listener.
-        """
-        resolved = self.resolve()
-        if resolved is None:
-            return False
-        return resolved == callback
+from plyunit.events._listener_ref import _ListenerRef
 
 
 @dataclass(slots=True)

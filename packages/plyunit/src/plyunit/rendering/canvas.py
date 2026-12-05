@@ -149,16 +149,7 @@ def is_rect(value: object) -> TypeIs[rl.Rectangle]:
 
 def to_vec2(v: Vec2Like) -> Vec2Type:
     """Normalize a Vector2 or ``(x, y)`` sequence to a ``(x, y)`` float tuple."""
-    t = type(v)
-    if t is tuple or t is list:
-        seq = cast(Vec2Type, v)
-        try:
-            return (float(seq[0]), float(seq[1]))
-        except (IndexError, TypeError, ValueError) as exc:
-            raise TypeError(
-                f"Invalid Vector2 input: {v}. Expected raylib.Vector2 or (x, y)"
-            ) from exc
-    if is_vec2(v):
+    if type(v) not in (tuple, list) and is_vec2(v):
         vec = cast("rl.Vector2", v)
         return (float(vec.x), float(vec.y))
     try:
@@ -172,17 +163,7 @@ def to_vec2(v: Vec2Like) -> Vec2Type:
 
 def to_rect(r: RectLike) -> RectType:
     """Normalize a Rectangle or ``(x, y, w, h)`` sequence to a 4-float tuple."""
-    t = type(r)
-    if t is tuple or t is list:
-        seq = cast(RectType, r)
-        try:
-            return (float(seq[0]), float(seq[1]), float(seq[2]), float(seq[3]))
-        except (IndexError, TypeError, ValueError) as exc:
-            raise TypeError(
-                f"Invalid Rectangle input: {r}. "
-                "Expected raylib.Rectangle or (x, y, width, height)"
-            ) from exc
-    if is_rect(r):
+    if type(r) not in (tuple, list) and is_rect(r):
         rect = cast("rl.Rectangle", r)
         return (
             float(rect.x),

@@ -378,21 +378,23 @@ class TweenAnimation(ServiceUnit):
         for cb in list(tw.on_complete_cbs):
             cb()
 
+    def _finish_group(
+        self, group: SequenceTween | ParallelTween, registry: dict[int, Any]
+    ) -> None:
+        """Internal: mark a composite tween finished and fire callbacks."""
+        group.alive = False
+        group.playing = False
+        registry.pop(group.id, None)
+        for cb in list(group.on_complete_cbs):
+            cb()
+
     def _finish_sequence(self, seq: SequenceTween) -> None:
         """Internal: a sequence finished."""
-        seq.alive = False
-        seq.playing = False
-        self._sequences.pop(seq.id, None)
-        for cb in list(seq.on_complete_cbs):
-            cb()
+        self._finish_group(seq, self._sequences)
 
     def _finish_parallel(self, par: ParallelTween) -> None:
         """Internal: a parallel finished (all children done)."""
-        par.alive = False
-        par.playing = False
-        self._parallels.pop(par.id, None)
-        for cb in list(par.on_complete_cbs):
-            cb()
+        self._finish_group(par, self._parallels)
 
     def _on_fixed_update(self, dt: float) -> None:
         """Tick the ``fixed`` base on every ``App`` fixed update."""

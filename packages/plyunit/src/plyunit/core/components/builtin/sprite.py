@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-import weakref
 from typing import TYPE_CHECKING
 
 from plyunit.core.components import Component
@@ -82,12 +81,6 @@ class SpriteRenderer(Component):
         super().__init__(name=name)
         self._asset_key = asset_key
         self._texture = texture
-        # Weakref cache for the Assets service — resolving ``one("Assets")`` per
-        # frame per sprite is a full registry query (render hot path). The weakref
-        # is automatically invalidated when the service is replaced/destroyed
-        # (e.g. in the editor).
-        self._assets_ref: weakref.ref[Assets] | None = None
-
         self.layer = layer
         self.pivot = pivot
         self.visible = visible
@@ -103,19 +96,6 @@ class SpriteRenderer(Component):
         if self._asset_key is None and self._texture is None:
             raise ValueError("Either asset_key or texture must be provided")
 
-    def _assets(self) -> Assets | None:
-        """Resolves the Assets service with a weakref cache (see ``_assets_ref``)."""
-        ref = self._assets_ref
-        if ref is not None:
-            assets = ref()
-            if assets is not None:
-                return assets
-        if self.unit is None:
-            return None
-        assets = self.unit.one("Assets")
-        self._assets_ref = weakref.ref(assets)
-        return assets
-
     def texture(self) -> Texture2D:
         """Gets the current texture.
 
@@ -126,13 +106,7 @@ class SpriteRenderer(Component):
             The borrowed texture handle to render.
         """
         if self._asset_key:
-            assets = self._assets()
-            if assets is None:
-                raise RuntimeError(
-                    "Cannot resolve sprite texture before attaching the unit "
-                    "and registering an Assets service."
-                )
-            return assets[self._asset_key]
+            return self.unit.one("@Assets").get_asset(self._asset_key)
 
         if self._texture is None:
             raise RuntimeError("SpriteRenderer requires an asset key or texture handle")

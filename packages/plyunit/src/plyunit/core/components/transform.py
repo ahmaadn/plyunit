@@ -134,7 +134,7 @@ class Transform2D:
             scale=new_scale,
         )
 
-
+@dataclass
 class _BoundTransform2D(Transform2D):
     """Live Transform2D proxy reading/writing directly into a TransformStore slot."""
 

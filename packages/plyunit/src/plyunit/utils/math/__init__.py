@@ -10,7 +10,7 @@ from .geometry import (
     contains,
     expand_aabb,
 )
-from .utils import clamp, lerp, lerp_vector2
+from .utils import clamp, finite_float, lerp, lerp_vector2
 
 __all__ = (
     "EASINGS",
@@ -22,6 +22,7 @@ __all__ = (
     "clamp",
     "contains",
     "expand_aabb",
+    "finite_float",
     "get_easing",
     "lerp",
     "lerp_vector2",

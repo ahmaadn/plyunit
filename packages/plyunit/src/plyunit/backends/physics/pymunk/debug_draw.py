@@ -3,14 +3,14 @@
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, cast
 
 from plyunit.backends.ports.physics import IPhysics
 from plyunit.core.components.component import Component
 from plyunit.rendering.enum import BlendMode, Layer
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Callable, Iterable
 
     from plyunit.backends.ports.physics import AreaStateView, BodyStateView
     from plyunit.rendering.canvas import Canvas2D
@@ -179,7 +179,7 @@ class PhysicsDebugDraw(Component):
 
     def _ensure_debug_pass(self, renderer: Renderer) -> None:
         """Create the world-space ``physics_debug`` pass on the renderer if needed."""
-        camera = self._resolve_camera()
+        camera = self.unit.one("@Camera2D", scope="global")
         renderer.create_pass(
             _DEBUG_PASS,
             order=5,
@@ -187,25 +187,13 @@ class PhysicsDebugDraw(Component):
             max_layer=Layer.DEBUG,
             screen_space=False,
             camera=camera,
-            viewport_scissor=getattr(camera, "viewport", None) if camera else None,
+            viewport_scissor=getattr(camera, "viewport", None),
         )
-
-    def _resolve_camera(self) -> Any | None:
-        """Return the active ``Camera2D`` (or the App camera), if any."""
-        if self.unit is None:
-            return None
-
-        camera = self.unit.one_or_none("Camera2D", scope="global")
-        if camera is not None:
-            return camera
-
-        app = self.unit.one_or_none("@App", scope="global")
-        return getattr(app, "camera", None) if app is not None else None
 
     def _view_bb(self) -> tuple[float, float, float, float] | None:
         """Return the camera view rect expanded by the cull margin, or ``None``."""
-        camera = self._resolve_camera()
-        if camera is None or not hasattr(camera, "get_view_rect"):
+        camera = self.unit.one("@Camera2D", scope="global")
+        if not hasattr(camera, "get_view_rect"):
             return None
 
         left, top, right, bottom = camera.get_view_rect()
@@ -324,8 +312,9 @@ class PhysicsDebugDraw(Component):
                 center = (shape_x, shape_y)
                 radius = shape.radius
                 fill = (color[0], color[1], color[2], 40) if sensor_fill else None
-                renderer.render_custom(
-                    draw_func=lambda canvas, center=center, radius=radius, fill=fill: (
+                self._submit_custom(
+                    renderer,
+                    lambda canvas, center=center, radius=radius, fill=fill: (
                         canvas.draw_circle(
                             center=center,
                             radius=radius,
@@ -335,40 +324,37 @@ class PhysicsDebugDraw(Component):
                             thickness=2.0,
                         )
                     ),
-                    **self._debug_state(),
                 )
                 end_x = shape_x + math.cos(math.radians(angle_deg)) * shape.radius
                 end_y = shape_y + math.sin(math.radians(angle_deg)) * shape.radius
                 end = (end_x, end_y)
-                renderer.render_custom(
-                    draw_func=lambda canvas, start=center, end=end: canvas.draw_line(
+                self._submit_custom(
+                    renderer,
+                    lambda canvas, start=center, end=end: canvas.draw_line(
                         start=start,
                         end=end,
                         color=color,
                         thickness=1.5,
                     ),
-                    **self._debug_state(),
                 )
                 continue
 
             if isinstance(shape, BoxShape):
                 rect = (shape_x, shape_y, shape.width, shape.height)
                 origin = (shape.width / 2.0, shape.height / 2.0)
-                renderer.render_custom(
-                    draw_func=lambda canvas, rect=rect, origin=origin: (
-                        canvas.draw_rectangle(
-                            rect=rect,
-                            color=(color[0], color[1], color[2], 40)
-                            if sensor_fill
-                            else None,
-                            border_color=color,
-                            outline_only=not sensor_fill,
-                            thickness=2.0,
-                            rotation=angle_deg,
-                            origin=origin,
-                        )
+                self._submit_custom(
+                    renderer,
+                    lambda canvas, rect=rect, origin=origin: canvas.draw_rectangle(
+                        rect=rect,
+                        color=(color[0], color[1], color[2], 40)
+                        if sensor_fill
+                        else None,
+                        border_color=color,
+                        outline_only=not sensor_fill,
+                        thickness=2.0,
+                        rotation=angle_deg,
+                        origin=origin,
                     ),
-                    **self._debug_state(),
                 )
                 continue
 
@@ -388,18 +374,16 @@ class PhysicsDebugDraw(Component):
                     angle_deg,
                 )
                 thickness = max(2.0, shape.radius * 2.0)
-                renderer.render_custom(
-                    draw_func=(
-                        lambda canvas, start=start, end=end, thickness=thickness: (
-                            canvas.draw_line(
-                                start=start,
-                                end=end,
-                                color=color,
-                                thickness=thickness,
-                            )
+                self._submit_custom(
+                    renderer,
+                    lambda canvas, start=start, end=end, thickness=thickness: (
+                        canvas.draw_line(
+                            start=start,
+                            end=end,
+                            color=color,
+                            thickness=thickness,
                         )
                     ),
-                    **self._debug_state(),
                 )
                 continue
 
@@ -421,14 +405,14 @@ class PhysicsDebugDraw(Component):
                         oy + end_local[1],
                         angle_deg,
                     )
-                    renderer.render_custom(
-                        draw_func=lambda canvas, start=start, end=end: canvas.draw_line(
+                    self._submit_custom(
+                        renderer,
+                        lambda canvas, start=start, end=end: canvas.draw_line(
                             start=start,
                             end=end,
                             color=color,
                             thickness=2.0,
                         ),
-                        **self._debug_state(),
                     )
 
     def _submit_aabb(
@@ -440,14 +424,14 @@ class PhysicsDebugDraw(Component):
         """Submit axis-aligned bounding boxes for the given shape bounds."""
         for b in bounds:
             rect = (b.min_x, b.min_y, b.max_x - b.min_x, b.max_y - b.min_y)
-            renderer.render_custom(
-                draw_func=lambda canvas, rect=rect: canvas.draw_rectangle(
+            self._submit_custom(
+                renderer,
+                lambda canvas, rect=rect: canvas.draw_rectangle(
                     rect=rect,
                     border_color=color,
                     outline_only=True,
                     thickness=1.0,
                 ),
-                **self._debug_state(),
             )
 
     def _submit_contact_points(
@@ -470,13 +454,13 @@ class PhysicsDebugDraw(Component):
                 left, top, right, bottom = view_bb
                 if px < left or px > right or py < top or py > bottom:
                     continue
-            renderer.render_custom(
-                draw_func=lambda canvas, center=(px, py): canvas.draw_circle(
+            self._submit_custom(
+                renderer,
+                lambda canvas, center=(px, py): canvas.draw_circle(
                     center=center,
                     radius=3.0,
                     color=_COLOR_CONTACT,
                 ),
-                **self._debug_state(),
             )
             submitted += 1
 
@@ -497,13 +481,16 @@ class PhysicsDebugDraw(Component):
         return float(window.alpha)
 
     @staticmethod
-    def _debug_state() -> dict[str, Any]:
-        """Return the shared render state (z, layer, pass, blend) for debug
-        primitives."""
-        return {
-            "z": _DEBUG_Z,
-            "layer": Layer.DEBUG,
-            "pass_name": _DEBUG_PASS,
-            "blend_mode": BlendMode.ALPHA,
-            "screen_space": False,
-        }
+    def _submit_custom(
+        renderer: Renderer,
+        draw_func: Callable[[Canvas2D], None],
+    ) -> None:
+        """Submit a custom debug-draw callback using the shared debug render state."""
+        renderer.render_custom(
+            draw_func=draw_func,
+            z=_DEBUG_Z,
+            layer=Layer.DEBUG,
+            pass_name=_DEBUG_PASS,
+            blend_mode=BlendMode.ALPHA,
+            screen_space=False,
+        )

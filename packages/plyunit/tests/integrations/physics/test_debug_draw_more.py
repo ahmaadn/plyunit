@@ -53,20 +53,21 @@ def test_debug_draw_visibility_and_camera():
     )
     svc.step(1 / 60)
 
-    camera = SimpleNamespace(
+    cam_spec = SimpleNamespace(
         get_view_rect=lambda: (-100, -100, 100, 100),
         viewport=(0, 0, 200, 200),
     )
     registry = pu.UnitRegistry()
     registry.register(svc)
 
-    class CameraApp(pu.Unit):
+    class Camera2D(pu.Unit):
         def __init__(self):
-            super().__init__(name="App", is_unique=True, register=False)
-            self.camera = camera
+            super().__init__(name="Camera2D", is_unique=True, register=False)
+            self.get_view_rect = cam_spec.get_view_rect
+            self.viewport = cam_spec.viewport
 
-    app = CameraApp()
-    registry.register(app)
+    camera = Camera2D()
+    registry.register(camera)
     node = pu.NodeUnit(name="debug-node")
     node.global_units = registry
     dbg = node.add_component(

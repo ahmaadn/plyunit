@@ -168,13 +168,27 @@ class Physics(ServiceUnit):
     """
 
     @staticmethod
-    def create_static_body(**kwargs: Any) -> StaticBody:
+    def create_static_body(
+        *,
+        position: tuple[float, float] = (0.0, 0.0),
+        shapes: list[PhysicsShape] | None = None,
+        filter: CollisionFilter | None = None,
+        user_data: Any = None,
+    ) -> StaticBody:
         """Create a ``StaticBody`` (convenience factory).
 
         Args:
-            **kwargs: Arguments forwarded to ``StaticBody(...)``.
+            position: World position ``(x, y)``.
+            shapes: Collision shapes attached to the static body.
+            filter: Collision filter applied to the shapes.
+            user_data: Optional metadata attached to the static body.
         """
-        return StaticBody(**kwargs)
+        return StaticBody(
+            position=position,
+            shapes=[] if shapes is None else shapes,
+            filter=CollisionFilter() if filter is None else filter,
+            user_data=user_data,
+        )
 
     def __init__(
         self,

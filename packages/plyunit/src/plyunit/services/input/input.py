@@ -15,13 +15,13 @@ from typing import TYPE_CHECKING
 
 import raylib as rl
 
-from plyunit.core.units.service_unit import ServiceUnit
+from ._base import _InputServiceBase
+from .action_event import AxisBinding, InputEvents
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
     from plyunit.events.event_bus import EventBus
-    from plyunit.services.input.action_event import AxisBinding, InputEvents
 
 
 __all__ = ("Input",)
@@ -29,7 +29,7 @@ __all__ = ("Input",)
 logger = logging.getLogger(__name__)
 
 
-class Input(ServiceUnit):
+class Input(_InputServiceBase):
     """Action map for the keyboard.
 
     Service name ``Input``; query with ``@Input``.
@@ -49,23 +49,6 @@ class Input(ServiceUnit):
         self._app = None
         self._bus = None
 
-    def on_attach(self, app) -> None:
-        """Remember the owning app."""
-        self._app = app
-
-        bus = app.one_or_none("@EventBus", scope="global")
-        if bus:
-            self._bus = bus
-        if bus is None and self.emit_to_bus:
-            self._bus = None
-            self.emit_to_bus = False
-            logger.info("Event bus not found and emit to bus auto disable")
-
-    def on_detach(self, app) -> None:
-        """Forget the owning app and the cached EventBus."""
-        self._app = None
-        self._bus = None
-
     def _events_for(self, action: str) -> InputEvents:
         """Return the cached event names for ``action``.
 
@@ -77,8 +60,6 @@ class Input(ServiceUnit):
         """
         events = self._event_names.get(action)
         if events is None:
-            from plyunit.services.input.action_event import InputEvents
-
             events = self._event_names[action] = InputEvents.for_action(action)
         return events
 
@@ -166,25 +147,10 @@ class Input(ServiceUnit):
             key_neg: Keyboard keys for the negative direction.
             key_pos: Keyboard keys for the positive direction.
         """
-        from plyunit.services.input.action_event import AxisBinding
-
         self._axes[name] = AxisBinding(
             key_neg=tuple(key_neg or ()),
             key_pos=tuple(key_pos or ()),
         )
-
-    def _allow_edge(self) -> bool:
-        """Check whether edge polling is allowed on this substep.
-
-        Edge polling only runs on the first fixed step within the
-        current wall-clock frame. Without an App (isolated unit
-        tests), edges stay active.
-
-        Returns:
-            bool: ``True`` if edge polling is allowed.
-        """
-        app = self._app
-        return app is None or bool(app.is_first_fixed_step)
 
     def _pressed(self, action: str) -> bool:
         """Edge-press check without the fixed-step gate."""

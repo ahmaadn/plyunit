@@ -562,3 +562,30 @@ def test_on_after_update_attach_is_eligible_next_step() -> None:
     app.step_fixed()
 
     assert child.update_calls == 1
+
+
+def test_flush_pending_drains_more_than_16_destroys_in_one_step(
+    loaded_scene: pu.SceneUnit,
+) -> None:
+    nodes: list[CountingNode] = []
+    for i in range(25):
+        node = CountingNode(name=f"Bullet_{i}")
+        loaded_scene.root.attach(node)
+        nodes.append(node)
+
+    class Destroyer(pu.NodeUnit):
+        def update(self, dt: float) -> None:
+            _ = dt
+            for node in nodes:
+                node.destroy()
+
+    destroyer = Destroyer(name="Destroyer")
+    loaded_scene.root.attach(destroyer)
+
+    _step(loaded_scene)
+
+    assert loaded_scene._pending == []
+    for node in nodes:
+        assert node.exit_calls == 1
+        assert node.parent is None
+        assert node._pending_removal is False

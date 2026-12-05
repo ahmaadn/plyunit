@@ -11,12 +11,17 @@ from typing import TYPE_CHECKING, Self, cast
 import numpy as np
 import raylib as rl
 
+from plyunit._constants import (
+    BASE_TEMPLATE_NAME,
+    DEFAULT_COLOR_KEY,
+    DEFAULT_FIRST_CHAR,
+    DEFAULT_TEMPLATE_SIZE,
+    DEFAULT_TEXT_COLOR,
+)
 from plyunit.core.types import ColorType
 from plyunit.core.units.service_unit import ServiceUnit
 from plyunit.handler import Font, Image
 from plyunit.services.text.shape import (
-    BASE_TEMPLATE_NAME,
-    DEFAULT_TEMPLATE_SIZE,
     ShapeCache,
     ShapedText,
     ShapeKey,
@@ -38,9 +43,6 @@ __all__ = ("Text", "shape_glyphs")
 
 logger = logging.getLogger(__name__)
 
-DEFAULT_TEXT_COLOR: ColorType = (255, 255, 255, 255)
-DEFAULT_COLOR_KEY: ColorType = (255, 0, 255, 255)
-DEFAULT_FIRST_CHAR = 32
 _PNG_SUFFIX = ".png"
 
 type ConfigReader = Callable[[str], Mapping[str, object] | None]
@@ -212,11 +214,7 @@ class Text(ServiceUnit):
     """
 
     def __init__(
-        self,
-        tags: set[str] | None = None,
-        config_reader: ConfigReader = read_json,
-        *,
-        renderer: Renderer | None = None,
+        self, tags: set[str] | None = None, config_reader: ConfigReader = read_json
     ) -> None:
         """Initialize the text service.
 
@@ -228,7 +226,6 @@ class Text(ServiceUnit):
         """
         super().__init__("Text", tags={"service", "text"} | (tags or set()))
         self._config_reader = config_reader
-        self._renderer = renderer
         self._fonts: dict[str, Font] = {}
         self._font_generation = 0
         self._glyph_index_caches: dict[str, dict[int, int]] = {}
@@ -509,12 +506,6 @@ class Text(ServiceUnit):
             self._shape_cache.set(key, shaped)
         return shaped
 
-    def _render_port(self) -> Renderer:
-        """Use the injected renderer or resolve the registry-owned ``@Renderer``."""
-        if self._renderer is not None:
-            return self._renderer
-        return cast("Renderer", self.one("@Renderer"))
-
     def draw(
         self,
         text: str,
@@ -535,7 +526,7 @@ class Text(ServiceUnit):
         size = validate_font_size(
             template.font_size if font_size is None else font_size
         )
-        self._render_port().canvas.draw_text(
+        self.one("@Renderer").canvas.draw_text(
             text=text.replace("\r\n", "\n").replace("\r", "\n"),
             pos=pos,
             color=color,
@@ -587,7 +578,7 @@ class Text(ServiceUnit):
     ) -> None:
         """Shape and queue glyph quads using their borrowed atlas handle."""
         shaped = self.shape(text, font_size, spacing)
-        self._render_port().render_shaped_text(
+        self.one("@Renderer").render_shaped_text(
             shaped,
             pos=pos,
             color=color,

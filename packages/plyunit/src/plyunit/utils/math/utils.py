@@ -55,5 +55,24 @@ def clamp(value: float, min_value: float, max_value: float) -> float:
 
 
 def snap(value: float) -> int:
-    """Bulatkan ke piksel terdekat. Satu aturan untuk kamera DAN gambar agar tidak jitter."""
+    """Round to the nearest pixel; shared by camera and sprites to avoid jitter."""
     return math.floor(value + 0.5)
+
+
+def finite_float(value: float, name: str) -> float:
+    """Convert a numeric parameter and reject non-finite native inputs.
+
+    Args:
+        value: Numeric value to convert.
+        name: Parameter name for validation errors.
+
+    Returns:
+        The finite floating-point value.
+
+    Raises:
+        ValueError: If the value is infinite or NaN.
+    """
+    result = float(value)
+    if not math.isfinite(result):
+        raise ValueError(f"{name} must be finite")
+    return result

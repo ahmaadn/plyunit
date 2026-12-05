@@ -13,12 +13,12 @@ from typing import TYPE_CHECKING, Literal
 
 import raylib as rl
 
-from plyunit.core.units.service_unit import ServiceUnit
+from ._base import _InputServiceBase
+from .action_event import MouseEvents
 
 if TYPE_CHECKING:
     from plyunit.events.event_bus import EventBus
     from plyunit.services.input._types import CursorShape, MouseButton
-    from plyunit.services.input.action_event import MouseEvents
 
 
 __all__ = ("Mouse",)
@@ -85,8 +85,6 @@ def _button_events() -> tuple[MouseEvents, ...]:
     """
     global _BUTTON_EVENTS
     if _BUTTON_EVENTS is None:
-        from plyunit.services.input.action_event import MouseEvents
-
         _BUTTON_EVENTS = tuple(
             MouseEvents.for_action(action=action, code=code)
             for action, code in MAP_BUTTON_MOUSE.items()
@@ -94,7 +92,7 @@ def _button_events() -> tuple[MouseEvents, ...]:
     return _BUTTON_EVENTS
 
 
-class Mouse(ServiceUnit):
+class Mouse(_InputServiceBase):
     """Service for reading and controlling mouse input.
 
     Attributes:
@@ -113,34 +111,6 @@ class Mouse(ServiceUnit):
         self.set_cursor(cursor)
         self._app = None
         self._bus = None
-
-    def on_attach(self, app) -> None:
-        """Remember the owning app."""
-        self._app = app
-
-        bus = app.one_or_none("@EventBus", scope="global")
-        if bus:
-            self._bus = bus
-        if bus is None and self.emit_to_bus:
-            self.emit_to_bus = False
-            logger.info("Event bus not found and emit to bus auto disable")
-
-    def on_detach(self, app) -> None:
-        """Forget the owning app and the cached EventBus."""
-        self._app = None
-        self._bus = None
-
-    def _allow_edge(self) -> bool:
-        """Check whether edge polling is allowed on this substep.
-
-        Edge polling only runs on the first fixed step within the
-        current wall-clock frame. Without an App (isolated unit
-        tests), edges stay active.
-
-        Returns:
-            bool: ``True`` if edge polling is allowed.
-        """
-        return self._app is None or bool(self._app.is_first_fixed_step)
 
     def update(self, dt: float) -> None:
         """Update mouse position/delta and defer mouse.* events to the EventBus.

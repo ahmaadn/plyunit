@@ -11,7 +11,7 @@ import logging
 
 import raylib as rl
 
-from plyunit.core.units.service_unit import ServiceUnit
+from ._base import _InputServiceBase
 
 __all__ = ("Touch",)
 
@@ -24,7 +24,7 @@ EVENT_RELEASED = "touch.released"
 
 
 # TODO: CURENTLY NOT TESTED TO TOUCH
-class Touch(ServiceUnit):
+class Touch(_InputServiceBase):
     """Primary touch (point 0) with edges against the previous frame.
 
     Attributes:
@@ -43,34 +43,6 @@ class Touch(ServiceUnit):
         self._down: bool = False
         self._app = None
         self._bus = None
-
-    def on_attach(self, app) -> None:
-        """Remember the owning app."""
-        self._app = app
-
-        bus = app.one_or_none("@EventBus", scope="global")
-        if bus:
-            self._bus = bus
-        if bus is None and self.emit_to_bus:
-            self.emit_to_bus = False
-            logger.info("Event bus not found and emit to bus auto disable")
-
-    def on_detach(self, app) -> None:
-        """Forget the owning app and the cached EventBus."""
-        self._app = None
-        self._bus = None
-
-    def _allow_edge(self) -> bool:
-        """Check whether edge polling is allowed on this substep.
-
-        Returns ``True`` when there is no App (e.g. isolated unit
-        tests) or when this is the first fixed step within the
-        current wall-clock frame.
-
-        Returns:
-            bool: ``True`` if edge polling is allowed.
-        """
-        return self._app is None or bool(self._app.is_first_fixed_step)
 
     def update(self, dt: float) -> None:
         """Update the touch state and defer ``touch.*`` events to the EventBus.

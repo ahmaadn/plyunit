@@ -10,6 +10,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Literal, TypedDict
 
+from plyunit._constants import DEFAULT_RENDER_MODE as DEFAULT_RENDER_MODE
+
 type GID = int
 """Global Tile ID. The value ``0`` represents an empty tile."""
 
@@ -96,7 +98,6 @@ class TilePhysicsData(TypedDict, total=False):
     restitution: float
 
 
-
 class BakedStaticBody(TypedDict):
     """A single static body merged from several adjacent tiles.
 
@@ -133,7 +134,6 @@ class BakedPhysicsChunk(TypedDict):
     bodies: list[BakedStaticBody]
 
 
-
 class TilesetEntry(TypedDict, total=False):
     """A single tileset entry — maps a GID to an asset and physics data.
 
@@ -151,9 +151,6 @@ class TilesetEntry(TypedDict, total=False):
 RenderMode = Literal["auto", "baked", "tiles"]
 """Literal of layer render modes: ``"auto"`` (default), ``"baked"`` (RT per
 chunk), ``"tiles"`` (per-tile)."""
-
-DEFAULT_RENDER_MODE: RenderMode = "auto"
-"""Default :data:`RenderMode` value when a layer does not specify an explicit mode."""
 
 
 class LayerMeta(TypedDict, total=False):

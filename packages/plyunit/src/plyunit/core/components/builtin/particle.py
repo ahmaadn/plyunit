@@ -21,7 +21,6 @@ class ParticleEmitter(Component):
         offset: tuple[float, float] = (0.0, 0.0),
         rate: float = 0.0,
         playing: bool = False,
-        pool: ParticlePool | None = None,
         emit_kwargs: dict[str, Any] | None = None,
     ) -> None:
         """Initialize the emitter attached to a behavior or composite effect.
@@ -43,19 +42,9 @@ class ParticleEmitter(Component):
         self.effect = effect
         self.offset = (float(offset[0]), float(offset[1]))
         self.rate = float(rate)
-        self.playing = bool(playing)
-        self._pool = pool
+        self.playing = playing
         self.emit_kwargs: dict[str, Any] = dict(emit_kwargs) if emit_kwargs else {}
         self._emit_accum = 0.0
-
-    def _resolve_pool(self) -> ParticlePool:
-        if self._pool is not None:
-            return self._pool
-        if self.unit is not None:
-            return self.unit.one(ParticlePool)
-        raise RuntimeError(
-            "ParticleEmitter requires an attached unit or an explicit ParticlePool"
-        )
 
     def start(self) -> None:
         """Enable continuous emission in :meth:`update`."""
@@ -70,12 +59,8 @@ class ParticleEmitter(Component):
         """Compute the emitter's world spawn position (unit position + offset)."""
         ox, oy = self.offset
         unit = self.unit
-        if unit is not None:
-            transform = getattr(unit, "transform", None)
-            if transform is not None:
-                wx, wy = transform.world.position
-                return (float(wx) + ox, float(wy) + oy)
-        return (ox, oy)
+        wx, wy = unit.transform.world.position
+        return (float(wx) + ox, float(wy) + oy)
 
     def emit(
         self,
@@ -85,9 +70,8 @@ class ParticleEmitter(Component):
         **kwargs: Any,
     ) -> bool:
         """Emit a single particle at :meth:`world_origin`."""
-        pool = self._resolve_pool()
         merged = {**self.emit_kwargs, **kwargs}
-        return pool.emit(
+        return self.unit.one(ParticlePool).emit(
             behavior=behavior or self.behavior,
             position=self.world_origin(),
             velocity=velocity,
@@ -102,9 +86,8 @@ class ParticleEmitter(Component):
         **kwargs: Any,
     ) -> int:
         """Emit a burst of ``count`` particles at :meth:`world_origin`."""
-        pool = self._resolve_pool()
         merged = {**self.emit_kwargs, **kwargs}
-        return pool.emit_burst(
+        return self.unit.one(ParticlePool).emit_burst(
             count=count,
             behavior=behavior or self.behavior,
             position=self.world_origin(),
@@ -120,9 +103,8 @@ class ParticleEmitter(Component):
         name = effect_name if effect_name is not None else self.effect
         if not name:
             raise ValueError("ParticleEmitter has no effect name configured")
-        pool = self._resolve_pool()
         merged = {**self.emit_kwargs, **kwargs}
-        pool.play_effect(name, self.world_origin(), **merged)
+        self.unit.one(ParticlePool).play_effect(name, self.world_origin(), **merged)
 
     def update(self, dt: float) -> None:
         """Emit continuous particles based on ``rate`` when :attr:`playing`."""

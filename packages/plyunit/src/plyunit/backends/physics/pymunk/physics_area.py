@@ -6,13 +6,14 @@ Useful for trigger zones, damage zones, pickup areas, etc.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 import pymunk
 
-from plyunit.core.components.component import Component
 from plyunit.events.signal import Signal
 from plyunit.services.physics._types import CollisionFilter, PhysicsHandle, PhysicsShape
+
+from ._node_component import _PymunkNodeComponent
 
 if TYPE_CHECKING:
     from plyunit.backends.ports.physics import IPhysics
@@ -20,7 +21,7 @@ if TYPE_CHECKING:
     from .physics_body import PhysicsBody
 
 
-class PhysicsArea(Component):
+class PhysicsArea(_PymunkNodeComponent):
     """Sensor zone for overlap detection.
 
     Produces no physical collision response (does not push bodies).
@@ -83,34 +84,14 @@ class PhysicsArea(Component):
         """Return the component name."""
         return self._name
 
-    @property
-    def transform(self):
-        """Return the owning unit's transform.
+    def _sync_shapes(self, service: IPhysics) -> None:
+        service.sync_area_shapes(self)
 
-        Raises:
-            RuntimeError: If the area is not attached to a NodeUnit.
-        """
-        if self.unit is None:
-            raise RuntimeError("PhysicsArea must be attached to a NodeUnit")
-        return self.unit.transform
+    def _register_with_physics(self, service: IPhysics) -> None:
+        service.register_area(self)
 
-    @property
-    def parent(self):
-        """Return the owning unit's parent, or ``None`` when unattached."""
-        return None if self.unit is None else self.unit.parent
-
-    def world_transform_lerp(self, alpha: float | None = None):
-        """Return the owning unit's world transform, optionally interpolated.
-
-        Args:
-            alpha: Interpolation alpha; ``None`` uses the unit's default.
-
-        Raises:
-            RuntimeError: If the area is not attached to a NodeUnit.
-        """
-        if self.unit is None:
-            raise RuntimeError("PhysicsArea must be attached to a NodeUnit")
-        return self.unit.world_transform_lerp(alpha)
+    def _unregister_from_physics(self, service: IPhysics) -> None:
+        service.unregister_area(self)
 
     def add_shape(self, shape: PhysicsShape) -> PhysicsShape:
         """Add a collision shape to the area.
@@ -128,19 +109,6 @@ class PhysicsArea(Component):
         if self._registered and self._physics_service is not None:
             self._physics_service.sync_area_shapes(self)
         return shape
-
-    def remove_shape(self, shape: PhysicsShape) -> None:
-        """Remove a collision shape from the area."""
-        if shape in self.shapes:
-            self.shapes.remove(shape)
-            if self._registered and self._physics_service is not None:
-                self._physics_service.sync_area_shapes(self)
-
-    def clear_shapes(self) -> None:
-        """Remove all shapes."""
-        self.shapes.clear()
-        if self._registered and self._physics_service is not None:
-            self._physics_service.sync_area_shapes(self)
 
     def get_overlapping_bodies(self) -> list[PhysicsBody]:
         """Return the list of PhysicsBody currently overlapping this area."""
@@ -186,31 +154,8 @@ class PhysicsArea(Component):
             self._overlapping_areas.discard(area)
             self.on_area_exited.emit(area)
 
-    def on_start(self) -> None:
-        """Recalculate the world transform and register with the Physics service."""
-        if self.unit is None:
-            return
-
-        if self.transform.dirty:
-            parent_world = self.parent.transform.world if self.parent else None
-            self.transform.recalc_world(parent_world)
-            self.transform.reset_interpolation()
-
-        svc = cast("IPhysics", self.unit.one("@Physics", scope="global"))
-        self._physics_service = svc
-        svc.register_area(self)
-
     def on_destroy(self) -> None:
         """Unregister from the Physics service and clear overlap tracking."""
-        if self._physics_service is not None:
-            self._physics_service.unregister_area(self)
-            self._physics_service = None
+        super().on_destroy()
         self._overlapping_bodies.clear()
         self._overlapping_areas.clear()
-
-    def destroy(self) -> None:
-        """Destroy the component through its unit, or directly when unattached."""
-        if self.unit is not None:
-            self.unit.destroy_component(self)
-        else:
-            self.on_destroy()

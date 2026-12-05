@@ -7,6 +7,7 @@ from unittest.mock import Mock
 import pytest
 
 import plyunit.core.app as app_module
+import plyunit.core.schema_config as schema_config
 from plyunit.core.units.unit_registry import UnitRegistry
 
 
@@ -19,7 +20,7 @@ def isolated_registry(monkeypatch: pytest.MonkeyPatch) -> UnitRegistry:
 
 
 def test_imgui_config_defaults() -> None:
-    cfg = app_module.ImGuiConfig()
+    cfg = schema_config.ImGuiConfig()
     assert cfg.enabled is False
     assert cfg.dark_style is True
     assert cfg.no_ini is True
@@ -27,13 +28,13 @@ def test_imgui_config_defaults() -> None:
 
 
 def test_app_config_includes_imgui() -> None:
-    cfg = app_module.AppConfig()
-    assert isinstance(cfg.imgui, app_module.ImGuiConfig)
+    cfg = schema_config.AppConfig()
+    assert isinstance(cfg.imgui, schema_config.ImGuiConfig)
     assert cfg.imgui.enabled is False
 
 
 def test_app_config_from_dict_nested_imgui() -> None:
-    cfg = app_module.AppConfig.from_dict({
+    cfg = schema_config.AppConfig.from_dict({
         "title": "ImGuiCfg",
         "window_width": 640,
         "window_height": 360,
@@ -47,7 +48,7 @@ def test_app_config_from_dict_nested_imgui() -> None:
 def test_build_imgui_service_from_config() -> None:
     from plyunit.services.imgui.service import ImGui
 
-    cfg = app_module.ImGuiConfig(enabled=True, dark_style=False, no_ini=True)
+    cfg = schema_config.ImGuiConfig(enabled=True, dark_style=False, no_ini=True)
     svc = ImGui(dark_style=cfg.dark_style, no_ini=cfg.no_ini)
     assert isinstance(svc, ImGui)
     assert svc.active is False

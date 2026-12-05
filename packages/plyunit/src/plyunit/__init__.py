@@ -78,7 +78,6 @@ if TYPE_CHECKING:
     from plyunit.services.particles import (
         ParticlePool as ParticlePool,
         ParticleView as ParticleView,
-        SpriteSheetAnimation as SpriteSheetAnimation,
         TileMapCollider as TileMapCollider,
         particle_effect as particle_effect,
         register_particle as register_particle,
@@ -293,7 +292,7 @@ __getattr__, __dir__ = create_lazy_loader(
         # Particle Service
         "ParticlePool": "plyunit.services.particles",
         "ParticleView": "plyunit.services.particles",
-        "SpriteSheetAnimation": "plyunit.services.particles",
+        "SpriteSheetAnimation": "plyunit.services.particles.service",
         "TileMapCollider": "plyunit.services.particles",
         "particle_effect": "plyunit.services.particles",
         "register_particle": "plyunit.services.particles",

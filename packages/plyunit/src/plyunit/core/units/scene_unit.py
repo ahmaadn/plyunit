@@ -266,8 +266,7 @@ class SceneUnit(Unit):
             node_scissor_screen = self._world_rect_to_screen(node._scissor_rect)
 
             if resolved_scissor is not None:
-                # Intersect with the parent scissor
-                resolved_scissor = _intersect_rects(
+                resolved_scissor = aabb_intersection(
                     resolved_scissor, node_scissor_screen
                 )
             else:
@@ -642,25 +641,28 @@ class SceneUnit(Unit):
             return
         self._flushing = True
         try:
-            # Process until empty; re-entrant enqueue from exit_tree is OK.
+            # Process in waves until empty; re-entrant enqueue from exit_tree
+            # is capped at 16 waves to guard against infinite loops.
             for _ in range(16):
                 if not self._pending:
                     break
-                kind, unit, parent = self._pending.pop(0)
-                if kind == "destroy":
-                    unit._pending_removal = False
-                    if unit._scene_tree is not None:
-                        self._destroy_subtree(unit)
-                    else:
-                        unit.destroy_all_components()
-                else:
-                    if unit.parent is not parent:
+                batch = self._pending
+                self._pending = []
+                for kind, unit, parent in batch:
+                    if kind == "destroy":
                         unit._pending_removal = False
-                        continue
-                    if parent is not None:
-                        parent.children.remove(unit)
-                    unit.parent = None
-                    self._detach_subtree(unit)
+                        if unit._scene_tree is not None:
+                            self._destroy_subtree(unit)
+                        else:
+                            unit.destroy_all_components()
+                    else:
+                        if unit.parent is not parent:
+                            unit._pending_removal = False
+                            continue
+                        if parent is not None:
+                            parent.children.remove(unit)
+                        unit.parent = None
+                        self._detach_subtree(unit)
             else:
                 if self._pending:
                     logger.error(

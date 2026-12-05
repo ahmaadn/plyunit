@@ -126,13 +126,13 @@ def test_scene_controller_requires_scene_factory_for_non_pop() -> None:
     controller = scene_manager_module.SceneController()
     manager.set_transition_behavior(controller)
 
-    with pytest.raises(ValueError, match="scene_factory wajib"):
+    with pytest.raises(ValueError, match="scene_factory is required"):
         manager.request_transition(scene_manager_module.TransitionKind.PUSH)
 
-    with pytest.raises(ValueError, match="scene_factory wajib"):
+    with pytest.raises(ValueError, match="scene_factory is required"):
         manager.request_transition(scene_manager_module.TransitionKind.CHANGE)
 
-    with pytest.raises(ValueError, match="scene_factory wajib"):
+    with pytest.raises(ValueError, match="scene_factory is required"):
         manager.request_transition(scene_manager_module.TransitionKind.REPLACE_ALL)
 
     assert manager.request_transition(scene_manager_module.TransitionKind.POP) is True
@@ -167,7 +167,7 @@ def test_scene_manager_rejects_transition_without_behavior() -> None:
     manager = scene_manager_module.SceneManager()
     manager.set_transition_behavior(None)
 
-    with pytest.raises(RuntimeError, match="belum dipasang"):
+    with pytest.raises(RuntimeError, match="not installed"):
         manager.request_pop()
 
 

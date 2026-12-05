@@ -23,7 +23,8 @@ from plyunit.utils import ffi
 
 if TYPE_CHECKING:
     from plyunit.core.app import App
-    from plyunit.handler import Texture2D
+    from plyunit.core.types import RectType
+    from plyunit.handler import Shader, Texture2D
     from plyunit.rendering import Renderer
     from plyunit.services.animations import Animations
     from plyunit.services.assets import Assets
@@ -159,13 +160,13 @@ class TileMapCollider:
         if self.solid_gids is not None and gid not in self.solid_gids:
             return False
         if self.require_physics:
-            cfg = getattr(self.tilemap, "config", None)
-            tilesets = getattr(cfg, "tilesets", None)
-            entry = None
-            if isinstance(tilesets, dict):
-                entry = tilesets.get(gid)
-                if entry is None:
-                    entry = tilesets.get(str(gid))
+            cfg = self.tilemap.config
+            if not cfg:
+                return False
+            tilesets = cfg.tilesets
+            entry = tilesets.get(gid)
+            if entry is None:
+                entry = tilesets.get(str(gid))
             phys = (
                 entry.get("physics")
                 if isinstance(entry, dict)
@@ -196,10 +197,8 @@ class TileMapCollider:
         self,
     ) -> tuple[np.ndarray, int, int, int, int, float] | None:
         """Return a cached dense uint8 solid grid for native O(1) collision."""
-        cfg = getattr(self.tilemap, "config", None)
-        chunks = getattr(cfg, "chunks", None)
-        decode_fn = getattr(self.tilemap, "_decode_chunk_layer", None)
-        if cfg is None or not chunks or not callable(decode_fn):
+        cfg = self.tilemap.config
+        if cfg is None:
             return None
 
         cfg_id = id(cfg)
@@ -222,11 +221,11 @@ class TileMapCollider:
                 ts,
             )
 
-        cs = int(getattr(self.tilemap, "chunk_size", 0))
+        cs = self.tilemap.chunk_size
         if cs <= 0:
             return None
 
-        chunk_list = list(chunks.values())
+        chunk_list = list(cfg.chunks.values())
         min_cx = min(c.chunk_x for c in chunk_list)
         max_cx = max(c.chunk_x for c in chunk_list)
         min_cy = min(c.chunk_y for c in chunk_list)
@@ -244,7 +243,10 @@ class TileMapCollider:
         cs_sq = cs * cs
 
         for chunk in chunk_list:
-            arr = cast("Sequence[int] | None", decode_fn(chunk, self.layer_id))
+            arr = cast(
+                "Sequence[int] | None",
+                self.tilemap._decode_chunk_layer(chunk, self.layer_id),
+            )
             if arr is None:
                 continue
             bx = chunk.chunk_x * cs - origin_gx
@@ -607,8 +609,7 @@ class ParticleView:
 
     def set_asset(self, asset_id: str) -> None:
         """Assign a static texture or spritesheet region registered in ``Assets``."""
-        assets: Assets = self._pool.one("@Assets")
-        handle = assets.get_asset(asset_id)
+        handle = self._pool.one("@Assets").get_asset(asset_id)
         idx = self._idx
         self._pool.textures[idx] = handle
         self._pool.has_texture[idx] = True
@@ -1072,17 +1073,17 @@ class ParticlePool(ServiceUnit):
         if not frames:
             raise ValueError("Spritesheet animation requires at least 1 frame")
         all_str = all(isinstance(f, str) for f in frames)
-        assets: Assets = self.one("@Assets")
         if all_str:
             key: tuple[Any, ...] = ("frames_str", frames)
             existing_id = self._anim_cache.get(key)
             if existing_id is not None:
                 return existing_id, self._anim_clips[existing_id]
+            assets: Assets = self.one("@Assets")
             resolved = tuple(assets.get_asset(name) for name in frames)
             region_ids: tuple[str, ...] | None = frames
         else:
             resolved = tuple(
-                assets.get_asset(item) if isinstance(item, str) else item
+                self.one("@Assets").get_asset(item) if isinstance(item, str) else item
                 for item in frames
             )
             key = ("frames_id", tuple(id(f) for f in resolved))
@@ -1664,7 +1665,14 @@ class ParticlePool(ServiceUnit):
         *,
         layer: int = Layer.EFFECTS,
         z: float = 0.0,
-        **kwargs: Any,
+        y_sort: bool = False,
+        y_sort_origin: float = 0.0,
+        pass_name: str | None = None,
+        screen_space: bool | None = None,
+        scissor: RectType | None = None,
+        blend_mode: BlendMode | int = BlendMode.ALPHA,
+        shader: Shader | None = None,
+        state_id: int | None = None,
     ) -> None:
         """Submit visible particles directly to the renderer's UBR ``FrameBuffer``."""
         renderer: Renderer = self.one("@Renderer")
@@ -1672,22 +1680,14 @@ class ParticlePool(ServiceUnit):
         if n == 0:
             return
 
-        if renderer._is_rendering:
-            raise RuntimeError("cannot submit to renderer during flush_all")
+        renderer.ensure_not_flushing()
 
-        from plyunit.rendering.frame_buffer import is_depth_sorted_layer, pass_name_hash
-        from plyunit.rendering.renderer import Y_SORT_LAYERS
+        from plyunit._constants import Y_SORT_LAYERS
+        from plyunit.utils.rendering import is_depth_sorted_layer, pass_name_hash
 
         layer_int = int(layer)
-        y_sort = bool(kwargs.get("y_sort", False))
-        use_y_sort = y_sort or layer_int in Y_SORT_LAYERS
-        y_sort_origin = float(kwargs.get("y_sort_origin", 0.0))
-        pass_name = kwargs.get("pass_name")
-        screen_space = kwargs.get("screen_space")
-        scissor = kwargs.get("scissor")
-        blend_mode = kwargs.get("blend_mode", BlendMode.ALPHA)
-        shader = kwargs.get("shader")
-        state_id = kwargs.get("state_id")
+        use_y_sort = bool(y_sort) or layer_int in Y_SORT_LAYERS
+        y_sort_origin = float(y_sort_origin)
 
         item_pass = pass_name or ("ui" if layer_int >= int(Layer.UI) else "world")
         if item_pass == "default":

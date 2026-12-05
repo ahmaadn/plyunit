@@ -133,11 +133,11 @@ def test_shared_exports_resolve_cleanly() -> None:
     from plyunit.services.particles import (
         ParticlePool,
         ParticleView,
-        SpriteSheetAnimation,
         TileMapCollider,
         particle_effect,
         register_particle,
     )
+    from plyunit.services.particles.service import SpriteSheetAnimation
     from plyunit.services.spatial_index import SpatialIndex
 
     assert plyunit.Animations is Animations

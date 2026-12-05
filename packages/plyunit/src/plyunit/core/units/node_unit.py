@@ -11,6 +11,7 @@ from plyunit.core.components.component import Component
 from plyunit.core.components.component_registry import components as component_registry
 from plyunit.core.components.transform import TransformState
 from plyunit.rendering.enum import BlendMode, Layer
+from plyunit.utils.math import aabb_union
 
 from .unit import Unit
 
@@ -188,15 +189,14 @@ class NodeUnit(Unit):
             return
 
         # In-scene reparent: keep TransformStore slots; only rewire hierarchy.
-        same_scene = (
+        if (
             self._scene_tree is not None
             and child._scene_tree is self._scene_tree
             and child._transform_store is self._scene_tree.transform_store
             and child._transform_index >= 0
             and self._transform_store is self._scene_tree.transform_store
             and self._transform_index >= 0
-        )
-        if same_scene:
+        ):
             old_parent = child.parent
             if old_parent is not None:
                 old_parent.children.remove(child)
@@ -300,16 +300,9 @@ class NodeUnit(Unit):
     def render_alpha(self) -> float:
         """Current render interpolation factor from ``Window.alpha``.
 
-        ``1.0`` when the Window service is unavailable.
+        ``None`` alpha maps to ``1.0``; the Window service is required.
         """
-        # Weakref cache: the Window service is a global singleton — a
-        # registry query per node per frame is too costly on the render hot path.
-        window = self._window_ref() if self._window_ref is not None else None
-        if window is None:
-            window = self.one_or_none("Window", scope="global")
-            if window is not None:
-                self._window_ref = weakref.ref(window)
-        alpha = None if window is None else window.alpha
+        alpha = self.one("@Window").alpha
         return 1.0 if alpha is None else float(alpha)
 
     def world_transform_lerp(self, alpha: float | None = None):
@@ -331,7 +324,6 @@ class NodeUnit(Unit):
         Used by frustum culling to skip off-screen nodes.
         Aggregates bounds from all renderable components.
         """
-        from plyunit.utils.math import aabb_union
 
         result = None
         for component in self.iter_components():
@@ -387,8 +379,8 @@ class NodeUnit(Unit):
         """
         if self.components.get(type(component), None):
             raise ValueError(
-                f"Unit '{self.name}' sudah punya komponen '{type(component).__name__}'."
-                " Tidak boleh ada dua komponen dengan tipe yang sama."
+                f"Unit '{self.name}' already has component "
+                f"'{type(component).__name__}'. Duplicate component types are not allowed."
             )
 
         ctype = type(component)
@@ -417,6 +409,7 @@ class NodeUnit(Unit):
                     c.updates for c in self.components.values()
                 )
             if component.unit is not None:
+                # pyrefly: ignore[bad-assignment]
                 component.unit = None
             return  # Already destroyed, no need to call on_destroy again
 
@@ -429,6 +422,7 @@ class NodeUnit(Unit):
             self._any_updating_components = any(
                 c.updates for c in self.components.values()
             )
+        # pyrefly: ignore[bad-assignment]
         component.unit = None
 
     def destroy_all_components(self) -> None:

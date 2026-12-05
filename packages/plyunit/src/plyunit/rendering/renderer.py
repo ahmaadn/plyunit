@@ -9,21 +9,23 @@ from typing import TYPE_CHECKING, Any
 
 import numpy as np
 
-from plyunit._constants import MAX_SPRITES
+from plyunit._constants import MAX_SPRITES, Y_SORT_LAYERS
 from plyunit.core.types import ColorType, RectType, Vec2Type
 from plyunit.core.units.service_unit import ServiceUnit
 from plyunit.utils.math import aabb_intersection
+from plyunit.utils.rendering import (
+    is_depth_sorted_layer,
+    pass_name_hash,
+    set_depth_sort_layers,
+)
 
 from .enum import BlendMode, Layer, RenderKind
 from .frame_buffer import (
     FrameBuffer,
     build_depth_runs,
     build_runs,
-    is_depth_sorted_layer,
-    pass_name_hash,
     resolve_uv,
     runs_from_ordered,
-    set_depth_sort_layers,
 )
 from .render_state import (
     DEFAULT_RENDER_STATE,
@@ -41,8 +43,6 @@ if TYPE_CHECKING:
     from plyunit.services.text.shape import ShapedText
 
 __all__ = ("CustomItem", "RenderItem", "Renderer", "TextItem")
-
-Y_SORT_LAYERS: set[int] = set()
 
 
 @dataclass(slots=True)
@@ -265,6 +265,11 @@ class Renderer(ServiceUnit):
             render_transform=render_transform,
         )
 
+    def ensure_not_flushing(self) -> None:
+        """Raise ``RuntimeError`` if called while ``flush_all`` is active."""
+        if self._is_rendering:
+            raise RuntimeError("cannot submit to renderer during flush_all")
+
     def _queue_item(
         self,
         *,
@@ -305,8 +310,7 @@ class Renderer(ServiceUnit):
             RuntimeError: If submitted while a flush is in progress
                 (``flush_all``).
         """
-        if self._is_rendering:
-            raise RuntimeError("cannot submit to renderer during flush_all")
+        self.ensure_not_flushing()
 
         layer_int = int(layer)
         item_pass = pass_name or ("ui" if layer_int >= int(Layer.UI) else "world")
@@ -394,8 +398,7 @@ class Renderer(ServiceUnit):
         """
         if texture is None:
             return
-        if self._is_rendering:
-            raise RuntimeError("cannot submit to renderer during flush_all")
+        self.ensure_not_flushing()
 
         layer_int = int(layer)
         use_y_sort = y_sort or layer_int in Y_SORT_LAYERS
@@ -495,8 +498,7 @@ class Renderer(ServiceUnit):
         """
         if texture is None:
             return
-        if self._is_rendering:
-            raise RuntimeError("cannot submit to renderer during flush_all")
+        self.ensure_not_flushing()
         if pos_xy is None and (positions is None or len(positions) == 0):
             return
 
@@ -614,8 +616,7 @@ class Renderer(ServiceUnit):
         """
         if textures is None:
             return
-        if self._is_rendering:
-            raise RuntimeError("cannot submit to renderer during flush_all")
+        self.ensure_not_flushing()
 
         if pos_xy is not None:
             pos_arr = np.ascontiguousarray(pos_xy, dtype=np.float32)
@@ -875,8 +876,7 @@ class Renderer(ServiceUnit):
         n = int(shaped.offsets_xy.shape[0])
         if n == 0:
             return
-        if self._is_rendering:
-            raise RuntimeError("cannot submit to renderer during flush_all")
+        self.ensure_not_flushing()
 
         layer_int = int(layer)
         item_pass = pass_name or ("ui" if layer_int >= int(Layer.UI) else "world")
@@ -971,7 +971,13 @@ class Renderer(ServiceUnit):
         z: float = 0.0,
         layer: int = Layer.WORLD,
         pass_name: str | None = None,
-        **kwargs: Any,
+        scissor: RectType | None = None,
+        blend_mode: BlendMode | int = BlendMode.ALPHA,
+        shader: Shader | None = None,
+        state_id: int | None = None,
+        y_sort: bool = False,
+        y_sort_origin: float = 0.0,
+        screen_space: bool | None = None,
     ) -> None:
         """Submits a custom drawing callback to the render queue.
 
@@ -984,7 +990,13 @@ class Renderer(ServiceUnit):
             z: Z value for ordering.
             layer: Render layer.
             pass_name: Target pass name.
-            **kwargs: Additional state arguments (scissor, blend, etc.).
+            scissor: Optional scissor rectangle.
+            blend_mode: Active blend mode.
+            shader: Optional shader override.
+            state_id: Optional pre-interned state ID.
+            y_sort: Whether Y-sorting is enabled.
+            y_sort_origin: Y origin used for Y-sorting.
+            screen_space: Whether coordinates are in screen space.
         """
         self._queue_item(
             kind=RenderKind.CUSTOM,
@@ -992,7 +1004,13 @@ class Renderer(ServiceUnit):
             z=z,
             layer=layer,
             pass_name=pass_name,
-            **kwargs,
+            scissor=scissor,
+            blend_mode=blend_mode,
+            shader=shader,
+            state_id=state_id,
+            y_sort=y_sort,
+            y_sort_origin=y_sort_origin,
+            screen_space=screen_space,
         )
 
     def _ensure_default_passes(self) -> None:

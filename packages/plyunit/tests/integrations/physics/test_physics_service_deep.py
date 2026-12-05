@@ -121,6 +121,7 @@ def test_debug_draw_statics_and_areas():
     )
     registry = pu.UnitRegistry()
     registry.register(svc)
+    registry.register(pu.Unit(name="Camera2D", is_unique=True))
     node = pu.NodeUnit(name="a")
     node.global_units = registry
     node.units = registry

@@ -29,6 +29,8 @@ functions so the editor view and the in-game result never diverge.
 
 from __future__ import annotations
 
+from plyunit._constants import TILE_ANCHOR
+
 __all__ = (
     "TILE_ANCHOR",
     "source_size",
@@ -36,9 +38,6 @@ __all__ = (
     "tile_is_oversized",
     "tile_overhang",
 )
-
-TILE_ANCHOR = "bottom_left"
-"""Tile placement anchor point on the grid cell."""
 
 
 def source_size(

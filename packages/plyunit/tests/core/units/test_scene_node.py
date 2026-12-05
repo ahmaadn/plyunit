@@ -107,11 +107,17 @@ class LifecycleScene(pu.SceneUnit):
         self.unload_calls += 1
 
 
+class _StubWindow(pu.Unit):
+    alpha = 1.0
+
+
 @pytest.fixture()
 def isolated_registry(monkeypatch: pytest.MonkeyPatch) -> pu.UnitRegistry:
     registry = pu.UnitRegistry()
     monkeypatch.setattr(unit_module, "units", registry)
     monkeypatch.setattr(pu, "units", registry, raising=False)
+    window = _StubWindow(name="Window", is_unique=True)
+    registry.register(window)
     return registry
 
 
@@ -503,8 +509,8 @@ def test_moving_node_is_submitted_at_interpolated_transform(
     window = FakeWindow()
     monkeypatch.setattr(
         node,
-        "one_or_none",
-        lambda ref, scope="mixed": window if ref == "Window" else None,
+        "one",
+        lambda ref, scope="mixed": window if ref == "@Window" else None,
     )
 
     renderer = RecordingRenderer()
@@ -546,8 +552,8 @@ def test_scene_traversal_uses_interpolated_transform_and_alpha(
     window = FakeWindow()
     monkeypatch.setattr(
         node,
-        "one_or_none",
-        lambda ref, scope="mixed": window if ref == "Window" else None,
+        "one",
+        lambda ref, scope="mixed": window if ref == "@Window" else None,
     )
 
     renderer = RecordingRenderer()
@@ -593,6 +599,7 @@ def test_ysort_held_key_motion_stays_continuous_across_fixed_steps(
     controls = Input()
     for name, key in keys.items():
         controls.map(name, key)
+    isolated_registry.unregister(isolated_registry.one("@Window"))  # drop stub
     window = Window()
     scene = pu.SceneUnit(name="SmoothMotion")
     scene.load()

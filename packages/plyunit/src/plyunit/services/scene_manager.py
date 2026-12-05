@@ -145,7 +145,7 @@ class SceneManager(ServiceUnit):
             RuntimeError: If no transition behavior is installed.
         """
         if self._transition_behavior is None:
-            raise RuntimeError("Scene transition behavior belum dipasang.")
+            raise RuntimeError("Scene transition behavior is not installed.")
         return self._transition_behavior.request(kind, scene_factory)
 
     def request_push(self, scene_factory: Callable[[], SceneUnit]) -> bool:
@@ -506,7 +506,7 @@ class SceneController:
             )
             and scene_factory is None
         ):
-            raise ValueError(f"scene_factory wajib untuk transisi {kind.name}")
+            raise ValueError(f"scene_factory is required for transition {kind.name}")
 
         self._pending = SceneController._QueuedTransition(kind, scene_factory)
         self.state = "fading_out"

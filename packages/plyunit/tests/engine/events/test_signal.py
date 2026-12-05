@@ -95,7 +95,7 @@ def test_signal_does_not_retain_bound_method_owner() -> None:
 
 
 def test_on_rejects_non_class_component() -> None:
-    with pytest.raises(ValueError, match="component harus berupa tipe class"):
+    with pytest.raises(ValueError, match="component must be a class type"):
         pu.on(
             None,
             component=cast(type[pu.Component], pu.Component()),
@@ -208,7 +208,7 @@ def test_wire_bindings_warns_when_target_missing(
 
     observer = Observer()
 
-    with pytest.warns(UserWarning, match="target unit 'MissingEnemy' tidak ditemukan"):
+    with pytest.warns(UserWarning, match="target unit 'MissingEnemy' not found"):
         wired = wire_bindings(observer)
 
     assert wired == []
@@ -245,7 +245,7 @@ def test_wire_bindings_warns_when_target_lacks_component(
     scene.load()
     observer = scene.one(Observer)
 
-    with pytest.warns(UserWarning, match="tidak punya component 'Health'"):
+    with pytest.warns(UserWarning, match="does not have component 'Health'"):
         wired = wire_bindings(observer)
 
     assert wired == []
@@ -280,7 +280,7 @@ def test_wire_bindings_warns_when_event_attribute_is_not_signal(
     scene.load()
     observer = scene.one(Observer)
 
-    with pytest.warns(UserWarning, match="bukan Signal atau tidak ada"):
+    with pytest.warns(UserWarning, match="is not a Signal or does not exist"):
         wired = wire_bindings(observer)
 
     assert wired == []

@@ -188,6 +188,12 @@ class CollisionFilter:
     mask: int = 0xFFFFFFFF
     group: int = 0
 
+    @staticmethod
+    def _bit_mask(bit: int) -> int:
+        if not 0 <= bit <= 31:
+            raise ValueError("bit must be 0-31")
+        return 1 << bit
+
     def set_layer_bit(self, bit: int, enabled: bool = True) -> None:
         """Sets a specific bit in the layer (0-31).
 
@@ -198,12 +204,8 @@ class CollisionFilter:
         Raises:
             ValueError: If ``bit`` is outside the range 0-31.
         """
-        if not 0 <= bit <= 31:
-            raise ValueError("bit must be 0-31")
-        if enabled:
-            self.layer |= 1 << bit
-        else:
-            self.layer &= ~(1 << bit)
+        m = self._bit_mask(bit)
+        self.layer = (self.layer | m) if enabled else (self.layer & ~m)
 
     def get_layer_bit(self, bit: int) -> bool:
         """Returns whether a specific bit is set in the layer (0-31).
@@ -217,9 +219,7 @@ class CollisionFilter:
         Raises:
             ValueError: If ``bit`` is outside the range 0-31.
         """
-        if not 0 <= bit <= 31:
-            raise ValueError("bit must be 0-31")
-        return bool(self.layer & (1 << bit))
+        return bool(self.layer & self._bit_mask(bit))
 
     def set_mask_bit(self, bit: int, enabled: bool = True) -> None:
         """Sets a specific bit in the mask (0-31).
@@ -231,12 +231,8 @@ class CollisionFilter:
         Raises:
             ValueError: If ``bit`` is outside the range 0-31.
         """
-        if not 0 <= bit <= 31:
-            raise ValueError("bit must be 0-31")
-        if enabled:
-            self.mask |= 1 << bit
-        else:
-            self.mask &= ~(1 << bit)
+        m = self._bit_mask(bit)
+        self.mask = (self.mask | m) if enabled else (self.mask & ~m)
 
     def get_mask_bit(self, bit: int) -> bool:
         """Returns whether a specific bit is set in the mask (0-31).
@@ -250,9 +246,7 @@ class CollisionFilter:
         Raises:
             ValueError: If ``bit`` is outside the range 0-31.
         """
-        if not 0 <= bit <= 31:
-            raise ValueError("bit must be 0-31")
-        return bool(self.mask & (1 << bit))
+        return bool(self.mask & self._bit_mask(bit))
 
     def can_collide_with(self, other: CollisionFilter) -> bool:
         """Checks whether two filters can collide with each other.

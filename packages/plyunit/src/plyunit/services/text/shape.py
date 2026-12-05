@@ -2,11 +2,17 @@
 
 from __future__ import annotations
 
-import math
 from collections import OrderedDict
 from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
+
+from plyunit._constants import (
+    BASE_TEMPLATE_NAME,
+    DEFAULT_TEMPLATE_SIZE,
+    SPACING_DIVISOR,
+)
+from plyunit.utils.math import finite_float
 
 if TYPE_CHECKING:
     import numpy as np
@@ -27,6 +33,7 @@ __all__ = (
     "resolve_spacing",
     "validate_font_size",
 )
+
 
 @dataclass(frozen=True)
 class ShapedText:
@@ -68,10 +75,6 @@ class TemplateText:
 
 type TemplateConfig = Mapping[str, Mapping[str, str | int | float | None]]
 """JSON-compatible template settings, keyed by template name."""
-
-BASE_TEMPLATE_NAME = "base"
-DEFAULT_TEMPLATE_SIZE = 16
-SPACING_DIVISOR = 10.0
 
 _DEFAULT_TEMPLATE_SIZES: Mapping[str, int] = {
     "base": 16,
@@ -129,10 +132,7 @@ def resolve_spacing(
     gap = spacing if spacing is not None else template_spacing
     if gap is None:
         gap = font_size / SPACING_DIVISOR
-    gap = float(gap)
-    if not math.isfinite(gap):
-        raise ValueError("spacing must be finite")
-    return gap
+    return finite_float(gap, "spacing")
 
 
 class ShapeCache:
@@ -171,4 +171,3 @@ class ShapeCache:
     def clear(self) -> None:
         """Discard all cached shapes."""
         self._store.clear()
-

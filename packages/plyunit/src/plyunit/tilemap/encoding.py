@@ -135,7 +135,7 @@ def get_decoder(name: str) -> DecoderFn:
         KeyError: If the format is unknown.
     """
     if name not in DECODER_REGISTRY:
-        raise KeyError(f"Encoding tidak dikenal: '{name}'")
+        raise KeyError(f"Unknown encoding: '{name}'")
     return DECODER_REGISTRY[name]
 
 
@@ -152,7 +152,7 @@ def get_encoder(name: str) -> EncoderFn:
         KeyError: If the format is unknown.
     """
     if name not in ENCODER_REGISTRY:
-        raise KeyError(f"Encoding tidak dikenal: '{name}'")
+        raise KeyError(f"Unknown encoding: '{name}'")
     return ENCODER_REGISTRY[name]
 
 

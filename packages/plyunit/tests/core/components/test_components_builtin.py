@@ -121,10 +121,9 @@ def test_sprite_renderer_uses_asset_region_without_flip() -> None:
     calls: list[dict[str, object]] = []
 
     class Assets:
-        def __getitem__(self, key):
+        def get_asset(self, key):
             assert key == "well"
             return texture
-
 
     class Renderer:
         def render_sprite(self, **kwargs):
@@ -132,7 +131,7 @@ def test_sprite_renderer_uses_asset_region_without_flip() -> None:
 
     node = pu.NodeUnit("Well")
     node.transform.world.position = (10.0, 20.0)
-    node.one = lambda ref, scope="mixed": Assets() if ref == "Assets" else None
+    node.one = lambda ref, scope="mixed": Assets() if ref == "@Assets" else None
     sprite.unit = node
 
     sprite.render_submit(Renderer())

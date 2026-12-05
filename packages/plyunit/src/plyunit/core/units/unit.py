@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from typing import Any, Literal, overload
 
 from .unit_registry import NoResultFound, UnitRegistry, units
@@ -173,6 +174,36 @@ class Unit:
         scope: QueryScope = "mixed",
     ) -> list[Unit]: ...
 
+    def _normalize_scope(self, scope: QueryScope) -> QueryScope:
+        """Validate ``scope`` and restrict service units to ``global``."""
+        if scope not in {"scene", "global", "mixed"}:
+            raise ValueError("scope must be one of: scene, global, mixed")
+        if self.singleton_kind == "service" and scope != "global":
+            return "global"
+        return scope
+
+    def _query_scoped(
+        self,
+        scope: QueryScope,
+        query_fn: Callable[[UnitRegistry], list[Any]],
+    ) -> list[Any]:
+        """Run a list-returning registry query according to ``scope``."""
+        scope = self._normalize_scope(scope)
+        if scope == "global":
+            return query_fn(self.global_units)
+
+        scene_registry = self._scene_registry()
+        if scope == "scene":
+            return [] if scene_registry is None else query_fn(scene_registry)
+
+        # mixed: scene-first with global fallback
+        if scene_registry is not None:
+            scene_result = query_fn(scene_registry)
+            if scene_result:
+                return scene_result
+
+        return query_fn(self.global_units)
+
     def group[T: Unit](
         self,
         unit_ref: type[T] | str,
@@ -191,33 +222,8 @@ class Unit:
         Raises:
             ValueError: If ``scope`` is not a valid value.
         """
-        if scope not in {"scene", "global", "mixed"}:
-            raise ValueError("scope must be one of: scene, global, mixed")
+        return self._query_scoped(scope, lambda reg: reg.group(unit_ref))
 
-        # if a service unit queries with a scope other than global,
-        # that may indicate a bug.
-        # ServiceUnit may only query the global registry.
-        if self.singleton_kind == "service" and scope != "global":
-            scope = "global"
-
-        if scope == "global":
-            return self.global_units.group(unit_ref)
-
-        scene_registry = self._scene_registry()
-        if scope == "scene":
-            if scene_registry is None:
-                return []
-            return scene_registry.group(unit_ref)
-
-        # mixed: scene-first with global fallback
-        if scene_registry is not None:
-            scene_result = scene_registry.group(unit_ref)
-            if len(scene_result) > 0:
-                return scene_result
-
-        return self.global_units.group(unit_ref)
-
-    # --- explicit query helpers (by-name, by-tag, unique-name) --------------
     def find_by_name(self, name: str, *, scope: QueryScope = "mixed") -> list[Unit]:
         """Find units by name with scope resolution.
 
@@ -228,28 +234,7 @@ class Unit:
         Returns:
             List of units (possibly empty).
         """
-        if scope not in {"scene", "global", "mixed"}:
-            raise ValueError("scope must be one of: scene, global, mixed")
-
-        if self.singleton_kind == "service" and scope != "global":
-            scope = "global"
-
-        if scope == "global":
-            return self.global_units.find_by_name(name)
-
-        scene_registry = self._scene_registry()
-        if scope == "scene":
-            if scene_registry is None:
-                return []
-            return scene_registry.find_by_name(name)
-
-        # mixed: scene-first with global fallback
-        if scene_registry is not None:
-            scene_result = scene_registry.find_by_name(name)
-            if len(scene_result) > 0:
-                return scene_result
-
-        return self.global_units.find_by_name(name)
+        return self._query_scoped(scope, lambda reg: reg.find_by_name(name))
 
     def find_by_tag(self, tag: str, *, scope: QueryScope = "mixed") -> list[Unit]:
         """Find units by tag with scope resolution.
@@ -261,28 +246,7 @@ class Unit:
         Returns:
             List of matching units.
         """
-        if scope not in {"scene", "global", "mixed"}:
-            raise ValueError("scope must be one of: scene, global, mixed")
-
-        if self.singleton_kind == "service" and scope != "global":
-            scope = "global"
-
-        if scope == "global":
-            return self.global_units.find_by_tag(tag)
-
-        scene_registry = self._scene_registry()
-        if scope == "scene":
-            if scene_registry is None:
-                return []
-            return scene_registry.find_by_tag(tag)
-
-        # mixed: scene-first with global fallback
-        if scene_registry is not None:
-            scene_result = scene_registry.find_by_tag(tag)
-            if len(scene_result) > 0:
-                return scene_result
-
-        return self.global_units.find_by_tag(tag)
+        return self._query_scoped(scope, lambda reg: reg.find_by_tag(tag))
 
     def find_unique_name(self, name: str, *, scope: QueryScope = "mixed") -> list[Unit]:
         """Find units registered under a unique name.
@@ -294,28 +258,7 @@ class Unit:
         Returns:
             List containing the unique unit, or an empty list if none.
         """
-        if scope not in {"scene", "global", "mixed"}:
-            raise ValueError("scope must be one of: scene, global, mixed")
-
-        if self.singleton_kind == "service" and scope != "global":
-            scope = "global"
-
-        if scope == "global":
-            return self.global_units.find_unique_name(name)
-
-        scene_registry = self._scene_registry()
-        if scope == "scene":
-            if scene_registry is None:
-                return []
-            return scene_registry.find_unique_name(name)
-
-        # mixed: scene-first with global fallback
-        if scene_registry is not None:
-            scene_result = scene_registry.find_unique_name(name)
-            if len(scene_result) > 0:
-                return scene_result
-
-        return self.global_units.find_unique_name(name)
+        return self._query_scoped(scope, lambda reg: reg.find_unique_name(name))
 
     @overload
     def one[T](
