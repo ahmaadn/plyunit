@@ -130,4 +130,26 @@ def call(self, x: int, y: int, /, *, scale: float = 1.0, visible: bool = True) -
 - Declare only the parameters that are actually used; add new ones explicitly.
 - When touching code that forwards `**kwargs`, replace it with explicit
   parameters and update its call sites.
+
+## Service layout
  
+Structure each service package like this:
+ 
+```text
+<name_of_service>/
+  __init__.py          # Public API + __all__ (lazy imports)
+  service.py           # Main service orchestrator (e.g., UnitService)
+  schemas.py           # Schemas & loaders
+  exceptions.py        # Domain-specific exceptions
+  _constants.py        # Internal constants & static data
+  _types.py            # Internal types / TypedDict / Enums
+  _utils.py            # Service-local helpers (use global utils if shared)
+  _<domain>.py         # Focused internal module (e.g., _repository.py)
+  _models.py           # Dataclass models
+  components/
+    <name_of_component>.py  # Subclass of `Component`
+```
+
+`__init__.py` must use lazy imports: expose the public names in `__all__` and
+import each one on first access through a module-level `__getattr__`, as the
+`plyunit/__init__.py` facade does.
