@@ -11,13 +11,7 @@ if TYPE_CHECKING:
     from plyunit import services
     from plyunit._bootstrap import create_app, init
     from plyunit.backends import ports as ports
-    from plyunit.core.app import (
-        App as App,
-        AppConfig as AppConfig,
-        AudioConfig as AudioConfig,
-        ImGuiConfig as ImGuiConfig,
-        PhysicsConfig as PhysicsConfig,
-    )
+    from plyunit.core.app import App as App, AppConfig as AppConfig
     from plyunit.core.components import (
         Component as Component,
         ComponentNotFoundError as ComponentNotFoundError,
