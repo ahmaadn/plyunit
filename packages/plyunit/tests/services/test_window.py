@@ -4,7 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import plyunit.services.window as win_mod
+import plyunit.services.window.service as win_mod
 from plyunit.core.units import ServiceUnit
 from plyunit.services.window import Window
 

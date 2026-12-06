@@ -6,7 +6,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import plyunit.services.camera2d as camera2d_module
+import plyunit.services.camera2d.service as camera2d_module
 from plyunit.core.units.node_unit import NodeUnit
 from plyunit.core.units.unit import Unit
 from plyunit.core.units.unit_registry import UnitRegistry

@@ -2,7 +2,7 @@
 one-way platforms, streaming, and the typed MapConfig."""
 
 from __future__ import annotations
-from plyunit.tilemap.tilemap import parse_map_config
+from plyunit.services.tilemap.schemas import parse_map_config
 
 from unittest.mock import MagicMock
 
@@ -15,18 +15,18 @@ from plyunit.services.physics._types import (
     BoxShape,
     CollisionFilter,
 )
-from plyunit.tilemap.map_data import ChunkRT, MapConfig, MapSettingsRT
-from plyunit.tilemap.mesher import (
+from plyunit.services.tilemap.schemas import ChunkRT, MapConfig, MapSettingsRT
+from plyunit.services.tilemap._mesher import (
     generate_merged_rectangles,
     generate_merged_rectangles_grouped,
 )
-from plyunit.tilemap.physics_baker import (
+from plyunit.services.tilemap._physics_baker import (
     bake_all_chunks_runtime,
     bake_chunk_from_arrays,
     build_gid_physics_map_runtime,
 )
-from plyunit.tilemap.physics_bridge import TileMapPhysicsBridge
-from plyunit.tilemap.tilemap import TileMapNode
+from plyunit.services.tilemap._physics_bridge import TileMapPhysicsBridge
+from plyunit.services.tilemap._node import TileMapNode
 
 
 class TestMesher:
@@ -139,7 +139,7 @@ class TestBaker:
 
 
 def _tset(gid, physics):
-    from plyunit.tilemap.map_data import TilesetRuntime
+    from plyunit.services.tilemap.schemas import TilesetRuntime
 
     return TilesetRuntime(gid=gid, physics=physics)
 

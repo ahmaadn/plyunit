@@ -19,6 +19,7 @@ from . import (
     shaders as shaders,
     spatial_index as spatial_index,
     text as text,
+    tilemap as tilemap,
     timers as timers,
     tween as tween,
     window as window,

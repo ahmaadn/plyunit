@@ -18,7 +18,7 @@ from plyunit.core.types import ColorType, PosType, RectType, Vec2Type
 from plyunit.core.units import ServiceUnit
 from plyunit.handler import Image, Texture2D
 from plyunit.rendering.enum import Layer
-from plyunit.services.assets.atlas import pack_shelf
+from plyunit.services.assets._atlas import pack_shelf
 from plyunit.services.assets.schemas import TextureProperty, _coerce_enum_int
 from plyunit.utils import (
     ffi,
@@ -31,7 +31,7 @@ from plyunit.utils import (
 )
 
 if TYPE_CHECKING:
-    from plyunit.services.assets.atlas import AtlasPage, AtlasPlacement
+    from plyunit.services.assets._atlas import AtlasPage, AtlasPlacement
     from plyunit.services.assets.schemas import ImageConfig, SpriteSheetConfig
     from plyunit.services.particles.service import ParticlePool
 

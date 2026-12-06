@@ -6,7 +6,6 @@ raylib integration (input bridge + OpenGL pipeline renderer).
 
 from __future__ import annotations
 
-from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
 
 import raylib as rl
@@ -23,9 +22,7 @@ if TYPE_CHECKING:
 
 __all__ = ("ImGui",)
 
-type DrawCallback = Callable[[], None]
-"""Type of argument-less callables that draw one ImGui panel."""
-
+from ._types import DrawCallback
 
 _FALLBACK_DELTA_TIME = 0.001
 _SETUP_DELTA_TIME = 1.0 / 60.0

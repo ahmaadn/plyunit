@@ -40,7 +40,7 @@ if TYPE_CHECKING:
     from plyunit.rendering.canvas import Canvas2D
     from plyunit.rendering.ubr import FrameArray, UnifiedBufferBatch
     from plyunit.services.camera2d import Camera2D
-    from plyunit.services.text.shape import ShapedText
+    from plyunit.services.text._models import ShapedText
 
 __all__ = ("CustomItem", "RenderItem", "Renderer", "TextItem")
 

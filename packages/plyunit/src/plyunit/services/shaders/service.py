@@ -11,7 +11,7 @@ from raylib.enums import ShaderUniformDataType
 from plyunit.core.types import UniformValue
 from plyunit.core.units.service_unit import ServiceUnit
 from plyunit.handler import Shader
-from plyunit.services.shaders.uniform import (
+from plyunit.services.shaders._uniform import (
     coerce_uniform_type,
     uniform_components,
     uniform_storage_type,

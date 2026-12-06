@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import json
 
-from plyunit.tilemap.map_data import ChunkRT
-from plyunit.tilemap.tilemap import TileMapNode
+from plyunit.services.tilemap.schemas import ChunkRT
+from plyunit.services.tilemap._node import TileMapNode
 
 MAP_DICT = {
     "settings": {"tile_size": [16, 16], "chunk_size": 2},

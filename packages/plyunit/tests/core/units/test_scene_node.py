@@ -585,7 +585,7 @@ def test_ysort_held_key_motion_stays_continuous_across_fixed_steps(
 ):
     from examples.example_ysort import Character
     from plyunit.services.input import Input
-    from plyunit.services.input import input as input_module
+    from plyunit.services.input import service as input_module
     from plyunit.services.window import Window
 
     keys = {

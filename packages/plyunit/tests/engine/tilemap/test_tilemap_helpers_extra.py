@@ -7,8 +7,8 @@ import zlib
 
 import pytest
 
-from plyunit.tilemap.autotile import AutotileProcessor
-from plyunit.tilemap.encoding import (
+from plyunit.services.tilemap._autotile import AutotileProcessor
+from plyunit.services.tilemap._utils import (
     decode_array,
     decode_base64_zlib,
     decode_csv,
@@ -20,7 +20,7 @@ from plyunit.tilemap.encoding import (
     register_decoder,
     register_encoder,
 )
-from plyunit.tilemap.physics_baker import bake_all_chunks, bake_chunk_physics, build_gid_physics_map
+from plyunit.services.tilemap._physics_baker import bake_all_chunks, bake_chunk_physics, build_gid_physics_map
 
 
 def test_encoding_round_trips_and_registry() -> None:

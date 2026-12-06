@@ -519,7 +519,8 @@ def test_tilemap_collider_with_tilemap_node_like_and_inelastic_stop() -> None:
 
 
 def test_tilemap_collider_with_real_tilemap_node_and_require_physics() -> None:
-    from plyunit.tilemap.tilemap import TileMapNode, parse_map_config
+    from plyunit.services.tilemap._node import TileMapNode
+    from plyunit.services.tilemap.schemas import parse_map_config
 
     tilemap = TileMapNode("Arena")
     tilemap.tile_size = 32
@@ -585,7 +586,8 @@ def test_tilemap_collider_with_real_tilemap_node_and_require_physics() -> None:
 
 
 def test_tilemap_collider_with_real_tilemap_node_and_require_physics() -> None:
-    from plyunit.tilemap.tilemap import TileMapNode, parse_map_config
+    from plyunit.services.tilemap._node import TileMapNode
+    from plyunit.services.tilemap.schemas import parse_map_config
 
     tilemap = TileMapNode("Arena")
     tilemap.tile_size = 32

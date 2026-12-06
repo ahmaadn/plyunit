@@ -12,7 +12,7 @@ import plyunit.services.shaders.service as shader_mod
 from plyunit.core.units.unit_registry import UnitRegistry
 from plyunit.handler import Shader
 from plyunit.services.shaders import Shaders
-from plyunit.services.shaders.uniform import uniform_components
+from plyunit.services.shaders._uniform import uniform_components
 
 
 @pytest.fixture()

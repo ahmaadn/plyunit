@@ -19,7 +19,7 @@ from __future__ import annotations
 import math
 
 import plyunit as pu
-from plyunit.tilemap.tilemap import parse_map_config
+from plyunit.services.tilemap.schemas import parse_map_config
 
 
 @pu.register_particle("sparkle_sheet")

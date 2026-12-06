@@ -14,8 +14,8 @@ from engine.tilemap._fakes import (
 
 from raylib.enums import TextureFilter
 
-from plyunit.tilemap.map_data import ChunkRT, MapConfig, MapSettingsRT, TilesetRuntime
-from plyunit.tilemap.tilemap import TileMapNode
+from plyunit.services.tilemap.schemas import ChunkRT, MapConfig, MapSettingsRT, TilesetRuntime
+from plyunit.services.tilemap._node import TileMapNode
 
 
 @pytest.fixture(autouse=True)

@@ -21,22 +21,17 @@ from plyunit._constants import (
 from plyunit.core.types import ColorType
 from plyunit.core.units.service_unit import ServiceUnit
 from plyunit.handler import Font, Image
-from plyunit.services.text.shape import (
-    ShapeCache,
-    ShapedText,
-    ShapeKey,
-    TemplateConfig,
-    TemplateText,
-    build_default_templates,
-    resolve_spacing,
-    validate_font_size,
-)
 from plyunit.utils.io import read_json
 from plyunit.utils.text import bstr
 
+from ._cache import ShapeCache
+from ._models import ShapedText, TemplateText
+from ._types import ShapeKey
+from ._utils import resolve_spacing, validate_font_size
+from .schemas import TemplateConfig, build_default_templates
+
 if TYPE_CHECKING:
     from plyunit.core.app import App
-    from plyunit.rendering.renderer import Renderer
 
 
 __all__ = ("Text", "shape_glyphs")

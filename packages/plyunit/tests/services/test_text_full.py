@@ -13,7 +13,9 @@ from plyunit.core.units.service_unit import ServiceUnit
 from plyunit.core.units.unit_registry import UnitRegistry
 from plyunit.handler import Font
 from plyunit.services.text.service import Text
-from plyunit.services.text.shape import ShapeCache, TemplateText, build_default_templates
+from plyunit.services.text._cache import ShapeCache
+from plyunit.services.text._models import TemplateText
+from plyunit.services.text.schemas import build_default_templates
 
 
 def _fake_font(*, tex_id: int = 7, base_size: int = 16, advance: int = 8):

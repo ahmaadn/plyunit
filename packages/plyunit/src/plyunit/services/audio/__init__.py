@@ -1,4 +1,5 @@
-"""Audio schemas, playback identifiers, 2D spatial math, and Audio service."""
+"""Audio schemas, components, playback identifiers, 2D spatial math,
+and Audio service."""
 
 from __future__ import annotations
 
@@ -7,12 +8,17 @@ from typing import TYPE_CHECKING
 from plyunit._lazy import create_lazy_loader
 
 if TYPE_CHECKING:
-    from ._types import SoundBankConfig, SoundBankEntry, VoiceId
+    from ._spatial import compute_spatial
+    from ._types import VoiceId
+    from .components.audio_source import AudioSource
+    from .exceptions import AudioError
+    from .schemas import SoundBankConfig, SoundBankEntry
     from .service import Audio
-    from .spatial import compute_spatial
 
 __all__ = (
     "Audio",
+    "AudioError",
+    "AudioSource",
     "SoundBankConfig",
     "SoundBankEntry",
     "VoiceId",
@@ -24,10 +30,12 @@ __getattr__, __dir__ = create_lazy_loader(
     package_name=__name__,
     lazy_modules={
         "Audio": "plyunit.services.audio.service",
-        "SoundBankConfig": "plyunit.services.audio._types",
-        "SoundBankEntry": "plyunit.services.audio._types",
+        "AudioError": "plyunit.services.audio.exceptions",
+        "AudioSource": "plyunit.services.audio.components.audio_source",
+        "SoundBankConfig": "plyunit.services.audio.schemas",
+        "SoundBankEntry": "plyunit.services.audio.schemas",
         "VoiceId": "plyunit.services.audio._types",
-        "compute_spatial": "plyunit.services.audio._types",
+        "compute_spatial": "plyunit.services.audio._spatial",
     },
     global_dict=globals(),
     all_exports=__all__,

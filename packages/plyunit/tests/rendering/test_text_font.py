@@ -13,7 +13,7 @@ import plyunit.services.text.service as text_mod
 from plyunit.core.units.unit_registry import UnitRegistry
 from plyunit.handler import Font, Texture2D
 from plyunit.services.text.service import Text, shape_glyphs
-from plyunit.services.text.shape import ShapedText, TemplateText
+from plyunit.services.text._models import ShapedText, TemplateText
 
 
 def _make_fake_font(*, base_size: int = 16, tex_id: int = 99) -> SimpleNamespace:

@@ -17,21 +17,20 @@ from plyunit.handler import Texture2D
 from plyunit.rendering.canvas import Canvas2D
 from plyunit.rendering.frame_buffer import FrameBuffer, is_depth_sorted_layer
 from plyunit.rendering.renderer import Layer, Renderer
-from plyunit.services.particles.service import (
-    PARTICLE_EFFECTS,
-    PARTICLE_VIEW_CLASSES,
+from plyunit.services.particles import (
     ParticlePool,
     ParticleView,
     TileMapCollider,
     register_particle,
 )
-from plyunit.tilemap.map_data import (
+from plyunit.services.particles._registry import PARTICLE_EFFECTS, PARTICLE_VIEW_CLASSES
+from plyunit.services.tilemap.schemas import (
     ChunkRT,
     MapConfig,
     MapSettingsRT,
     TilesetRuntime,
 )
-from plyunit.tilemap.tilemap import TileMapNode
+from plyunit.services.tilemap._node import TileMapNode
 
 
 @pytest.fixture(autouse=True)

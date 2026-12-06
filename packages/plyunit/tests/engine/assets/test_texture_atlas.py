@@ -12,7 +12,7 @@ import pytest
 from asset_fakes import FakeGPU, FakeImages
 from plyunit.services.animations import AnimationClip, AnimationFrame, Animations
 from plyunit.services.assets import Assets
-from plyunit.services.assets.atlas import pack_shelf
+from plyunit.services.assets._atlas import pack_shelf
 
 
 def inject_region(manager: Assets, parent: str, name: str, rect) -> None:

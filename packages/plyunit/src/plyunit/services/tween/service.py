@@ -13,7 +13,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, Literal
 
 from plyunit.core.units.service_unit import ServiceUnit
-from plyunit.services.tween.tween import (
+from plyunit.services.tween._tween import (
     ParallelTween,
     SequenceTween,
     TransformTween,
