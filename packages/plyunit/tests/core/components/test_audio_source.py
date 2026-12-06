@@ -7,7 +7,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from plyunit.core.components.builtin.audio_source import AudioSource
+from plyunit.core.components.builtin import AudioSource
 from plyunit.core.units.node_unit import NodeUnit
 from plyunit.core.units.unit_registry import NoResultFound, UnitRegistry
 from plyunit.services.audio import Audio, VoiceId

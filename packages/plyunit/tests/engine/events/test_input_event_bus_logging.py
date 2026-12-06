@@ -10,8 +10,8 @@ import pytest
 
 import plyunit as pu
 import plyunit.services.input as input_module
-import plyunit.services.input.input as keyboard_module
-import plyunit.services.input.mouse as mouse_module
+import plyunit.services.input.service as keyboard_module
+import plyunit.services.input._mouse as mouse_module
 from plyunit.core.logging import configure_logging
 from plyunit.events.event_bus import EventBus
 

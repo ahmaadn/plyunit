@@ -5,10 +5,10 @@ from types import SimpleNamespace
 import pytest
 
 import plyunit as pu
-import plyunit.services.input.gamepad as gamepad_mod
-import plyunit.services.input.input as input_mod
-from plyunit.services.input.gamepad import Gamepad, _apply_deadzone
-from plyunit.services.input.input import Input
+import plyunit.services.input._gamepad as gamepad_mod
+import plyunit.services.input.service as input_mod
+from plyunit.services.input._gamepad import Gamepad, _apply_deadzone
+from plyunit.services.input.service import Input
 
 unit_module = __import__("plyunit.core.units.unit", fromlist=["units"])
 
@@ -156,8 +156,8 @@ def test_input_virtual_axis_from_keys(
 
 
 def test_touch_edges(monkeypatch: pytest.MonkeyPatch) -> None:
-    import plyunit.services.input.touch as touch_mod
-    from plyunit.services.input.touch import Touch
+    import plyunit.services.input._touch as touch_mod
+    from plyunit.services.input._touch import Touch
 
     state = {"count": 0, "x": 0.0, "y": 0.0}
 

@@ -13,7 +13,8 @@ from engine.tilemap._fakes import (
     make_texture,
 )
 
-from plyunit.tilemap.tilemap import TileMapNode, parse_map_config
+from plyunit.services.tilemap._node import TileMapNode
+from plyunit.services.tilemap.schemas import parse_map_config
 
 
 @pytest.fixture

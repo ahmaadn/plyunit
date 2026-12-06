@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import contextlib
 import logging
-import math
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, cast
@@ -13,8 +12,8 @@ import raylib as rl
 
 from plyunit.core.schema_config import AudioConfig
 from plyunit.core.units.service_unit import ServiceUnit
+from plyunit.services.audio._spatial import compute_spatial
 from plyunit.services.audio._types import VoiceId
-from plyunit.services.audio.spatial import compute_spatial
 from plyunit.utils.io import read_json
 from plyunit.utils.math import clamp, finite_float
 from plyunit.utils.text import bstr

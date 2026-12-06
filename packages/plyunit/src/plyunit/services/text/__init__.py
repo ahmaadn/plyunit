@@ -1,18 +1,19 @@
+"""Text shaping, templates, and Text service."""
+
+from __future__ import annotations
+
 from typing import TYPE_CHECKING
 
 from plyunit._lazy import create_lazy_loader
 
-from .shape import (
-    ShapeCache,
-    ShapedText,
-    ShapeKey,
-    TemplateConfig,
-    TemplateText,
-)
-
 if TYPE_CHECKING:
     from plyunit.handler import Font
 
+    from ._cache import ShapeCache
+    from ._models import ShapedText, TemplateText
+    from ._types import ShapeKey
+    from .exceptions import TextError
+    from .schemas import TemplateConfig
     from .service import Text
 
 __all__ = (
@@ -23,6 +24,7 @@ __all__ = (
     "TemplateConfig",
     "TemplateText",
     "Text",
+    "TextError",
 )
 
 
@@ -31,6 +33,12 @@ __getattr__, __dir__ = create_lazy_loader(
     lazy_modules={
         "Font": "plyunit.handler",
         "Text": "plyunit.services.text.service",
+        "TextError": "plyunit.services.text.exceptions",
+        "ShapeCache": "plyunit.services.text._cache",
+        "ShapeKey": "plyunit.services.text._types",
+        "ShapedText": "plyunit.services.text._models",
+        "TemplateText": "plyunit.services.text._models",
+        "TemplateConfig": "plyunit.services.text.schemas",
     },
     global_dict=globals(),
     all_exports=__all__,

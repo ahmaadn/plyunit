@@ -4,8 +4,9 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from plyunit.tilemap.map_data import ChunkRT
-from plyunit.tilemap.tilemap import TileMapNode, parse_map_config
+from plyunit.services.tilemap.schemas import ChunkRT
+from plyunit.services.tilemap._node import TileMapNode
+from plyunit.services.tilemap.schemas import parse_map_config
 
 
 def _grid_map(n=3):

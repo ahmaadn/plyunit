@@ -168,7 +168,7 @@ All paths below are relative to `packages/plyunit/`.
 | Physics types & lazy service facade | `src/plyunit/services/physics/` |
 | Physics ports (backend-neutral contracts) | `src/plyunit/backends/ports/` |
 | Switchable physics backend (`pymunk`) | `src/plyunit/backends/physics/pymunk/` |
-| Tilemap | `src/plyunit/tilemap/` |
+| Tilemap | `src/plyunit/services/tilemap/` |
 | Composition root | `src/plyunit/_bootstrap.py` |
 
 ## Audit conclusion

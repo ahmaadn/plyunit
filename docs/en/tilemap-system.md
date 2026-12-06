@@ -4,7 +4,7 @@
 culls by chunk, renders baked chunks or individual tiles, and can spawn static
 collision through the optional `Physics` service.
 
-**Current code:** `src/plyunit/tilemap/`
+**Current code:** `src/plyunit/services/tilemap/`
 
 Copyable map, GID tileset, physics-shape, and baked-collision JSON examples:
 [configuration-schemas.md](configuration-schemas.md#tilemap-and-tileset-configuration).

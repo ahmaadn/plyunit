@@ -5,8 +5,8 @@ from types import SimpleNamespace
 
 import pytest
 
-import plyunit.services.input.input as key_mod
-import plyunit.services.input.mouse as mouse_mod
+import plyunit.services.input.service as key_mod
+import plyunit.services.input._mouse as mouse_mod
 
 
 def test_mouse_properties_and_buttons(monkeypatch: pytest.MonkeyPatch):

@@ -137,7 +137,7 @@ def test_shared_exports_resolve_cleanly() -> None:
         particle_effect,
         register_particle,
     )
-    from plyunit.services.particles.service import SpriteSheetAnimation
+    from plyunit.services.particles._models import SpriteSheetAnimation
     from plyunit.services.spatial_index import SpatialIndex
 
     assert plyunit.Animations is Animations
@@ -293,10 +293,10 @@ import plyunit.core.components.builtin
 import plyunit.rendering
 import plyunit.services.input
 import plyunit.services.assets.schemas
-import plyunit.services.audio.spatial
+import plyunit.services.audio._spatial
 import plyunit.services.text
 import plyunit.services.shaders
-import plyunit.tilemap
+import plyunit.services.tilemap
 assert not any(name.startswith('plyunit.backends.physics.pymunk') for name in sys.modules)
 """
     result = subprocess.run(

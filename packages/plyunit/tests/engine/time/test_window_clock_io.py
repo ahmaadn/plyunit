@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import plyunit.services.window as window_module
+import plyunit.services.window.service as window_module
 from plyunit.services.window import Window
 from plyunit.utils.io import read_json, write_json
 

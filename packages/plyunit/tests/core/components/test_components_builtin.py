@@ -7,8 +7,8 @@ import pytest
 
 import plyunit as pu
 from plyunit.services.animations import AnimationClip, AnimationFrame, Animations
-from plyunit.core.components.builtin.animator import AnimationController
-from plyunit.core.components.builtin.sprite import SpriteRenderer
+from plyunit.core.components.builtin import AnimationController
+from plyunit.core.components.builtin import SpriteRenderer
 
 unit_module = importlib.import_module("plyunit.core.units.unit")
 

@@ -173,7 +173,7 @@ Semua path di bawah ini relatif terhadap `packages/plyunit/`.
 | Tipe & facade service physics lazy | `src/plyunit/services/physics/` |
 | Physics ports (kontrak netral-backend) | `src/plyunit/backends/ports/` |
 | Backend physics switchable (`pymunk`) | `src/plyunit/backends/physics/pymunk/` |
-| Tilemap | `src/plyunit/tilemap/` |
+| Tilemap | `src/plyunit/services/tilemap/` |
 | Composition root | `src/plyunit/_bootstrap.py` |
 
 ## Kesimpulan audit

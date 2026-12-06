@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from plyunit.tilemap.tile_geometry import (
+from plyunit.services.tilemap._utils import (
     TILE_ANCHOR,
     source_size,
     tile_dest_rect,

@@ -11,13 +11,7 @@ if TYPE_CHECKING:
     from plyunit import services
     from plyunit._bootstrap import create_app, init
     from plyunit.backends import ports as ports
-    from plyunit.core.app import (
-        App as App,
-        AppConfig as AppConfig,
-        AudioConfig as AudioConfig,
-        ImGuiConfig as ImGuiConfig,
-        PhysicsConfig as PhysicsConfig,
-    )
+    from plyunit.core.app import App as App, AppConfig as AppConfig
     from plyunit.core.components import (
         Component as Component,
         ComponentNotFoundError as ComponentNotFoundError,
@@ -108,6 +102,10 @@ if TYPE_CHECKING:
         TemplateText as TemplateText,
         Text as Text,
     )
+    from plyunit.services.tilemap import (
+        AutotileProcessor as AutotileProcessor,
+        TileMapNode as TileMapNode,
+    )
     from plyunit.services.timers import (
         CoroutineHandle as CoroutineHandle,
         Timer as Timer,
@@ -116,10 +114,6 @@ if TYPE_CHECKING:
     )
     from plyunit.services.tween import Tween as Tween, TweenAnimation as TweenAnimation
     from plyunit.services.window import Window as Window
-    from plyunit.tilemap import (
-        AutotileProcessor as AutotileProcessor,
-        TileMapNode as TileMapNode,
-    )
 
 
 __all__ = (
@@ -292,7 +286,7 @@ __getattr__, __dir__ = create_lazy_loader(
         # Particle Service
         "ParticlePool": "plyunit.services.particles",
         "ParticleView": "plyunit.services.particles",
-        "SpriteSheetAnimation": "plyunit.services.particles.service",
+        "SpriteSheetAnimation": "plyunit.services.particles._models",
         "TileMapCollider": "plyunit.services.particles",
         "particle_effect": "plyunit.services.particles",
         "register_particle": "plyunit.services.particles",
@@ -328,8 +322,8 @@ __getattr__, __dir__ = create_lazy_loader(
         "TweenAnimation": "plyunit.services.tween",
         "Window": "plyunit.services.window",
         # Tilemap
-        "AutotileProcessor": "plyunit.tilemap",
-        "TileMapNode": "plyunit.tilemap",
+        "AutotileProcessor": "plyunit.services.tilemap",
+        "TileMapNode": "plyunit.services.tilemap",
     },
     global_dict=globals(),
     all_exports=__all__,
