@@ -1021,7 +1021,7 @@ class Renderer(ServiceUnit):
                 name="world",
                 order=0,
                 min_layer=Layer.BACKGROUND,
-                max_layer=Layer.UI_WORLD,
+                max_layer=Layer.UI - 1,
                 screen_space=False,
             ),
         )
@@ -1290,6 +1290,9 @@ class Renderer(ServiceUnit):
                 render_pass.camera.end_frame()
             if render_pass.target is not None:
                 self.canvas.end_texture_mode()
+                window = self.one_or_none("@Window", scope="global")
+                if window is not None and getattr(window, "is_virtual_active", False):
+                    window.rebind_virtual_target()
 
     def _sprite_indices_for_pass(
         self, render_pass: RenderPass, names: set[str] | None

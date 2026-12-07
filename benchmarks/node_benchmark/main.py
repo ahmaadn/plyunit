@@ -375,14 +375,14 @@ class NodeBenchmarkScene(pu.SceneUnit):
                 name=f"bench-node-{self.nodes_created}",
                 local_position=position,
             )
-        node.layer = int(pu.Layer.ENTITIES)
+        node.layer = int(pu.Layer.WORLD)
         node.z_index = 0
         assert self.texture is not None, "benchmark texture was not initialized"
         scale = self.config.sprite_size / max(1.0, float(self.texture.width))
         node.add_component(
             SpriteRenderer(
                 texture=self.texture,
-                layer=int(pu.Layer.ENTITIES),
+                layer=int(pu.Layer.WORLD),
                 z_index=0,
                 scale=scale,
                 use_interpolation=True,

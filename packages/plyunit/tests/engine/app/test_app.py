@@ -91,10 +91,17 @@ def app_rl(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
         "window_should_close_seq": [True],
     }
 
-    def init_window(width: int, height: int, title: str) -> None:
+    def init_window(
+        width: int,
+        height: int,
+        title: str,
+        *,
+        graphics=None,
+        target_fps: int = 60,
+    ) -> None:
         entries = state["init_window"]
         assert isinstance(entries, list)
-        entries.append((width, height, title))
+        entries.append((width, height, title, graphics, target_fps))
 
     def set_target_fps(fps: int) -> None:
         entries = state["target_fps"]
@@ -208,18 +215,16 @@ def test_app_config_validate_error_paths(
 
 
 def test_app_config_from_dict_and_from_file(monkeypatch: pytest.MonkeyPatch) -> None:
-    config = app_module.AppConfig.from_dict(
-        {
-            "title": "Test",
-            "window_width": 1024,
-            "window_height": 720,
-            "target_fps": 0,
-            "fixed_update_hz": 120,
-            "max_frame_delta_time": 0.2,
-            "max_substeps_per_frame": 8,
-            "assets_path": "./data",
-        }
-    )
+    config = app_module.AppConfig.from_dict({
+        "title": "Test",
+        "window_width": 1024,
+        "window_height": 720,
+        "target_fps": 0,
+        "fixed_update_hz": 120,
+        "max_frame_delta_time": 0.2,
+        "max_substeps_per_frame": 8,
+        "assets_path": "./data",
+    })
 
     assert config.title == "Test"
     assert config.window_width == 1024
@@ -280,8 +285,10 @@ def test_app_init_accepts_object_string_and_default(
     target_fps_calls = app_rl["target_fps"]
     assert isinstance(init_window_calls, list)
     assert isinstance(target_fps_calls, list)
-    assert init_window_calls[0] == (800, 600, "Obj")
-    assert target_fps_calls[0] == 30
+    assert init_window_calls[0][0:3] == (800, 600, "Obj")
+    assert app.config is not None
+    assert init_window_calls[0][3] is app.config.graphics
+    assert init_window_calls[0][4] == 30
 
     from_file_calls: list[str] = []
 
@@ -577,3 +584,80 @@ def test_app_run_loop_handles_internal_exception_and_closes_window(
     assert calls == ["begin"]
     assert app.running is False
     assert app_rl["close_window"] == 1
+
+
+def test_app_config_graphics_validation_and_dict_coercion() -> None:
+    cfg = app_module.AppConfig.from_dict({
+        "title": "Graphics",
+        "graphics": {
+            "display_mode": "borderless",
+            "scale_mode": "integer",
+            "texture_filter": "point",
+            "virtual_size": [640, 360],
+            "min_window_size": [320, 180],
+            "letterbox_color": [10, 20, 30, 255],
+            "vsync": False,
+            "msaa_4x": True,
+            "high_dpi": True,
+            "always_run": True,
+            "transparent": True,
+            "resizable": False,
+            "detect_monitor": True,
+            "map_mouse": False,
+        },
+    })
+    assert cfg.window_width == 1280
+    assert cfg.window_height == 720
+    assert app_module.GraphicsConfig().min_window_size is None
+    assert app_module.GraphicsConfig().texture_filter is None
+    assert cfg.graphics.display_mode is pu.DisplayMode.BORDERLESS
+    assert cfg.graphics.scale_mode is pu.ScaleMode.INTEGER
+    assert cfg.graphics.texture_filter is not None
+    assert int(cfg.graphics.texture_filter) == 0  # TEXTURE_FILTER_POINT
+    assert cfg.graphics.virtual_size == (640, 360)
+    assert cfg.graphics.min_window_size == (320, 180)
+    assert cfg.graphics.letterbox_color == (10, 20, 30, 255)
+    assert cfg.graphics.vsync is False
+    assert cfg.graphics.msaa_4x is True
+
+    for bad in (
+        {"display_mode": "invalid"},
+        {"scale_mode": "invalid"},
+        {"texture_filter": "invalid"},
+        {"texture_filter": True},
+        {"virtual_size": [0, 360]},
+        {"virtual_size": [True, 360]},
+        {"min_window_size": [640]},
+        {"letterbox_color": [0, 0, 0]},
+        {"letterbox_color": [0, 0, 0, 300]},
+    ):
+        with pytest.raises(ValueError):
+            app_module.AppConfig.from_dict({"graphics": bad})
+
+
+def test_app_init_configures_camera_with_virtual_size_or_detected_monitor() -> None:
+    camera_setups: list[tuple[int, int]] = []
+
+    app = TrackingApp()
+    # pyrefly: ignore [bad-assignment]
+    app.window = SimpleNamespace(
+        init_window=lambda w, h, t, *, graphics=None, target_fps=60: None,
+        begin_drawing=lambda: None,
+        clear_background=lambda c: None,
+        end_drawing=lambda: None,
+        set_fixed_timestep_hz=lambda hz: None,
+        window_size=(1920, 1080),
+        max_frame_delta_time=0.25,
+    )
+    # pyrefly: ignore [bad-assignment]
+    app.camera = SimpleNamespace(setup=lambda w, h: camera_setups.append((w, h)))
+
+    app.init(
+        app_module.AppConfig(
+            graphics=app_module.GraphicsConfig(virtual_size=(640, 360))
+        )
+    )
+    app.init(
+        app_module.AppConfig(graphics=app_module.GraphicsConfig(detect_monitor=True))
+    )
+    assert camera_setups == [(640, 360), (1920, 1080)]

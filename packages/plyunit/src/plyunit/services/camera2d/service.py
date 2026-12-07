@@ -16,6 +16,7 @@ import raylib as rl
 
 from plyunit.core.types import PosType, SizeType
 from plyunit.core.units.service_unit import ServiceUnit
+from plyunit.services.window._types import ScaleMode
 from plyunit.utils import math
 from plyunit.utils.math import finite_float
 
@@ -335,11 +336,27 @@ class Camera2D(ServiceUnit):
         """
         if dt < 0.0 or not isfinite(dt):
             raise ValueError("camera dt must be finite and non-negative")
-        if rl.IsWindowResized() and self._camera is not None:
-            width, height = rl.GetScreenWidth(), rl.GetScreenHeight()
-            if width > 0 and height > 0:
-                self._window_size = (width, height)
-                self._recalc_zoom_and_viewport()
+        window = self.one_or_none("@Window", scope="global")
+        if self._camera is not None:
+            if window is not None and getattr(window, "has_virtual_canvas", False):
+                virt_w, virt_h = window.virtual_size
+                if virt_w > 0 and virt_h > 0:
+                    if window.scale_mode is ScaleMode.EXPAND:
+                        if self.size != (virt_w, virt_h) or self._window_size != (
+                            virt_w,
+                            virt_h,
+                        ):
+                            self.size = (virt_w, virt_h)
+                            self._window_size = (virt_w, virt_h)
+                            self._recalc_zoom_and_viewport()
+                    elif self._window_size != (virt_w, virt_h):
+                        self._window_size = (virt_w, virt_h)
+                        self._recalc_zoom_and_viewport()
+            elif rl.IsWindowResized():
+                width, height = rl.GetScreenWidth(), rl.GetScreenHeight()
+                if width > 0 and height > 0:
+                    self._window_size = (width, height)
+                    self._recalc_zoom_and_viewport()
 
         if self._camera is None:
             return

@@ -73,17 +73,33 @@ Complete example:
     "spatial_min_distance": 50.0,
     "spatial_max_distance": 800.0,
     "spatial_rolloff": 1.0
+  },
+  "graphics": {
+    "display_mode": "windowed",
+    "scale_mode": "letterbox",
+    "virtual_size": [640, 360],
+    "min_window_size": null,
+    "detect_monitor": false,
+    "vsync": true,
+    "msaa_4x": false,
+    "high_dpi": false,
+    "always_run": false,
+    "transparent": false,
+    "resizable": true,
+    "texture_filter": "auto",
+    "letterbox_color": [0, 0, 0, 255],
+    "map_mouse": true
   }
 }
 ```
 
-Minimal example:
+Minimal example (defaults to `1280x720` with `graphics.vsync: true`):
 
 ```json
 {
   "title": "My Game",
-  "window_width": 800,
-  "window_height": 600
+  "window_width": 1280,
+  "window_height": 720
 }
 ```
 
@@ -91,7 +107,11 @@ Important validation rules:
 
 - Window dimensions, `max_sprites`, `fixed_update_hz`, `max_frame_delta_time`, and
   `max_substeps_per_frame` must be greater than zero.
-- `target_fps` may be zero for an uncapped frame rate.
+- `target_fps` may be zero for an uncapped frame rate (ignored when `graphics.vsync` is `true`).
+- `graphics.display_mode` accepts `"windowed"`, `"borderless"`, or `"fullscreen"`.
+- `graphics.scale_mode` accepts `"letterbox"`, `"integer"`, `"stretch"`, or `"expand"`.
+- `graphics.texture_filter` accepts `null` / `"auto"`, `"point"`, `"bilinear"`, or a raylib `TextureFilter` value.
+- `graphics.virtual_size` and `graphics.min_window_size` must be `null` or two positive integers; `graphics.letterbox_color` must be four integers in `0..255`.
 - Audio volumes must be between `0.0` and `1.0`.
 - `spatial_max_distance` must exceed `spatial_min_distance`.
 - Unknown root or nested fields are rejected.

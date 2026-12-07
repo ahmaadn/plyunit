@@ -85,7 +85,7 @@ self.renderer.render_sprite(
     texture=self.assets["disc"],
     pos=(100.0, 100.0),
     tint=(80, 200, 120, 255),
-    layer=pu.Layer.ENTITIES,
+    layer=pu.Layer.WORLD,
 )
 ```
 

@@ -354,7 +354,7 @@ class ShapesBenchmarkScene(pu.SceneUnit):
             scales=self._render_scales,
             tints=self.rgba,
             z=0,
-            layer=Layer.ENTITIES,
+            layer=Layer.WORLD,
         )
 
     def _submit_individual(self, renderer) -> None:
@@ -371,7 +371,7 @@ class ShapesBenchmarkScene(pu.SceneUnit):
                 scale=float(self._render_scales[i]),
                 tint=self.rgba[i],
                 z=0,
-                layer=Layer.ENTITIES,
+                layer=Layer.WORLD,
             )
 
     def _add_entities(self, count: int) -> int:

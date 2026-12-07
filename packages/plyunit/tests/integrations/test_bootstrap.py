@@ -144,7 +144,7 @@ def test_optional_gpu_services_attach_after_window_and_batch_init(
     """ImGui attaches immediately, so the graphics context must already exist."""
     events: list[str] = []
     window = bindings["Window"].return_value
-    window.init_window.side_effect = lambda *args: events.append("window")
+    window.init_window.side_effect = lambda *args, **kwargs: events.append("window")
     bindings["UnifiedBufferBatch"].return_value.init = lambda *args: events.append(
         "batch"
     )

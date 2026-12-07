@@ -13,7 +13,7 @@ Urutan gambar dan culling menentukan kebenaran visual **dan** seberapa panjang t
 ```python
 from plyunit.rendering import Layer
 
-SpriteRenderer(texture=tex, layer=int(Layer.ENTITIES), z_index=0)
+SpriteRenderer(texture=tex, layer=int(Layer.WORLD), z_index=0)
 renderer.render_batch(..., layer=int(Layer.EFFECTS), z=0)
 ```
 

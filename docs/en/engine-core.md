@@ -179,7 +179,7 @@ node.set_visible(True)
 node.set_scissor(world_rect)  # world AABB
 node.set_blend_mode(pu.BlendMode.ADDITIVE)
 node.set_shader(shader)
-node.layer = int(pu.Layer.ENTITIES)
+node.layer = int(pu.Layer.WORLD)
 node.z_index = 0
 node.y_sort_enabled = False
 ```
@@ -237,7 +237,7 @@ Detach happens at app shutdown (reverse order).
 See [audio.md](audio.md) for SFX, music streams, spatial audio, JSON banks, and
 `AudioSource`.
 
-## 8. Window Clock
+## 8. Window, Display Modes, Scaling, and Clock
 
 ```python
 window = app.one("@Window")
@@ -245,6 +245,23 @@ window = app.one("@Window")
 # dt, unscaled_dt, fixed_delta_time, alpha, accumulator, time_scale
 ```
 
+- **Display modes (`DisplayMode`)**: `WINDOWED`, `BORDERLESS`, `FULLSCREEN` via `window.set_display_mode(...)`, `window.toggle_borderless()`, `window.toggle_fullscreen()`.
+- **Window sizes & monitor detection**: `window.set_window_size(w, h)`, `window.get_monitor_size()`, and `window.center_window()` (supply user-defined presets or resolution filtering in game code).
+- **Scale modes (`ScaleMode`)**: `LETTERBOX`, `INTEGER`, `STRETCH`, `EXPAND` via `window.set_scale_mode(...)` and `window.set_virtual_size(w, h)`:
+
+```python
+with self.window.virtual_frame():
+    self.window.clear_background((24, 32, 48, 255))
+    self.scene_manager.render(self.renderer)
+    self.renderer.flush_all(camera=self.camera)
+
+self.window.begin_drawing()
+self.window.present_virtual()
+self.window.end_drawing()
+```
+
+- **VSync & graphics controls**: `window.set_vsync(enabled)` / `window.toggle_vsync()` (automatically disables FPS cap when VSync is on to avoid judder), `window.set_always_run(...)`, `window.set_resizable(...)`, `window.set_texture_filter(...)`, `window.set_letterbox_color(...)`.
+- **Deferred screenshot**: `window.screenshot(path)` schedules a PNG capture executed right before `EndDrawing()`.
 - **Fixed step**: gameplay + physics
 - **alpha**: render interpolation (`world_transform_lerp`)
 - Spiral of death: leftover accumulator is discarded after `max_substeps_per_frame`

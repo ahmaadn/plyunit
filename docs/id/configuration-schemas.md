@@ -70,28 +70,48 @@ Contoh komplit:
     "spatial_min_distance": 50.0,
     "spatial_max_distance": 800.0,
     "spatial_rolloff": 1.0
+  },
+  "graphics": {
+    "display_mode": "windowed",
+    "scale_mode": "letterbox",
+    "virtual_size": [640, 360],
+    "min_window_size": null,
+    "detect_monitor": false,
+    "vsync": true,
+    "msaa_4x": false,
+    "high_dpi": false,
+    "always_run": false,
+    "transparent": false,
+    "resizable": true,
+    "texture_filter": "auto",
+    "letterbox_color": [0, 0, 0, 255],
+    "map_mouse": true
   }
 }
 ```
 
-Contoh minimal:
+Contoh minimal (default `1280x720` dengan `graphics.vsync: true`):
 
 ```json
 {
   "title": "My Game",
-  "window_width": 800,
-  "window_height": 600
+  "window_width": 1280,
+  "window_height": 720
 }
 ```
 
 Aturan validasi penting:
 
-- Window dimensions, `max_sprites`, `fixed_update_hz`, `max_frame_delta_time`, and
-  `max_substeps_per_frame` must be greater than zero.
-- `target_fps` boleh bernilai nol untuk *frame rate* tanpa batas.
+- Dimensi window, `max_sprites`, `fixed_update_hz`, `max_frame_delta_time`, dan
+  `max_substeps_per_frame` harus lebih besar dari nol.
+- `target_fps` boleh bernilai nol untuk *frame rate* tanpa batas (diabaikan saat `graphics.vsync` bernilai `true`).
+- `graphics.display_mode` menerima `"windowed"`, `"borderless"`, atau `"fullscreen"`.
+- `graphics.scale_mode` menerima `"letterbox"`, `"integer"`, `"stretch"`, atau `"expand"`.
+- `graphics.texture_filter` menerima `null` / `"auto"`, `"point"`, `"bilinear"`, atau nilai `TextureFilter` raylib.
+- `graphics.virtual_size` dan `graphics.min_window_size` harus `null` atau dua bilangan bulat positif; `graphics.letterbox_color` harus empat bilangan bulat dalam rentang `0..255`.
 - Volume audio harus berada di antara `0,0` dan `1,0`.
 - `spatial_max_distance` harus lebih besar daripada `spatial_min_distance`.
-- Unknown root or nested fields are rejected.
+- Kunci yang tidak dikenal di root atau nested ditolak.
 
 `animation_path: null` uses `assets_path` for the `Animations` service.
 `AppConfig` has no `background_color` field; choose the clear color in

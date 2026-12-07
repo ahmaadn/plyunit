@@ -69,7 +69,7 @@ layer, and depth across all positions:
 renderer.render_batch(
     texture=texture,
     positions=positions,
-    layer=pu.Layer.ENTITIES,
+    layer=pu.Layer.WORLD,
     z=0,
     source=None,
     origin=(0.0, 0.0),
@@ -114,7 +114,7 @@ assets.store_textures({"red_rect": rects[0], "green_rect": rects[1]})
 renderer.render_sprites(
     textures=[assets["red_rect"], assets["green_rect"]],
     positions=[(10.0, 10.0), (60.0, 40.0)],
-    layer=pu.Layer.ENTITIES,
+    layer=pu.Layer.WORLD,
     z=0,
 )
 ```

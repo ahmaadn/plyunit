@@ -176,7 +176,7 @@ node.set_visible(True)
 node.set_scissor(world_rect)  # world AABB
 node.set_blend_mode(pu.BlendMode.ADDITIVE)
 node.set_shader(shader)
-node.layer = int(pu.Layer.ENTITIES)
+node.layer = int(pu.Layer.WORLD)
 node.z_index = 0
 node.y_sort_enabled = False
 ```
@@ -232,14 +232,31 @@ audio.play_sound("jump")
 `on_attach` dipanggil saat service selesai dibuat ketika App aktif. Detach saat app shutdown (reverse order).
 Lihat [audio.md](audio.md) untuk SFX, music stream, spatial, bank JSON, dan `AudioSource`.
 
-## 8. Window Clock
+## 8. Window, Mode Tampilan, Skala, dan Clock
 
 ```python
 window = app.one("@Window")
-# Clock fields used by engine:
+# Field clock yang dipakai engine:
 # dt, unscaled_dt, fixed_delta_time, alpha, accumulator, time_scale
 ```
 
+- **Mode tampilan (`DisplayMode`)**: `WINDOWED`, `BORDERLESS`, `FULLSCREEN` lewat `window.set_display_mode(...)`, `window.toggle_borderless()`, `window.toggle_fullscreen()`.
+- **Ukuran window & deteksi monitor**: `window.set_window_size(w, h)`, `window.get_monitor_size()`, dan `window.center_window()` (preset atau filter resolusi didefinisikan di sisi user).
+- **Mode skala (`ScaleMode`)**: `LETTERBOX`, `INTEGER`, `STRETCH`, `EXPAND` lewat `window.set_scale_mode(...)` dan `window.set_virtual_size(w, h)`:
+
+```python
+with self.window.virtual_frame():
+    self.window.clear_background((24, 32, 48, 255))
+    self.scene_manager.render(self.renderer)
+    self.renderer.flush_all(camera=self.camera)
+
+self.window.begin_drawing()
+self.window.present_virtual()
+self.window.end_drawing()
+```
+
+- **VSync & kontrol grafik**: `window.set_vsync(enabled)` / `window.toggle_vsync()` (otomatis menonaktifkan FPS cap saat VSync aktif untuk mencegah judder), `window.set_always_run(...)`, `window.set_resizable(...)`, `window.set_texture_filter(...)`, `window.set_letterbox_color(...)`.
+- **Screenshot tertunda**: `window.screenshot(path)` menjadwalkan pengambilan PNG tepat sebelum `EndDrawing()`.
 - **Fixed step**: gameplay + physics
 - **alpha**: interpolasi render (`world_transform_lerp`)
 - Spiral-of-death: sisa accumulator dibuang setelah `max_substeps_per_frame`

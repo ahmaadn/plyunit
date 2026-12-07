@@ -12,12 +12,16 @@ from plyunit.handler import Font, Texture2D
 
 unit_module = importlib.import_module("plyunit.core.units.unit")
 
+
 class _FakeUbr:
     capacity = 256
+
     def init(self, n: int) -> None:
         self.capacity = n
+
     def shutdown(self) -> None:
         pass
+
     def submit_frame(self, **kwargs) -> None:
         pass
 
@@ -180,7 +184,13 @@ def test_canvas_primitives_and_color_helpers(
         font_size=20,
         color=(1, 1, 1, 255),
         # pyrefly: ignore [bad-argument-type]
-        font=Font.from_raw(SimpleNamespace(baseSize=16, glyphCount=95, texture=SimpleNamespace(id=9, width=64, height=64, format=7))),
+        font=Font.from_raw(
+            SimpleNamespace(
+                baseSize=16,
+                glyphCount=95,
+                texture=SimpleNamespace(id=9, width=64, height=64, format=7),
+            )
+        ),
         spacing=2.0,
     )
     canvas.draw_text(
@@ -196,7 +206,13 @@ def test_canvas_primitives_and_color_helpers(
         color=(3, 3, 3, 255),
         codepoints=[65, 66],
         # pyrefly: ignore [bad-argument-type]
-        font=Font.from_raw(SimpleNamespace(baseSize=16, glyphCount=95, texture=SimpleNamespace(id=9, width=64, height=64, format=7))),
+        font=Font.from_raw(
+            SimpleNamespace(
+                baseSize=16,
+                glyphCount=95,
+                texture=SimpleNamespace(id=9, width=64, height=64, format=7),
+            )
+        ),
     )
 
     assert canvas.color((3, 4, 5, 6)) == (3, 4, 5, 6)
@@ -315,7 +331,7 @@ def test_renderer_partial_flush_keeps_ui_layers_for_later(
     )
     renderer.render_text(
         z=1,
-        layer=renderer_module.Layer.UI_WORLD,
+        layer=renderer_module.Layer.EFFECTS,
         text="HP",
         pos=(1.0, 2.0),
         font_size=14,
@@ -327,7 +343,7 @@ def test_renderer_partial_flush_keeps_ui_layers_for_later(
         draw_func=lambda canvas: calls.append("custom"),
     )
 
-    renderer.flush(max_layer=renderer_module.Layer.UI_WORLD)
+    renderer.flush(max_layer=renderer_module.Layer.EFFECTS)
     assert calls == ["circle", "text_ex"]
 
     renderer.flush(min_layer=renderer_module.Layer.UI)
@@ -405,3 +421,49 @@ def test_canvas_batch_draw_methods(monkeypatch: pytest.MonkeyPatch) -> None:
     assert len(calls["DrawCircleV"]) == 2
     assert len(calls["DrawLineV"]) == 2
     assert len(calls["DrawTriangle"]) == 2
+
+
+def test_renderer_rebinds_active_virtual_target_after_offscreen_pass(
+    isolated_registry: pu.UnitRegistry,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    events: list[str] = []
+
+    class FakeVirtualWindow(pu.Unit):
+        def __init__(self) -> None:
+            super().__init__(name="Window", is_unique=True)
+            self.is_virtual_active = True
+
+        def rebind_virtual_target(self) -> None:
+            events.append("rebind_virtual")
+
+    isolated_registry.register(FakeVirtualWindow())
+
+    fake_rl = SimpleNamespace(
+        BLACK=(0, 0, 0, 255),
+        BeginTextureMode=lambda rt: events.append("begin_rt"),
+        EndTextureMode=lambda: events.append("end_rt"),
+        ClearBackground=lambda c: events.append("clear"),
+        DrawCircleV=lambda *args: events.append("circle"),
+    )
+    monkeypatch.setattr(canvas_module, "rl", fake_rl)
+
+    # pyrefly: ignore [bad-argument-type]
+    renderer = renderer_module.Renderer(canvas=canvas_module, ubr=_FakeUbr())
+    offscreen = SimpleNamespace(raw_render_texture="offscreen_rt")
+    renderer.create_pass(
+        "minimap",
+        target=offscreen,  # type: ignore[arg-type]
+        order=-10,
+        screen_space=True,
+    )
+    renderer.render_custom(
+        z=0,
+        layer=renderer_module.Layer.WORLD,
+        pass_name="minimap",
+        draw_func=lambda canvas: canvas.draw_circle(
+            center=(1.0, 1.0), radius=1.0, color=(255, 255, 255, 255)
+        ),
+    )
+    renderer.flush_all()
+    assert events == ["begin_rt", "circle", "end_rt", "rebind_virtual"]

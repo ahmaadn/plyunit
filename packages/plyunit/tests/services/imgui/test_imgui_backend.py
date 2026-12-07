@@ -306,3 +306,52 @@ def test_raylib_imgui_backend_light_style(monkeypatch: pytest.MonkeyPatch) -> No
     b.on_attach(app)
     assert styles == ["light"]
     b.on_detach(app)
+
+
+def test_imgui_sync_mouse_unmaps_virtual_window_coordinates(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    pytest.importorskip("imgui_bundle")
+    pytest.importorskip("OpenGL")
+
+    import plyunit.services.imgui.service as backend_mod
+    from plyunit.core.units.unit import Unit
+    from plyunit.services.imgui.service import ImGui
+
+    unit_module = importlib.import_module("plyunit.core.units.unit")
+    registry = unit_module.units
+
+    class VirtualWindow(Unit):
+        def __init__(self) -> None:
+            super().__init__(name="Window", is_unique=True)
+            self.is_mouse_mapped = True
+
+        @staticmethod
+        def virtual_to_window(x: float, y: float) -> tuple[float, float]:
+            return (x * 2.0 + 160.0, y * 2.0 + 90.0)
+
+    registry.register(VirtualWindow())
+
+    recorded: list[tuple[float, float]] = []
+    fake_io = SimpleNamespace(
+        want_set_mouse_pos=False,
+        add_mouse_pos_event=lambda x, y: recorded.append((x, y)),
+        add_mouse_button_event=lambda *a: None,
+        add_mouse_wheel_event=lambda *a: None,
+    )
+    monkeypatch.setattr(
+        backend_mod,
+        "rl",
+        SimpleNamespace(
+            GetMouseX=lambda: 50,
+            GetMouseY=lambda: 25,
+            IsMouseButtonPressed=lambda b: False,
+            IsMouseButtonReleased=lambda b: False,
+            GetMouseWheelMoveV=lambda: SimpleNamespace(x=0.0, y=0.0),
+        ),
+    )
+
+    imgui_svc = ImGui()
+    # pyrefly: ignore [bad-argument-type]
+    imgui_svc._sync_mouse(fake_io)
+    assert recorded == [(260.0, 140.0)]

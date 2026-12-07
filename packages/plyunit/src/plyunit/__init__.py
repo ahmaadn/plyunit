@@ -11,7 +11,14 @@ if TYPE_CHECKING:
     from plyunit import services
     from plyunit._bootstrap import create_app, init
     from plyunit.backends import ports as ports
-    from plyunit.core.app import App as App, AppConfig as AppConfig
+    from plyunit.core.app import (
+        App as App,
+        AppConfig as AppConfig,
+        AudioConfig as AudioConfig,
+        GraphicsConfig as GraphicsConfig,
+        ImGuiConfig as ImGuiConfig,
+        PhysicsConfig as PhysicsConfig,
+    )
     from plyunit.core.components import (
         Component as Component,
         ComponentNotFoundError as ComponentNotFoundError,
@@ -113,7 +120,12 @@ if TYPE_CHECKING:
         WaitToken as WaitToken,
     )
     from plyunit.services.tween import Tween as Tween, TweenAnimation as TweenAnimation
-    from plyunit.services.window import Window as Window
+    from plyunit.services.window import (
+        DisplayMode as DisplayMode,
+        ScaleMode as ScaleMode,
+        Viewport as Viewport,
+        Window as Window,
+    )
 
 
 __all__ = (
@@ -139,9 +151,11 @@ __all__ = (
     "ComponentNotFoundError",
     "ComponentRegistry",
     "CoroutineHandle",
+    "DisplayMode",
     "EventBus",
     "Font",
     "Gamepad",
+    "GraphicsConfig",
     "IPhysics",
     "ImGui",
     "ImGuiConfig",
@@ -169,6 +183,7 @@ __all__ = (
     "RenderState",
     "RenderTexture",
     "Renderer",
+    "ScaleMode",
     "SceneManager",
     "SceneUnit",
     "SegmentShape",
@@ -196,6 +211,7 @@ __all__ = (
     "Unit",
     "UnitNotSetError",
     "UnitRegistry",
+    "Viewport",
     "VoiceId",
     "WaitToken",
     "Window",
@@ -226,6 +242,7 @@ __getattr__, __dir__ = create_lazy_loader(
         "App": "plyunit.core.app",
         "AppConfig": "plyunit.core.app",
         "AudioConfig": "plyunit.core.app",
+        "GraphicsConfig": "plyunit.core.app",
         "ImGuiConfig": "plyunit.core.app",
         "PhysicsConfig": "plyunit.core.app",
         # Core Components
@@ -320,6 +337,9 @@ __getattr__, __dir__ = create_lazy_loader(
         "WaitToken": "plyunit.services.timers",
         "Tween": "plyunit.services.tween",
         "TweenAnimation": "plyunit.services.tween",
+        "DisplayMode": "plyunit.services.window",
+        "ScaleMode": "plyunit.services.window",
+        "Viewport": "plyunit.services.window",
         "Window": "plyunit.services.window",
         # Tilemap
         "AutotileProcessor": "plyunit.services.tilemap",

@@ -126,13 +126,13 @@ class BenchmarkBodyRenderer(pu.Component):
                 origin=(self.record.width * 0.5, self.record.height * 0.5),
                 rotation=world.rotation,
                 tint=self.record.color,
-                layer=Layer.ENTITIES,
+                layer=Layer.WORLD,
             )
         elif self.record.shape == "circle":
             radius, color = self.record.radius, self.record.color
             renderer.render_custom(
                 z=0,
-                layer=Layer.ENTITIES,
+                layer=Layer.WORLD,
                 draw_func=lambda canvas, radius=radius, color=color: canvas.draw_circle(
                     center=(x, y),
                     radius=radius,
@@ -151,7 +151,7 @@ class BenchmarkBodyRenderer(pu.Component):
                     rect=rect, origin=origin, rotation=rotation, color=color
                 )
 
-            renderer.render_custom(z=0, layer=Layer.ENTITIES, draw_func=draw_box)
+            renderer.render_custom(z=0, layer=Layer.WORLD, draw_func=draw_box)
 
 
 @dataclass(slots=True)
@@ -779,7 +779,7 @@ class PhysicsBenchmarkScene(pu.SceneUnit):
                     origin=(record.width * 0.5, record.height * 0.5),
                     rotation=rotation,
                     tint=record.color,
-                    layer=Layer.ENTITIES,
+                    layer=Layer.WORLD,
                 )
             elif record.shape == "circle":
                 circles_pos.append((x, y))
@@ -805,12 +805,12 @@ class PhysicsBenchmarkScene(pu.SceneUnit):
                         rect=rect, origin=origin, rotation=rotation, color=color
                     )
 
-                renderer.render_custom(z=0, layer=Layer.ENTITIES, draw_func=draw_box)
+                renderer.render_custom(z=0, layer=Layer.WORLD, draw_func=draw_box)
 
         if circles_pos:
             renderer.render_custom(
                 z=0,
-                layer=Layer.ENTITIES,
+                layer=Layer.WORLD,
                 draw_func=lambda canvas: canvas.draw_circle_batch(
                     centers=circles_pos,
                     radii=circles_rad,
@@ -820,7 +820,7 @@ class PhysicsBenchmarkScene(pu.SceneUnit):
         if rects:
             renderer.render_custom(
                 z=0,
-                layer=Layer.ENTITIES,
+                layer=Layer.WORLD,
                 draw_func=lambda canvas: canvas.draw_rectangle_batch(
                     rects=rects,
                     colors=rect_cols,

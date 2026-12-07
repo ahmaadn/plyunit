@@ -17,7 +17,7 @@ class Player(pu.NodeUnit):
 
     def __init__(self) -> None:
         super().__init__(name="Player")
-        self.layer = pu.Layer.ENTITIES
+        self.layer = pu.Layer.WORLD
         self.speed = 180.0
 
     def update(self, dt: float) -> None:

@@ -259,7 +259,7 @@ class BunnyBenchmarkScene(pu.SceneUnit):
             positions=self.pos_xy,
             pos_xy=self.pos_xy,
             z=0,
-            layer=Layer.ENTITIES,
+            layer=Layer.WORLD,
             tint=(255, 255, 255, 255),
         )
 

@@ -161,7 +161,7 @@ Tile layers use `y_sort_enabled`. Other scene sprites can opt in through node
 y-sort state or:
 
 ```python
-pu.Renderer.enable_y_sort_layer(pu.Layer.ENTITIES, enabled=True)
+pu.Renderer.enable_y_sort_layer(pu.Layer.WORLD, enabled=True)
 ```
 
 This setting is process-global renderer state. Disable it explicitly when no

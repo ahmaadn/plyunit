@@ -464,15 +464,18 @@ class ImGui(ServiceUnit):
             io.add_input_character(codepoint)
             codepoint = rl.GetCharPressed()
 
-    @staticmethod
-    def _sync_mouse(io: imgui.IO) -> None:
+    def _sync_mouse(self, io: imgui.IO) -> None:
         """Forward mouse position, buttons and wheel to ImGui.
 
         Args:
             io: The active ``imgui.IO`` object.
         """
         if not io.want_set_mouse_pos:
-            io.add_mouse_pos_event(float(rl.GetMouseX()), float(rl.GetMouseY()))
+            mx, my = float(rl.GetMouseX()), float(rl.GetMouseY())
+            window = self.one_or_none("@Window", scope="global")
+            if window is not None and getattr(window, "is_mouse_mapped", False):
+                mx, my = window.virtual_to_window(mx, my)
+            io.add_mouse_pos_event(mx, my)
         for ray_btn, im_btn in _MOUSE_BUTTON_MAP:
             if rl.IsMouseButtonPressed(ray_btn):
                 io.add_mouse_button_event(im_btn, True)

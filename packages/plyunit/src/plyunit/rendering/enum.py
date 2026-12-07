@@ -53,11 +53,7 @@ class Layer(IntEnum):
     Attributes:
         BACKGROUND: World background.
         WORLD: General world layer.
-        SHADOW: Entity shadows.
-        ENTITIES: Standard entities (NPCs, objects).
-        PLAYER: Player-specific layer.
-        EFFECTS: Visual effects (damage numbers, spell VFX).
-        UI_WORLD: UI elements bound to a world transform.
+        EFFECTS: Visual effects (depth-sorted by default).
         UI: Screen-space UI elements.
         OVERLAY: Full-screen overlay (black during transitions).
         DEBUG: Debug visualizations (colliders, gizmos).
@@ -65,11 +61,7 @@ class Layer(IntEnum):
 
     BACKGROUND = 0
     WORLD = 100
-    SHADOW = 200
-    ENTITIES = 300
-    PLAYER = 400
     EFFECTS = 500
-    UI_WORLD = 600
     UI = 800
     OVERLAY = 900
     DEBUG = 1000

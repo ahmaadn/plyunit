@@ -112,7 +112,7 @@ class ShapeShowcase(pu.NodeUnit):
             origin=origin,
             rotation=rotation,
             tint=(255, 255, 255, 255),
-            layer=pu.Layer.ENTITIES,
+            layer=pu.Layer.WORLD,
         )
 
     def render_submit(self, renderer, context=None) -> None:

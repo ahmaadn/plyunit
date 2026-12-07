@@ -16,11 +16,12 @@ _enums_spec.loader.exec_module(enums_mod)
 mock_module = MagicMock()
 mock_module.ffi.NULL = None
 mock_module.ffi.addressof.side_effect = lambda x: x
-mock_module.ffi.string.side_effect = (
-    lambda x: x if isinstance(x, bytes) else str(x).encode("utf-8")
+mock_module.ffi.string.side_effect = lambda x: (
+    x if isinstance(x, bytes) else str(x).encode("utf-8")
 )
 mock_module.enums = enums_mod
 for _enum_cls in (
+    enums_mod.ConfigFlags,
     enums_mod.ShaderUniformDataType,
     enums_mod.TextureFilter,
     enums_mod.TextureWrap,

@@ -237,7 +237,7 @@ node.transform.set_position(200.0, 160.0)
 node.add_component(
     SpriteRenderer(
         texture=texture,  # raylib Texture / from Assets
-        layer=int(pu.Layer.ENTITIES),
+        layer=int(pu.Layer.WORLD),
         z_index=0,
     )
 )

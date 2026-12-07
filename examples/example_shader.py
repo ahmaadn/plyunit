@@ -76,7 +76,7 @@ class ShaderSprite(pu.NodeUnit):
         self.shaders: Shaders | None = None
         self.tex: Texture2D | None = None
         self.shader_handle: Shader | None = None
-        self.layer = pu.Layer.ENTITIES
+        self.layer = pu.Layer.WORLD
 
     def on_ready(self) -> None:
         from plyunit.handler import Image, Texture2D

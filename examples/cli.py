@@ -44,6 +44,7 @@ EXAMPLES: dict[str, str] = {
     "texture-atlas": "examples.example_texture_atlas:main",
     "transition-scene": "examples.transition_scene:main",
     "tween": "examples.example_tween:main",
+    "window": "examples.example_window:main",
 }
 
 

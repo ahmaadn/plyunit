@@ -11,9 +11,5 @@ from plyunit._constants import (
 )
 
 DEFAULT_TEMPLATE_SIZES: Mapping[str, int] = {
-    "base": 16,
-    "small": 12,
-    "medium": 16,
-    "large": 24,
-    "huge": 32,
+    BASE_TEMPLATE_NAME: DEFAULT_TEMPLATE_SIZE,
 }

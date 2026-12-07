@@ -9,9 +9,13 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Self
+from typing import Any, Self
+
+from raylib.enums import TextureFilter
 
 from plyunit._constants import MAX_SPRITES
+from plyunit.core.types import ColorType
+from plyunit.services.window._types import DisplayMode, ScaleMode
 from plyunit.utils.io import read_json
 
 logger = logging.getLogger(__name__)
@@ -167,6 +171,111 @@ class AudioConfig:
             raise ValueError("audio.assets_path must not be empty")
 
 
+def _normalize_size_pair(value: Any, name: str) -> tuple[int, int]:
+    """Validate and normalize a ``(width, height)`` sequence to positive ints."""
+    if not isinstance(value, (tuple, list)) or len(value) != 2:
+        raise ValueError(f"graphics.{name} must be a (width, height) pair")
+    w, h = value[0], value[1]
+    if isinstance(w, bool) or isinstance(h, bool):
+        raise ValueError(f"graphics.{name} dimensions must be integers")
+    iw, ih = int(w), int(h)
+    if iw <= 0 or ih <= 0:
+        raise ValueError(f"graphics.{name} dimensions must be > 0")
+    return (iw, ih)
+
+
+def _normalize_rgba(value: Any, name: str) -> ColorType:
+    """Validate and normalize an RGBA sequence to a 4-int tuple in ``[0, 255]``."""
+    if not isinstance(value, (tuple, list)) or len(value) != 4:
+        raise ValueError(f"graphics.{name} must be a (r, g, b, a) 4-tuple")
+    channels: list[int] = []
+    for c in value:
+        if isinstance(c, bool) or not isinstance(c, int):
+            raise ValueError(f"graphics.{name} channels must be integers")
+        if c < 0 or c > 255:
+            raise ValueError(f"graphics.{name} channels must be in [0, 255]")
+        channels.append(int(c))
+    return (channels[0], channels[1], channels[2], channels[3])
+
+
+def _normalize_texture_filter(value: Any) -> TextureFilter | None:
+    """Validate and normalize a virtual-canvas texture filter setting."""
+    if value is None:
+        return None
+    if isinstance(value, str):
+        normalized = value.strip().lower()
+        if normalized == "auto":
+            return None
+        if normalized == "point":
+            return TextureFilter.TEXTURE_FILTER_POINT
+        if normalized == "bilinear":
+            return TextureFilter.TEXTURE_FILTER_BILINEAR
+        raise ValueError(f"Invalid graphics.texture_filter: {value!r}")
+    if isinstance(value, bool):
+        raise ValueError("graphics.texture_filter cannot be a bool")
+    return TextureFilter(value)
+
+
+@dataclass(slots=True)
+class GraphicsConfig:
+    """Display, scaling, VSync, and rendering quality configuration."""
+
+    display_mode: DisplayMode | str = DisplayMode.WINDOWED
+    """Window presentation mode (``windowed``, ``borderless``, or ``fullscreen``)."""
+
+    scale_mode: ScaleMode | str = ScaleMode.LETTERBOX
+    """Virtual-canvas scaling mode (letterbox, integer, stretch, expand)."""
+
+    virtual_size: tuple[int, int] | None = None
+    """Optional base virtual canvas size ``(width, height)``."""
+
+    min_window_size: tuple[int, int] | None = None
+    """Minimum resizable window size ``(width, height)``, or ``None`` to leave unset."""
+
+    detect_monitor: bool = False
+    """Resize initial windowed bounds to match the current monitor."""
+
+    vsync: bool = True
+    """Enable vertical sync (disables fixed FPS cap to avoid refresh judder)."""
+
+    msaa_4x: bool = False
+    """Request 4x MSAA anti-aliasing hint before window creation."""
+
+    high_dpi: bool = False
+    """Request HiDPI framebuffer scaling before window creation."""
+
+    always_run: bool = False
+    """Keep the application loop running when the window is unfocused/minimized."""
+
+    transparent: bool = False
+    """Request a transparent framebuffer before window creation."""
+
+    resizable: bool = True
+    """Allow interactive window resizing by the user."""
+
+    texture_filter: TextureFilter | int | str | None = None
+    """Sampling filter override (None/'auto', 'point', 'bilinear', or TextureFilter)."""
+
+    letterbox_color: ColorType = (0, 0, 0, 255)
+    """RGBA clear color used around the virtual viewport."""
+
+    map_mouse: bool = True
+    """Automatically map raylib mouse coordinates into virtual canvas space."""
+
+    def validate(self) -> None:
+        """Validate and normalize enum, dimension, and color fields."""
+        self.display_mode = DisplayMode(self.display_mode)
+        self.scale_mode = ScaleMode(self.scale_mode)
+        self.texture_filter = _normalize_texture_filter(self.texture_filter)
+        if self.virtual_size is not None:
+            self.virtual_size = _normalize_size_pair(self.virtual_size, "virtual_size")
+        if self.min_window_size is not None:
+            self.min_window_size = _normalize_size_pair(
+                self.min_window_size, "min_window_size"
+            )
+        self.letterbox_color = _normalize_rgba(self.letterbox_color, "letterbox_color")
+
+
 @dataclass(slots=True)
 class AppConfig:
     """Top-level application configuration.
@@ -178,10 +287,10 @@ class AppConfig:
     title: str = "Plyunit Game"
     """Application title."""
 
-    window_width: int = 800
+    window_width: int = 1280
     """Application window width in pixels."""
 
-    window_height: int = 600
+    window_height: int = 720
     """Application window height in pixels."""
 
     assets_path: Path = Path("./data")
@@ -229,6 +338,9 @@ class AppConfig:
     audio: AudioConfig = field(default_factory=AudioConfig)
     """Optional audio configuration. Active only if ``audio.enabled``."""
 
+    graphics: GraphicsConfig = field(default_factory=GraphicsConfig)
+    """Display, scaling, VSync, and rendering quality configuration."""
+
     def validate(self) -> None:
         """Validates all ``AppConfig`` fields (including sub-configs).
 
@@ -255,6 +367,7 @@ class AppConfig:
         self.physics.validate()
         self.imgui.validate()
         self.audio.validate()
+        self.graphics.validate()
 
     @classmethod
     def from_file(cls, path: str) -> Self:
@@ -301,6 +414,9 @@ class AppConfig:
             audio = data.get("audio")
             if isinstance(audio, dict):
                 data["audio"] = AudioConfig(**audio)
+            graphics = data.get("graphics")
+            if isinstance(graphics, dict):
+                data["graphics"] = GraphicsConfig(**graphics)
             instance = cls(**data)
             instance.validate()
             return instance

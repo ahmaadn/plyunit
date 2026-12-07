@@ -66,7 +66,7 @@ class Player(pu.NodeUnit):
         self.add_component(
             SpriteRenderer(
                 texture=texture,
-                layer=int(pu.Layer.PLAYER),
+                layer=int(pu.Layer.WORLD),
                 z_index=0,
                 scale=1.0,
             )
@@ -123,7 +123,7 @@ class BunnyLikeField(pu.NodeUnit):
         renderer.render_batch(
             texture=self.texture,
             pos_xy=self.pos_xy,      # vectorized copy → FrameBuffer → UBR
-            layer=int(pu.Layer.ENTITIES),
+            layer=int(pu.Layer.WORLD),
             z=0,
             tint=(255, 255, 255, 255),
         )

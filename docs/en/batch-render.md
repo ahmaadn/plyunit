@@ -97,7 +97,7 @@ renderer.render_batch(
     texture=tex,
     positions=pos_xy,
     pos_xy=pos_xy,
-    layer=int(Layer.ENTITIES),
+    layer=int(Layer.WORLD),
     z=0,
 )
 ```

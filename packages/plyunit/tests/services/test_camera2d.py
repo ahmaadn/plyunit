@@ -296,3 +296,27 @@ def test_invalid_virtual_sizes_are_rejected(
 def test_removed_legacy_camera_property_is_absent(camera_rl: dict[str, object]) -> None:
     """The canonical easing parameter is slowness, without legacy aliases."""
     assert not hasattr(camera2d_module.Camera2D(size=(320, 240)), "lerp_speed")
+
+
+def test_camera2d_syncs_with_virtual_window_expand_and_letterbox(
+    window: FakeWindow,
+    camera_rl: dict[str, object],
+) -> None:
+    from plyunit.services.window import ScaleMode
+
+    window.has_virtual_canvas = True  # type: ignore[attr-defined]
+    window.scale_mode = ScaleMode.LETTERBOX  # type: ignore[attr-defined]
+    window.virtual_size = (640, 360)  # type: ignore[attr-defined]
+
+    camera = camera2d_module.Camera2D(size=(640, 360), slowness=0.0)
+    camera.setup(1280, 720)
+    camera.update(0.016)
+    assert camera._window_size == (640, 360)
+    assert camera.calculate_zoom() == 1.0
+
+    window.scale_mode = ScaleMode.EXPAND  # type: ignore[attr-defined]
+    window.virtual_size = (1440, 900)  # type: ignore[attr-defined]
+    camera.update(0.016)
+    assert camera.size == (1440, 900)
+    assert camera._window_size == (1440, 900)
+    assert camera.calculate_zoom() == 1.0

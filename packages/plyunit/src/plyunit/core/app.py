@@ -14,7 +14,13 @@ from plyunit.core.logging import configure_logging
 from plyunit.core.units.service_unit import ServiceUnit
 from plyunit.events.signal import Signal
 
-from .schema_config import AppConfig
+from .schema_config import (
+    AppConfig,
+    AudioConfig,
+    GraphicsConfig,
+    ImGuiConfig,
+    PhysicsConfig,
+)
 
 if TYPE_CHECKING:
     from plyunit.rendering import Canvas2D, Renderer
@@ -25,7 +31,14 @@ if TYPE_CHECKING:
     from plyunit.services.window import Window
 
 
-__all__ = ("App",)
+__all__ = (
+    "App",
+    "AppConfig",
+    "AudioConfig",
+    "GraphicsConfig",
+    "ImGuiConfig",
+    "PhysicsConfig",
+)
 
 logger = logging.getLogger(__name__)
 
@@ -135,18 +148,26 @@ class App(ServiceUnit):
                 self.config.window_width,
                 self.config.window_height,
                 self.config.title,
+                graphics=self.config.graphics,
+                target_fps=self.config.target_fps,
             )
             self.window.begin_drawing()
             self.window.clear_background((245, 245, 245, 255))
             self.window.end_drawing()
 
             if self.camera is not None:
-                self.camera.setup(self.config.window_width, self.config.window_height)
+                if self.config.graphics.virtual_size is not None:
+                    cam_w, cam_h = self.config.graphics.virtual_size
+                elif self.config.graphics.detect_monitor and isinstance(
+                    self.window.window_size, (tuple, list)
+                ):
+                    cam_w, cam_h = self.window.window_size
+                else:
+                    cam_w, cam_h = self.config.window_width, self.config.window_height
+                self.camera.setup(cam_w, cam_h)
 
             if self.renderer is not None:
                 self.renderer.init()
-
-            self.window.set_target_fps(self.config.target_fps)
 
         if self.window is not None:
             self.window.set_fixed_timestep_hz(self.config.fixed_update_hz)

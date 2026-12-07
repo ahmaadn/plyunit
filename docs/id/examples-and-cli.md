@@ -46,6 +46,7 @@ uv run python examples/cli.py --shapes
 | `--texture-atlas` | In-memory texture atlas (opsional) |
 | `--transition-scene` | Scene push/pop |
 | `--tween` | Timer + TweenAnimation |
+| `--window` | Mode display, ScaleMode, preset, VSync, screenshot |
 
 ## Benchmarks
 

@@ -24,7 +24,7 @@ class Tree(pu.NodeUnit):
         self.color = color
         self.trunk_height = trunk_height
         self.y_sort_enabled = True
-        self.layer = pu.Layer.ENTITIES
+        self.layer = pu.Layer.WORLD
 
     def draw(self, canvas: Canvas2D) -> None:
         wt = self.world_transform_lerp()
@@ -91,7 +91,7 @@ class Character(pu.NodeUnit):
         self.body_color = body_color
         self.is_player = is_player
         self.y_sort_enabled = True
-        self.layer = pu.Layer.ENTITIES
+        self.layer = pu.Layer.WORLD
         self.time = 0.0
         self.speed = 150.0
         self.blend_mode = pu.BlendMode.ALPHA_PREMULTIPLY
@@ -282,7 +282,7 @@ class MainScene(pu.SceneUnit):
 
     def on_load(self) -> None:
         # Enable Y-sorting for the entities layer.
-        pu.Renderer.enable_y_sort_layer(pu.Layer.ENTITIES)
+        pu.Renderer.enable_y_sort_layer(pu.Layer.WORLD)
 
         # Ground
         ground = Ground()

@@ -58,7 +58,7 @@ class Player(pu.NodeUnit):
         self.add_component(
             SpriteRenderer(
                 texture=texture,
-                layer=int(pu.Layer.PLAYER),
+                layer=int(pu.Layer.WORLD),
                 z_index=0,
                 scale=1.0,
             )
@@ -88,7 +88,7 @@ class Tree(pu.NodeUnit):
         self.add_component(
             SpriteRenderer(
                 texture=texture,
-                layer=int(pu.Layer.ENTITIES),
+                layer=int(pu.Layer.WORLD),
                 z_index=0,
             )
         )
@@ -112,7 +112,7 @@ node.transform.set_position(240.0, 160.0)
 node.add_component(
     SpriteRenderer(
         texture=coin_texture,
-        layer=int(pu.Layer.ENTITIES),
+        layer=int(pu.Layer.WORLD),
         z_index=0,
         scale=1.0,
         tint=(255, 255, 255, 255),
@@ -149,7 +149,7 @@ class SingleSpriteNode(pu.NodeUnit):
         renderer.render_sprite(
             texture=self.texture,
             pos=wt.position,
-            layer=int(pu.Layer.ENTITIES),
+            layer=int(pu.Layer.WORLD),
             z=0,
             scale=1.0,
             tint=(255, 255, 255, 255),
@@ -222,7 +222,7 @@ class ManyCoins(pu.NodeUnit):
         renderer.render_batch(
             texture=self.texture,
             positions=self.positions,
-            layer=int(pu.Layer.ENTITIES),
+            layer=int(pu.Layer.WORLD),
             z=0,
             scale=1.0,
         )
@@ -311,7 +311,7 @@ not during fixed simulation. Custom geometry does not enter sprite batches.
 ```python
 SpriteRenderer(
     texture=texture,
-    layer=int(pu.Layer.ENTITIES),
+    layer=int(pu.Layer.WORLD),
     z_index=0,
 )
 ```
@@ -359,7 +359,7 @@ class Enemy(pu.NodeUnit):
         self.add_component(
             SpriteRenderer(
                 texture=texture,
-                layer=int(pu.Layer.ENTITIES),
+                layer=int(pu.Layer.WORLD),
                 z_index=0,
             )
         )
