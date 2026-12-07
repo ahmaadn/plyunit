@@ -31,7 +31,7 @@ class SceneController:
         scene_factory: Callable[[], SceneUnit] | None = None
         """Factory for the target scene (for transitions that need one)."""
 
-    def __init__(self, duration: float = 0.25) -> None:
+    def __init__(self, duration: float) -> None:
         """Initialize the fade transition behavior.
 
         Args:
@@ -106,47 +106,6 @@ class SceneController:
         if self._scene_manager is not None:
             self._scene_manager._notify_transition_started(kind)
         return True
-
-    def request_push(self, scene_factory: Callable[[], SceneUnit]) -> bool:
-        """Shortcut for push transition request.
-
-        Args:
-            scene_factory: Factory that creates the target scene.
-
-        Returns:
-            bool: ``True`` if the request was accepted.
-        """
-        return self.request(TransitionKind.PUSH, scene_factory)
-
-    def request_pop(self) -> bool:
-        """Shortcut for pop transition request.
-
-        Returns:
-            bool: ``True`` if the request was accepted.
-        """
-        return self.request(TransitionKind.POP)
-
-    def request_change(self, scene_factory: Callable[[], SceneUnit]) -> bool:
-        """Shortcut for change transition request.
-
-        Args:
-            scene_factory: Factory that creates the replacement scene.
-
-        Returns:
-            bool: ``True`` if the request was accepted.
-        """
-        return self.request(TransitionKind.CHANGE, scene_factory)
-
-    def request_replace_all(self, scene_factory: Callable[[], SceneUnit]) -> bool:
-        """Shortcut for replace_all transition request.
-
-        Args:
-            scene_factory: Factory that creates the new root scene.
-
-        Returns:
-            bool: ``True`` if the request was accepted.
-        """
-        return self.request(TransitionKind.REPLACE_ALL, scene_factory)
 
     def _apply_to_manager(self, pending: _QueuedTransition) -> None:
         """Apply queued transition to bound scene manager.

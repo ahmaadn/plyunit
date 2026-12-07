@@ -47,8 +47,8 @@ class AtlasPlacement:
 def pack_shelf(
     entries: Sequence[tuple[str, int, int]],
     *,
-    max_size: int = 2048,
-    padding: int = 2,
+    max_size: int,
+    padding: int,
 ) -> tuple[list[AtlasPage], dict[str, AtlasPlacement]]:
     """Pack a list of ``(asset_id, width, height)`` into atlas pages.
 

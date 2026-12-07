@@ -11,13 +11,6 @@ from typing import TYPE_CHECKING, Self, cast
 import numpy as np
 import raylib as rl
 
-from plyunit._constants import (
-    BASE_TEMPLATE_NAME,
-    DEFAULT_COLOR_KEY,
-    DEFAULT_FIRST_CHAR,
-    DEFAULT_TEMPLATE_SIZE,
-    DEFAULT_TEXT_COLOR,
-)
 from plyunit.core.types import ColorType
 from plyunit.core.units.service_unit import ServiceUnit
 from plyunit.handler import Font, Image
@@ -28,7 +21,8 @@ from ._cache import ShapeCache
 from ._models import ShapedText, TemplateText
 from ._types import ShapeKey
 from ._utils import resolve_spacing, validate_font_size
-from .schemas import TemplateConfig, build_default_templates
+from .exceptions import TextError
+from .schemas import TemplateConfig
 
 if TYPE_CHECKING:
     from plyunit.core.app import App
@@ -185,12 +179,20 @@ def shape_glyphs(
     )
 
 
-def _load_font_resource(path: str, color_key: ColorType, first_char: int) -> rl.Font:
+def _load_font_resource(
+    path: str,
+    color_key: ColorType | None,
+    first_char: int | None,
+) -> rl.Font:
     """Load a font, releasing bitmap-image memory even if font creation fails."""
     encoded_path = bstr(path)
     if Path(path).suffix.lower() != _PNG_SUFFIX:
         return rl.LoadFont(encoded_path)
 
+    if color_key is None or first_char is None:
+        raise ValueError(
+            f"bitmap font {path!r} requires explicit color_key and first_char"
+        )
     font_image = Image(rl.LoadImage(encoded_path))
     try:
         if not rl.IsImageValid(font_image.raw_image):
@@ -224,16 +226,14 @@ class Text(ServiceUnit):
         self._fonts: dict[str, Font] = {}
         self._font_generation = 0
         self._glyph_index_caches: dict[str, dict[int, int]] = {}
-        self._templates = build_default_templates()
-        self._selected_template_name = BASE_TEMPLATE_NAME
+        self._templates: dict[str, TemplateText] = {}
+        self._selected_template_name: str | None = None
         self._shape_cache = ShapeCache()
 
     def __getitem__(self, item: str) -> Self:
         """Select a template on this service; do not treat the result as a view."""
         self.get_template(item)
-        self._selected_template_name = (
-            item if item in self._templates else BASE_TEMPLATE_NAME
-        )
+        self._selected_template_name = item
         return self
 
     def load(self, config_path: str | Path) -> None:
@@ -265,18 +265,20 @@ class Text(ServiceUnit):
                     "Font '%s' is missing 'path' in config. Skipping.", font_name
                 )
                 continue
-            color_key = cast(
-                ColorType, tuple(font_data.get("color_key", DEFAULT_COLOR_KEY))
+            raw_ck = font_data.get("color_key")
+            color_key = (
+                cast(ColorType, tuple(raw_ck)) if raw_ck is not None else None
             )
-            first_char = font_data.get("first_char", DEFAULT_FIRST_CHAR)
+            raw_fc = font_data.get("first_char")
+            first_char = int(raw_fc) if raw_fc is not None else None
             self.load_font(font_name, path, color_key=color_key, first_char=first_char)
 
     def load_font(
         self,
         name: str,
         path: str | Path,
-        color_key: ColorType = DEFAULT_COLOR_KEY,
-        first_char: int = DEFAULT_FIRST_CHAR,
+        color_key: ColorType | None = None,
+        first_char: int | None = None,
     ) -> Font:
         """Load a font from a path (.ttf/.otf or .png) and return it.
 
@@ -422,23 +424,27 @@ class Text(ServiceUnit):
     def load_templates(self, templates: TemplateConfig) -> None:
         """Load templates from a ``{name: {font, spacing, size}}`` mapping."""
         for template_name, data in templates.items():
-            gap = data.get("spacing", 0)
-            size = data.get("size", DEFAULT_TEMPLATE_SIZE)
+            gap = data.get("spacing")
+            size = data.get("size")
             if size is None:
                 raise ValueError(f"template {template_name!r} size must be an integer")
+            font_name = data.get("font")
+            if not font_name:
+                raise ValueError(f"template {template_name!r} must specify 'font'")
             self.set_template(
                 template_name,
-                str(data.get("font", "default")),
-                spacing=None if gap is None else float(gap),
+                str(font_name),
                 size=int(size),
+                spacing=None if gap is None else float(gap),
             )
 
     def set_template(
         self,
         template_name: str,
         font_name: str,
-        spacing: float | None = 0,
-        size: int = DEFAULT_TEMPLATE_SIZE,
+        *,
+        size: int,
+        spacing: float | None = None,
     ) -> None:
         """Set or override template ``template_name``. Always creates a new instance."""
         validate_font_size(size)
@@ -458,35 +464,23 @@ class Text(ServiceUnit):
         logger.debug("Set template '%s' with font '%s'", template_name, font_name)
 
     def get_template(self, template_name: str) -> TemplateText:
-        """Get a template by name (falls back to ``base``)."""
+        """Get a template by name."""
         template = self._templates.get(template_name)
         if template is None:
-            logger.warning(
-                "Template '%s' not found. Using '%s' template instead.",
-                template_name,
-                BASE_TEMPLATE_NAME,
-            )
-            return self._templates[BASE_TEMPLATE_NAME]
+            raise TextError(f"Template {template_name!r} not found")
         return template
+
+    def _current_template(self) -> TemplateText:
+        """Return the currently selected template or raise ``TextError``."""
+        if self._selected_template_name is None:
+            raise TextError("No text template selected; call set_template() first")
+        return self.get_template(self._selected_template_name)
 
     def shape(
         self, text: str, font_size: int | None = None, spacing: float | None = None
     ) -> ShapedText:
-        """Return cached, read-only glyph quads for the currently selected template.
-
-        Args:
-            text: String to lay out; newlines start another line.
-            font_size: Positive size override; ``None`` uses the template size.
-            spacing: Letter-spacing override; zero disables added spacing.
-
-        Returns:
-            A reusable shape borrowing its loaded font's atlas handle.
-
-        Raises:
-            ValueError: If font size or spacing is invalid.
-            RuntimeError: If a required default font is not yet available.
-        """
-        template = self.get_template(self._selected_template_name)
+        """Return cached, read-only glyph quads for the currently selected template."""
+        template = self._current_template()
         size = validate_font_size(
             template.font_size if font_size is None else font_size
         )
@@ -506,18 +500,14 @@ class Text(ServiceUnit):
         text: str,
         *,
         pos: tuple[float, float],
-        color: ColorType = DEFAULT_TEXT_COLOR,
+        color: ColorType,
         font_size: int | None = None,
         origin: tuple[float, float] = (0, 0),
         rotation: float = 0,
         spacing: float | None = None,
     ) -> None:
-        """DEBUG ONLY — immediate draw via canvas, fully bypassing the UBR buffer.
-
-        Do not call in a production render loop; every call is a separate
-        immediate-mode draw call and is not batched. Use :meth:`push`.
-        """
-        template = self.get_template(self._selected_template_name)
+        """DEBUG ONLY — immediate draw via canvas, fully bypassing the UBR buffer."""
+        template = self._current_template()
         size = validate_font_size(
             template.font_size if font_size is None else font_size
         )
@@ -532,55 +522,33 @@ class Text(ServiceUnit):
             rotation=rotation,
         )
 
-    def push(
-        self,
-        text: str,
-        *,
-        pos: tuple[float, float],
-        color: ColorType = DEFAULT_TEXT_COLOR,
-        font_size: int | None = None,
-        z: int = 0,
-        layer: int = 0,
-        origin: tuple[float, float] = (0, 0),
-        rotation: float = 0,
-        spacing: float | None = None,
-    ) -> None:
-        """Queue shaped glyphs into the renderer; equivalent to ``render``."""
-        self.render(
-            text,
-            pos=pos,
-            color=color,
-            font_size=font_size,
-            z=z,
-            layer=layer,
-            origin=origin,
-            rotation=rotation,
-            spacing=spacing,
-        )
-
     def render(
         self,
         text: str,
         *,
         pos: tuple[float, float],
-        color: ColorType = DEFAULT_TEXT_COLOR,
+        color: ColorType,
+        pass_name: str,
         font_size: int | None = None,
         z: int = 0,
         layer: int = 0,
         origin: tuple[float, float] = (0, 0),
         rotation: float = 0,
         spacing: float | None = None,
+        screen_space: bool = False,
     ) -> None:
         """Shape and queue glyph quads using their borrowed atlas handle."""
         shaped = self.shape(text, font_size, spacing)
         self.one("@Renderer").render_shaped_text(
             shaped,
             pos=pos,
+            pass_name=pass_name,
             color=color,
             origin=origin,
             rotation=rotation,
             z=z,
             layer=layer,
+            screen_space=screen_space,
         )
 
     def measure(

@@ -33,7 +33,7 @@ class SpatialIndex(ServiceUnit):
         self,
         name: str | None = None,
         *,
-        cell_size: float = 64.0,
+        cell_size: float,
         tags: set[str] | None = None,
     ) -> None:
         """Initialize the spatial index service.
@@ -91,14 +91,6 @@ class SpatialIndex(ServiceUnit):
         """Remove a detached node (silent if absent)."""
         iid = id(node)
         self._hash.remove(node)
-        self._attached.discard(iid)
-        self._dirty.discard(iid)
-        self._nodes_by_id.pop(iid, None)
-
-    def remove(self, key: Any) -> None:
-        """Back-compat alias for :meth:`detach`."""
-        self._hash.remove(key)
-        iid = id(key)
         self._attached.discard(iid)
         self._dirty.discard(iid)
         self._nodes_by_id.pop(iid, None)

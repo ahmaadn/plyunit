@@ -95,8 +95,6 @@ def test_canvas_helpers(fake_pr):
     assert Canvas.to_color((1, 2, 3, 4)) is not None
     assert Canvas.to_vec2((1, 2)) is not None
     assert Canvas.to_rect((0, 0, 10, 10)) is not None
-    assert Canvas.rgb(1, 2, 3) is not None
-    assert Canvas.rgba(1, 2, 3, 4) is not None
 
 
 def test_canvas_many_draw_paths(fake_pr):
@@ -113,6 +111,7 @@ def test_canvas_many_draw_paths(fake_pr):
         center=(0, 0),
         inner_radius=2,
         outer_radius=5,
+        segments=16,
         start_angle=0,
         end_angle=90,
         color=(1, 1, 1, 255),
@@ -169,9 +168,8 @@ def test_canvas_texture_region_matches_source_normalization(
     texture = Texture2D.from_raw(raw_texture)
     dest = (3, 5, 24, 48)
     Canvas.draw_texture(texture=texture, source=source, dest=dest)
-    Canvas.draw_texture_region(texture, source, dest)
 
-    assert len(fake_pr) == 2
+    assert len(fake_pr) == 1
     for raw, native_source, native_dest, origin, rotation, tint in fake_pr:
         assert raw is texture.raw_texture
         assert native_source == tuple(map(float, normalized))

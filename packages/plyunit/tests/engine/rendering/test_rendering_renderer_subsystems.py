@@ -36,7 +36,7 @@ class FakeColor:
 
 
 def test_render_context_and_state_cache_paths() -> None:
-    context = RenderContext(layer=1, z=2.0)
+    context = RenderContext(layer=1, z=2.0, pass_name="world")
     child = context.derive(layer=3, y_sort=True)
 
     assert context.layer == 1
@@ -171,6 +171,7 @@ def test_renderer_typed_subsystems_submit_and_render(
         ubr=FakeUbr(),
         max_sprites=256,
     )
+    renderer.create_pass("world", order=0, screen_space=False)
     texture = make_texture(1, 8, 8)
     shader = FakeShader()
     target = FakeRenderTexture(texture)
@@ -186,32 +187,50 @@ def test_renderer_typed_subsystems_submit_and_render(
     # pyrefly: ignore [bad-argument-type]
     renderer.render_sprite(texture=texture, pos=(1.0, 2.0), pass_name="target")
     # pyrefly: ignore [bad-argument-type]
-    renderer.render_batch(texture=texture, positions=[(8.0, 8.0), (9.0, 9.0)])
-    renderer.render_sprite(texture=texture, pos=(3.0, 4.0))
-    renderer.render_sprite(texture=texture, dest=(0.0, 0.0, 16.0, 16.0))
+    renderer.render_batch(
+        texture=texture, positions=[(8.0, 8.0), (9.0, 9.0)], pass_name="world"
+    )
+    renderer.render_sprite(texture=texture, pos=(3.0, 4.0), pass_name="world")
+    renderer.render_sprite(
+        texture=texture, dest=(0.0, 0.0, 16.0, 16.0), pass_name="world"
+    )
     renderer.render_custom(
+        pass_name="world",
         draw_func=lambda canvas: canvas.draw_rectangle(
             rect=(0, 0, 10, 10), color=(255, 0, 0, 255)
-        )
+        ),
     )
     renderer.render_custom(
+        pass_name="world",
         draw_func=lambda canvas: canvas.draw_circle(
             center=(4, 4), radius=2, color=(0, 255, 0, 255)
-        )
+        ),
     )
     renderer.render_custom(
+        pass_name="world",
         draw_func=lambda canvas: canvas.draw_line(
             start=(0, 0), end=(1, 1), color=(0, 0, 255, 255)
-        )
+        ),
     )
     renderer.render_custom(
+        pass_name="world",
         draw_func=lambda canvas: canvas.draw_triangle(
             v1=(0, 0), v2=(1, 0), v3=(0, 1), color=(255, 255, 0, 255)
-        )
+        ),
     )
-    renderer.render_text(text="world", pos=(5, 5), layer=renderer_module.Layer.WORLD)
-    renderer.render_custom(draw_func=lambda canvas: calls.append(("custom", canvas)))
+    renderer.render_text(
+        text="world",
+        pos=(5, 5),
+        font_size=14,
+        layer=0,
+        pass_name="world",
+    )
     renderer.render_custom(
+        pass_name="world",
+        draw_func=lambda canvas: calls.append(("custom", canvas)),
+    )
+    renderer.render_custom(
+        pass_name="world",
         draw_func=lambda canvas: canvas.draw_rectangle(
             rect=(2, 2, 3, 3), color=(255, 255, 255, 255)
         ),
@@ -240,10 +259,12 @@ def test_renderer_typed_subsystems_submit_and_render(
     assert renderer._frame_buffer.count == 0
 
     calls.clear()
+    renderer.create_pass("screen", order=1, screen_space=True)
     renderer.render_custom(
+        pass_name="screen",
         draw_func=lambda canvas: canvas.draw_rectangle(
             rect=(0, 0, 2, 2), color=(255, 255, 255, 255)
-        )
+        ),
     )
     renderer.flush_all(camera=None)
 
@@ -251,8 +272,8 @@ def test_renderer_typed_subsystems_submit_and_render(
     assert "camera_begin" not in labels
     assert "camera_end" not in labels
     assert "letterbox" not in labels
-    assert renderer._render_passes["world"].camera is None
-    assert renderer._render_passes["world"].viewport_scissor is None
+    assert renderer._render_passes["screen"].camera is None
+    assert renderer._render_passes["screen"].viewport_scissor is None
 
 
 def test_renderer_bulk_and_direct_alias_paths(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -345,32 +366,37 @@ def test_renderer_bulk_and_direct_alias_paths(monkeypatch: pytest.MonkeyPatch) -
     renderer = renderer_module.Renderer(
         canvas=FakeCanvasMod, ubr=FakeUbr(), max_sprites=64
     )
+    renderer.create_pass("world", order=0, screen_space=False)
     texture = make_texture(3, 4, 4)
 
     renderer.render_custom(
+        pass_name="world",
         draw_func=lambda canvas: canvas.draw_rectangle_batch(
             rects=[(0, 0, 1, 1)], colors=[(1, 2, 3, 4)]
-        )
+        ),
     )
     renderer.render_custom(
+        pass_name="world",
         draw_func=lambda canvas: canvas.draw_circle_batch(
             centers=[(0, 0)], radii=[1.0], colors=[(1, 2, 3, 4)]
-        )
+        ),
     )
     renderer.render_custom(
+        pass_name="world",
         draw_func=lambda canvas: canvas.draw_line_batch(
             starts=[(0, 0)], ends=[(1, 1)], colors=[(1, 2, 3, 4)]
-        )
+        ),
     )
     renderer.render_custom(
+        pass_name="world",
         draw_func=lambda canvas: canvas.draw_triangle_batch(
             v1s=[(0, 0)], v2s=[(1, 0)], v3s=[(0, 1)], colors=[(1, 2, 3, 4)]
-        )
+        ),
     )
     # pyrefly: ignore [bad-argument-type]
-    renderer.render_batch(texture=texture, positions=[])
-    renderer.render_sprite(texture=texture)
-    renderer.render_sprite(texture=texture)
+    renderer.render_batch(texture=texture, positions=[], pass_name="world")
+    renderer.render_sprite(texture=texture, pass_name="world")
+    renderer.render_sprite(texture=texture, pass_name="world")
 
     assert len(renderer._items) == 4
     assert renderer._frame_buffer.count == 2

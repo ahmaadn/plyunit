@@ -15,6 +15,22 @@ app = pu.init(
     MyApp(),
     pu.AppConfig(
         title="Debug UI",
+        window_width=1280,
+        window_height=720,
+        assets_path="./data",
+        target_fps=60,
+        fixed_update_hz=60,
+        max_frame_delta_time=0.25,
+        max_substeps_per_frame=5,
+        log_level="INFO",
+        graphics=pu.GraphicsConfig(
+            display_mode="windowed",
+            scale_mode="letterbox",
+            vsync=True,
+            resizable=True,
+            letterbox_color=(0, 0, 0, 255),
+            map_mouse=True,
+        ),
         imgui=pu.ImGuiConfig(
             enabled=True,
             dark_style=True,
@@ -87,14 +103,17 @@ ImGui is **not** part of the scene tree / render queue.
 Queued world content still goes through `update(dt)` / scenes:
 
 ```python
+# in on_load: self.renderer.create_pass("world")
+
 def update(self, dt: float) -> None:
     self.renderer.reset_frame()
     self.window.begin_drawing()
-    self.window.clear_background(self.config.background_color)
+    self.window.clear_background((24, 32, 48, 255))
     self.scene_manager.render(self.renderer)
     self.renderer.render_custom(
+        pass_name="world",
         z=0,
-        layer=pu.Layer.WORLD,
+        layer=0,
         draw_func=lambda canvas: canvas.draw_rectangle(
             rect=(80, 80, 160, 100),
             color=(70, 110, 180, 255),
@@ -129,11 +148,11 @@ Without the gate, UI clicks also trigger game actions.
 | Blank UI | `enabled=True` + `add_draw` in `on_load` + call `frame()` in `update` |
 | UI behind the game | Call `frame()` after `flush_all`, before `end_drawing` |
 | Persisting layout | `no_ini=False` if you want `imgui.ini` |
-| Using it as a production HUD | Fine for tools; for HUDs use typed `render_*` on `Layer.UI` |
+| Using it as a production HUD | Fine for tools; for HUDs use typed `render_*` on a UI pass/layer |
 
 ## 7. When to use ImGui vs typed UI rendering
 
-| ImGui | `render_*` with `Layer.UI` |
+| ImGui | `render_*` on a UI pass/layer |
 | --- | --- |
 | Debug panels, editors, demos | HUDs, in-engine menus |
 | Immediate, flexible widgets | Batched, consistent with the render queue |

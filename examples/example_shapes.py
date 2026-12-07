@@ -7,6 +7,12 @@ triangles, polygons, and thick or Bezier lines.
 import math
 
 import plyunit as pu
+from examples._helpers import (
+    LAYER_UI,
+    LAYER_WORLD,
+    default_app_config,
+    setup_default_passes,
+)
 from plyunit import Texture2D
 
 
@@ -90,10 +96,17 @@ class ShapeShowcase(pu.NodeUnit):
         assets.store_textures({
             f"showcase_{key}": texture for key, texture in textures.items()
         })
-        assets.build_texture_atlas([f"showcase_{key}" for key in textures])
+        assets.build_texture_atlas(
+            [f"showcase_{key}" for key in textures],
+            atlas_id="atlas",
+            max_size=2048,
+            padding=2,
+        )
         # Baking already returns handles; packing replaces them with atlas regions.
         self._sprites = {key: assets.get_asset(f"showcase_{key}") for key in textures}
         self._text = pu.Text()
+        self._text.set_template("title", "default", size=20)
+        self._text.set_template("label", "default", size=16)
 
     def _render_sprite(
         self,
@@ -106,13 +119,14 @@ class ShapeShowcase(pu.NodeUnit):
     ) -> None:
         texture = self._sprites[key]
         renderer.render_sprite(
+            pass_name="world",
             texture=texture,
             source=texture.source_rect,
             pos=pos,
             origin=origin,
             rotation=rotation,
             tint=(255, 255, 255, 255),
-            layer=pu.Layer.WORLD,
+            layer=LAYER_WORLD,
         )
 
     def render_submit(self, renderer, context=None) -> None:
@@ -162,20 +176,21 @@ class ShapeShowcase(pu.NodeUnit):
             ("4. Advanced Polygon", (400, 250)),
             ("5. Advanced Line", (40, 420)),
         ):
-            self._text.push(
+            self._text["title" if pos == (20, 20) else "label"].render(
                 text,
                 pos=pos,
-                font_size=20 if pos == (20, 20) else 16,
                 color=white if pos == (20, 20) else label_color,
+                pass_name="ui",
                 spacing=1.0,
                 z=0,
-                layer=pu.Layer.UI,
+                layer=LAYER_UI,
+                screen_space=True,
             )
 
 
 class MainScene(pu.SceneUnit):
     def __init__(self) -> None:
-        super().__init__("Main")
+        super().__init__("Main", pass_name="world")
 
     def on_load(self) -> None:
         self.root.attach(ShapeShowcase())
@@ -183,6 +198,7 @@ class MainScene(pu.SceneUnit):
 
 class ShapesApp(pu.App):
     def on_load(self) -> None:
+        setup_default_passes(self.renderer)
         self.scene_manager.push(MainScene())
 
     def fixed_update(self, dt: float, step: int) -> None:
@@ -203,7 +219,7 @@ class ShapesApp(pu.App):
 def main():
     app = pu.init(
         ShapesApp(),
-        pu.AppConfig(
+        default_app_config(
             title="Shapes Rendering Showcase",
             window_width=640,
             window_height=560,

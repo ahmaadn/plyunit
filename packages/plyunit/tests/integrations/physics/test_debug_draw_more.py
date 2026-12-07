@@ -31,25 +31,37 @@ class FakeRenderer:
 
 
 def test_debug_draw_visibility_and_camera():
-    svc = pu.Physics(gravity=(0.0, 0.0), enable_spatial_hash=False)
+    svc = pu.Physics(
+        world_bounds=(-2000.0, -2000.0, 4000.0, 4000.0),
+        gravity=(0.0, 0.0),
+        spatial_hash_dim=100.0,
+        spatial_hash_count=1000,
+        sleep_time_threshold=0.5,
+        idle_speed_threshold=5.0,
+        iterations=10,
+        damping=1.0,
+        enable_spatial_hash=False,
+    )
     svc.add_static(
         pu.StaticBody(
             position=(0, 0),
             shapes=[
-                pu.BoxShape(width=20, height=20),
-                pu.CircleShape(radius=5),
-                pu.SegmentShape(a=(-5, 0), b=(5, 0)),
-                pu.PolygonShape(vertices=[(-3, -3), (3, -3), (0, 3)]),
+                pu.BoxShape(width=20, height=20, friction=0.5),
+                pu.CircleShape(radius=5, friction=0.5),
+                pu.SegmentShape(a=(-5, 0), b=(5, 0), radius=1.0, friction=0.5),
+                pu.PolygonShape(vertices=[(-3, -3), (3, -3), (0, 3)], friction=0.5),
             ],
         )
     )
     svc.add_static(
-        pu.StaticBody(position=(1000, 1000), shapes=[pu.CircleShape(radius=7)])
+        pu.StaticBody(
+            position=(1000, 1000), shapes=[pu.CircleShape(radius=7, friction=0.5)]
+        )
     )
     handle = svc.create_body(
         position=(0, 0),
-        shapes=[pu.BoxShape(width=10, height=10)],
-        filter=pu.CollisionFilter.dynamic_actor(),
+        shapes=[pu.BoxShape(width=10, height=10, friction=0.5)],
+        filter=pu.CollisionFilter(),
     )
     svc.step(1 / 60)
 
@@ -81,7 +93,7 @@ def test_debug_draw_visibility_and_camera():
     )
     dbg.on_start()
     renderer = FakeRenderer()
-    dbg.render_submit(cast(pu.Renderer, renderer), pu.RenderContext())
+    dbg.render_submit(cast(pu.Renderer, renderer), pu.RenderContext(pass_name="physics_debug"))
 
     assert renderer.passes[0][1]["camera"] is camera
     assert renderer.passes[0][1]["viewport_scissor"] == (0, 0, 200, 200)
@@ -110,7 +122,7 @@ def test_debug_draw_start_requires_global_service():
         dbg.on_start()
 
     renderer = FakeRenderer()
-    dbg.render_submit(cast(pu.Renderer, renderer), pu.RenderContext())
+    dbg.render_submit(cast(pu.Renderer, renderer), pu.RenderContext(pass_name="physics_debug"))
     assert renderer.passes == []
     assert renderer.primitives == []
     node.destroy_component(dbg)

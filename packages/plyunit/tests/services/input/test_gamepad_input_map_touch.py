@@ -75,7 +75,7 @@ def test_gamepad_poll(monkeypatch: pytest.MonkeyPatch) -> None:
     assert pad.get_axis("left_x") == 0.0
     state["axes"][lx] = 0.8
     state["axes"][ly] = -0.5
-    assert pad.get_vector() == (0.8, -0.5)
+    assert pad.get_vector("left_x", "left_y") == (0.8, -0.5)
     pad.set_vibration(0.5, 0.25, duration=0.1)
     assert state["vib"][-1] == (0, 0.5, 0.25, 0.1)
 
@@ -191,7 +191,7 @@ def test_touch_edges(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_unknown_button_raises() -> None:
     # pyrefly: ignore [bad-instantiation]
-    pad = Gamepad()
+    pad = Gamepad(deadzone=0.15)
     with pytest.raises(ValueError, match="Unknown gamepad button"):
         # will call rl — monkeypatch not needed if we raise before rl on unknown name
         pad.is_down("not_a_button")

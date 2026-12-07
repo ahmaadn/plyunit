@@ -21,10 +21,10 @@ if TYPE_CHECKING:
 class MapSettingsRT:
     """Fundamental map configuration (runtime, typed)."""
 
-    tile_size: tuple[int, int] = (16, 16)
-    chunk_size: int = 16
-    encoding: str = "csv"
-    background_color: tuple[int, int, int, int] = (0, 0, 0, 255)
+    tile_size: tuple[int, int]
+    chunk_size: int
+    encoding: str
+    background_color: tuple[int, int, int, int]
 
 
 @dataclass
@@ -49,13 +49,13 @@ class ChunkRT:
     decoded: bool = False
 
 
-@dataclass
+@dataclass(kw_only=True)
 class MapConfig:
     """A map parsed into strongly-typed objects."""
 
     version: str = "1"
     map_type: str = "orthogonal"
-    settings: MapSettingsRT = field(default_factory=MapSettingsRT)
+    settings: MapSettingsRT
     tilesets: dict[GID, TilesetRuntime] = field(default_factory=dict)
     layers: dict[LayerID, LayerMeta] = field(default_factory=dict)
     objects: list[ObjectData] = field(default_factory=list)

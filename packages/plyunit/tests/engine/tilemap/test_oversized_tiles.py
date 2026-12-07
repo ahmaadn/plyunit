@@ -50,6 +50,7 @@ def make_node(sizes: dict[str, tuple[float, float]], layers: dict) -> TileMapNod
     }
     assets = make_assets(regions)
     canvas = FakeCanvas()
+    canvas.draw_texture = canvas.draw_texture_region  # type: ignore[attr-defined]
 
     def _resolve(query, *args, **kwargs):
         if query == "@Renderer":
@@ -58,7 +59,9 @@ def make_node(sizes: dict[str, tuple[float, float]], layers: dict) -> TileMapNod
             return assets
         return None
 
-    node = TileMapNode(name="tm")
+    node = TileMapNode(
+        name="tm", pass_name="world", margin_chunks=1, max_loaded_chunks=64
+    )
     node.one_or_none = MagicMock(side_effect=_resolve)
     node.one = MagicMock(side_effect=_resolve)
     node._test_canvas = canvas
@@ -67,7 +70,12 @@ def make_node(sizes: dict[str, tuple[float, float]], layers: dict) -> TileMapNod
         str(i): {"gid": i, "asset_id": alias} for i, alias in enumerate(sizes, start=1)
     }
     node.config = parse_map_config({
-        "settings": {"tile_size": [TILE, TILE], "chunk_size": CHUNK},
+        "settings": {
+            "tile_size": [TILE, TILE],
+            "chunk_size": CHUNK,
+            "encoding": "array",
+            "background_color": [0, 0, 0, 255],
+        },
         "tilesets": tilesets,
         "layers": layers,
         # Cell (1,1) occupies x=16..32 and y=16..32.
@@ -200,16 +208,6 @@ class TestBakedModeRoutesOversizedOut:
         node.on_ready()
         _, _, dest = node._test_canvas.draws[0]
         assert tuple(float(v) for v in dest) == (16.0, 16.0, 16.0, 16.0)
-
-
-class TestAutoModeBaseLayer:
-    """A base layer without an explicit ``render_mode`` still complies."""
-
-    def test_auto_base_layer_oversized_not_squashed(self) -> None:
-        node = make_node({"tree": (BIG_W, BIG_H)}, {"1": {"name": "Base"}})
-        node.on_ready()
-        assert node._test_canvas.draws == []
-        assert submitted_tiles(node)[0]["dest"] == (16.0, -58.0, BIG_W, BIG_H)
 
 
 class TestOverhangBookkeeping:

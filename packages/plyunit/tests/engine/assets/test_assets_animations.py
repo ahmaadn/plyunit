@@ -20,7 +20,7 @@ def isolated_registry(monkeypatch: pytest.MonkeyPatch) -> UnitRegistry:
 
 def test_animation_frame_and_clip_validation() -> None:
     with pytest.raises(ValueError, match="requires either asset_id or texture"):
-        AnimationFrame()
+        AnimationFrame(duration=0.1)
 
     with pytest.raises(ValueError, match="duration must be > 0"):
         AnimationFrame(asset_id="hero", duration=0.0)
@@ -41,7 +41,7 @@ def test_animations_add_clip_groups_and_base_path(
     _ = isolated_registry
 
     animations = Animations()
-    frame = AnimationFrame(asset_id="idle")
+    frame = AnimationFrame(asset_id="idle", duration=0.1)
     clip = AnimationClip(name="idle", frames=[frame], loop=False, speed=1.5)
 
     animations.add_clip(clip, group="player")

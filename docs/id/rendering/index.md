@@ -48,12 +48,12 @@ Install: `./init.sh` atau `uv sync --package plyunit` — lihat [ubr.md](ubr.md)
 | Situasi | API |
 | --- | --- |
 | 1 sprite / actor | `SpriteRenderer` on `NodeUnit` |
-| Ratusan–ribuan sprite, texture sama | `renderer.render_batch(...)` |
-| N sprite, N texture (mis. `canvas.create_rects`) | `renderer.render_sprites(textures=..., positions=...)` |
-| Hot path (particle / bunny-class) | `render_batch(..., pos_xy=float32_array)` → UBR |
-| Dynamic geometry / debug | `render_custom(draw_func=lambda canvas: canvas.draw_*())` |
+| Ratusan–ribuan sprite, texture sama | `renderer.render_batch(..., pass_name=...)` |
+| N sprite, N texture (mis. `canvas.create_rects`) | `renderer.render_sprites(textures=..., positions=..., pass_name=...)` |
+| Hot path (particle / bunny-class) | `render_batch(..., pos_xy=float32_array, pass_name=...)` → UBR |
+| Dynamic geometry / debug | `render_custom(draw_func=lambda canvas: canvas.draw_*(), pass_name=...)` |
 | Reusable shape sprites | Cache `canvas.create_*` textures in `Assets`, then `render_sprite` / `render_sprites` |
-| UI | Sprite submissions and `Text.push` with `Layer.UI` |
+| UI | Submit sprite (`screen_space=True`) dan `Text.render(..., color=..., pass_name=...)` |
 | Custom Canvas | `render_custom` / `DrawScope` helper |
 
 `SceneUnit` only dispatches its tree; it has no `render_submit` hook.

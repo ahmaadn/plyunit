@@ -9,7 +9,7 @@ from plyunit._version import __version__ as __version__
 
 if TYPE_CHECKING:
     from plyunit import services
-    from plyunit._bootstrap import create_app, init
+    from plyunit._bootstrap import init
     from plyunit.backends import ports as ports
     from plyunit.core.app import (
         App as App,
@@ -54,7 +54,6 @@ if TYPE_CHECKING:
     from plyunit.rendering import (
         BlendMode as BlendMode,
         Canvas2D as Canvas2D,
-        Layer as Layer,
         RenderContext as RenderContext,
         Renderer as Renderer,
         RenderPass as RenderPass,
@@ -161,7 +160,6 @@ __all__ = (
     "ImGuiConfig",
     "Image",
     "Input",
-    "Layer",
     "Mouse",
     "MultipleResultsFound",
     "NoResultFound",
@@ -219,7 +217,6 @@ __all__ = (
     "builtin",
     "components",
     "configure_logging",
-    "create_app",
     "init",
     "on",
     "particle_effect",
@@ -234,7 +231,6 @@ __getattr__, __dir__ = create_lazy_loader(
     lazy_modules={
         "services": "plyunit",
         # _bootstrap
-        "create_app": "plyunit._bootstrap",
         "init": "plyunit._bootstrap",
         # Physics backend ports
         "ports": "plyunit.backends",
@@ -280,7 +276,6 @@ __getattr__, __dir__ = create_lazy_loader(
         # Rendering
         "BlendMode": "plyunit.rendering",
         "Canvas2D": "plyunit.rendering.canvas",
-        "Layer": "plyunit.rendering",
         "RenderContext": "plyunit.rendering",
         "RenderPass": "plyunit.rendering",
         "RenderState": "plyunit.rendering",

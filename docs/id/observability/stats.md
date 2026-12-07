@@ -16,7 +16,7 @@ Leave them off in shipping builds.
 | `render_total_ms`, `render_sort_ms`, `render_flush_ms` | `Renderer.frame_profile` | ms | `renderer.profile_enabled = True` |
 | `update_nodes_ms`, `update_sync_ms`, `render_submit_ms` | `SceneUnit.frame_profile` | ms | `scene.profile_enabled = True` |
 | `transform_dirty_count` | `SceneUnit.frame_profile` | count | `scene.profile_enabled = True` |
-| `last_dirty_count`, `last_full_count`, `last_update_ms` | `SpatialIndex.stats` | count / ms | `SpatialIndex(stats_enabled=True)` |
+| `last_dirty_count`, `last_full_count`, `last_update_ms` | `SpatialIndex.stats` | count / ms | `SpatialIndex(cell_size=64.0, stats_enabled=True)` |
 | `fixed_step_count`, `_last_fixed_steps` | `App` | count | always (cheap int) |
 
 ## 2. Renderer profile
@@ -34,7 +34,6 @@ increment is skipped — zero cost.
 ## 3. SpatialIndex stats
 
 ```python
-spatial = pu.SpatialIndex(cell_size=64.0, stats_enabled=True)
 spatial = pu.SpatialIndex(cell_size=64.0, stats_enabled=True)
 # ... run frames; spatial.mark_dirty / flush_dirty populate counters ...
 print(spatial.stats.last_dirty_count)   # nodes upserted this flush

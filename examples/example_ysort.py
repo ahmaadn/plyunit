@@ -11,6 +11,13 @@ import raylib as rl
 from raylib import defines as rl_defs
 
 import plyunit as pu
+from examples._helpers import (
+    LAYER_BACKGROUND,
+    LAYER_UI,
+    LAYER_WORLD,
+    default_app_config,
+    setup_default_passes,
+)
 from plyunit import Canvas2D, RenderTexture
 
 
@@ -24,7 +31,7 @@ class Tree(pu.NodeUnit):
         self.color = color
         self.trunk_height = trunk_height
         self.y_sort_enabled = True
-        self.layer = pu.Layer.WORLD
+        self.layer = LAYER_WORLD
 
     def draw(self, canvas: Canvas2D) -> None:
         wt = self.world_transform_lerp()
@@ -91,7 +98,7 @@ class Character(pu.NodeUnit):
         self.body_color = body_color
         self.is_player = is_player
         self.y_sort_enabled = True
-        self.layer = pu.Layer.WORLD
+        self.layer = LAYER_WORLD
         self.time = 0.0
         self.speed = 150.0
         self.blend_mode = pu.BlendMode.ALPHA_PREMULTIPLY
@@ -208,7 +215,7 @@ class Ground(pu.NodeUnit):
 
     def __init__(self) -> None:
         super().__init__(name="Ground")
-        self.layer = pu.Layer.BACKGROUND
+        self.layer = LAYER_BACKGROUND
 
     def draw(self, canvas: Canvas2D) -> None:
         # Grid
@@ -235,7 +242,9 @@ class YSortInfo(pu.NodeUnit):
         super().__init__(name="YSortInfo")
         self.player_ref = player
         self.entity_refs = entities
-        self.layer = pu.Layer.UI
+        self.layer = LAYER_UI
+        self.pass_name = "ui"
+        self.screen_space = True
 
     def draw(self, canvas: Canvas2D) -> None:
         canvas.draw_text(
@@ -278,11 +287,11 @@ class YSortInfo(pu.NodeUnit):
 
 class MainScene(pu.SceneUnit):
     def __init__(self) -> None:
-        super().__init__("Main", tags={"main"})
+        super().__init__("Main", tags={"main"}, pass_name="world")
 
     def on_load(self) -> None:
         # Enable Y-sorting for the entities layer.
-        pu.Renderer.enable_y_sort_layer(pu.Layer.WORLD)
+        pu.Renderer.enable_y_sort_layer(LAYER_WORLD)
 
         # Ground
         ground = Ground()
@@ -328,6 +337,7 @@ class MainScene(pu.SceneUnit):
 
 class YSortApp(pu.App):
     def on_load(self) -> None:
+        setup_default_passes(self.renderer)
         self.input = pu.Input()
         self.input.map("move_up", rl.KEY_W)
         self.input.map("move_down", rl.KEY_S)
@@ -354,7 +364,7 @@ def main():
     rl.SetConfigFlags(rl.FLAG_VSYNC_HINT | rl.FLAG_MSAA_4X_HINT)
     app = pu.init(
         YSortApp(),
-        pu.AppConfig(
+        default_app_config(
             title="Y-Sort Top-Down Example",
             window_width=640,
             window_height=500,

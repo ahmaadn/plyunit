@@ -40,7 +40,6 @@ __all__ = (
     "begin_stencil_mask",
     "begin_texture_mode",
     "clear_background",
-    "color",
     "create_circle",
     "create_circles",
     "create_line",
@@ -65,7 +64,6 @@ __all__ = (
     "draw_ring",
     "draw_text",
     "draw_texture",
-    "draw_texture_region",
     "draw_triangle",
     "draw_triangle_batch",
     "end_blend_mode",
@@ -79,8 +77,6 @@ __all__ = (
     "init_stencil",
     "init_streaming",
     "load_render_texture",
-    "rgb",
-    "rgba",
     "set_texture_filter",
     "to_color",
     "to_rect",
@@ -206,34 +202,14 @@ def _color_key(c: ColorLike) -> ColorType:
         ) from exc
 
 
-def to_color(c: ColorLike | None = None, default: ColorLike = _BLACK) -> ColorType:
-    """Normalize a color value to an ``(r, g, b, a)`` tuple for CFFI.
-
-    Falls back to ``default`` (default: ``(0, 0, 0, 255)``) if ``c`` is None or invalid.
-    """
-    target = default if c is None else c
+def to_color(c: ColorLike, default: ColorLike | None = None) -> ColorType:
+    """Normalize a color value to an ``(r, g, b, a)`` tuple for CFFI."""
     try:
-        return _color_key(target)
+        return _color_key(c)
     except TypeError:
-        try:
+        if default is not None:
             return _color_key(default)
-        except TypeError:
-            return _BLACK
-
-
-def color(c: ColorLike) -> ColorType:
-    """Alias for :func:`to_color`."""
-    return to_color(c)
-
-
-def rgb(r: int, g: int, b: int) -> ColorType:
-    """Create an ``(r, g, b, 255)`` color tuple."""
-    return (int(r), int(g), int(b), 255)
-
-
-def rgba(r: int, g: int, b: int, a: int) -> ColorType:
-    """Create an ``(r, g, b, a)`` color tuple."""
-    return (int(r), int(g), int(b), int(a))
+        raise
 
 
 def _apply_transform(
@@ -259,7 +235,7 @@ def _xy(v: Vec2Like) -> Vec2Type:
     return (seq[0], seq[1])
 
 
-def draw_pixel(*, pos: Vec2Like = (0, 0), color: ColorLike | None = None) -> None:
+def draw_pixel(*, pos: Vec2Like = (0, 0), color: ColorLike) -> None:
     """Wrap DrawPixelV."""
     rl.DrawPixelV(to_vec2(pos), to_color(color))
 
@@ -268,7 +244,7 @@ def draw_line(
     *,
     start: Vec2Like = (0, 0),
     end: Vec2Like = (0, 0),
-    color: ColorLike | None = None,
+    color: ColorLike,
     thickness: float = 1.0,
     bezier: bool = False,
     origin: Vec2Like | None = None,
@@ -294,8 +270,8 @@ def draw_line(
 
 def draw_circle(
     *,
+    radius: float,
     center: Vec2Like = (0, 0),
-    radius: float = 10.0,
     color: ColorLike | None = None,
     border_color: ColorLike | None = None,
     outline_only: bool = False,
@@ -308,7 +284,7 @@ def draw_circle(
 ) -> None:
     """Wrap the DrawCircle functions (border, sector, gradient, transform)."""
     center_v = to_vec2(center)
-    col = to_color(color)
+    col = to_color(color) if color is not None else _BLACK
     b_col = to_color(border_color) if border_color is not None else None
     g_outer = to_color(gradient_outer) if gradient_outer is not None else None
 
@@ -368,10 +344,10 @@ def draw_circle(
 
 def draw_ellipse(
     *,
+    radius_h: float,
+    radius_v: float,
+    color: ColorLike,
     center: Vec2Like = (0, 0),
-    radius_h: float = 10.0,
-    radius_v: float = 10.0,
-    color: ColorLike | None = None,
     outline_only: bool = False,
 ) -> None:
     """Wrap the DrawEllipse functions (filled or outline).
@@ -390,13 +366,13 @@ def draw_ellipse(
 
 def draw_ring(
     *,
+    inner_radius: float,
+    outer_radius: float,
+    segments: int,
+    color: ColorLike,
     center: Vec2Like = (0, 0),
-    inner_radius: float = 5.0,
-    outer_radius: float = 10.0,
     start_angle: float = 0.0,
     end_angle: float = 360.0,
-    segments: int = 36,
-    color: ColorLike | None = None,
     outline_only: bool = False,
 ) -> None:
     """Wrap the DrawRing functions (filled or outline)."""
@@ -552,7 +528,7 @@ def _draw_advanced_rect(
 
 def draw_rectangle(
     *,
-    rect: RectLike = (0, 0, 10, 10),
+    rect: RectLike,
     color: ColorLike | None = None,
     border_color: ColorLike | None = None,
     outline_only: bool = False,
@@ -775,9 +751,9 @@ def draw_triangle(
 
 def draw_poly(
     *,
+    sides: int,
+    radius: float,
     center: Vec2Like = (0, 0),
-    sides: int = 3,
-    radius: float = 10.0,
     rotation: float = 0.0,
     color: ColorLike | None = None,
     border_color: ColorLike | None = None,
@@ -957,15 +933,6 @@ def unload_render_texture(target: RenderTexture) -> None:
     rl.UnloadRenderTexture(target.raw_render_texture)
 
 
-def draw_texture_region(
-    texture: Texture2D,
-    source: RectType,
-    dest: RectType,
-) -> None:
-    """Draw the ``source`` region of ``texture`` to ``dest`` (no rotation)."""
-    draw_texture(texture=texture, source=source, dest=dest)
-
-
 def _raw_texture_of(target: RenderTexture | Texture2D) -> rl.Texture:
     """Return the raw raylib texture of a texture or render-texture handle."""
     if isinstance(target, RenderTexture):
@@ -980,7 +947,7 @@ def gen_mipmaps(target: RenderTexture | Texture2D) -> None:
 
 def set_texture_filter(
     target: RenderTexture | Texture2D,
-    filter_mode: TextureFilter | int = TextureFilter.TEXTURE_FILTER_TRILINEAR,
+    filter_mode: TextureFilter | int,
 ) -> None:
     """Apply a raylib ``TextureFilter`` mode to a texture or render target.
 
@@ -1013,10 +980,10 @@ def _codepoints_buffer(codepoints: Sequence[int]) -> object:
 
 def draw_text(
     *,
+    font_size: float,
+    color: ColorLike,
     text: str = "",
     pos: Vec2Like = (0, 0),
-    font_size: float = 20,
-    color: ColorLike | None = None,
     font: Font | None = None,
     spacing: float | None = None,
     origin: Vec2Type | None = None,
@@ -1025,7 +992,7 @@ def draw_text(
     codepoints: Sequence[int] | None = None,
 ) -> None:
     """Wrap the DrawText functions (font, spacing, rotation, codepoints)."""
-    col = _BLACK if color is None else to_color(color)
+    col = to_color(color)
     fnt = rl.GetFontDefault() if font is None else font._resource()
     pos_v = to_vec2(pos)
 
@@ -1187,7 +1154,7 @@ def _bake_to_texture(
 
 def create_rect(
     *,
-    rect: RectLike = (0, 0, 10, 10),
+    rect: RectLike,
     color: ColorLike | None = None,
     border_color: ColorLike | None = None,
     outline_only: bool = False,
@@ -1285,7 +1252,7 @@ def create_rects(
 
 def create_circle(
     *,
-    radius: float = 10.0,
+    radius: float,
     color: ColorLike | None = None,
     border_color: ColorLike | None = None,
     outline_only: bool = False,
@@ -1351,7 +1318,7 @@ def create_line(
     *,
     start: Vec2Type = (0, 0),
     end: Vec2Type = (0, 0),
-    color: ColorLike | None = None,
+    color: ColorLike,
     thickness: float = 1.0,
     bezier: bool = False,
 ) -> Texture2D:
@@ -1378,27 +1345,23 @@ def create_line(
 
 def create_lines(
     *,
-    starts: Sequence[Vec2Type] | None = None,
-    ends: Sequence[Vec2Type] | None = None,
-    colors: Sequence[ColorLike] | None = None,
+    starts: Sequence[Vec2Type],
+    ends: Sequence[Vec2Type],
+    colors: Sequence[ColorLike],
     thickness: float = 1.0,
     bezier: bool = False,
 ) -> list[Texture2D]:
     """Create many line ``Texture2D``s at once (one per point pair)."""
-    if starts is None or ends is None:
-        return []
-    count = min(len(starts), len(ends))
+    count = min(len(starts), len(ends), len(colors))
     if count <= 0:
         return []
-    if colors is not None:
-        count = min(count, len(colors))
     textures: list[Texture2D] = []
     for i in range(count):
         textures.append(
             create_line(
                 start=starts[i],
                 end=ends[i],
-                color=colors[i] if colors is not None else None,
+                color=colors[i],
                 thickness=thickness,
                 bezier=bezier,
             )
@@ -1408,8 +1371,8 @@ def create_lines(
 
 def create_poly(
     *,
-    sides: int = 6,
-    radius: float = 10.0,
+    sides: int,
+    radius: float,
     rotation: float = 0.0,
     color: ColorLike | None = None,
     border_color: ColorLike | None = None,
@@ -1567,7 +1530,6 @@ class Canvas2D:
     begin_stencil_mask = staticmethod(begin_stencil_mask)
     begin_texture_mode = staticmethod(begin_texture_mode)
     clear_background = staticmethod(clear_background)
-    color = staticmethod(color)
     create_circle = staticmethod(create_circle)
     create_circles = staticmethod(create_circles)
     create_line = staticmethod(create_line)
@@ -1592,7 +1554,6 @@ class Canvas2D:
     draw_ring = staticmethod(draw_ring)
     draw_text = staticmethod(draw_text)
     draw_texture = staticmethod(draw_texture)
-    draw_texture_region = staticmethod(draw_texture_region)
     draw_triangle = staticmethod(draw_triangle)
     draw_triangle_batch = staticmethod(draw_triangle_batch)
     end_blend_mode = staticmethod(end_blend_mode)
@@ -1606,8 +1567,6 @@ class Canvas2D:
     init_stencil = staticmethod(init_stencil)
     init_streaming = staticmethod(init_streaming)
     load_render_texture = staticmethod(load_render_texture)
-    rgb = staticmethod(rgb)
-    rgba = staticmethod(rgba)
     set_texture_filter = staticmethod(set_texture_filter)
     to_color = staticmethod(to_color)
     to_rect = staticmethod(to_rect)

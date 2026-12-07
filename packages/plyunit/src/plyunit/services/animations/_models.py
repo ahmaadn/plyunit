@@ -15,10 +15,10 @@ if TYPE_CHECKING:
 class AnimationFrame:
     """Representation of a single frame in an animation clip."""
 
+    duration: float
     asset_id: str | None = None
     texture: Texture2D | None = None
     source_rect: tuple[float, float, float, float] | None = None
-    duration: float = 0.1
 
     def __post_init__(self) -> None:
         """Validate frame consistency after initialization."""

@@ -21,11 +21,17 @@ from plyunit.services.tilemap._node import TileMapNode
 def _make_node(textures) -> tuple[TileMapNode, MagicMock, FakeCanvas]:
     assets = make_assets(textures)
     canvas = FakeCanvas()
-    node = TileMapNode()
+    canvas.draw_texture = canvas.draw_texture_region  # type: ignore[attr-defined]
+    node = TileMapNode(pass_name="world", margin_chunks=1, max_loaded_chunks=64)
     node.tile_size = 16
     node.chunk_size = 2
     node.config = MapConfig(
-        settings=MapSettingsRT(tile_size=(16, 16), chunk_size=2),
+        settings=MapSettingsRT(
+            tile_size=(16, 16),
+            chunk_size=2,
+            encoding="array",
+            background_color=(0, 0, 0, 255),
+        ),
         tilesets={1: TilesetRuntime(gid=1, asset_id="tile")},
         layers={"1": {"render_mode": "tiles"}},
         chunks={"0,0": ChunkRT(raw_layers={"1": [1, 0, 0, 0]})},

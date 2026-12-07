@@ -21,21 +21,29 @@ from plyunit.services.tilemap._node import TileMapNode
 @pytest.fixture(autouse=True)
 def _canvas():
     canvas = FakeCanvas()
+    canvas.draw_texture = canvas.draw_texture_region  # type: ignore[attr-defined]
     yield canvas
 
 
 def _make_node(canvas: FakeCanvas) -> TileMapNode:
-    node = TileMapNode(name="tm")
+    node = TileMapNode(
+        name="tm", pass_name="world", margin_chunks=1, max_loaded_chunks=64
+    )
     node.one = MagicMock(return_value=SimpleNamespace(canvas=canvas))
     node.tile_size = 16
     node.chunk_size = 2
     texture = make_texture("grass")
     assets = make_assets({"grass": texture})
     node.config = MapConfig(
-        settings=MapSettingsRT(tile_size=(16, 16), chunk_size=2, encoding="array"),
+        settings=MapSettingsRT(
+            tile_size=(16, 16),
+            chunk_size=2,
+            encoding="array",
+            background_color=(0, 0, 0, 255),
+        ),
         tilesets={1: TilesetRuntime(gid=1, asset_id="grass")},
         layers={
-            "1": {"name": "Base", "render_mode": "auto", "y_sort_enabled": False},
+            "1": {"name": "Base", "render_mode": "baked", "y_sort_enabled": False},
             "2": {
                 "name": "Props",
                 "render_mode": "tiles",
@@ -108,18 +116,17 @@ def test_render_submit_does_not_bake(_canvas: FakeCanvas) -> None:
 def test_set_tile_updates_without_rebake(_canvas: FakeCanvas) -> None:
     node = _make_node(_canvas)
     node.on_ready()
-    assert node.set_tile(16, 0, 5) is True
-    assert node.get_gid_at(16, 0) == 5
+    assert node.set_tile(16, 0, 5, layer_id="1") is True
+    assert node.get_gid_at(16, 0, layer_id="1") == 5
     # No re-bake: still only the original baked entries
     assert len(node._baked_render) == 2
 
 
-def test_fill_and_remove(_canvas: FakeCanvas) -> None:
+def test_fill(_canvas: FakeCanvas) -> None:
     node = _make_node(_canvas)
     node.on_ready()
-    n = node.fill((0, 0, 16, 16), 7)
+    n = node.fill((0, 0, 16, 16), 7, layer_id="1")
     assert n >= 1
-    assert node.remove_tile(0, 0) is True
 
 
 @pytest.mark.parametrize("layer_id", ["1", "3"])
@@ -160,8 +167,8 @@ def test_fill_uses_half_open_fractional_bounds(
 ) -> None:
     node = _make_node(_canvas)
 
-    assert node.fill(rect, 7) == expected
-    assert node.fill(rect, 7) == 0
+    assert node.fill(rect, 7, layer_id="1") == expected
+    assert node.fill(rect, 7, layer_id="1") == 0
     assert _canvas.loads == []
 
 

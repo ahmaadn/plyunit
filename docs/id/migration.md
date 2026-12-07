@@ -42,6 +42,12 @@
 | `AppConfig.background_color` | Berikan warna clear ke `window.clear_background` di `App.update` |
 | `SceneUnit.render_submit` | Pasang `NodeUnit` dengan `render_submit(renderer, context)` ke `scene.root` |
 | `Renderer.render_rect/circle/line/triangle` dan varian jamaknya | Texture cache `canvas.create_*` + sprite submit, atau antrean custom `Canvas2D` draw |
+| Enum `Layer` & pass default `Renderer` | Konstanta `int` buatan user + `renderer.create_pass(...)`; `pass_name` wajib pada `render_*` |
+| `Text.push(...)` | `Text.render(..., color=..., pass_name=...)` |
+| `PhysicsBody.dynamic/kinematic`, `PhysicsArea.sensor`, `WORLD_STATIC` dll. | `PhysicsBody(body_type=..., mass=...)`, `PhysicsArea(...)`, bitmask buatan user di `CollisionFilter(...)`, dimensi & `friction` eksplisit pada shape |
+| `SpatialIndex()` / `SpatialIndex.remove` | `SpatialIndex(cell_size=...)` / `SpatialIndex.detach(...)` |
+| `TileMapNode.remove_tile` / `layer_id` default | `set_tile(..., 0, layer_id)`; `layer_id` eksplisit pada `get_gid_at`/`set_tile`/`fill`; `pass_name=`, `margin_chunks=`, `max_loaded_chunks=` pada `TileMapNode` |
+| `Gamepad()` deadzone default / `get_vector()` / `set_vibration()` | `Gamepad(deadzone=...)`, `get_vector(axis_x, axis_y)`, `set_vibration(left, right, duration=...)` |
 
 Handle resource raylib `Image`, `Texture2D`, `RenderTexture`, `Shader`, `Font`,
 dan `StreamingTexture` (plus `PixelBuffer` dan `TextureTarget`) berada di
@@ -85,8 +91,9 @@ self.assets.store_texture(
 self.renderer.render_sprite(
     texture=self.assets["disc"],
     pos=(100.0, 100.0),
+    pass_name="world",
     tint=(80, 200, 120, 255),
-    layer=pu.Layer.WORLD,
+    layer=0,
 )
 ```
 
@@ -99,7 +106,8 @@ self.renderer.render_custom(
         rect=(20.0, 20.0, 200.0 * self.hp_ratio, 16.0),
         color=(220, 50, 50, 255),
     ),
-    layer=pu.Layer.UI,
+    pass_name="ui",
+    screen_space=True,
 )
 ```
 
@@ -131,7 +139,9 @@ renderer default. Dua hook mendefinisikan kerja milik user:
 class GameApp(pu.App):
     def on_load(self) -> None:
         # Bootstrap sudah menyiapkan dan mengatur camera default.
-        self.scene_manager.push(MainScene())
+        self.renderer.create_pass("world", camera=self.camera)
+        self.renderer.create_pass("ui", screen_space=True)
+        self.scene_manager.push(MainScene(pass_name="world"))
 
     def fixed_update(self, dt: float, step: int) -> None:
         # Simulasi deterministik, sekali per fixed substep.

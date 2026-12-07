@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 from plyunit.core.components.component import Component
@@ -67,14 +68,18 @@ class ParticleEmitter(Component):
         *,
         behavior: str | None = None,
         velocity: tuple[float, float] = (0.0, 0.0),
-        **kwargs: Any,
+        advance: float = 0.0,
+        decay_rate: float = 1.0,
+        overrides: Mapping[str, Any] | None = None,
     ) -> bool:
         """Emit a single particle at :meth:`world_origin`."""
-        merged = {**self.emit_kwargs, **kwargs}
+        merged = {**self.emit_kwargs, **(overrides or {})}
         return self.unit.one(ParticlePool).emit(
             behavior=behavior or self.behavior,
             position=self.world_origin(),
             velocity=velocity,
+            advance=advance,
+            decay_rate=decay_rate,
             **merged,
         )
 
@@ -83,28 +88,43 @@ class ParticleEmitter(Component):
         count: int,
         *,
         behavior: str | None = None,
-        **kwargs: Any,
+        speed_range: tuple[float, float] = (0.0, 0.0),
+        angle_range: tuple[float, float] = (0.0, 360.0),
+        spawn_radius: float = 0.0,
+        lifetime_range: tuple[float, float] | None = None,
+        advance: float = 0.0,
+        decay_rate: float = 1.0,
+        overrides: Mapping[str, Any] | None = None,
     ) -> int:
         """Emit a burst of ``count`` particles at :meth:`world_origin`."""
-        merged = {**self.emit_kwargs, **kwargs}
+        merged = {**self.emit_kwargs, **(overrides or {})}
         return self.unit.one(ParticlePool).emit_burst(
             count=count,
             behavior=behavior or self.behavior,
             position=self.world_origin(),
+            speed_range=speed_range,
+            angle_range=angle_range,
+            spawn_radius=spawn_radius,
+            lifetime_range=lifetime_range,
+            advance=advance,
+            decay_rate=decay_rate,
             **merged,
         )
 
     def play_effect(
         self,
         effect_name: str | None = None,
-        **kwargs: Any,
+        *,
+        params: Mapping[str, Any] | None = None,
     ) -> None:
         """Trigger a composite effect recipe at :meth:`world_origin`."""
         name = effect_name if effect_name is not None else self.effect
         if not name:
             raise ValueError("ParticleEmitter has no effect name configured")
-        merged = {**self.emit_kwargs, **kwargs}
-        self.unit.one(ParticlePool).play_effect(name, self.world_origin(), **merged)
+        merged = {**self.emit_kwargs, **(params or {})}
+        self.unit.one(ParticlePool).play_effect(
+            name, self.world_origin(), params=merged or None
+        )
 
     def update(self, dt: float) -> None:
         """Emit continuous particles based on ``rate`` when :attr:`playing`."""

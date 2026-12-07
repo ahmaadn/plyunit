@@ -39,7 +39,7 @@ def test_atlas_packs_roots_into_single_page(
 ) -> None:
     manager.store_texture("hero", gpu.texture("hero", 64, 64))
     manager.store_texture("coin", gpu.texture("coin", 32, 32))
-    pages = manager.build_texture_atlas()
+    pages = manager.build_texture_atlas(atlas_id="atlas", max_size=2048, padding=2)
     assert pages == ["atlas"]
     page = manager["atlas"]
     assert manager["hero"] is not page
@@ -68,7 +68,7 @@ def test_atlas_packs_roots_into_single_page(
 def test_atlas_remaps_spritesheet_regions(manager: Assets, gpu: FakeGPU) -> None:
     manager.store_texture("sheet", gpu.texture("sheet", 64, 64))
     inject_region(manager, "sheet", "tile", (16, 16, 16, 16))
-    manager.build_texture_atlas()
+    manager.build_texture_atlas(atlas_id="atlas", max_size=2048, padding=2)
     assert manager["tile"].raw_texture is manager["atlas"].raw_texture
     assert manager["sheet"].source_rect == (0.0, 0.0, 64.0, 64.0)
     assert manager["tile"].source_rect == (16.0, 16.0, 16.0, 16.0)
@@ -82,7 +82,7 @@ def test_atlas_skips_oversized_assets(manager: Assets, gpu: FakeGPU) -> None:
     manager.store_texture("big", gpu.texture("big", 4096, 4096))
     manager.store_texture("coin", gpu.texture("coin", 32, 32))
     big = manager["big"]
-    assert manager.build_texture_atlas(max_size=2048) == ["atlas"]
+    assert manager.build_texture_atlas(atlas_id="atlas", max_size=2048, padding=2) == ["atlas"]
     assert manager["big"] is big
     assert not big.raw_texture.unloaded
     assert [raw.name for raw in gpu.unloaded] == ["coin"]
@@ -91,7 +91,7 @@ def test_atlas_skips_oversized_assets(manager: Assets, gpu: FakeGPU) -> None:
 def test_atlas_creates_multiple_pages(manager: Assets, gpu: FakeGPU) -> None:
     for name in ("a", "b", "c"):
         manager.store_texture(name, gpu.texture(name, 100, 50))
-    assert manager.build_texture_atlas(max_size=128) == ["atlas", "atlas_2"]
+    assert manager.build_texture_atlas(atlas_id="atlas", max_size=128, padding=2) == ["atlas", "atlas_2"]
     assert (
         manager["a"].raw_texture
         is manager["b"].raw_texture
@@ -105,7 +105,7 @@ def test_atlas_explicit_ids_pack_subset(manager: Assets, gpu: FakeGPU) -> None:
     for name in ("hero", "coin"):
         manager.store_texture(name, gpu.texture(name, 32, 32))
     coin = manager["coin"]
-    manager.build_texture_atlas(["hero"])
+    manager.build_texture_atlas(["hero"], atlas_id="atlas", max_size=2048, padding=2)
     assert manager["hero"].parent_id == "atlas"
     assert manager["coin"] is coin
     assert not coin.raw_texture.unloaded
@@ -114,21 +114,21 @@ def test_atlas_explicit_ids_pack_subset(manager: Assets, gpu: FakeGPU) -> None:
 def test_atlas_region_id_packs_parent_only_once(manager: Assets, gpu: FakeGPU) -> None:
     manager.store_texture("sheet", gpu.texture("sheet", 32, 32))
     inject_region(manager, "sheet", "tile", (0, 0, 16, 16))
-    assert manager.build_texture_atlas(["tile", "sheet", "tile"]) == ["atlas"]
+    assert manager.build_texture_atlas(["tile", "sheet", "tile"], atlas_id="atlas", max_size=2048, padding=2) == ["atlas"]
     assert [raw.name for raw in gpu.unloaded] == ["sheet"]
 
 
 def test_atlas_unknown_id_raises(manager: Assets) -> None:
     with pytest.raises(KeyError, match="ghost"):
-        manager.build_texture_atlas(["ghost"])
+        manager.build_texture_atlas(["ghost"], atlas_id="atlas", max_size=2048, padding=2)
 
 
 def test_empty_atlas_and_second_call(manager: Assets, gpu: FakeGPU) -> None:
-    assert manager.build_texture_atlas() == []
+    assert manager.build_texture_atlas(atlas_id="atlas", max_size=2048, padding=2) == []
     manager.store_texture("hero", gpu.texture("hero", 32, 32))
-    assert manager.build_texture_atlas() == ["atlas"]
-    assert manager.build_texture_atlas() == []
-    assert manager.build_texture_atlas(["hero"]) == []
+    assert manager.build_texture_atlas(atlas_id="atlas", max_size=2048, padding=2) == ["atlas"]
+    assert manager.build_texture_atlas(atlas_id="atlas", max_size=2048, padding=2) == []
+    assert manager.build_texture_atlas(["hero"], atlas_id="atlas", max_size=2048, padding=2) == []
     assert len(gpu.unloaded) == 1
 
 
@@ -137,7 +137,7 @@ def test_atlas_page_ids_avoid_existing_and_reserved_collisions(
 ) -> None:
     for name in ("atlas", "a", "b", "c"):
         manager.store_texture(name, gpu.texture(name, 100, 100))
-    pages = manager.build_texture_atlas(["a", "b", "c"], max_size=128)
+    pages = manager.build_texture_atlas(["a", "b", "c"], atlas_id="atlas", max_size=128, padding=2)
     assert len(set(pages)) == 3
     assert "atlas" not in pages
     assert manager["atlas"].parent_id == "atlas"
@@ -155,15 +155,15 @@ def test_atlas_remaps_animation_ids_and_concrete_handles(
     clip = AnimationClip(
         name="run",
         frames=[
-            AnimationFrame(asset_id="tile", source_rect=(0, 0, 8, 8)),
-            AnimationFrame(asset_id="tile"),
-            AnimationFrame(asset_id="tall"),
-            AnimationFrame(texture=another_wrapper, source_rect=(16, 16, 16, 16)),
-            AnimationFrame(asset_id="sheet", texture=sheet, source_rect=(0, 0, 8, 8)),
+            AnimationFrame(asset_id="tile", duration=0.1, source_rect=(0, 0, 8, 8)),
+            AnimationFrame(asset_id="tile", duration=0.1),
+            AnimationFrame(asset_id="tall", duration=0.1),
+            AnimationFrame(texture=another_wrapper, duration=0.1, source_rect=(16, 16, 16, 16)),
+            AnimationFrame(asset_id="sheet", texture=sheet, duration=0.1, source_rect=(0, 0, 8, 8)),
         ],
     )
     animations.add_clip(clip)
-    manager.build_texture_atlas(max_size=256)
+    manager.build_texture_atlas(atlas_id="atlas", max_size=256, padding=2)
     assert manager["sheet"].source_rect == (66.0, 0.0, 64.0, 64.0)
     assert clip.frames[0].source_rect == (66.0, 0.0, 8.0, 8.0)
     assert clip.frames[1].source_rect is None and clip.frames[2].source_rect is None
@@ -180,7 +180,7 @@ def test_unload_packed_sheet_removes_its_regions_only(
     manager.store_texture("sheet", gpu.texture("sheet", 64, 64))
     manager.store_texture("coin", gpu.texture("coin", 32, 32))
     inject_region(manager, "sheet", "tile", (0, 0, 16, 16))
-    manager.build_texture_atlas()
+    manager.build_texture_atlas(atlas_id="atlas", max_size=2048, padding=2)
     gpu.unloaded.clear()
     manager.unload_asset("sheet")
     assert set(manager.all_assets) == {"atlas", "coin"}
@@ -196,7 +196,7 @@ def test_replace_packed_sheet_does_not_leave_stale_frames(
     manager.store_texture("sheet", gpu.texture("sheet", 64, 64))
     manager.store_texture("coin", gpu.texture("coin", 32, 32))
     inject_region(manager, "sheet", "tile", (0, 0, 16, 16))
-    manager.build_texture_atlas()
+    manager.build_texture_atlas(atlas_id="atlas", max_size=2048, padding=2)
     gpu.unloaded.clear()
     replacement = gpu.texture("new-sheet", 32, 32)
     manager.store_texture("sheet", replacement)
@@ -209,7 +209,7 @@ def test_replace_packed_sheet_does_not_leave_stale_frames(
 def test_atlas_destroy_unloads_each_page_once(manager: Assets, gpu: FakeGPU) -> None:
     for name in ("hero", "coin"):
         manager.store_texture(name, gpu.texture(name, 32, 32))
-    manager.build_texture_atlas()
+    manager.build_texture_atlas(atlas_id="atlas", max_size=2048, padding=2)
     gpu.unloaded.clear()
     page = manager["atlas"].raw_texture
     manager.destroy()
@@ -224,7 +224,7 @@ def test_unloading_page_removes_every_region_and_config(
     manager.store_texture("sheet", gpu.texture("sheet", 32, 32))
     inject_region(manager, "sheet", "tile", (0, 0, 16, 16))
     manager._config_paths["tile"] = Path("sheet.json")
-    manager.build_texture_atlas()
+    manager.build_texture_atlas(atlas_id="atlas", max_size=2048, padding=2)
     manager.unload_asset("atlas")
     assert manager.all_assets == {}
     assert manager._config_paths == {}
@@ -239,7 +239,7 @@ def test_atlas_composition_failure_is_transactional(
     original = dict(manager.all_assets)
     gpu.fail_upload_at = 2
     with pytest.raises(RuntimeError, match="upload failed"):
-        manager.build_texture_atlas(max_size=128)
+        manager.build_texture_atlas(atlas_id="atlas", max_size=128, padding=2)
     assert dict(manager.all_assets) == original
     assert manager._atlases == set()
     assert all(not handle.raw_texture.unloaded for handle in original.values())
@@ -254,29 +254,16 @@ def test_atlas_blit_failure_releases_temporary_images(
     original = manager["hero"]
     images.blit_error = True
     with pytest.raises(RuntimeError, match="blit failed"):
-        manager.build_texture_atlas()
+        manager.build_texture_atlas(atlas_id="atlas", max_size=2048, padding=2)
     assert manager["hero"] is original
     assert gpu.unloaded == []
     assert all(image.unloaded for image in images.created)
 
 
-def test_render_passes_handle_and_region_rect(
-    manager: Assets, gpu: FakeGPU, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    manager.store_texture("hero", gpu.texture("hero", 64, 64))
-    inject_region(manager, "hero", "tile", (16, 16, 16, 16))
-    renderer = SimpleNamespace(render_sprite=MagicMock())
-    monkeypatch.setattr(manager, "one", lambda _: renderer)
-    manager.render("tile")
-    assert renderer.render_sprite.call_args.kwargs["texture"] is manager["tile"]
-    assert renderer.render_sprite.call_args.kwargs["source"] == (16.0, 16.0, 16.0, 16.0)
-    manager.build_texture_atlas()
-    manager.render("tile", source=(0, 0, 8, 8))
-    assert renderer.render_sprite.call_args.kwargs["texture"] is manager["tile"]
-    assert renderer.render_sprite.call_args.kwargs["source"] == (0, 0, 8, 8)
-
-
-@pytest.mark.parametrize("kwargs", [{"max_size": 0}, {"padding": -1}])
+@pytest.mark.parametrize(
+    "kwargs",
+    [{"max_size": 0, "padding": 2}, {"max_size": 2048, "padding": -1}],
+)
 def test_packer_validation(kwargs: dict) -> None:
     with pytest.raises(ValueError):
         pack_shelf([], **kwargs)
@@ -284,7 +271,7 @@ def test_packer_validation(kwargs: dict) -> None:
 
 def test_shelf_packer_rejects_duplicate_ids() -> None:
     with pytest.raises(ValueError, match="Duplicate"):
-        pack_shelf([("same", 8, 8), ("same", 8, 8)])
+        pack_shelf([("same", 8, 8), ("same", 8, 8)], max_size=64, padding=2)
 
 
 def test_shelf_packer_rectangles_stay_inside_pages() -> None:

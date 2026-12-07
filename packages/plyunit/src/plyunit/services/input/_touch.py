@@ -33,10 +33,10 @@ class Touch(_InputServiceBase):
         count: Number of active touch points this frame.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, *, emit_to_bus: bool = False) -> None:
         """Initialize a Touch instance with an empty touch state."""
         super().__init__("Touch", tags={"service", "input", "touch"})
-        self.emit_to_bus: bool = True
+        self.emit_to_bus: bool = emit_to_bus
         self.position: tuple[float, float] = (0.0, 0.0)
         self.count: int = 0
         self._prev_down: bool = False

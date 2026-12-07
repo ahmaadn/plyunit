@@ -13,7 +13,9 @@ import raylib as rl
 
 import plyunit as pu
 from benchmarks.report_paths import resolve_report_path, write_text_report
-from plyunit.rendering import Layer
+
+LAYER_WORLD = 100
+LAYER_UI = 800
 
 if TYPE_CHECKING:
     from plyunit.handler import Texture2D
@@ -202,6 +204,8 @@ class BunnyBenchmarkScene(pu.SceneUnit):
         self._create_texture()
         if self.config.overlay:
             self._text = pu.Text()
+            self._text.set_template("ui", "default", size=20)
+            self._text["ui"]
         self._add_bunnies(self.config.initial_bunnies, source="initial")
 
         # Freeze existing objects to avoid periodic GC scans during measurement.
@@ -256,10 +260,11 @@ class BunnyBenchmarkScene(pu.SceneUnit):
 
         renderer.render_batch(
             texture=self._texture,
+            pass_name="world",
             positions=self.pos_xy,
             pos_xy=self.pos_xy,
             z=0,
-            layer=Layer.WORLD,
+            layer=LAYER_WORLD,
             tint=(255, 255, 255, 255),
         )
 
@@ -471,7 +476,7 @@ class BunnyBenchmarkScene(pu.SceneUnit):
         text = self._text
         if text is None:
             raise RuntimeError("The benchmark text service is not initialized")
-        text.push(
+        text.render(
             (
                 f"Bunnies: {self.bunny_count} | "
                 f"Target: {self.config.target_bunnies} | "
@@ -479,10 +484,12 @@ class BunnyBenchmarkScene(pu.SceneUnit):
             ),
             pos=(12.0, 12.0),
             color=(30, 30, 30, 255),
+            pass_name="ui",
             font_size=20,
             spacing=1.0,
             z=0,
-            layer=Layer.UI,
+            layer=LAYER_UI,
+            screen_space=True,
         )
 
 
@@ -493,6 +500,8 @@ class BunnyBenchmarkApp(pu.App):
         self.scene: BunnyBenchmarkScene | None = None
 
     def on_load(self) -> None:
+        self.renderer.create_pass("world", order=0, screen_space=False)
+        self.renderer.create_pass("ui", order=10, screen_space=True)
         # This regression gate measures the flat batch path, not spatial indexing.
         if self.one_or_none("@SpatialIndex", scope="global") is not None:
             raise RuntimeError("Bunny benchmark requires SpatialIndex to stay disabled")
@@ -734,10 +743,20 @@ def run_benchmark(config: BenchmarkConfig) -> BenchmarkResult:
             title=config.title,
             window_width=config.window_width,
             window_height=config.window_height,
+            assets_path="./data",
             target_fps=runtime_target_fps,
             fixed_update_hz=config.fixed_update_hz,
             max_frame_delta_time=config.max_frame_delta_time,
             max_substeps_per_frame=config.max_substeps_per_frame,
+            log_level="INFO",
+            graphics=pu.GraphicsConfig(
+                display_mode=pu.DisplayMode.WINDOWED,
+                scale_mode=pu.ScaleMode.LETTERBOX,
+                vsync=True,
+                resizable=True,
+                letterbox_color=(0, 0, 0, 255),
+                map_mouse=True,
+            ),
         ),
     )
     start = time.perf_counter()

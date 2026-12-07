@@ -478,12 +478,34 @@ def test_load_nodes_update_first_step() -> None:
     assert child.update_calls == 1
 
 
+def _make_app_config() -> pu.AppConfig:
+    return pu.AppConfig(
+        title="Test",
+        window_width=800,
+        window_height=600,
+        assets_path="assets",
+        target_fps=60,
+        fixed_update_hz=60,
+        max_frame_delta_time=0.25,
+        max_substeps_per_frame=1,
+        log_level="INFO",
+        graphics=pu.GraphicsConfig(
+            display_mode="windowed",
+            scale_mode="letterbox",
+            vsync=False,
+            resizable=False,
+            letterbox_color=(0, 0, 0, 255),
+            map_mouse=False,
+        ),
+    )
+
+
 def test_app_fixed_step_brackets_scene_manager() -> None:
     """App begin/end_step covers App.update attaches (strict gate)."""
     app = pu.App()
     sm = pu.SceneManager()
     app.scene_manager = sm
-    app.config = pu.AppConfig(fixed_update_hz=60, max_substeps_per_frame=1)
+    app.config = _make_app_config()
     app.window = type(
         "Window",
         (),
@@ -525,7 +547,7 @@ def test_on_after_update_attach_is_eligible_next_step() -> None:
     app = pu.App()
     manager = pu.SceneManager()
     app.scene_manager = manager
-    app.config = pu.AppConfig(fixed_update_hz=60, max_substeps_per_frame=1)
+    app.config = _make_app_config()
     app.window = type(
         "Window",
         (),

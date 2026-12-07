@@ -22,7 +22,7 @@ class TileMapCollider:
         self,
         tilemap: TileMapNode,
         *,
-        layer_id: str = "1",
+        layer_id: str,
         solid_gids: set[int] | None = None,
         require_physics: bool = False,
     ) -> None:

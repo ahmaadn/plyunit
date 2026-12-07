@@ -7,15 +7,16 @@ runs stay.
 
 | | Layer | z / `z_index` |
 | --- | --- | --- |
-| Meaning | Coarse group (background → entities → UI) | Order within a layer |
-| Enum | `plyunit.rendering.enum.Layer` | float/int at submit / SpriteRenderer |
+| Meaning | Coarse group (user-defined integers: background → entities → UI) | Order within a layer |
+| Type | `int` (user-defined constants; no engine `Layer` enum) | float/int at submit / SpriteRenderer |
 | Batching | Different layer = different run | Different z = different sort key → run breaks |
 
 ```python
-from plyunit.rendering import Layer
+LAYER_WORLD = 0
+LAYER_EFFECTS = 1
 
-SpriteRenderer(texture=tex, layer=int(Layer.WORLD), z_index=0)
-renderer.render_batch(..., layer=int(Layer.EFFECTS), z=0)
+SpriteRenderer(texture=tex, layer=LAYER_WORLD, z_index=0)
+renderer.render_batch(..., pass_name="world", layer=LAYER_EFFECTS, z=0)
 ```
 
 **Best practice:** share the same `z` for objects that do not need a unique
@@ -29,7 +30,6 @@ chooses between depth/y sorting and texture grouping:
 - Depth-sorted or y-sorted layers/items keep depth/y order.
 - Ordinary sprite layers can regroup by texture within the same state; `z` is
   not a strict painter-order guarantee on this path.
-- `Layer.EFFECTS` is depth-sorted by default.
 - `Renderer.enable_y_sort_layer(layer, enabled=True)` changes the global y-sort
   set for a layer.
 
@@ -87,7 +87,7 @@ Culling does **not** replace the physics broadphase (pymunk stays separate).
 | Mode | API |
 | --- | --- |
 | Auto (recommended for gameplay) | register the service → `refresh_scene` every fixed update |
-| Manual | `set_bounds(key, min_x, min_y, max_x, max_y)` / `remove` / `query_aabb` |
+| Manual | `set_bounds(key, min_x, min_y, max_x, max_y)` / `detach` / `query_aabb` |
 
 ```python
 spatial = app.one("@SpatialIndex")  # or scene.one_or_none

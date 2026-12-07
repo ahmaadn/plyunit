@@ -11,6 +11,7 @@ import time
 import raylib as rl
 
 import plyunit as pu
+from examples._helpers import default_app_config
 
 
 class StencilApp(pu.App):
@@ -73,7 +74,7 @@ class StencilApp(pu.App):
 def main() -> None:
     app = pu.init(
         StencilApp(),
-        pu.AppConfig(
+        default_app_config(
             title="Stencil Mask Example",
             window_width=800,
             window_height=480,

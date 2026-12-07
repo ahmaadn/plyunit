@@ -66,6 +66,7 @@ Bunny targets & UBR: [batch-render.md](batch-render.md), [rendering/ubr.md](rend
 ```python
 class DemoApp(pu.App):
     def on_load(self) -> None:
+        self.renderer.create_pass("world")
         self.scene_manager.push(DemoScene())
 
 

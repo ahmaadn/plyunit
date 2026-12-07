@@ -48,14 +48,20 @@ class Animations(ServiceUnit):
         for clip_name, clip_data in animation_data.get("animations", {}).items():
             frames = []
 
-            default_duration = clip_data.get("default", {}).get("duration", 0.1)
-            default_source_rect = clip_data.get("default", {}).get("source_rect", None)
+            default_cfg = clip_data.get("default", {})
+            default_duration = default_cfg.get("duration")
+            default_source_rect = default_cfg.get("source_rect", None)
 
             for frame_data in clip_data.get("frames", []):
+                dur = frame_data.get("duration", default_duration)
+                if dur is None:
+                    raise ValueError(
+                        f"animation clip {clip_name!r} frame missing 'duration'"
+                    )
                 frame = AnimationFrame(
                     asset_id=frame_data.get("asset_id"),
                     source_rect=frame_data.get("source_rect", default_source_rect),
-                    duration=frame_data.get("duration", default_duration),
+                    duration=dur,
                 )
                 frames.append(frame)
 

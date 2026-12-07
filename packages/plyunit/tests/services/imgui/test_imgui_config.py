@@ -20,17 +20,34 @@ def isolated_registry(monkeypatch: pytest.MonkeyPatch) -> UnitRegistry:
 
 
 def test_imgui_config_defaults() -> None:
-    cfg = schema_config.ImGuiConfig()
-    assert cfg.enabled is False
+    cfg = schema_config.ImGuiConfig(dark_style=True, no_ini=True)
+    assert cfg.enabled is True
     assert cfg.dark_style is True
     assert cfg.no_ini is True
     cfg.validate()
 
 
 def test_app_config_includes_imgui() -> None:
-    cfg = schema_config.AppConfig()
-    assert isinstance(cfg.imgui, schema_config.ImGuiConfig)
-    assert cfg.imgui.enabled is False
+    cfg = schema_config.AppConfig(
+        title="t",
+        window_width=640,
+        window_height=360,
+        assets_path="assets",
+        target_fps=60,
+        fixed_update_hz=60,
+        max_frame_delta_time=0.25,
+        max_substeps_per_frame=8,
+        log_level="INFO",
+        graphics=schema_config.GraphicsConfig(
+            display_mode="windowed",
+            scale_mode="letterbox",
+            vsync=False,
+            resizable=True,
+            letterbox_color=(0, 0, 0, 255),
+            map_mouse=True,
+        ),
+    )
+    assert cfg.imgui is None
 
 
 def test_app_config_from_dict_nested_imgui() -> None:
@@ -38,8 +55,23 @@ def test_app_config_from_dict_nested_imgui() -> None:
         "title": "ImGuiCfg",
         "window_width": 640,
         "window_height": 360,
+        "assets_path": "assets",
+        "target_fps": 60,
+        "fixed_update_hz": 60,
+        "max_frame_delta_time": 0.25,
+        "max_substeps_per_frame": 8,
+        "log_level": "INFO",
+        "graphics": {
+            "display_mode": "windowed",
+            "scale_mode": "letterbox",
+            "vsync": False,
+            "resizable": True,
+            "letterbox_color": (0, 0, 0, 255),
+            "map_mouse": True,
+        },
         "imgui": {"enabled": True, "dark_style": False, "no_ini": False},
     })
+    assert cfg.imgui is not None
     assert cfg.imgui.enabled is True
     assert cfg.imgui.dark_style is False
     assert cfg.imgui.no_ini is False
@@ -60,7 +92,7 @@ def test_build_imgui_service_from_config() -> None:
 def test_imgui_service_draw_callbacks() -> None:
     from plyunit.services.imgui.service import ImGui
 
-    svc = ImGui()
+    svc = ImGui(dark_style=True, no_ini=True)
     calls: list[str] = []
 
     def panel_a() -> None:
@@ -138,7 +170,7 @@ def test_imgui_service_manual_frame_and_detach(monkeypatch: pytest.MonkeyPatch) 
 def test_imgui_service_default_dt_without_window() -> None:
     from plyunit.services.imgui.service import ImGui
 
-    svc = ImGui()
+    svc = ImGui(dark_style=True, no_ini=True)
     assert svc._default_dt() == 0.0
     svc._app = Mock(spec=app_module.App, window=None)
     assert svc._default_dt() == 0.0

@@ -74,16 +74,6 @@ class PhysicsBody(_PymunkNodeComponent):
         # Flag: whether it is already registered with the physics service
         self._registered = False
 
-    @classmethod
-    def dynamic(cls, mass: float = 1.0, name: str | None = None) -> PhysicsBody:
-        """Create a DYNAMIC body with the given mass."""
-        return cls(body_type=BodyType.DYNAMIC, mass=mass, name=name)
-
-    @classmethod
-    def kinematic(cls, name: str | None = None) -> PhysicsBody:
-        """Create a KINEMATIC body."""
-        return cls(body_type=BodyType.KINEMATIC, mass=1.0, name=name)
-
     @property
     def name(self) -> str:
         """Return the component name."""

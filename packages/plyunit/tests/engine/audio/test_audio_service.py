@@ -77,7 +77,13 @@ def svc(audio_dir: Path, raylib: FakeRaylib) -> Iterator[tuple[Audio, FakeRaylib
     Yields:
         The attached audio service and native test double.
     """
-    service = Audio(assets_path=audio_dir, max_voices=2)
+    service = Audio(
+        assets_path=audio_dir,
+        max_voices=2,
+        spatial_min_distance=50.0,
+        spatial_max_distance=800.0,
+        spatial_rolloff=1.0,
+    )
     app = SimpleNamespace(on_start_frame=Signal("on_start_frame"))
     service.on_attach(app)
     assert service.active
@@ -210,7 +216,13 @@ def test_unknown_asset(svc: tuple[Audio, FakeRaylib], method: str) -> None:
 
 def test_inactive_operations(audio_dir: Path, raylib: FakeRaylib) -> None:
     """Creation/playback fail inactive while buses and cleanup remain safe."""
-    service = Audio(assets_path=audio_dir)
+    service = Audio(
+        assets_path=audio_dir,
+        max_voices=32,
+        spatial_min_distance=50.0,
+        spatial_max_distance=800.0,
+        spatial_rolloff=1.0,
+    )
     for method, args in (
         (service.load_sound, ("sfx/jump.wav",)),
         (service.load_music, ("music/title.ogg",)),
@@ -283,7 +295,13 @@ def test_load_bank(svc: tuple[Audio, FakeRaylib], audio_dir: Path) -> None:
 
 def test_attach_detach_idempotent(audio_dir: Path, raylib: FakeRaylib) -> None:
     """Repeated lifecycle hooks do not reopen or double-close the device."""
-    service = Audio(assets_path=audio_dir)
+    service = Audio(
+        assets_path=audio_dir,
+        max_voices=32,
+        spatial_min_distance=50.0,
+        spatial_max_distance=800.0,
+        spatial_rolloff=1.0,
+    )
     app = SimpleNamespace(on_start_frame=Signal("on_start_frame"))
     service.on_attach(app)
     service.on_attach(app)

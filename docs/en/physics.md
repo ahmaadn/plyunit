@@ -61,7 +61,7 @@ Details: [frame-execution-order.md](frame-execution-order.md).
 ### Dynamic body
 
 ```python
-body = pu.PhysicsBody.dynamic(mass=1.0)
+body = pu.PhysicsBody(body_type=pu.BodyType.DYNAMIC, mass=1.0)
 body.add_shape(pu.BoxShape(width=32, height=32, friction=0.6, elasticity=0.3))
 body.filter.set_layer_bit(1, True)  # "I am on layer 1"
 body.filter.set_mask_bit(0, True)  # "I collide with layer 0"
@@ -76,8 +76,8 @@ scene.root.attach(node)
 ### Kinematic
 
 ```python
-body = pu.PhysicsBody.kinematic()
-body.add_shape(pu.BoxShape(width=120, height=16))
+body = pu.PhysicsBody(body_type=pu.BodyType.KINEMATIC)
+body.add_shape(pu.BoxShape(width=120, height=16, friction=0.5))
 # Move via transform; engine drives velocity toward target each step
 ```
 
@@ -88,7 +88,7 @@ physics = scene.one("@Physics", scope="global")
 physics.add_static(
     pu.StaticBody(
         position=(400.0, 560.0),
-        shapes=[pu.BoxShape(width=760, height=32)],
+        shapes=[pu.BoxShape(width=760, height=32, friction=0.8)],
         filter=pu.CollisionFilter(...),  # optional
     )
 )
@@ -99,8 +99,8 @@ physics.add_static(
 ### Sensor area
 
 ```python
-area = pu.PhysicsArea.sensor()
-area.add_shape(pu.BoxShape(width=64, height=64))
+area = pu.PhysicsArea()
+area.add_shape(pu.BoxShape(width=64, height=64, friction=0.0))
 # signals: on_body_entered / on_body_exited (see PhysicsArea API)
 node.add_component(area)
 ```
@@ -109,9 +109,9 @@ node.add_component(area)
 
 | Class | Use |
 | --- | --- |
-| `BoxShape(width, height, …)` | Axis-aligned box (offset, friction, elasticity, is_sensor) |
-| `CircleShape(radius, …)` | Circle |
-| `SegmentShape` | Edge / thin wall |
+| `BoxShape(width, height, friction, …)` | Axis-aligned box (offset, elasticity, is_sensor) |
+| `CircleShape(radius, friction, …)` | Circle |
+| `SegmentShape(b, radius, friction, …)` | Edge / thin wall |
 | `PolygonShape` | Convex polygon |
 
 Angles in the public API: **degrees** (pymunk internally: radians).
@@ -131,7 +131,7 @@ filt.set_mask_bit(LAYER_ENEMY, True)
 body.filter = filt
 ```
 
-Presets (import from `plyunit`): `WORLD_STATIC`, `DYNAMIC_ACTOR`, `SENSOR`, `PROJECTILE`, …
+Define your own bitmask constants and pass them to `CollisionFilter(layer=..., mask=...)` (no built-in filter presets).
 
 ## 6. Forces & state
 
@@ -216,8 +216,8 @@ Physics
   register_area / unregister_area
   point_query / ray_cast / area_query
 
-PhysicsBody.dynamic() / .kinematic()
-PhysicsArea.sensor()
+PhysicsBody(body_type=..., mass=...)
+PhysicsArea()
 StaticBody(position, shapes, filter=)
 PhysicsDebugDraw(...)
 BoxShape / CircleShape / SegmentShape / PolygonShape

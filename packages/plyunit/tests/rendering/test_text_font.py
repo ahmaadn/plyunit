@@ -12,6 +12,7 @@ import pytest
 import plyunit.services.text.service as text_mod
 from plyunit.core.units.unit_registry import UnitRegistry
 from plyunit.handler import Font, Texture2D
+from plyunit.services.text.exceptions import TextError
 from plyunit.services.text.service import Text, shape_glyphs
 from plyunit.services.text._models import ShapedText, TemplateText
 
@@ -91,8 +92,10 @@ def env(monkeypatch: pytest.MonkeyPatch):
 def test_text_construction_and_template_selection_are_window_independent(env) -> None:
     assert isinstance(env.text, Text)
     assert env.registry.one("@Text") is env.text
+    env.text.set_template("base", "default", size=16)
     assert env.text["base"] is env.text
-    assert env.text["missing"] is env.text
+    with pytest.raises(TextError):
+        env.text["missing"]
     env.rl.GetFontDefault.assert_not_called()
     env.rl.LoadFont.assert_not_called()
 
@@ -116,6 +119,8 @@ def test_get_font_lazily_returns_concrete_handle_with_borrowed_atlas(env) -> Non
 
 
 def test_reserved_default_font_name_never_loads_or_unloads_a_file(env) -> None:
+    env.text.set_template("base", "default", size=16)
+    env.text["base"]
     font = env.text.get_font()
     shape = env.text.shape("AB")
     assert env.text.load_font("default", "hack.ttf") is font
@@ -128,7 +133,8 @@ def test_set_get_and_load_templates(env) -> None:
     env.text.set_template("title", "default", spacing=2, size=22)
     template = env.text.get_template("title")
     assert template == TemplateText("default", 2.0, 22)
-    assert env.text.get_template("missing") is env.text.get_template("base")
+    with pytest.raises(TextError):
+        env.text.get_template("missing")
     env.text.load_templates({"hud": {"font": "default", "spacing": None, "size": 14}})
     assert env.text.get_template("hud") == TemplateText("default", None, 14)
 
@@ -147,17 +153,12 @@ def test_replacing_selected_template_changes_measurement_without_reselecting(
     assert env.text.measure("AB") == (34, 32)
 
 
-def test_base_template_replacement_is_observed_after_missing_template_fallback(
-    env,
-) -> None:
-    env.text["missing"]
-    env.text.set_template("base", "default", spacing=0, size=24)
-    assert env.text.measure("AB") == (24, 24)
-
-
 def test_templates_and_caches_are_not_shared_between_text_services(env) -> None:
     other = Text()
     env.text.set_template("base", "default", spacing=9, size=99)
+    env.text["base"]
+    other.set_template("base", "default", size=16)
+    other["base"]
     assert other.get_template("base") == TemplateText("default", None, 16)
     first = env.text.shape("AB")
     second = other.shape("AB")
@@ -210,6 +211,8 @@ def test_newlines_reset_spacing_and_use_longest_line_for_width(env, separator) -
 
 
 def test_blank_lines_and_trailing_newline_contribute_to_height(env) -> None:
+    env.text.set_template("base", "default", size=16)
+    env.text["base"]
     shaped = env.text.shape("A\n\nB\n", spacing=0)
     np.testing.assert_array_equal(shaped.offsets_xy, [[0, 0], [0, 32]])
     assert shaped.total_width == 8
@@ -217,6 +220,8 @@ def test_blank_lines_and_trailing_newline_contribute_to_height(env) -> None:
 
 
 def test_empty_text_has_consistent_empty_arrays_and_one_line_height(env) -> None:
+    env.text.set_template("base", "default", size=16)
+    env.text["base"]
     shaped = env.text.shape("", spacing=0)
     assert shaped.offsets_xy.shape == (0, 2)
     assert shaped.sizes_wh.shape == (0, 2)
@@ -227,11 +232,15 @@ def test_empty_text_has_consistent_empty_arrays_and_one_line_height(env) -> None
 
 
 def test_zero_advance_falls_back_to_rectangle_width(env) -> None:
+    env.text.set_template("base", "default", size=16)
+    env.text["base"]
     env.default.glyphs[0].advanceX = 0
     assert env.text.shape("AA", spacing=0).total_width == 16
 
 
 def test_glyph_padding_offsets_and_uvs_match_raylib_at_double_size(env) -> None:
+    env.text.set_template("base", "default", size=16)
+    env.text["base"]
     raw = env.default
     raw.glyphPadding = 2
     raw.recs[0].x = 10
@@ -285,6 +294,8 @@ def test_raw_fonts_and_released_handles_are_rejected(env) -> None:
 
 
 def test_shape_and_measure_share_cache_and_explicit_zero_spacing(env) -> None:
+    env.text.set_template("base", "default", spacing=1, size=16)
+    env.text["base"]
     first = env.text.shape("AB")
     calls = env.rl.GetGlyphIndex.call_count
     assert env.text.measure("AB") == (17, 16)
@@ -294,25 +305,38 @@ def test_shape_and_measure_share_cache_and_explicit_zero_spacing(env) -> None:
     assert env.text.shape("AB", spacing=0) is not first
 
 
-def test_render_and_push_forward_cached_handle_based_shapes(env) -> None:
+def test_render_forwards_cached_handle_based_shapes(env) -> None:
+    env.text.set_template("base", "default", size=16)
+    env.text["base"]
     expected = env.text.shape("AB")
-    env.text.push(
-        "AB", pos=(10, 20), color=(1, 2, 3, 4), z=5, layer=1, origin=(2, 3), rotation=45
+    env.text.render(
+        "AB",
+        pos=(10, 20),
+        color=(1, 2, 3, 4),
+        pass_name="world",
+        z=5,
+        layer=1,
+        origin=(2, 3),
+        rotation=45,
     )
     env.renderer.render_shaped_text.assert_called_once_with(
         expected,
         pos=(10, 20),
+        pass_name="world",
         color=(1, 2, 3, 4),
         origin=(2, 3),
         rotation=45,
         z=5,
         layer=1,
+        screen_space=False,
     )
-    env.text.render("AB", pos=(30, 40))
+    env.text.render("AB", pos=(30, 40), color=(255, 255, 255, 255), pass_name="world")
     assert env.renderer.render_shaped_text.call_args.args[0] is expected
 
 
 def test_immediate_draw_passes_font_handle_and_resolved_spacing_to_canvas(env) -> None:
+    env.text.set_template("base", "default", spacing=2.0, size=16)
+    env.text["base"]
     env.text.draw("A\r\nB", pos=(1, 2), color=(255, 0, 0, 255), font_size=20)
     env.renderer.canvas.draw_text.assert_called_once_with(
         text="A\nB",
@@ -331,20 +355,26 @@ def test_immediate_draw_passes_font_handle_and_resolved_spacing_to_canvas(env) -
 def test_invalid_font_sizes_are_not_silently_replaced_by_template_defaults(
     env, font_size
 ) -> None:
+    env.text.set_template("base", "default", size=16)
+    env.text["base"]
     with pytest.raises(ValueError, match="positive integer"):
         env.text.shape("A", font_size=font_size)
     with pytest.raises(ValueError, match="positive integer"):
-        env.text.draw("A", pos=(0, 0), font_size=font_size)
+        env.text.draw(
+            "A", pos=(0, 0), color=(255, 255, 255, 255), font_size=font_size
+        )
     with pytest.raises(ValueError, match="positive integer"):
         env.text.set_template("bad", "default", size=font_size)
 
 
 @pytest.mark.parametrize("spacing", [float("nan"), float("inf")])
 def test_nonfinite_spacing_is_rejected(env, spacing) -> None:
+    env.text.set_template("base", "default", size=16)
+    env.text["base"]
     with pytest.raises(ValueError, match="finite"):
         env.text.shape("A", spacing=spacing)
     with pytest.raises(ValueError, match="finite"):
-        env.text.set_template("bad", "default", spacing=spacing)
+        env.text.set_template("bad", "default", size=16, spacing=spacing)
 
 
 def test_backend_api_annotations_use_concrete_font_handles() -> None:

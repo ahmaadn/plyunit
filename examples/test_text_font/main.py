@@ -8,6 +8,7 @@ import os
 from typing import cast
 
 import plyunit as pu
+from examples._helpers import LAYER_UI, default_app_config, setup_default_passes
 from plyunit import Canvas2D, ShapedText, Text
 
 
@@ -93,14 +94,16 @@ class TextShowcase(pu.NodeUnit):
             self._queued_text,
             pos=(20, 320),
             color=(255, 161, 0, 255),
+            pass_name="ui",
             z=0,
-            layer=pu.Layer.UI,
+            layer=LAYER_UI,
+            screen_space=True,
         )
 
 
 class MainScene(pu.SceneUnit):
     def __init__(self) -> None:
-        super().__init__("Main")
+        super().__init__("Main", pass_name="world")
 
     def on_load(self) -> None:
         self.root.attach(TextShowcase())
@@ -108,7 +111,8 @@ class MainScene(pu.SceneUnit):
 
 class TextApp(pu.App):
     def on_load(self) -> None:
-        self.text_service = pu.Text(renderer=self.renderer)
+        setup_default_passes(self.renderer)
+        self.text_service = pu.Text()
         self.scene_manager.push(MainScene())
 
     def fixed_update(self, dt: float, step: int) -> None:
@@ -129,7 +133,7 @@ class TextApp(pu.App):
 def main():
     app = pu.init(
         TextApp(),
-        pu.AppConfig(
+        default_app_config(
             title="Text Font Showcase",
             window_width=720,
             window_height=420,

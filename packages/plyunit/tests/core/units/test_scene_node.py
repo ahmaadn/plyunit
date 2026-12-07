@@ -601,6 +601,8 @@ def test_ysort_held_key_motion_stays_continuous_across_fixed_steps(
         controls.map(name, key)
     isolated_registry.unregister(isolated_registry.one("@Window"))  # drop stub
     window = Window()
+    window.set_fixed_timestep_hz(60)
+    window.max_frame_delta_time = 0.25
     scene = pu.SceneUnit(name="SmoothMotion")
     scene.load()
     player = Character("Player", (80, 120, 220, 255), is_player=True)

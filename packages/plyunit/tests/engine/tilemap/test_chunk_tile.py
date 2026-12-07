@@ -19,13 +19,18 @@ def _grid_map(n=3):
                 "layers": {"1": [1]},
             }
     return {
-        "settings": {"tile_size": [16, 16], "chunk_size": 2},
+        "settings": {
+            "tile_size": [16, 16],
+            "chunk_size": 2,
+            "encoding": "array",
+            "background_color": [0, 0, 0, 255],
+        },
         "chunks": chunks,
     }
 
 
 def _make_tilemap(config_dict):
-    tm = TileMapNode()
+    tm = TileMapNode(pass_name="world", margin_chunks=1, max_loaded_chunks=64)
     tm._background_bake_enabled = False
     tm.config = parse_map_config(config_dict)
     tm.tile_size = tm.config.settings.tile_size[0]
@@ -101,7 +106,12 @@ def test_get_render_bounds_covers_all_chunks():
     assert (x, y, w, h) == (0.0, 0.0, 96.0, 96.0)
 
     tm2 = _make_tilemap({
-        "settings": {"tile_size": [16, 16], "chunk_size": 16},
+        "settings": {
+            "tile_size": [16, 16],
+            "chunk_size": 16,
+            "encoding": "array",
+            "background_color": [0, 0, 0, 255],
+        },
         "chunks": {
             "-1,-1": {"chunk_x": -1, "chunk_y": -1, "layers": {"1": [1]}},
             "1,1": {"chunk_x": 1, "chunk_y": 1, "layers": {"1": [1]}},
@@ -242,4 +252,9 @@ def test_visible_keys_never_include_nonexistent_chunks() -> None:
 
 
 def test_visible_keys_without_config_are_empty() -> None:
-    assert TileMapNode()._visible_chunk_keys() == set()
+    assert (
+        TileMapNode(
+            pass_name="world", margin_chunks=1, max_loaded_chunks=64
+        )._visible_chunk_keys()
+        == set()
+    )

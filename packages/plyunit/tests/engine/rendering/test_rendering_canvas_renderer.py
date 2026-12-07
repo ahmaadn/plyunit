@@ -215,12 +215,6 @@ def test_canvas_primitives_and_color_helpers(
         ),
     )
 
-    assert canvas.color((3, 4, 5, 6)) == (3, 4, 5, 6)
-    assert canvas.rgb(1, 2, 3) == (1, 2, 3, 255)
-    assert canvas.rgba(1, 2, 3, 4) == (1, 2, 3, 4)
-    assert canvas_module.color((5, 6, 7, 8)) == (5, 6, 7, 8)
-    assert canvas_module.rgb(5, 6, 7) == (5, 6, 7, 255)
-    assert canvas_module.rgba(5, 6, 7, 8) == (5, 6, 7, 8)
     assert canvas_module.to_vec2((1, 2)) == (1.0, 2.0)
     assert canvas_module.to_rect((1, 2, 3, 4)) == (1.0, 2.0, 3.0, 4.0)
 
@@ -261,10 +255,13 @@ def test_renderer_flush_orders_by_layer_and_z(
 
     # pyrefly: ignore [bad-argument-type]
     renderer = renderer_module.Renderer(canvas=canvas_module, ubr=_FakeUbr())
+    renderer.create_pass("world", order=0, screen_space=False)
+    renderer.create_pass("ui", order=1, screen_space=True)
 
     renderer.render_text(
         z=1,
-        layer=renderer_module.Layer.WORLD,
+        layer=0,
+        pass_name="world",
         text="HP",
         pos=(1.0, 2.0),
         font_size=14,
@@ -272,7 +269,8 @@ def test_renderer_flush_orders_by_layer_and_z(
     )
     renderer.render_custom(
         z=0,
-        layer=renderer_module.Layer.WORLD,
+        layer=0,
+        pass_name="world",
         draw_func=lambda canvas: canvas.draw_circle(
             center=(0.0, 0.0), radius=2.0, color=(1, 1, 1, 255)
         ),
@@ -284,12 +282,14 @@ def test_renderer_flush_orders_by_layer_and_z(
 
     renderer.render_custom(
         z=0,
-        layer=renderer_module.Layer.UI,
+        layer=100,
+        pass_name="ui",
         draw_func=custom_draw,
     )
     renderer.render_custom(
         z=2,
-        layer=renderer_module.Layer.UI,
+        layer=100,
+        pass_name="ui",
         draw_func=lambda canvas: canvas.draw_rectangle(
             rect=(0.0, 0.0, 1.0, 1.0), color=(2, 2, 2, 255)
         ),
@@ -321,17 +321,21 @@ def test_renderer_partial_flush_keeps_ui_layers_for_later(
 
     # pyrefly: ignore [bad-argument-type]
     renderer = renderer_module.Renderer(canvas=canvas_module, ubr=_FakeUbr())
+    renderer.create_pass("world", order=0, screen_space=False)
+    renderer.create_pass("ui", order=1, screen_space=True)
 
     renderer.render_custom(
         z=0,
-        layer=renderer_module.Layer.WORLD,
+        layer=0,
+        pass_name="world",
         draw_func=lambda canvas: canvas.draw_circle(
             center=(0.0, 0.0), radius=2.0, color=(1, 1, 1, 255)
         ),
     )
     renderer.render_text(
         z=1,
-        layer=renderer_module.Layer.EFFECTS,
+        layer=10,
+        pass_name="world",
         text="HP",
         pos=(1.0, 2.0),
         font_size=14,
@@ -339,14 +343,15 @@ def test_renderer_partial_flush_keeps_ui_layers_for_later(
     )
     renderer.render_custom(
         z=0,
-        layer=renderer_module.Layer.UI,
+        layer=100,
+        pass_name="ui",
         draw_func=lambda canvas: calls.append("custom"),
     )
 
-    renderer.flush(max_layer=renderer_module.Layer.EFFECTS)
+    renderer.flush(max_layer=10)
     assert calls == ["circle", "text_ex"]
 
-    renderer.flush(min_layer=renderer_module.Layer.UI)
+    renderer.flush(min_layer=100)
     assert calls == ["circle", "text_ex", "custom"]
 
 
@@ -358,7 +363,7 @@ def test_renderer_missing_required_submit_argument_raises(
     renderer = renderer_module.Renderer(canvas=canvas_module, ubr=_FakeUbr())
 
     with pytest.raises(TypeError):
-        renderer.render_custom(z=0, layer=renderer_module.Layer.UI)  # type: ignore[call-arg]
+        renderer.render_custom(z=0, layer=100)  # type: ignore[call-arg]
 
 
 def test_canvas_batch_draw_methods(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -459,7 +464,7 @@ def test_renderer_rebinds_active_virtual_target_after_offscreen_pass(
     )
     renderer.render_custom(
         z=0,
-        layer=renderer_module.Layer.WORLD,
+        layer=0,
         pass_name="minimap",
         draw_func=lambda canvas: canvas.draw_circle(
             center=(1.0, 1.0), radius=1.0, color=(255, 255, 255, 255)

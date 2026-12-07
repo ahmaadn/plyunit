@@ -87,10 +87,10 @@ class TweenAnimation(ServiceUnit):
     def to(
         self,
         transform: Any,
-        duration: float = 0.3,
+        duration: float,
         *,
-        easing: str | EaseFn = "linear",
-        time_base: TimeBase = "wall",
+        easing: str | EaseFn,
+        time_base: TimeBase,
         tag: str | None = None,
     ) -> TransformTween:
         """Create a ``TransformTween`` for a single ``TransformState``.
@@ -122,14 +122,14 @@ class TweenAnimation(ServiceUnit):
         getter: Getter,
         setter: Setter,
         end: Any,
-        duration: float = 0.3,
+        duration: float,
         *,
-        easing: str | EaseFn = "linear",
-        time_base: TimeBase = "wall",
+        easing: str | EaseFn,
+        time_base: TimeBase,
+        autoplay: bool,
         is_vector: bool | None = None,
         tag: str | None = None,
         on_complete: Callback | None = None,
-        autoplay: bool = True,
     ) -> Tween:
         """Create a single-property ``Tween`` (auto-played by default).
 
@@ -186,14 +186,6 @@ class TweenAnimation(ServiceUnit):
             ParallelTween: Not played yet; call ``.play()`` to start.
         """
         return ParallelTween(self, list(children))
-
-    def kill(self, playable: Tween | SequenceTween | ParallelTween) -> None:
-        """Kill one specific playable.
-
-        Args:
-            playable: Tween / SequenceTween / ParallelTween to stop.
-        """
-        playable.kill()
 
     def kill_by_target(self, target: Any) -> None:
         """Kill every tween that owns ``target`` or a track belonging to ``target``.

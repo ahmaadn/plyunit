@@ -9,14 +9,13 @@ def test_physics_area_construct_and_shapes():
     from plyunit.services.physics._types import BoxShape, CircleShape
 
     area = PhysicsArea(name="Zone")
-    area.shapes.append(BoxShape(width=16, height=16, is_sensor=True))
-    area.shapes.append(CircleShape(radius=8, is_sensor=True))
+    area.shapes.append(BoxShape(width=16, height=16, is_sensor=True, friction=0.5))
+    area.shapes.append(CircleShape(radius=8, is_sensor=True, friction=0.5))
     assert area.monitoring is True
     assert area.monitorable is True
     assert len(area.shapes) == 2
     assert len(area.on_body_entered) == 0
     assert len(area.on_body_exited) == 0
-    assert PhysicsArea.sensor("s").name == "s"
 
 
 def test_physics_service_add_static_and_step():
@@ -24,10 +23,20 @@ def test_physics_service_add_static_and_step():
     from plyunit.backends.physics.pymunk import Physics
     from plyunit.services.physics import BoxShape, StaticBody
 
-    svc = Physics(gravity=(0.0, 100.0), enable_spatial_hash=False)
+    svc = Physics(
+        world_bounds=(-2000.0, -2000.0, 4000.0, 4000.0),
+        gravity=(0.0, 100.0),
+        spatial_hash_dim=100.0,
+        spatial_hash_count=1000,
+        sleep_time_threshold=0.5,
+        idle_speed_threshold=5.0,
+        iterations=10,
+        damping=1.0,
+        enable_spatial_hash=False,
+    )
     body = StaticBody(
         position=(0.0, 0.0),
-        shapes=[BoxShape(width=32, height=16)],
+        shapes=[BoxShape(width=32, height=16, friction=0.5)],
     )
     svc.add_static(body)
     svc.step(1 / 60)

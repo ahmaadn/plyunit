@@ -21,6 +21,7 @@ def window(monkeypatch: pytest.MonkeyPatch) -> Window:
 
 
 def test_window_start_frame_and_consume_steps_behaviour(window: Window) -> None:
+    window.max_frame_delta_time = 0.25
     window.set_time_scale(0.5)
     window.start_frame()
 

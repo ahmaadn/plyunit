@@ -36,7 +36,11 @@ class MyApp(pu.App):
     def on_load(self) -> None:
         self.assets.load_spritesheet("tile/tileset.json")
         self.assets.load_asset("sprites/player.png")
-        self.one("@Assets").build_texture_atlas()  # optional
+        self.one("@Assets").build_texture_atlas(
+            atlas_id="atlas",
+            max_size=2048,
+            padding=2,
+        )  # optional
         ...
 ```
 
@@ -47,7 +51,7 @@ Behavior:
 - Spritesheet regions and `Animations` frames (both `asset_id` and direct
   `texture` references) are remapped automatically; old textures are unloaded
   from the GPU.
-- Assets larger than `max_size` (default 2048) stay standalone textures; extra
+- Assets larger than `max_size` (for example `2048`) stay standalone textures; extra
   assets flow automatically into additional atlas pages.
 - Benefit: sprites sharing a texture are batched by UBR into a single
   run/draw call — monitor via `renderer.profile_enabled` →
@@ -121,7 +125,7 @@ self.particles.emit_burst(16, behavior="fire_puff", position=(x, y), speed_range
 self.particles.update(dt)
 
 # update / render_submit:
-self.particles.submit(layer=pu.Layer.EFFECTS)
+self.particles.submit(pass_name="world", layer=2)
 ```
 
 Spritesheet animation helpers on `ParticleView`:
@@ -147,7 +151,7 @@ node.add_component(emitter)
 For thousands of simple quads, the bunny pattern:
 
 ```python
-renderer.render_batch(texture=tex, pos_xy=pos_xy, positions=pos_xy, ...)
+renderer.render_batch(texture=tex, pass_name="world", pos_xy=pos_xy, positions=pos_xy, ...)
 ```
 
 [rendering/ubr.md](rendering/ubr.md).
@@ -190,7 +194,7 @@ Engine: `Shaders`, `Shader`, typed `render_*` + state shader.
 ## 6. Text / fonts
 
 `plyunit-text-font` · `examples/test_text_font/`  
-API: `Text`, `TemplateText`, `Text.push`, and `Renderer.render_shaped_text`.
+API: `Text`, `TemplateText`, `Text.render`, and `Renderer.render_shaped_text`.
 
 ## 7. Gotchas
 

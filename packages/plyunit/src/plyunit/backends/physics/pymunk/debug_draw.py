@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, cast
 
 from plyunit.backends.ports.physics import IPhysics
 from plyunit.core.components.component import Component
-from plyunit.rendering.enum import BlendMode, Layer
+from plyunit.rendering.enum import BlendMode
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -183,11 +183,11 @@ class PhysicsDebugDraw(Component):
         renderer.create_pass(
             _DEBUG_PASS,
             order=5,
-            min_layer=Layer.DEBUG,
-            max_layer=Layer.DEBUG,
+            min_layer=None,
+            max_layer=None,
             screen_space=False,
             camera=camera,
-            viewport_scissor=getattr(camera, "viewport", None),
+            viewport_scissor=camera.viewport
         )
 
     def _view_bb(self) -> tuple[float, float, float, float] | None:
@@ -489,7 +489,7 @@ class PhysicsDebugDraw(Component):
         renderer.render_custom(
             draw_func=draw_func,
             z=_DEBUG_Z,
-            layer=Layer.DEBUG,
+            layer=0,
             pass_name=_DEBUG_PASS,
             blend_mode=BlendMode.ALPHA,
             screen_space=False,

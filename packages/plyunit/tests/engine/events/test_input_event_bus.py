@@ -174,7 +174,7 @@ def test_mouse_defers_button_events(
     )
 
     # Rebuild MAP after patch is not needed if MAP already resolved constants.
-    mouse = Mouse()
+    mouse = Mouse(emit_to_bus=True)
     isolated_registry.register(mouse)
     mouse._bus = bus
 
@@ -318,7 +318,7 @@ def test_mouse_edges_once_per_multi_substep(
         ),
     )
 
-    mouse = Mouse()
+    mouse = Mouse(emit_to_bus=True)
     isolated_registry.register(mouse)
 
     pressed_count = 0

@@ -18,11 +18,6 @@ _static_id_counter = itertools.count(1)
 
 __all__ = (
     "AABB",
-    "DYNAMIC_ACTOR",
-    "DYNAMIC_SENSOR_TARGET",
-    "PROJECTILE",
-    "SENSOR",
-    "WORLD_STATIC",
     "BodyType",
     "BoxShape",
     "CircleShape",
@@ -55,22 +50,6 @@ class BodyType(Enum):
 
 PhysicsHandle = NewType("PhysicsHandle", int)
 """Opaque handle to a physics body or area managed by the physics backend."""
-
-
-WORLD_STATIC = 1 << 0
-"""Layer bitmask for static world bodies (ground, walls)."""
-
-DYNAMIC_ACTOR = 1 << 1
-"""Layer bitmask for dynamic actors (player, enemy)."""
-
-DYNAMIC_SENSOR_TARGET = 1 << 2
-"""Layer bitmask for dynamic sensor targets."""
-
-SENSOR = 1 << 3
-"""Layer bitmask for sensors (trigger zones, non-solid)."""
-
-PROJECTILE = 1 << 4
-"""Layer bitmask for projectiles (bullets, spells)."""
 
 
 @dataclass(slots=True)
@@ -259,46 +238,6 @@ class CollisionFilter:
         """
         return bool((self.layer & other.mask) or (other.layer & self.mask))
 
-    @classmethod
-    def world_static(cls) -> CollisionFilter:
-        """Creates a filter for static world geometry.
-
-        Returns:
-            A filter on the ``WORLD_STATIC`` layer that detects all layers.
-        """
-        return cls(layer=WORLD_STATIC, mask=0xFFFFFFFF)
-
-    @classmethod
-    def dynamic_actor(cls, *, collide_with_dynamic: bool = False) -> CollisionFilter:
-        """Creates a filter for a dynamic actor (player, enemy, etc.).
-
-        Args:
-            collide_with_dynamic: If True, the mask also includes the
-                ``DYNAMIC_ACTOR`` and ``DYNAMIC_SENSOR_TARGET`` layers.
-
-        Returns:
-            A filter on the ``DYNAMIC_ACTOR`` and ``DYNAMIC_SENSOR_TARGET`` layers.
-        """
-        mask = WORLD_STATIC | SENSOR
-        if collide_with_dynamic:
-            mask |= DYNAMIC_ACTOR | DYNAMIC_SENSOR_TARGET
-        return cls(layer=DYNAMIC_ACTOR | DYNAMIC_SENSOR_TARGET, mask=mask)
-
-    @classmethod
-    def sensor(
-        cls, mask: int = DYNAMIC_SENSOR_TARGET | DYNAMIC_ACTOR
-    ) -> CollisionFilter:
-        """Creates a filter for a sensor (trigger zone).
-
-        Args:
-            mask: Layers the sensor detects. Defaults to dynamic sensor
-                targets and dynamic actors.
-
-        Returns:
-            A filter on the ``SENSOR`` layer.
-        """
-        return cls(layer=SENSOR, mask=mask)
-
 
 @dataclass
 class CollisionInfo:
@@ -334,7 +273,7 @@ class PhysicsShape:
     offset: tuple[float, float] = (0.0, 0.0)
     filter: CollisionFilter | None = None
     is_sensor: bool = False
-    friction: float = 0.5
+    friction: float
     elasticity: float = 0.0
 
 
@@ -346,7 +285,7 @@ class CircleShape(PhysicsShape):
         radius: Circle radius.
     """
 
-    radius: float = 16.0
+    radius: float
 
 
 @dataclass(kw_only=True)
@@ -359,8 +298,8 @@ class BoxShape(PhysicsShape):
         radius: Corner radius for a rounded rectangle (0 = sharp corners).
     """
 
-    width: float = 32.0
-    height: float = 32.0
+    width: float
+    height: float
     radius: float = 0.0
 
 
@@ -375,8 +314,8 @@ class SegmentShape(PhysicsShape):
     """
 
     a: tuple[float, float] = (0.0, 0.0)
-    b: tuple[float, float] = (32.0, 0.0)
-    radius: float = 1.0
+    b: tuple[float, float]
+    radius: float
 
 
 @dataclass(kw_only=True)

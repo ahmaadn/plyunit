@@ -3,6 +3,7 @@ import logging
 from pathlib import Path
 
 import plyunit as pu
+from examples._helpers import LAYER_UI, default_app_config, setup_default_passes
 
 logger = logging.Logger(__name__)
 
@@ -61,20 +62,26 @@ class AssetStatus(pu.NodeUnit):
 
     def __init__(self) -> None:
         super().__init__(name="AssetStatus")
-        self.layer = pu.Layer.UI
+        self.layer = LAYER_UI
+        self.pass_name = "ui"
+        self.screen_space = True
 
     def render_submit(self, renderer: pu.Renderer, context=None) -> None:
         self.one("@Text").render(
             "This is a test for assets. It doesn't do anything yet.",
-            z=0,
-            layer=pu.Layer.UI,
             pos=(0, 0),
-            font_size=20,
             color=(0, 0, 0, 255),
+            pass_name="ui",
+            z=0,
+            layer=LAYER_UI,
+            screen_space=True,
         )
 
 
 class TestScreen(pu.SceneUnit):
+    def __init__(self) -> None:
+        super().__init__(pass_name="world")
+
     def on_load(self) -> None:
         self.root.attach(AssetStatus())
         player = PlayerNode()
@@ -92,12 +99,16 @@ class TestScreen(pu.SceneUnit):
 
 class TestAssetsApp(pu.App):
     def on_load(self) -> None:
+        setup_default_passes(self.renderer)
         self.camera: pu.Camera2D = pu.Camera2D((320, 180), (0.0, 0.0))
         self.camera.setup(1280, 720)
 
-        self.setup_logging("DEBUG", "./logs/test_assets.log")
+        pu.configure_logging("DEBUG", "./logs/test_assets.log")
 
-        self.one("@Assets").load_folder("player/run")
+        self.one("@Assets").load_folder(
+            "player/run",
+            allow_extensions=[".png", ".jpg", ".jpeg", ".bmp", ".tga"],
+        )
         self.one("@Assets").load_asset("images/test.png", asset_id="test_texture")
         self.one("@Assets").load_asset("background/config.json")
         self.one("@Assets").load_asset(
@@ -108,6 +119,8 @@ class TestAssetsApp(pu.App):
         self.animations.load("player/animations.json")
         self.one("@SceneManager").push(TestScreen())
         self.text = pu.Text()
+        self.text.set_template("ui", "default", size=20)
+        self.text["ui"]
 
     def fixed_update(self, dt: float, step: int) -> None:
         self.scene_manager.update(dt)
@@ -127,8 +140,8 @@ def main():
     script_dir = Path(__file__).parent
     app = pu.init(
         TestAssetsApp(),
-        pu.AppConfig(
-            "Test Assets App",
+        default_app_config(
+            title="Test Assets App",
             assets_path=script_dir / "data",
             animation_path=script_dir / "data",
             window_height=720,

@@ -40,7 +40,6 @@ class SceneManager(ServiceUnit):
         self.on_transition_midpoint = Signal("on_scene_transition_midpoint")
         self.on_transition_finished = Signal("on_scene_transition_finished")
         self._transition_behavior: SceneController | None = None
-        self.set_transition_behavior(SceneController(duration=0.25))
 
     @property
     def current(self) -> SceneUnit | None:
@@ -109,49 +108,6 @@ class SceneManager(ServiceUnit):
         if self._transition_behavior is None:
             raise RuntimeError("Scene transition behavior is not installed.")
         return self._transition_behavior.request(kind, scene_factory)
-
-    def request_push(self, scene_factory: Callable[[], SceneUnit]) -> bool:
-        """Request push transition via active behavior.
-
-        Args:
-            scene_factory: Factory that creates the scene to push.
-
-        Returns:
-            bool: ``True`` if the request was accepted.
-        """
-        return self.request_transition(TransitionKind.PUSH, scene_factory)
-
-    def request_pop(self) -> bool:
-        """Request pop transition via active behavior.
-
-        Returns:
-            bool: ``True`` if the request was accepted.
-        """
-        return self.request_transition(TransitionKind.POP)
-
-    def request_change(self, scene_factory: Callable[[], SceneUnit]) -> bool:
-        """Request change transition via active behavior.
-
-        Args:
-            scene_factory: Factory that creates the replacement scene for
-                the stack top.
-
-        Returns:
-            bool: ``True`` if the request was accepted.
-        """
-        return self.request_transition(TransitionKind.CHANGE, scene_factory)
-
-    def request_replace_all(self, scene_factory: Callable[[], SceneUnit]) -> bool:
-        """Request replace_all transition via active behavior.
-
-        Args:
-            scene_factory: Factory that creates the new scene as the sole
-                stack entry.
-
-        Returns:
-            bool: ``True`` if the request was accepted.
-        """
-        return self.request_transition(TransitionKind.REPLACE_ALL, scene_factory)
 
     def push(self, unit: SceneUnit) -> None:
         """Queue push operation for a scene.

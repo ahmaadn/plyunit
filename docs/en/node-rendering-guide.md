@@ -26,7 +26,7 @@ performance. After the runtime optimizations, the fastest patterns are:
 | Reusable rectangles/circles/lines | `canvas.create_*` + `Assets.store_texture` + `render_sprite` | Bake once after bootstrap, then use the native sprite path. |
 | Dynamic/debug geometry | `render_custom(draw_func=lambda canvas: canvas.draw_*())` | Draw geometry during the queued flush; no primitive-submit compatibility APIs. |
 | Drawing directly to the Canvas | `draw(canvas)` + `enable_custom_draw()` | Special cases only. |
-| UI sprites/text | typed `render_*` with `Layer.UI`, plus `Text.push()` | Screen-space UI through the UI layer. |
+| UI sprites/text | typed `render_*` with `screen_space=True`, plus `Text.render(..., pass_name=...)` | Screen-space UI through a UI pass. |
 
 ### 1.2 Avoid expensive patterns
 
@@ -62,7 +62,7 @@ class Player(pu.NodeUnit):
         self.add_component(
             SpriteRenderer(
                 texture=texture,
-                layer=int(pu.Layer.WORLD),
+                layer=0,
                 z_index=0,
                 scale=1.0,
             )
@@ -93,7 +93,7 @@ class Tree(pu.NodeUnit):
         self.add_component(
             SpriteRenderer(
                 texture=texture,
-                layer=int(pu.Layer.WORLD),
+                layer=0,
                 z_index=0,
             )
         )
@@ -118,7 +118,7 @@ node.transform.set_position(240.0, 160.0)
 node.add_component(
     SpriteRenderer(
         texture=coin_texture,
-        layer=int(pu.Layer.WORLD),
+        layer=0,
         z_index=0,
         scale=1.0,
         tint=(255, 255, 255, 255),
@@ -156,7 +156,8 @@ class SingleSpriteNode(pu.NodeUnit):
         renderer.render_sprite(
             texture=self.texture,
             pos=wt.position,
-            layer=int(pu.Layer.WORLD),
+            pass_name=context.pass_name if context is not None else "world",
+            layer=0,
             z=0,
             scale=1.0,
             tint=(255, 255, 255, 255),
@@ -192,7 +193,8 @@ class StarField(pu.NodeUnit):
         renderer.render_batch(
             texture=self.texture,
             positions=self.positions,
-            layer=int(pu.Layer.BACKGROUND),
+            pass_name=context.pass_name if context is not None else "world",
+            layer=-1,
             z=0,
             scale=1.0,
             tint=(255, 255, 255, 255),
@@ -230,7 +232,8 @@ class ManyCoins(pu.NodeUnit):
         renderer.render_batch(
             texture=self.texture,
             positions=self.positions,
-            layer=int(pu.Layer.WORLD),
+            pass_name=context.pass_name if context is not None else "world",
+            layer=0,
             z=0,
             scale=1.0,
         )
@@ -249,7 +252,8 @@ from plyunit import Canvas2D
 class HealthBar(pu.NodeUnit):
     def __init__(self) -> None:
         super().__init__(name="HealthBar")
-        self.layer = pu.Layer.UI
+        self.pass_name = "ui"
+        self.screen_space = True
         self.enable_custom_draw()
         self.hp_ratio = 1.0
 
@@ -272,7 +276,8 @@ the node resolves its handle by logical asset ID each frame:
 class HealthBarFast(pu.NodeUnit):
     def __init__(self) -> None:
         super().__init__(name="HealthBarFast")
-        self.layer = pu.Layer.UI
+        self.pass_name = "ui"
+        self.screen_space = True
         self.hp_ratio = 1.0
 
     def on_ready(self) -> None:
@@ -285,19 +290,21 @@ class HealthBarFast(pu.NodeUnit):
             )
 
     def render_submit(self, renderer: pu.Renderer, context: pu.RenderContext | None = None) -> None:
-        state = {
-            "layer": context.layer if context is not None else self.layer,
-            "z": context.z if context is not None else self.z_index,
-            "pass_name": context.pass_name if context is not None else None,
-            "state_id": context.state_id if context is not None else None,
-            "screen_space": context.screen_space if context is not None else True,
-        }
+        layer = context.layer if context is not None else self.layer
+        z = context.z if context is not None else self.z_index
+        pass_name = context.pass_name if context is not None else self.pass_name
+        state_id = context.state_id if context is not None else None
+        screen_space = context.screen_space if context is not None else self.screen_space
         texture = self.assets["health_bar_unit"]
         renderer.render_sprite(
             texture=texture,
             dest=(20.0, 20.0, 200.0, 16.0),
             tint=(40, 40, 40, 255),
-            **state,
+            layer=layer,
+            z=z,
+            pass_name=pass_name,
+            state_id=state_id,
+            screen_space=screen_space,
         )
         width = 200.0 * max(0.0, min(1.0, self.hp_ratio))
         if width > 0.0:
@@ -305,13 +312,17 @@ class HealthBarFast(pu.NodeUnit):
                 texture=texture,
                 dest=(20.0, 20.0, width, 16.0),
                 tint=(220, 50, 50, 255),
-                **state,
+                layer=layer,
+                z=z,
+                pass_name=pass_name,
+                state_id=state_id,
+                screen_space=screen_space,
             )
 ```
 
 For outlines that cannot be expressed with a cached sprite, submit
 `render_custom(draw_func=lambda canvas: canvas.draw_rectangle(...),
-layer=pu.Layer.UI)` from `render_submit`. Both custom paths run during flush,
+pass_name="ui", screen_space=True)` from `render_submit`. Both custom paths run during flush,
 not during fixed simulation. Custom geometry does not enter sprite batches.
 
 ## 9. Layers and z-index
@@ -322,7 +333,7 @@ order inside a layer.
 ```python
 SpriteRenderer(
     texture=texture,
-    layer=int(pu.Layer.WORLD),
+    layer=0,
     z_index=0,
 )
 ```
@@ -374,7 +385,7 @@ class Enemy(pu.NodeUnit):
         self.add_component(
             SpriteRenderer(
                 texture=texture,
-                layer=int(pu.Layer.WORLD),
+                layer=0,
                 z_index=0,
             )
         )
@@ -395,7 +406,7 @@ class Decoration(pu.NodeUnit):
         self.add_component(
             SpriteRenderer(
                 texture=texture,
-                layer=int(pu.Layer.BACKGROUND),
+                layer=-1,
                 z_index=0,
             )
         )
@@ -414,7 +425,8 @@ class BulletRenderer(pu.NodeUnit):
         renderer.render_batch(
             texture=self.texture,
             positions=self.positions,
-            layer=int(pu.Layer.EFFECTS),
+            pass_name=context.pass_name if context is not None else "world",
+            layer=1,
             z=0,
             scale=1.0,
         )
@@ -436,8 +448,8 @@ Before creating many nodes or many draw calls, check the following:
 
 - One sprite per node: `NodeUnit + SpriteRenderer`.
 - Many data-oriented sprites: one node/system + `render_batch()`.
-- Reusable shapes/UI: cached `canvas.create_*` textures + sprite submits with `Layer.UI` for screen space.
-- Text: `Text.push(..., layer=pu.Layer.UI)` / `Renderer.render_shaped_text`.
+- Reusable shapes/UI: cached `canvas.create_*` textures + sprite submits with `pass_name="ui"` and `screen_space=True`.
+- Text: `Text.render(..., color=..., pass_name="ui", screen_space=True)` / `Renderer.render_shaped_text`.
 - Dynamic/debug geometry: `render_custom` or the queued node `draw(canvas)` path.
 - Direct Canvas: `draw(canvas)` only when no typed renderer fits.
 - Large batches: `render_batch` + shared material; the UBR flush groups by `tex_id`.

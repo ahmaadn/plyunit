@@ -7,8 +7,6 @@ from typing import TYPE_CHECKING, Any
 
 import raylib as rl
 
-from plyunit._constants import DEFAULT_DEADZONE
-
 from ._base import _InputServiceBase
 
 if TYPE_CHECKING:
@@ -137,7 +135,7 @@ def _axis(name: GamepadAxis) -> int:
     return _resolve_constant(name, MAP_GAMEPAD_AXES, "axis")
 
 
-def _apply_deadzone(value: float, deadzone: float = DEFAULT_DEADZONE) -> float:
+def _apply_deadzone(value: float, deadzone: float) -> float:
     """Apply a dead zone to an analog axis value.
 
     If the absolute value is smaller than ``deadzone``, return
@@ -172,7 +170,7 @@ class Gamepad(_InputServiceBase):
         deadzone: The active analog axis dead zone threshold.
     """
 
-    def __init__(self, player: int = 0, *, deadzone: float = DEFAULT_DEADZONE) -> None:
+    def __init__(self, player: int = 0, *, deadzone: float) -> None:
         """Initialize a Gamepad instance for the given player index."""
         name = "Gamepad" if player == 0 else f"Gamepad_{player}"
         super().__init__(name, tags={"service", "input", "gamepad"})
@@ -278,8 +276,8 @@ class Gamepad(_InputServiceBase):
 
     def get_vector(
         self,
-        axis_x: GamepadAxis = "left_x",
-        axis_y: GamepadAxis = "left_y",
+        axis_x: GamepadAxis,
+        axis_y: GamepadAxis,
         *,
         deadzone: float | None = None,
     ) -> tuple[float, float]:
@@ -304,10 +302,10 @@ class Gamepad(_InputServiceBase):
 
     def set_vibration(
         self,
-        left_motor: float = 0.0,
-        right_motor: float = 0.0,
+        left_motor: float,
+        right_motor: float,
         *,
-        duration: float = 0.25,
+        duration: float,
     ) -> None:
         """Set gamepad vibration for both motors.
 

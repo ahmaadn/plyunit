@@ -6,15 +6,16 @@ Urutan gambar dan culling menentukan kebenaran visual **dan** seberapa panjang t
 
 | | Layer | z / `z_index` |
 | --- | --- | --- |
-| Arti | Kelompok kasar (background → entities → UI) | Urutan dalam layer |
-| Enum | `plyunit.rendering.enum.Layer` | float/int di submit / SpriteRenderer |
+| Arti | Kelompok kasar (integer buatan user: background → entities → UI) | Urutan dalam layer |
+| Tipe | `int` (konstanta buatan user; tidak ada enum `Layer` di engine) | float/int di submit / SpriteRenderer |
 | Batch | Beda layer = beda run | Beda z = beda sort key → run pecah |
 
 ```python
-from plyunit.rendering import Layer
+LAYER_WORLD = 0
+LAYER_EFFECTS = 1
 
-SpriteRenderer(texture=tex, layer=int(Layer.WORLD), z_index=0)
-renderer.render_batch(..., layer=int(Layer.EFFECTS), z=0)
+SpriteRenderer(texture=tex, layer=LAYER_WORLD, z_index=0)
+renderer.render_batch(..., pass_name="world", layer=LAYER_EFFECTS, z=0)
 ```
 
 **Best practice:** samakan `z` untuk objek yang tidak butuh urutan unik (crowd, particle, grass).
@@ -27,7 +28,6 @@ antara depth/y sorting dan texture grouping:
 - Layer depth-sorted atau item y-sorted mempertahankan depth/y order.
 - Layer sprite biasa dapat regroup berdasarkan texture di dalam state yang
   sama; `z` bukan painter-order guarantee yang ketat pada jalur ini.
-- `Layer.EFFECTS` depth-sorted secara default.
 - `Renderer.enable_y_sort_layer(layer, enabled=True)` mengubah set y-sort
   global untuk layer.
 
@@ -83,7 +83,7 @@ Cull **tidak** menggantikan physics broadphase (pymunk tetap terpisah).
 | Mode | API |
 | --- | --- |
 | Auto (disarankan gameplay) | register service → `refresh_scene` tiap fixed update |
-| Manual | `set_bounds(key, min_x, min_y, max_x, max_y)` / `remove` / `query_aabb` |
+| Manual | `set_bounds(key, min_x, min_y, max_x, max_y)` / `detach` / `query_aabb` |
 
 ```python
 spatial = app.one("@SpatialIndex")  # or scene.one_or_none

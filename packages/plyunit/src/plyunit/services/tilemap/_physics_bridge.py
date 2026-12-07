@@ -16,6 +16,7 @@ from plyunit.services.physics._types import (
     CollisionFilter,
     PhysicsShape,
     PolygonShape,
+    StaticBody,
 )
 
 from ._types import BakedStaticBody, PhysicsShape as BakedShape
@@ -37,8 +38,8 @@ class TileMapPhysicsBridge:
     def __init__(
         self,
         physics: Any,
-        tile_size: int = 16,
-        chunk_size: int = 16,
+        tile_size: int,
+        chunk_size: int,
     ) -> None:
         """Initializes the bridge with the Physics instance and tilemap dimensions.
 
@@ -88,17 +89,17 @@ class TileMapPhysicsBridge:
         self._one_way_installed = True
 
     def _to_static(self, body: BakedStaticBody) -> Any:
-        """Converts one baked body into a static body via the physics factory."""
+        """Converts one baked body into a ``StaticBody``."""
         wx, wy = body["world_pos"]
-        friction = body.get("friction", 0.5)
+        friction = body.get("friction", 0.0)
         restitution = body.get("restitution", 0.0)
         shape = self._to_shape(body["shape"], friction, restitution)
-        return self._physics.create_static_body(
+        return StaticBody(
             position=(wx, wy),
             shapes=[shape],
             filter=CollisionFilter(
-                layer=body.get("physics_layer", 1),
-                mask=body.get("physics_mask", 0xFFFFFFFF),
+                layer=body.get("physics_layer", 0),
+                mask=body.get("physics_mask", 0),
                 group=0,
             ),
             user_data={

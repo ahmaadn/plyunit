@@ -9,6 +9,14 @@ import math
 import raylib as rl
 
 import plyunit as pu
+from examples._helpers import (
+    LAYER_BACKGROUND,
+    LAYER_OVERLAY,
+    LAYER_UI,
+    LAYER_WORLD,
+    default_app_config,
+    setup_default_passes,
+)
 from plyunit import Canvas2D, RenderTexture
 
 
@@ -17,7 +25,7 @@ class Player(pu.NodeUnit):
 
     def __init__(self) -> None:
         super().__init__(name="Player")
-        self.layer = pu.Layer.WORLD
+        self.layer = LAYER_WORLD
         self.speed = 180.0
 
     def update(self, dt: float) -> None:
@@ -68,7 +76,7 @@ class House(pu.NodeUnit):
     def __init__(self, color: tuple[int, int, int, int]) -> None:
         super().__init__(name="House")
         self.color = color
-        self.layer = pu.Layer.WORLD
+        self.layer = LAYER_WORLD
 
     def draw(self, canvas: Canvas2D) -> None:
         wt = self.world_transform_lerp()
@@ -108,7 +116,7 @@ class WorldBorder(pu.NodeUnit):
 
     def __init__(self) -> None:
         super().__init__(name="WorldBorder")
-        self.layer = pu.Layer.BACKGROUND
+        self.layer = LAYER_BACKGROUND
 
     def get_render_bounds(self) -> tuple[float, float, float, float]:
         return (0.0, 0.0, float(self.WORLD_W), float(self.WORLD_H))
@@ -142,7 +150,9 @@ class MinimapRenderer(pu.NodeUnit):
 
     def __init__(self, player: Player, houses: list[House]) -> None:
         super().__init__(name="MinimapRenderer")
-        self.layer = pu.Layer.OVERLAY
+        self.layer = LAYER_OVERLAY
+        self.pass_name = "ui"
+        self.screen_space = True
         self.player_ref = player
         self.house_refs = houses
         self.map_w = 160
@@ -228,7 +238,7 @@ class MinimapRenderer(pu.NodeUnit):
 
 class MainScene(pu.SceneUnit):
     def __init__(self) -> None:
-        super().__init__("Main", tags={"main"})
+        super().__init__("Main", tags={"main"}, pass_name="world")
 
     def on_load(self) -> None:
         # World border
@@ -264,6 +274,7 @@ class MainScene(pu.SceneUnit):
 
 class RenderTargetApp(pu.App):
     def on_load(self) -> None:
+        setup_default_passes(self.renderer)
         self.input = pu.Input()
         self.input.map("move_up", rl.KEY_W)
         self.input.map("move_down", rl.KEY_S)
@@ -276,6 +287,8 @@ class RenderTargetApp(pu.App):
         self.camera.teleport((400, 300))
         self.scene_manager.push(MainScene())
         self.text = pu.Text()
+        self.text.set_template("ui", "default", size=14)
+        self.text["ui"]
 
     def fixed_update(self, dt: float, step: int) -> None:
         self.scene_manager.update(dt)
@@ -290,12 +303,13 @@ class RenderTargetApp(pu.App):
         self.scene_manager.render(self.renderer)
 
         self.text.render(
-            z=0,
-            layer=pu.Layer.UI,
-            text="WASD: move | Camera follows player | Minimap in corner",
+            "WASD: move | Camera follows player | Minimap in corner",
             pos=(10, 10),
-            font_size=14,
             color=(160, 160, 180, 255),
+            pass_name="ui",
+            z=0,
+            layer=LAYER_UI,
+            screen_space=True,
         )
 
         self.renderer.flush_all(camera=self.camera)
@@ -306,7 +320,7 @@ def main():
     rl.SetConfigFlags(rl.FLAG_VSYNC_HINT | rl.FLAG_MSAA_4X_HINT)
     app = pu.init(
         RenderTargetApp(),
-        pu.AppConfig(
+        default_app_config(
             title="Render Target (Minimap) Example",
             window_width=640,
             window_height=500,

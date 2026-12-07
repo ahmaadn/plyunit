@@ -38,6 +38,9 @@ yang panjang, sehingga `z` bukan jaminan painter order yang ketat pada layer itu
 | runs | int32 | `(run_count, 3)` → `(start, count, tex_id)` |
 
 Kapasitas default: **16384** (`MAX_SPRITES` / `max_sprites`).
+`tex_id` adalah numeric GPU ID milik `UnifiedBufferBatch`; sedangkan `texture_id`
+pada handle texture adalah string asset ID logis. `UnifiedBufferBatch.texture_id(handle)`
+me-resolve numeric ID tanpa menggandengkan `FrameBuffer` ke field texture mentah.
 
 ## C / plyunit-native
 
@@ -57,25 +60,29 @@ uv sync --package plyunit
 
 ## Bunny performance targets
 
-Primary acceptance: flat `render_batch` (not 8k NodeUnits).
+Penerimaan utama: flat `render_batch` (bukan 8k NodeUnit), dengan
+**SpatialIndex OFF**. Jalankan script benchmark langsung dari root
+repositori; tidak ada console entry point bunny. `--pass-ratio 1.0`
+memastikan target eksak (profil `strict` default mengizinkan rasio 0.95).
 
 ```bash
-# 8000 @ 60 FPS strict (≥57 avg) → benchmarks/reports/bunny_8k_60_<ts>.txt
-uv run --package plyunit plyunit-bunny-benchmark \
-  --initial-bunnies 8000 --target-bunnies 8000 --max-bunnies 8000 \
-  --target-fps 60 --fps-mode capped \
-  --warmup-seconds 1 --stability-seconds 10 --duration-seconds 0 \
-  --auto-stop-on-target --profile strict \
-  --report-file bunny_8k_60.txt --no-overlay
+# 8000 sprites @ >=60 FPS
+uv run python benchmarks/bunny_benchmark.py \
+  --bunnies 8000 --target-bunnies 8000 --max-bunnies 8000 \
+  --target-fps 60 --fps-mode capped --duration-seconds 10 \
+  --profile strict --pass-ratio 1.0 \
+  --report-file bunny_8k_60.txt --no-overlay --no-keyboard-controls
 
-# 10000 @ 30 FPS strict (≥28.5 avg)
-uv run --package plyunit plyunit-bunny-benchmark \
-  --initial-bunnies 10000 --target-bunnies 10000 --max-bunnies 10000 \
-  --target-fps 30 --fps-mode capped \
-  --warmup-seconds 1 --stability-seconds 10 --duration-seconds 0 \
-  --auto-stop-on-target --profile strict \
-  --report-file bunny_10k_30.txt --no-overlay
+# 10000 sprites @ >=30 FPS
+uv run python benchmarks/bunny_benchmark.py \
+  --bunnies 10000 --target-bunnies 10000 --max-bunnies 10000 \
+  --target-fps 30 --fps-mode capped --duration-seconds 10 \
+  --profile strict --pass-ratio 1.0 \
+  --report-file bunny_10k_30.txt --no-overlay --no-keyboard-controls
 ```
+
+Setiap perintah keluar dengan status non-zero jika rata-rata fase target gagal
+memenuhi batas FPS-nya. Lihat [perf/regression-check.md](perf/regression-check.md).
 
 All benchmark reports: `benchmarks/reports/*_<YYYYMMDD_HHMMSS>.txt`.
 
@@ -87,9 +94,10 @@ Catat CPU/GPU/OS saat menyimpan hasil benchmark.
 # sim: float32 (n,2)
 renderer.render_batch(
     texture=tex,
+    pass_name="world",
     positions=pos_xy,
     pos_xy=pos_xy,
-    layer=int(Layer.WORLD),
+    layer=0,
     z=0,
 )
 ```

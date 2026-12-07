@@ -14,6 +14,7 @@ from plyunit.rendering.canvas import Canvas2D
 from plyunit.rendering.frame_buffer import FrameBuffer
 from plyunit.rendering.renderer import Renderer
 from plyunit.rendering.ubr import UnifiedBufferBatch
+from plyunit.services.tilemap._models import MapSettingsRT
 from plyunit.services.tilemap.schemas import ChunkRT, MapConfig
 from plyunit.services.tilemap._node import TileMapNode
 
@@ -25,7 +26,17 @@ def _make_node(canvas: FakeCanvas) -> tuple[TileMapNode, list[object]]:
         queries.append(ref)
         return SimpleNamespace(canvas=canvas)
 
-    node = TileMapNode(name="tm")
+    canvas.draw_texture = (
+        lambda *, texture, source, dest: canvas.draw_texture_region(
+            texture, source, dest
+        )
+    )
+    node = TileMapNode(
+        name="tm",
+        pass_name="world",
+        margin_chunks=1,
+        max_loaded_chunks=64,
+    )
     node.one = MagicMock(side_effect=_one)
     node.one_or_none = MagicMock(return_value=None)
     node.tile_size = 16
@@ -96,7 +107,7 @@ def test_failed_bake_releases_target_and_does_not_cache(failure: str) -> None:
     method_name = {
         "begin": "begin_texture_mode",
         "clear": "clear_background",
-        "draw": "draw_texture_region",
+        "draw": "draw_texture",
         "end": "end_texture_mode",
         "filter": "set_texture_filter",
     }[failure]
@@ -148,7 +159,16 @@ def test_tilemap_leaves_native_id_conversion_to_renderer_adapter() -> None:
     canvas = FakeCanvas()
     node, _ = _make_node(canvas)
     chunk = ChunkRT(gid_arrays={"1": [1, 0, 0, 0], "2": [0, 1, 0, 0]}, decoded=True)
-    node.config = MapConfig(chunks={"0,0": chunk})
+    node.config = MapConfig(
+        settings=MapSettingsRT(
+            tile_size=(16, 16),
+            chunk_size=2,
+            encoding="csv",
+            background_color=(0, 0, 0, 0),
+        ),
+        layers={"1": {"render_mode": "baked"}, "2": {"render_mode": "tiles"}},
+        chunks={"0,0": chunk},
+    )
     node._bake_chunk_layer("0,0", chunk, "1")
     attachment = node._baked_render[("0,0", "1")].texture
     region = node._gid_map[1].texture
@@ -167,6 +187,7 @@ def test_tilemap_leaves_native_id_conversion_to_renderer_adapter() -> None:
         ubr=ubr,
         frame_buffer=frame,
     )
+    renderer.create_pass("world", order=0, screen_space=False)
 
     node.render_submit(renderer)
 

@@ -10,8 +10,8 @@ from typing import Any
 
 def generate_merged_rectangles(
     grid: list[list[int]],
-    tile_size: float = 32.0,
-    is_solid: Callable[[int], bool] = lambda v: v > 0,
+    tile_size: float,
+    is_solid: Callable[[int], bool],
 ) -> list[tuple[float, float, float, float]]:
     """Turns a 2D grid of tile indices into a set of merged rectangles (AABBs).
 
@@ -89,7 +89,7 @@ def generate_merged_rectangles(
 
 def generate_merged_rectangles_grouped(
     key_grid: list[list[Hashable | None]],
-    tile_size: float = 32.0,
+    tile_size: float,
 ) -> list[tuple[float, float, float, float, Any]]:
     """Greedily merges adjacent cells that share an identical (non-None) key.
 

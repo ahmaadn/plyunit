@@ -158,13 +158,13 @@ def test_invalid_args(isolated_registry: UnitRegistry) -> None:
     _ = isolated_registry
     timers = Timer()
     with pytest.raises(ValueError):
-        timers.interval(0.0, lambda: None)
+        timers.interval(0.0, lambda: None, time_base="fixed")
     with pytest.raises(ValueError):
-        timers.interval(1.0, lambda: None, count=0)
+        timers.interval(1.0, lambda: None, time_base="fixed", count=0)
     with pytest.raises(ValueError):
-        timers.delay(-1.0, lambda: None)
+        timers.delay(-1.0, lambda: None, time_base="fixed")
     with pytest.raises(ValueError):
-        timers.wait(-0.1)
+        timers.wait(-0.1, time_base="fixed")
     with pytest.raises(ValueError):
         timers.delay(1.0, lambda: None, time_base="nope")  # type: ignore[arg-type]
 
@@ -204,7 +204,11 @@ def test_run_with_tween(isolated_registry: UnitRegistry) -> None:
     done: list[int] = []
 
     def seq():
-        yield tweens.to(t, duration=0.5, time_base="wall").position((10.0, 0.0)).play()
+        yield (
+            tweens.to(t, duration=0.5, easing="linear", time_base="wall")
+            .position((10.0, 0.0))
+            .play()
+        )
         done.append(1)
 
     timers.run(seq())

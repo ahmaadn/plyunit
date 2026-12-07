@@ -11,6 +11,12 @@ import raylib as rl
 from raylib.enums import ShaderUniformDataType
 
 import plyunit as pu
+from examples._helpers import (
+    LAYER_UI,
+    LAYER_WORLD,
+    default_app_config,
+    setup_default_passes,
+)
 from plyunit import Canvas2D
 
 if TYPE_CHECKING:
@@ -76,7 +82,7 @@ class ShaderSprite(pu.NodeUnit):
         self.shaders: Shaders | None = None
         self.tex: Texture2D | None = None
         self.shader_handle: Shader | None = None
-        self.layer = pu.Layer.WORLD
+        self.layer = LAYER_WORLD
 
     def on_ready(self) -> None:
         from plyunit.handler import Image, Texture2D
@@ -134,12 +140,14 @@ class ShaderSprite(pu.NodeUnit):
 
 class MainScene(pu.SceneUnit):
     def __init__(self) -> None:
-        super().__init__("Main", tags={"main"})
+        super().__init__("Main", tags={"main"}, pass_name="world")
 
     def on_load(self) -> None:
         # Title
         title = pu.NodeUnit("Title")
-        title.layer = pu.Layer.UI
+        title.layer = LAYER_UI
+        title.pass_name = "ui"
+        title.screen_space = True
         title.draw = lambda canvas: canvas.draw_text(
             text="Custom Shader (Wave & Color Pulse)",
             pos=(150, 30),
@@ -153,7 +161,9 @@ class MainScene(pu.SceneUnit):
         self.root.attach(normal_sprite)
 
         lbl_normal = pu.NodeUnit("LblNormal")
-        lbl_normal.layer = pu.Layer.UI
+        lbl_normal.layer = LAYER_UI
+        lbl_normal.pass_name = "ui"
+        lbl_normal.screen_space = True
         lbl_normal.draw = lambda canvas: canvas.draw_text(
             text="NORMAL",
             pos=(140, 380),
@@ -167,7 +177,9 @@ class MainScene(pu.SceneUnit):
         self.root.attach(shader_sprite)
 
         lbl_shader = pu.NodeUnit("LblShader")
-        lbl_shader.layer = pu.Layer.UI
+        lbl_shader.layer = LAYER_UI
+        lbl_shader.pass_name = "ui"
+        lbl_shader.screen_space = True
         lbl_shader.draw = lambda canvas: canvas.draw_text(
             text="SHADER APPLIED",
             pos=(380, 380),
@@ -179,6 +191,7 @@ class MainScene(pu.SceneUnit):
 
 class ShaderApp(pu.App):
     def on_load(self) -> None:
+        setup_default_passes(self.renderer)
         self.shaders = pu.Shaders()
         self.scene_manager.push(MainScene())
 
@@ -200,7 +213,7 @@ class ShaderApp(pu.App):
 def main():
     app = pu.init(
         ShaderApp(),
-        pu.AppConfig(
+        default_app_config(
             title="Shader Example",
             window_width=640,
             window_height=480,

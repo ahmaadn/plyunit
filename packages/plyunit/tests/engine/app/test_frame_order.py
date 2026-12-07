@@ -4,7 +4,7 @@ import importlib
 
 import pytest
 
-from plyunit.core.app import App, AppConfig
+from plyunit.core.app import App, AppConfig, GraphicsConfig
 from plyunit.core.units.node_unit import NodeUnit
 from plyunit.core.units.scene_unit import SceneUnit
 from plyunit.core.units.unit_registry import UnitRegistry
@@ -32,9 +32,31 @@ class OrderScene(SceneUnit):
             bus.defer("late.event")
 
 
+def _make_app_config() -> AppConfig:
+    return AppConfig(
+        title="Test",
+        window_width=800,
+        window_height=600,
+        assets_path="assets",
+        target_fps=60,
+        fixed_update_hz=60,
+        max_frame_delta_time=0.25,
+        max_substeps_per_frame=4,
+        log_level="INFO",
+        graphics=GraphicsConfig(
+            display_mode="windowed",
+            scale_mode="letterbox",
+            vsync=False,
+            resizable=False,
+            letterbox_color=(0, 0, 0, 255),
+            map_mouse=False,
+        ),
+    )
+
+
 def test_early_and_late_event_bus_drain():
     app = App()
-    app.config = AppConfig()
+    app.config = _make_app_config()
     app.window = type(
         "Window",
         (),
@@ -98,7 +120,7 @@ def test_early_and_late_event_bus_drain():
 
 def test_exact_fixed_step_lifecycle_order() -> None:
     app = App()
-    app.config = AppConfig()
+    app.config = _make_app_config()
     app.window = type(
         "Window",
         (),
@@ -170,7 +192,17 @@ def test_physics_hook_is_on_fixed_update_not_begin():
             self.on_begin_update = Signal("on_begin_update")
 
     probe = ProbeApp()
-    svc = Physics(gravity=(0.0, 0.0), enable_spatial_hash=False)
+    svc = Physics(
+        world_bounds=(-1000.0, -1000.0, 1000.0, 1000.0),
+        gravity=(0.0, 0.0),
+        spatial_hash_dim=64.0,
+        spatial_hash_count=256,
+        sleep_time_threshold=0.0,
+        idle_speed_threshold=0.0,
+        iterations=10,
+        damping=1.0,
+        enable_spatial_hash=False,
+    )
     svc.on_attach(probe)  # type: ignore[arg-type]
     assert len(probe.on_fixed_update._listeners) == 1
     assert len(probe.on_begin_update._listeners) == 0

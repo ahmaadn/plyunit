@@ -46,7 +46,7 @@ class WaitToken:
     """
 
     seconds: float
-    time_base: TimeBase = "fixed"
+    time_base: TimeBase
 
 
 @dataclass(slots=True)

@@ -95,9 +95,10 @@ Record CPU/GPU/OS when saving benchmark results.
 # sim: float32 (n,2)
 renderer.render_batch(
     texture=tex,
+    pass_name="world",
     positions=pos_xy,
     pos_xy=pos_xy,
-    layer=int(Layer.WORLD),
+    layer=0,
     z=0,
 )
 ```

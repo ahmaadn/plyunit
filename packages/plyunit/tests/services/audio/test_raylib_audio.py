@@ -76,7 +76,13 @@ def svc(audio_dir: Path, raylib: FakeRaylib) -> Iterator[tuple[Audio, FakeRaylib
     Yields:
         The service and native test double.
     """
-    service = Audio(assets_path=audio_dir)
+    service = Audio(
+        assets_path=audio_dir,
+        max_voices=32,
+        spatial_min_distance=64.0,
+        spatial_max_distance=1024.0,
+        spatial_rolloff=1.0,
+    )
     app = SimpleNamespace(on_start_frame=Signal("on_start_frame"))
     service.on_attach(app)
     yield service, raylib
@@ -113,7 +119,18 @@ def test_from_config(audio_dir: Path) -> None:
 def test_from_config_validates_before_registration(registry: UnitRegistry) -> None:
     """Bad configuration does not leave a partially initialized service registered."""
     with pytest.raises(ValueError, match="master_volume"):
-        Audio.from_config(AudioConfig(master_volume=1.5))
+        Audio.from_config(
+            AudioConfig(
+                master_volume=1.5,
+                sfx_volume=1.0,
+                music_volume=1.0,
+                assets_path="assets/audio",
+                max_voices=32,
+                spatial_min_distance=64.0,
+                spatial_max_distance=1024.0,
+                spatial_rolloff=1.0,
+            )
+        )
     assert registry._service_order == {}
 
 
@@ -123,7 +140,13 @@ def test_constructor_rejects_invalid_voice_limit(
 ) -> None:
     """Direct construction enforces the voice-capacity contract."""
     with pytest.raises(ValueError, match="max_voices"):
-        Audio(max_voices=limit)
+        Audio(
+            assets_path="assets/audio",
+            max_voices=limit,
+            spatial_min_distance=64.0,
+            spatial_max_distance=1024.0,
+            spatial_rolloff=1.0,
+        )
     assert registry._service_order == {}
 
 
@@ -136,6 +159,8 @@ def test_constructor_rejects_invalid_spatial_parameters(
     """Constructor spatial validation matches runtime parameter validation."""
     with pytest.raises(ValueError, match="spatial"):
         Audio(
+            assets_path="assets/audio",
+            max_voices=32,
             spatial_min_distance=values[0],
             spatial_max_distance=values[1],
             spatial_rolloff=values[2],
@@ -149,7 +174,14 @@ def test_registry_auto_attach_and_teardown(
     """ServiceUnit attaches after construction and unregister tears audio down."""
     app = SimpleNamespace(on_start_frame=Signal("on_start_frame"))
     registry.activate_app(app)
-    service = Audio(assets_path=audio_dir, master_volume=0.4)
+    service = Audio(
+        assets_path=audio_dir,
+        max_voices=32,
+        spatial_min_distance=64.0,
+        spatial_max_distance=1024.0,
+        spatial_rolloff=1.0,
+        master_volume=0.4,
+    )
     assert service.active
     assert service._attached_app is app
     assert raylib.master == 0.4
@@ -166,7 +198,13 @@ def test_registry_auto_attach_and_teardown(
 def test_device_init_not_ready_is_inactive(raylib: FakeRaylib) -> None:
     """Failed native initialization must not set master gain or connect a signal."""
     raylib.init_succeeds = False
-    service = Audio()
+    service = Audio(
+        assets_path="assets/audio",
+        max_voices=32,
+        spatial_min_distance=64.0,
+        spatial_max_distance=1024.0,
+        spatial_rolloff=1.0,
+    )
     app = SimpleNamespace(on_start_frame=Signal("on_start_frame"))
     service.on_attach(app)
     assert not service.active
@@ -179,7 +217,13 @@ def test_device_init_not_ready_is_inactive(raylib: FakeRaylib) -> None:
 def test_device_init_exception_is_inactive(raylib: FakeRaylib) -> None:
     """An init exception leaves no frame subscription and allows safe teardown."""
     raylib.failures["InitAudioDevice"] = RuntimeError("no device")
-    service = Audio()
+    service = Audio(
+        assets_path="assets/audio",
+        max_voices=32,
+        spatial_min_distance=64.0,
+        spatial_max_distance=1024.0,
+        spatial_rolloff=1.0,
+    )
     app = SimpleNamespace(on_start_frame=Signal("on_start_frame"))
     service.on_attach(app)
     assert not service.active
@@ -191,7 +235,13 @@ def test_device_init_exception_is_inactive(raylib: FakeRaylib) -> None:
 def test_failed_attach_can_retry(raylib: FakeRaylib) -> None:
     """An inactive attach may retry initialization for the same app."""
     raylib.init_succeeds = False
-    service = Audio()
+    service = Audio(
+        assets_path="assets/audio",
+        max_voices=32,
+        spatial_min_distance=64.0,
+        spatial_max_distance=1024.0,
+        spatial_rolloff=1.0,
+    )
     app = SimpleNamespace(on_start_frame=Signal("on_start_frame"))
     service.on_attach(app)
     raylib.init_succeeds = True
@@ -206,7 +256,13 @@ def test_failed_attach_can_retry(raylib: FakeRaylib) -> None:
 def test_attach_setup_failure_closes_owned_device(raylib: FakeRaylib) -> None:
     """Failure after opening a device rolls back native ownership and signals."""
     raylib.failures["SetMasterVolume"] = RuntimeError("native setup failed")
-    service = Audio()
+    service = Audio(
+        assets_path="assets/audio",
+        max_voices=32,
+        spatial_min_distance=64.0,
+        spatial_max_distance=1024.0,
+        spatial_rolloff=1.0,
+    )
     app = SimpleNamespace(on_start_frame=Signal("on_start_frame"))
     service.on_attach(app)
     assert not service.active
@@ -222,7 +278,13 @@ def test_borrowed_device_is_not_reinitialized_or_closed(
 ) -> None:
     """A pre-existing device is borrowed, while service-owned assets still unload."""
     raylib.ready = True
-    service = Audio(assets_path=audio_dir)
+    service = Audio(
+        assets_path=audio_dir,
+        max_voices=32,
+        spatial_min_distance=64.0,
+        spatial_max_distance=1024.0,
+        spatial_rolloff=1.0,
+    )
     app = SimpleNamespace(on_start_frame=Signal("on_start_frame"))
     service.on_attach(app)
     service.load_sound("a.wav", sound_id="a")

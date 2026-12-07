@@ -16,10 +16,9 @@ from plyunit.utils.math import aabb_intersection
 from plyunit.utils.rendering import (
     is_depth_sorted_layer,
     pass_name_hash,
-    set_depth_sort_layers,
 )
 
-from .enum import BlendMode, Layer, RenderKind
+from .enum import BlendMode, RenderKind
 from .frame_buffer import (
     FrameBuffer,
     build_depth_runs,
@@ -139,11 +138,6 @@ class Renderer(ServiceUnit):
         self.profile_enabled = False
         self.frame_profile: dict[str, float] = {}
         self.last_frame_profile: dict[str, float] = {}
-        self._ensure_default_passes()
-
-        # EFFECTS: depth-correct (not free texture sort). UI keeps submit order
-        # via stable sort within layer groups.
-        set_depth_sort_layers({int(Layer.EFFECTS)})
 
         # GPU setup must happen only after the host creates its graphics context.
         self._max_sprites = max_sprites
@@ -223,30 +217,11 @@ class Renderer(ServiceUnit):
         shader: Shader | None,
         y_sort: bool,
         y_sort_origin: float,
+        screen_space: bool = False,
         world_transform: Transform2D | None = None,
         render_transform: Transform2D | None = None,
     ) -> RenderContext:
-        """Builds a complete ``RenderContext`` for a scene node.
-
-        Interns the render state and packs it together with pass,
-        layer, Z, and transform information into a ``RenderContext``
-        ready for use at flush time.
-
-        Args:
-            pass_name: Target pass name (``"world"``, ``"ui"``, etc.).
-            layer: Render layer that determines automatic screen-space.
-            z: Z value for depth ordering.
-            scissor: Optional scissor rect.
-            blend_mode: Blend mode to use.
-            shader: Optional shader.
-            y_sort: Whether to use Y-sort for this layer.
-            y_sort_origin: Reference axis for Y-sort.
-            world_transform: Optional world transform.
-            render_transform: Optional render transform.
-
-        Returns:
-            RenderContext: The render context, ready to use.
-        """
+        """Builds a complete ``RenderContext`` for a scene node."""
         state_id = self.intern_state(
             scissor=scissor, blend_mode=blend_mode, shader=shader
         )
@@ -254,7 +229,7 @@ class Renderer(ServiceUnit):
             pass_name=pass_name,
             layer=layer,
             z=z,
-            screen_space=layer >= int(Layer.UI),
+            screen_space=screen_space,
             scissor=scissor,
             blend_mode=BlendMode(blend_mode),
             shader=shader,
@@ -277,48 +252,21 @@ class Renderer(ServiceUnit):
         payload: TextItem | CustomItem,
         z: float,
         layer: int,
-        pass_name: str | None = None,
+        pass_name: str,
         scissor: RectType | None = None,
         blend_mode: BlendMode | int = BlendMode.ALPHA,
         shader: Shader | None = None,
         state_id: int | None = None,
         y_sort: bool = False,
         y_sort_origin: float = 0.0,
-        screen_space: bool | None = None,
+        screen_space: bool = False,
     ) -> None:
-        """Internal: enqueues an item into this frame's render queue.
-
-        Computes pass and screen-space automatically when not given,
-        interns state when needed, and records profiling statistics
-        when enabled.
-
-        Args:
-            kind: Render item kind (``RenderKind``).
-            payload: Specific payload matching ``kind``.
-            z: Z value for ordering.
-            layer: Render layer.
-            pass_name: Target pass name; defaults to ``world``/``ui``.
-            scissor: Optional scissor rect.
-            blend_mode: Blend mode for the item's state.
-            shader: Shader for the item's state.
-            state_id: Already-interned state id.
-            y_sort: Force Y-sort for this item.
-            y_sort_origin: Y-sort reference axis.
-            screen_space: Force the item's screen-space flag.
-
-        Raises:
-            RuntimeError: If submitted while a flush is in progress
-                (``flush_all``).
-        """
+        """Internal: enqueues an item into this frame's render queue."""
         self.ensure_not_flushing()
 
         layer_int = int(layer)
-        item_pass = pass_name or ("ui" if layer_int >= int(Layer.UI) else "world")
-        if item_pass == "default":
-            item_pass = "world"
-        item_screen_space = (
-            layer_int >= int(Layer.UI) if screen_space is None else screen_space
-        )
+        item_pass = pass_name
+        item_screen_space = bool(screen_space)
         item_state_id = state_id
         if item_state_id is None:
             item_state_id = self.intern_state(
@@ -352,8 +300,9 @@ class Renderer(ServiceUnit):
         self,
         *,
         texture: Texture2D | None,
+        pass_name: str,
         z: float = 0.0,
-        layer: int = Layer.WORLD,
+        layer: int = 0,
         pos: Vec2Type = (0.0, 0.0),
         source: RectType | None = None,
         dest: RectType | None = None,
@@ -361,14 +310,13 @@ class Renderer(ServiceUnit):
         rotation: float = 0.0,
         scale: float = 1.0,
         tint: ColorType = (255, 255, 255, 255),
-        pass_name: str | None = None,
         scissor: RectType | None = None,
         blend_mode: BlendMode | int = BlendMode.ALPHA,
         shader: Shader | None = None,
         state_id: int | None = None,
         y_sort: bool = False,
         y_sort_origin: float = 0.0,
-        screen_space: bool | None = None,
+        screen_space: bool = False,
     ) -> None:
         """Writes a single sprite in place into the FrameBuffer (UBR).
 
@@ -402,12 +350,8 @@ class Renderer(ServiceUnit):
 
         layer_int = int(layer)
         use_y_sort = y_sort or layer_int in Y_SORT_LAYERS
-        item_pass = pass_name or ("ui" if layer_int >= int(Layer.UI) else "world")
-        if item_pass == "default":
-            item_pass = "world"
-        item_screen_space = (
-            layer_int >= int(Layer.UI) if screen_space is None else screen_space
-        )
+        item_pass = pass_name
+        item_screen_space = bool(screen_space)
         item_state_id = state_id
         if item_state_id is None:
             item_state_id = self.intern_state(
@@ -456,22 +400,22 @@ class Renderer(ServiceUnit):
         self,
         *,
         texture: Texture2D | None,
+        pass_name: str,
         positions: Sequence[Vec2Type] | FrameArray | None = None,
         z: float = 0.0,
-        layer: int = Layer.WORLD,
+        layer: int = 0,
         source: RectType | None = None,
         origin: Vec2Type = (0.0, 0.0),
         rotation: float = 0.0,
         scale: float = 1.0,
         tint: ColorType = (255, 255, 255, 255),
-        pass_name: str | None = None,
         scissor: RectType | None = None,
         blend_mode: BlendMode | int = BlendMode.ALPHA,
         shader: Shader | None = None,
         state_id: int | None = None,
         y_sort: bool = False,
         y_sort_origin: float = 0.0,
-        screen_space: bool | None = None,
+        screen_space: bool = False,
         pos_xy: FrameArray | None = None,
     ) -> None:
         """Submit one texture or region at many positions using bulk SoA writes.
@@ -504,12 +448,8 @@ class Renderer(ServiceUnit):
 
         layer_int = int(layer)
         use_y_sort = y_sort or layer_int in Y_SORT_LAYERS
-        item_pass = pass_name or ("ui" if layer_int >= int(Layer.UI) else "world")
-        if item_pass == "default":
-            item_pass = "world"
-        item_screen_space = (
-            layer_int >= int(Layer.UI) if screen_space is None else screen_space
-        )
+        item_pass = pass_name
+        item_screen_space = bool(screen_space)
         item_state_id = state_id
         if item_state_id is None:
             item_state_id = self.intern_state(
@@ -564,22 +504,22 @@ class Renderer(ServiceUnit):
         self,
         *,
         textures: Sequence[Texture2D | None] | None,
+        pass_name: str,
         positions: Sequence[Vec2Type] | FrameArray | None = None,
         z: float = 0.0,
-        layer: int = Layer.WORLD,
+        layer: int = 0,
         sources: Sequence[RectType | None] | None = None,
         origins: Sequence[Vec2Type] | None = None,
         rotations: Sequence[float] | None = None,
         scales: Sequence[float] | None = None,
         tints: Sequence[ColorType] | None = None,
-        pass_name: str | None = None,
         scissor: RectType | None = None,
         blend_mode: BlendMode | int = BlendMode.ALPHA,
         shader: Shader | None = None,
         state_id: int | None = None,
         y_sort: bool = False,
         y_sort_origin: float = 0.0,
-        screen_space: bool | None = None,
+        screen_space: bool = False,
         pos_xy: FrameArray | None = None,
     ) -> None:
         """Submits N sprites (N distinct textures) at once to the FrameBuffer (UBR).
@@ -692,12 +632,8 @@ class Renderer(ServiceUnit):
 
         layer_int = int(layer)
         use_y_sort = y_sort or layer_int in Y_SORT_LAYERS
-        item_pass = pass_name or ("ui" if layer_int >= int(Layer.UI) else "world")
-        if item_pass == "default":
-            item_pass = "world"
-        item_screen_space = (
-            layer_int >= int(Layer.UI) if screen_space is None else screen_space
-        )
+        item_pass = pass_name
+        item_screen_space = bool(screen_space)
         item_state_id = state_id
         if item_state_id is None:
             item_state_id = self.intern_state(
@@ -759,7 +695,8 @@ class Renderer(ServiceUnit):
         *,
         text: str = "",
         pos: Vec2Type = (0.0, 0.0),
-        font_size: float = 20.0,
+        font_size: float,
+        pass_name: str,
         color: ColorType | None = None,
         font: Font | None = None,
         spacing: float | None = None,
@@ -768,15 +705,14 @@ class Renderer(ServiceUnit):
         codepoint: int | None = None,
         codepoints: Sequence[int] | None = None,
         z: float = 0.0,
-        layer: int = Layer.UI,
-        pass_name: str | None = None,
+        layer: int = 0,
         scissor: RectType | None = None,
         blend_mode: BlendMode | int = BlendMode.ALPHA,
         shader: Shader | None = None,
         state_id: int | None = None,
         y_sort: bool = False,
         y_sort_origin: float = 0.0,
-        screen_space: bool | None = None,
+        screen_space: bool = False,
     ) -> None:
         """Queue text for the canvas using an opaque font handle.
 
@@ -838,17 +774,17 @@ class Renderer(ServiceUnit):
         shaped: ShapedText,
         *,
         pos: Vec2Type,
+        pass_name: str,
         color: ColorType = (255, 255, 255, 255),
         origin: Vec2Type = (0.0, 0.0),
         rotation: float = 0.0,
         z: float = 0.0,
-        layer: int = Layer.UI,
-        pass_name: str | None = None,
+        layer: int = 0,
         scissor: RectType | None = None,
         blend_mode: BlendMode | int = BlendMode.ALPHA,
         shader: Shader | None = None,
         state_id: int | None = None,
-        screen_space: bool | None = None,
+        screen_space: bool = False,
     ) -> None:
         """Submit shaped glyph quads through the native sprite batch.
 
@@ -879,12 +815,8 @@ class Renderer(ServiceUnit):
         self.ensure_not_flushing()
 
         layer_int = int(layer)
-        item_pass = pass_name or ("ui" if layer_int >= int(Layer.UI) else "world")
-        if item_pass == "default":
-            item_pass = "world"
-        item_screen_space = (
-            layer_int >= int(Layer.UI) if screen_space is None else screen_space
-        )
+        item_pass = pass_name
+        item_screen_space = bool(screen_space)
         item_state_id = (
             state_id
             if state_id is not None
@@ -968,16 +900,16 @@ class Renderer(ServiceUnit):
         self,
         *,
         draw_func: Callable[[Canvas2D], None],
+        pass_name: str,
         z: float = 0.0,
-        layer: int = Layer.WORLD,
-        pass_name: str | None = None,
+        layer: int = 0,
         scissor: RectType | None = None,
         blend_mode: BlendMode | int = BlendMode.ALPHA,
         shader: Shader | None = None,
         state_id: int | None = None,
         y_sort: bool = False,
         y_sort_origin: float = 0.0,
-        screen_space: bool | None = None,
+        screen_space: bool = False,
     ) -> None:
         """Submits a custom drawing callback to the render queue.
 
@@ -1011,39 +943,6 @@ class Renderer(ServiceUnit):
             y_sort=y_sort,
             y_sort_origin=y_sort_origin,
             screen_space=screen_space,
-        )
-
-    def _ensure_default_passes(self) -> None:
-        """Registers the default ``world``, ``ui``, and ``debug`` passes if absent."""
-        self._render_passes.setdefault(
-            "world",
-            RenderPass(
-                name="world",
-                order=0,
-                min_layer=Layer.BACKGROUND,
-                max_layer=Layer.UI - 1,
-                screen_space=False,
-            ),
-        )
-        self._render_passes.setdefault(
-            "ui",
-            RenderPass(
-                name="ui",
-                order=10,
-                min_layer=Layer.UI,
-                max_layer=Layer.OVERLAY,
-                screen_space=True,
-            ),
-        )
-        self._render_passes.setdefault(
-            "debug",
-            RenderPass(
-                name="debug",
-                order=20,
-                min_layer=Layer.DEBUG,
-                max_layer=Layer.DEBUG,
-                screen_space=True,
-            ),
         )
 
     @staticmethod
@@ -1103,26 +1002,22 @@ class Renderer(ServiceUnit):
         return render_pass
 
     def get_pass(self, name: str) -> RenderPass | None:
-        """Retrieves a ``RenderPass`` by name; ``default`` maps to ``world``.
+        """Retrieves a ``RenderPass`` by name.
 
         Args:
-            name: Pass name (or ``"default"``).
+            name: Pass name.
 
         Returns:
             RenderPass | None: The matching pass, or ``None`` if not found.
         """
-        if name == "default":
-            return self._render_passes.get("world")
         return self._render_passes.get(name)
 
     def remove_pass(self, name: str) -> None:
-        """Removes a pass by name; built-in passes cannot be removed.
+        """Removes a pass by name.
 
         Args:
             name: Name of the pass to remove.
         """
-        if name in {"default", "world", "ui", "debug"}:
-            return
         self._render_passes.pop(name, None)
 
     def flush_all(self, camera: Camera2D | None = None) -> None:
@@ -1135,15 +1030,19 @@ class Renderer(ServiceUnit):
         themselves, otherwise the camera is applied twice per frame.
 
         Args:
-            camera: Active camera for the ``world`` pass (``None`` renders
-                in screen space without camera transforms).
+            camera: Active camera for non-screen-space passes without a custom
+                camera (``None`` renders in screen space without camera transforms).
         """
-        # self._ensure_ubr()
         profile_start = time.perf_counter() if self.profile_enabled else 0.0
-        world = self._render_passes.get("world")
-        if world is not None:
-            world.camera = camera
-            world.viewport_scissor = camera.viewport if camera is not None else None
+        if camera is not None:
+            for render_pass in self._render_passes.values():
+                if (
+                    not render_pass.screen_space
+                    and render_pass.target is None
+                    and render_pass.camera is None
+                ):
+                    render_pass.camera = camera
+                    render_pass.viewport_scissor = camera.viewport
         self._is_rendering = True
         try:
             for render_pass in sorted(

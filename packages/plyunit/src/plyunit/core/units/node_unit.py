@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 from plyunit.core.components.component import Component
 from plyunit.core.components.component_registry import components as component_registry
 from plyunit.core.components.transform import TransformState
-from plyunit.rendering.enum import BlendMode, Layer
+from plyunit.rendering.enum import BlendMode
 from plyunit.utils.math import aabb_union
 
 from .unit import Unit
@@ -104,6 +104,8 @@ class NodeUnit(Unit):
 
         self.z_index = 0  # for render sorting, mutable at runtime
         self.layer = 0
+        self.pass_name: str = ""
+        self.screen_space: bool = False
 
         # Scissor clipping for this node's subtree. None = no scissor.
         # rect is in world coordinates: (x, y, width, height).
@@ -514,8 +516,12 @@ class NodeUnit(Unit):
         if context is None:
             world_tf = self.world_transform_lerp()
             y_sort_origin = world_tf.position[1] if self.y_sort_enabled else 0.0
+            pass_name = (
+                self.pass_name
+                or (self._scene_tree.pass_name if self._scene_tree is not None else "")
+            )
             context = renderer.context_for_node(
-                pass_name="ui" if self.layer >= Layer.UI else "world",
+                pass_name=pass_name,
                 layer=self.layer,
                 z=self.z_index,
                 scissor=self._resolved_scissor,
@@ -525,6 +531,7 @@ class NodeUnit(Unit):
                 shader=self.shader,
                 y_sort=self.y_sort_enabled,
                 y_sort_origin=y_sort_origin,
+                screen_space=self.screen_space,
                 world_transform=self.transform.world,
                 render_transform=world_tf,
             )

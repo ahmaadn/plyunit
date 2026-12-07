@@ -91,6 +91,7 @@ def test_canvas_ring_and_outlines(fake_pr):
         center=(0, 0),
         inner_radius=5,
         outer_radius=10,
+        segments=16,
         start_angle=0,
         end_angle=180,
         color=(255, 0, 0, 255),

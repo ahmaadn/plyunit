@@ -8,8 +8,6 @@ How the plyunit core works: App, unit hierarchy, services, scene stack, time.
 import plyunit as pu
 
 app = pu.init(pu.App(), pu.AppConfig(...))
-# or
-app = pu.create_app(pu.AppConfig(...))  # App() + bootstrap
 
 app.run()
 ```
@@ -179,7 +177,7 @@ node.set_visible(True)
 node.set_scissor(world_rect)  # world AABB
 node.set_blend_mode(pu.BlendMode.ADDITIVE)
 node.set_shader(shader)
-node.layer = int(pu.Layer.WORLD)
+node.layer = 0  # user-defined layer integer
 node.z_index = 0
 node.y_sort_enabled = False
 ```
@@ -212,9 +210,10 @@ sm.pop()
 sm.change(scene)
 sm.replace_all(scene)
 
-# Behavior / fade helpers (factories)
-sm.request_push(lambda: MenuScene())
-sm.request_change(lambda: Level1())
+# Transition behavior / fade helpers (factories)
+sm.set_transition_behavior(pu.SceneController(duration=0.35))
+sm.request_transition(pu.TransitionKind.PUSH, lambda: MenuScene())
+sm.request_transition(pu.TransitionKind.CHANGE, lambda: Level1())
 ```
 
 - Maximum stack depth (see `MAX_STACK_DEPTH`).
@@ -224,7 +223,20 @@ sm.request_change(lambda: Level1())
 
 ```python
 # Optional audio (flag-gated)
-cfg = pu.AppConfig(audio=pu.AudioConfig(enabled=True))
+cfg = pu.AppConfig(
+    ...,
+    audio=pu.AudioConfig(
+        enabled=True,
+        master_volume=1.0,
+        sfx_volume=1.0,
+        music_volume=0.8,
+        assets_path="./data/audio",
+        max_voices=32,
+        spatial_min_distance=50.0,
+        spatial_max_distance=800.0,
+        spatial_rolloff=1.0,
+    ),
+)
 pu.init(app, cfg)
 
 audio = one("@Audio")  # or one("Audio")
@@ -245,7 +257,7 @@ window = app.one("@Window")
 # dt, unscaled_dt, fixed_delta_time, alpha, accumulator, time_scale
 ```
 
-- **Display modes (`DisplayMode`)**: `WINDOWED`, `BORDERLESS`, `FULLSCREEN` via `window.set_display_mode(...)`, `window.toggle_borderless()`, `window.toggle_fullscreen()`.
+- **Display modes (`DisplayMode`)**: `WINDOWED`, `BORDERLESS`, `FULLSCREEN` via `window.set_display_mode(...)`.
 - **Window sizes & monitor detection**: `window.set_window_size(w, h)`, `window.get_monitor_size()`, and `window.center_window()` (supply user-defined presets or resolution filtering in game code).
 - **Scale modes (`ScaleMode`)**: `LETTERBOX`, `INTEGER`, `STRETCH`, `EXPAND` via `window.set_scale_mode(...)` and `window.set_virtual_size(w, h)`:
 
@@ -260,7 +272,7 @@ self.window.present_virtual()
 self.window.end_drawing()
 ```
 
-- **VSync & graphics controls**: `window.set_vsync(enabled)` / `window.toggle_vsync()` (automatically disables FPS cap when VSync is on to avoid judder), `window.set_always_run(...)`, `window.set_resizable(...)`, `window.set_texture_filter(...)`, `window.set_letterbox_color(...)`.
+- **VSync & graphics controls**: `window.set_vsync(enabled)` (automatically disables FPS cap when VSync is on to avoid judder), `window.set_always_run(...)`, `window.set_resizable(...)`, `window.set_texture_filter(...)`, `window.set_letterbox_color(...)`.
 - **Deferred screenshot**: `window.screenshot(path)` schedules a PNG capture executed right before `EndDrawing()`.
 - **Fixed step**: gameplay + physics
 - **alpha**: render interpolation (`world_transform_lerp`)

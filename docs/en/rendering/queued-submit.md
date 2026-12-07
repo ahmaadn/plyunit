@@ -46,11 +46,11 @@ def render_submit(self, renderer: pu.Renderer, context: pu.RenderContext | None 
         origin=(8.0, 8.0),
         source=None,
         tint=(255, 255, 255, 255),
-        pass_name=context.pass_name if context is not None else None,
+        pass_name=context.pass_name if context is not None else "world",
         state_id=context.state_id if context is not None else None,
         y_sort=context.y_sort if context is not None else self.y_sort_enabled,
         y_sort_origin=context.y_sort_origin if context is not None else world.position[1],
-        screen_space=context.screen_space if context is not None else None,
+        screen_space=context.screen_space if context is not None else False,
     )
 ```
 
@@ -69,7 +69,8 @@ layer, and depth across all positions:
 renderer.render_batch(
     texture=texture,
     positions=positions,
-    layer=pu.Layer.WORLD,
+    pass_name="world",
+    layer=0,
     z=0,
     source=None,
     origin=(0.0, 0.0),
@@ -85,7 +86,8 @@ For a NumPy hot path:
 renderer.render_batch(
     texture=texture,
     pos_xy=pos_xy,  # contiguous numpy.float32 array with shape (n, 2)
-    layer=pu.Layer.EFFECTS,
+    pass_name="world",
+    layer=1,
 )
 ```
 
@@ -114,7 +116,8 @@ assets.store_textures({"red_rect": rects[0], "green_rect": rects[1]})
 renderer.render_sprites(
     textures=[assets["red_rect"], assets["green_rect"]],
     positions=[(10.0, 10.0), (60.0, 40.0)],
-    layer=pu.Layer.WORLD,
+    pass_name="world",
+    layer=0,
     z=0,
 )
 ```
@@ -138,7 +141,7 @@ self.assets.store_texture(
 )
 
 # App.update, after reset_frame and before flush_all.
-self.renderer.render_sprite(texture=self.assets["paddle"], pos=(80.0, 120.0))
+self.renderer.render_sprite(texture=self.assets["paddle"], pos=(80.0, 120.0), pass_name="world")
 ```
 
 Each shape is baked into a transparent offscreen target sized to its bounds,
@@ -172,17 +175,18 @@ renderer.render_custom(
         rect=(20.0, 20.0, 200.0 * hp_ratio, 16.0),
         color=(220, 50, 50, 255),
     ),
-    layer=pu.Layer.UI,
+    pass_name="ui",
+    screen_space=True,
 )
 ```
 
 There are no `render_ui_*` or `render_debug_*` families. Use sprite/text
-submissions or `render_custom` with `Layer.UI` / `Layer.DEBUG`, or select a
-render pass explicitly.
+submissions or `render_custom` with `screen_space=True` and an explicit
+`pass_name` (registered via `renderer.create_pass(...)`).
 
 ## Text
 
-Use `Text.push(...)` for the normal shaped-text path, or
+Use `Text.render(...)` for the normal shaped-text path, or
 `Renderer.render_shaped_text(...)` when text has already been shaped. Glyph
 quads enter the same native sprite batch and carry a borrowed font-atlas
 handle; the font must stay loaded until flush. Use `Text.draw` only for
@@ -190,7 +194,7 @@ intentional immediate Canvas drawing inside a drawing context.
 
 ```python
 text = pu.Text()  # construct once while the App registry is active
-text.push("Score: 10", pos=(20, 20), color=(255, 255, 255, 255), layer=pu.Layer.UI)
+text.render("Score: 10", pos=(20, 20), color=(255, 255, 255, 255), pass_name="ui", screen_space=True)
 ```
 
 ## Custom drawing
@@ -202,7 +206,8 @@ renderer.render_custom(
         radius=32,
         color=(255, 255, 0, 180),
     ),
-    layer=pu.Layer.EFFECTS,
+    pass_name="world",
+    layer=1,
     z=0,
 )
 ```
@@ -218,6 +223,7 @@ Callbacks can interrupt sprite runs. See [../immediate-rendering.md](../immediat
 renderer.render_sprite(
     texture=texture,
     pos=(0, 0),
+    pass_name="world",
     scissor=(10, 10, 100, 100),
     blend_mode=pu.BlendMode.ADDITIVE,
     shader=shader,
@@ -234,7 +240,6 @@ depends on the layer:
 - Depth-sorted and y-sorted sprites retain depth/y ordering.
 - Ordinary sprite layers may regroup same-state sprites by texture to create
   longer native UBR runs; `z` is not a strict painter-order guarantee there.
-- `Layer.EFFECTS` is depth-sorted by default.
 - `Renderer.enable_y_sort_layer(layer, enabled=True)` controls global y-sort
   layer behavior.
 
@@ -247,17 +252,17 @@ an ordinary texture-sorted layer.
 ```python
 # Expensive and unnecessary for homogeneous sprites
 for position in positions:
-    renderer.render_sprite(texture=texture, pos=position)
+    renderer.render_sprite(texture=texture, pos=position, pass_name="world")
 
 # One vectorized append
-renderer.render_batch(texture=texture, positions=positions)
+renderer.render_batch(texture=texture, positions=positions, pass_name="world")
 
 # Also expensive: N distinct textures through N render_sprite calls
 for texture, position in zip(textures, positions):
-    renderer.render_sprite(texture=texture, pos=position)
+    renderer.render_sprite(texture=texture, pos=position, pass_name="world")
 
 # One vectorized append
-renderer.render_sprites(textures=textures, positions=positions)
+renderer.render_sprites(textures=textures, positions=positions, pass_name="world")
 ```
 
 ## See also

@@ -36,7 +36,11 @@ class MyApp(pu.App):
     def on_load(self) -> None:
         self.assets.load_spritesheet("tile/tileset.json")
         self.assets.load_asset("sprites/player.png")
-        self.one("@Assets").build_texture_atlas()  # opsional
+        self.one("@Assets").build_texture_atlas(
+            atlas_id="atlas",
+            max_size=2048,
+            padding=2,
+        )  # opsional
         ...
 ```
 
@@ -46,7 +50,7 @@ Perilaku:
   jadi game berjalan identik dengan atau tanpa atlas.
 - Region spritesheet dan frame `Animations` (baik `asset_id` maupun
   `texture` langsung) otomatis diremap; texture lama di-unload dari GPU.
-- Aset > `max_size` (default 2048) dibiarkan sebagai texture mandiri;
+- Aset > `max_size` (misalnya `2048`) dibiarkan sebagai texture mandiri;
   lebih banyak aset otomatis mengalir ke halaman atlas berikutnya.
 - Manfaat: sprite yang berbagi texture di-batch UBR jadi satu run/draw
   call — pantau lewat `renderer.profile_enabled` →
@@ -118,7 +122,7 @@ self.particles.emit_burst(16, behavior="fire_puff", position=(x, y), speed_range
 self.particles.update(dt)
 
 # update / render_submit:
-self.particles.submit(layer=pu.Layer.EFFECTS)
+self.particles.submit(pass_name="world", layer=2)
 ```
 
 Helper animasi spritesheet pada `ParticleView`:
@@ -144,7 +148,7 @@ node.add_component(emitter)
 Untuk ribuan quad sederhana, pola bunny:
 
 ```python
-renderer.render_batch(texture=tex, pos_xy=pos_xy, positions=pos_xy, ...)
+renderer.render_batch(texture=tex, pass_name="world", pos_xy=pos_xy, positions=pos_xy, ...)
 ```
 
 [rendering/ubr.md](rendering/ubr.md).
@@ -187,7 +191,7 @@ Engine: `Shaders`, `Shader`, typed `render_*` + state shader.
 ## 6. Text / fonts
 
 `plyunit-text-font` · `examples/test_text_font/`  
-API: `Text`, `TemplateText`, `Text.push`, dan `Renderer.render_shaped_text`.
+API: `Text`, `TemplateText`, `Text.render`, dan `Renderer.render_shaped_text`.
 
 ## 7. Gotchas
 

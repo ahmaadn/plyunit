@@ -12,7 +12,13 @@ import raylib as rl
 import plyunit as pu
 from benchmarks.report_paths import resolve_report_path, write_text_report
 from plyunit.handler import Texture2D
-from plyunit.rendering import Layer
+
+LAYER_WORLD = 100
+LAYER_UI = 800
+WORLD_STATIC = 1 << 0
+DYNAMIC_ACTOR = 1 << 1
+DYNAMIC_SENSOR_TARGET = 1 << 2
+SENSOR = 1 << 3
 
 PROFILE_PASS_RATIO = {
     "strict": 0.95,
@@ -122,17 +128,19 @@ class BenchmarkBodyRenderer(pu.Component):
         if self.texture is not None:
             renderer.render_sprite(
                 texture=self.texture,
+                pass_name="world",
                 dest=(x, y, self.record.width, self.record.height),
                 origin=(self.record.width * 0.5, self.record.height * 0.5),
                 rotation=world.rotation,
                 tint=self.record.color,
-                layer=Layer.WORLD,
+                layer=LAYER_WORLD,
             )
         elif self.record.shape == "circle":
             radius, color = self.record.radius, self.record.color
             renderer.render_custom(
+                pass_name="world",
                 z=0,
-                layer=Layer.WORLD,
+                layer=LAYER_WORLD,
                 draw_func=lambda canvas, radius=radius, color=color: canvas.draw_circle(
                     center=(x, y),
                     radius=radius,
@@ -151,7 +159,9 @@ class BenchmarkBodyRenderer(pu.Component):
                     rect=rect, origin=origin, rotation=rotation, color=color
                 )
 
-            renderer.render_custom(z=0, layer=Layer.WORLD, draw_func=draw_box)
+            renderer.render_custom(
+                pass_name="world", z=0, layer=LAYER_WORLD, draw_func=draw_box
+            )
 
 
 @dataclass(slots=True)
@@ -353,6 +363,8 @@ class PhysicsBenchmarkScene(pu.SceneUnit):
                 self._shape_textures[shape] = self.app.assets.get_asset(asset_id)
         if self.config.overlay:
             self._text = pu.Text()
+            self._text.set_template("ui", "default", size=18)
+            self._text["ui"]
         self._build_world()
         self._add_sensors(self.config.sensor_count)
         self._add_bodies(self.config.initial_bodies, source="initial")
@@ -528,7 +540,7 @@ class PhysicsBenchmarkScene(pu.SceneUnit):
         static = pu.StaticBody(
             position=(center_x, center_y),
             shapes=[pu.BoxShape(width=width, height=height, friction=0.9)],
-            filter=pu.CollisionFilter.world_static(),
+            filter=pu.CollisionFilter(layer=WORLD_STATIC, mask=0xFFFFFFFF),
         )
         self._physics.add_static(static)
         self._static_rects.append((
@@ -546,14 +558,14 @@ class PhysicsBenchmarkScene(pu.SceneUnit):
         height = float(self.config.window_height)
         for index in range(count):
             area_node = pu.NodeUnit(name="BenchmarkSensor")
-            area = area_node.add_component(
-                pu.PhysicsArea.sensor(name="BenchmarkSensor")
-            )
+            area = area_node.add_component(pu.PhysicsArea(name="BenchmarkSensor"))
             x = width * (0.2 + 0.6 * ((index % 4) / 3.0))
             y = height * (0.32 + 0.38 * ((index // 4) % 3) / 2.0)
             area_node.transform.set_position(x, y)
-            area.filter = pu.CollisionFilter.sensor()
-            area.add_shape(pu.CircleShape(radius=54.0))
+            area.filter = pu.CollisionFilter(
+                layer=SENSOR, mask=DYNAMIC_SENSOR_TARGET | DYNAMIC_ACTOR
+            )
+            area.add_shape(pu.CircleShape(radius=54.0, friction=0.5))
             self.root.attach(area_node)
 
     def _add_bodies(self, count: int, *, source: str = "auto") -> int:
@@ -584,8 +596,11 @@ class PhysicsBenchmarkScene(pu.SceneUnit):
                     )
                 )
                 shape_data = ("box", 0.0, width, height)
-            body_filter = pu.CollisionFilter.dynamic_actor(
-                collide_with_dynamic=self.config.dynamic_collisions
+            mask = WORLD_STATIC | SENSOR
+            if self.config.dynamic_collisions:
+                mask |= DYNAMIC_ACTOR | DYNAMIC_SENSOR_TARGET
+            body_filter = pu.CollisionFilter(
+                layer=DYNAMIC_ACTOR | DYNAMIC_SENSOR_TARGET, mask=mask
             )
             if self.config.body_mode == "bulk":
                 if self._physics is None:
@@ -597,12 +612,15 @@ class PhysicsBenchmarkScene(pu.SceneUnit):
                     mass=1.0,
                     filter=body_filter,
                     fixed_rotation=fixed_rotation,
+                    gravity_scale=1.0,
                 )
                 record = BodyRecord(None, None, handle, *shape_data, color)
             else:
                 body_node = pu.NodeUnit(name="BenchmarkBody")
                 body_node.transform.set_position(x, y)
-                body = body_node.add_component(pu.PhysicsBody.dynamic(mass=1.0))
+                body = body_node.add_component(
+                    pu.PhysicsBody(body_type=pu.BodyType.DYNAMIC, mass=1.0)
+                )
                 body.fixed_rotation = fixed_rotation
                 body.filter = body_filter
                 for shape in shapes:
@@ -733,16 +751,18 @@ class PhysicsBenchmarkScene(pu.SceneUnit):
                 ):
                     renderer.render_sprite(
                         texture=self._shape_textures["box"],
+                        pass_name="world",
                         dest=rect,
                         tint=color,
                         z=-10,
-                        layer=Layer.WORLD,
+                        layer=LAYER_WORLD,
                     )
             else:
                 rects, colors = tuple(self._static_rects), tuple(self._static_colors)
                 renderer.render_custom(
+                    pass_name="world",
                     z=-10,
-                    layer=Layer.WORLD,
+                    layer=LAYER_WORLD,
                     draw_func=lambda canvas, rects=rects, colors=colors: (
                         canvas.draw_rectangle_batch(
                             rects=rects,
@@ -775,11 +795,12 @@ class PhysicsBenchmarkScene(pu.SceneUnit):
             if sprite_mode:
                 renderer.render_sprite(
                     texture=self._shape_textures[record.shape],
+                    pass_name="world",
                     dest=(x, y, record.width, record.height),
                     origin=(record.width * 0.5, record.height * 0.5),
                     rotation=rotation,
                     tint=record.color,
-                    layer=Layer.WORLD,
+                    layer=LAYER_WORLD,
                 )
             elif record.shape == "circle":
                 circles_pos.append((x, y))
@@ -805,12 +826,15 @@ class PhysicsBenchmarkScene(pu.SceneUnit):
                         rect=rect, origin=origin, rotation=rotation, color=color
                     )
 
-                renderer.render_custom(z=0, layer=Layer.WORLD, draw_func=draw_box)
+                renderer.render_custom(
+                    pass_name="world", z=0, layer=LAYER_WORLD, draw_func=draw_box
+                )
 
         if circles_pos:
             renderer.render_custom(
+                pass_name="world",
                 z=0,
-                layer=Layer.WORLD,
+                layer=LAYER_WORLD,
                 draw_func=lambda canvas: canvas.draw_circle_batch(
                     centers=circles_pos,
                     radii=circles_rad,
@@ -819,8 +843,9 @@ class PhysicsBenchmarkScene(pu.SceneUnit):
             )
         if rects:
             renderer.render_custom(
+                pass_name="world",
                 z=0,
-                layer=Layer.WORLD,
+                layer=LAYER_WORLD,
                 draw_func=lambda canvas: canvas.draw_rectangle_batch(
                     rects=rects,
                     colors=rect_cols,
@@ -832,7 +857,7 @@ class PhysicsBenchmarkScene(pu.SceneUnit):
         if self._text is None:
             return
         debug_on = self._debug_draw.enabled if self._debug_draw is not None else False
-        self._text.push(
+        self._text.render(
             (
                 f"Physics bodies: {self.body_count}/{self.config.target_bodies} | "
                 f"FPS: {self._last_fps:.1f} | "
@@ -843,10 +868,12 @@ class PhysicsBenchmarkScene(pu.SceneUnit):
             ),
             pos=(12.0, 12.0),
             color=(24, 28, 36, 255),
+            pass_name="ui",
             font_size=18,
             spacing=1.0,
             z=0,
-            layer=Layer.UI,
+            layer=LAYER_UI,
+            screen_space=True,
         )
 
     def _collect_fps_metrics(self, now: float, frame_dt: float) -> None:
@@ -957,6 +984,8 @@ class PhysicsBenchmarkApp(pu.App):
             damping=cfg.pymunk_damping,
             enable_spatial_hash=cfg.spatial_hash_enabled,
         )
+        self.renderer.create_pass("world", order=0, screen_space=False)
+        self.renderer.create_pass("ui", order=10, screen_space=True)
         self.physics.profile_enabled = True
         self.scene = PhysicsBenchmarkScene(self, cfg)
         self.scene.profile_enabled = True
@@ -1183,10 +1212,20 @@ def run_benchmark(config: BenchmarkConfig) -> BenchmarkResult:
             title=config.title,
             window_width=config.window_width,
             window_height=config.window_height,
+            assets_path="./data",
             target_fps=runtime_target_fps,
             fixed_update_hz=config.fixed_update_hz,
             max_frame_delta_time=config.max_frame_delta_time,
             max_substeps_per_frame=config.max_substeps_per_frame,
+            log_level="INFO",
+            graphics=pu.GraphicsConfig(
+                display_mode=pu.DisplayMode.WINDOWED,
+                scale_mode=pu.ScaleMode.LETTERBOX,
+                vsync=True,
+                resizable=True,
+                letterbox_color=(0, 0, 0, 255),
+                map_mouse=True,
+            ),
         ),
     )
     start = time.perf_counter()

@@ -21,7 +21,7 @@ What do you need to draw?
 │     → Dynamic/debug outlines: render_custom + canvas.draw_*
 │
 ├─ UI (screen space)
-│     → typed render_* with Layer.UI / Text.push
+│     → typed render_* with screen_space=True / Text.render(..., pass_name="ui")
 │
 └─ Truly custom (procedural shaders, multi-draw Canvas)
       → draw(canvas) + enable_custom_draw()  [last resort]
@@ -67,7 +67,7 @@ class Player(pu.NodeUnit):
         self.add_component(
             SpriteRenderer(
                 texture=texture,
-                layer=int(pu.Layer.WORLD),
+                layer=0,
                 z_index=0,
                 scale=1.0,
             )
@@ -94,7 +94,8 @@ class BulletField(pu.NodeUnit):
         renderer.render_batch(
             texture=self.texture,
             positions=self.positions,
-            layer=int(pu.Layer.EFFECTS),
+            pass_name=context.pass_name if context else "world",
+            layer=1,
             z=0,
             scale=1.0,
             tint=(255, 255, 255, 255),
@@ -124,7 +125,8 @@ class BunnyLikeField(pu.NodeUnit):
         renderer.render_batch(
             texture=self.texture,
             pos_xy=self.pos_xy,      # vectorized copy → FrameBuffer → UBR
-            layer=int(pu.Layer.WORLD),
+            pass_name=context.pass_name if context else "world",
+            layer=0,
             z=0,
             tint=(255, 255, 255, 255),
         )

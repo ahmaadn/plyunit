@@ -82,22 +82,15 @@ class MapConfigData(TypedDict, total=False):
 
 def parse_map_config(raw: dict) -> MapConfig:
     """Parse a raw JSON dict into a :class:`MapConfig`."""
-    settings_raw = raw.get("settings", {})
-    ts = settings_raw.get("tile_size", [16, 16])
-    tile_size = (int(ts[0]), int(ts[1])) if len(ts) >= 2 else (16, 16)
-    bg = settings_raw.get("background_color", [0, 0, 0, 255])
+    settings_raw = raw["settings"]
+    ts = settings_raw["tile_size"]
+    tile_size = (int(ts[0]), int(ts[1]))
+    bg = settings_raw["background_color"]
     settings = MapSettingsRT(
         tile_size=tile_size,
-        chunk_size=int(settings_raw.get("chunk_size", 16)),
-        encoding=settings_raw.get("encoding", "csv"),
-        background_color=(
-            int(bg[0]),
-            int(bg[1]),
-            int(bg[2]),
-            int(bg[3]),
-        )
-        if len(bg) >= 4
-        else (0, 0, 0, 255),
+        chunk_size=int(settings_raw["chunk_size"]),
+        encoding=str(settings_raw["encoding"]),
+        background_color=(int(bg[0]), int(bg[1]), int(bg[2]), int(bg[3])),
     )
 
     tilesets: dict[GID, TilesetRuntime] = {}

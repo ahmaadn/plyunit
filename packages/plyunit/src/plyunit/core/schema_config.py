@@ -30,40 +30,35 @@ class PhysicsConfig:
     (stepped automatically each substep via the ``on_fixed_update`` signal).
     """
 
-    enabled: bool = False
-    """Whether the physics service is enabled."""
-
-    gravity: tuple[float, float] = (0.0, 900.0)
+    gravity: tuple[float, float]
     """Gravity components ``(gx, gy)`` in pixels/second^2."""
 
-    world_bounds: tuple[float, float, float, float] = (
-        -10000.0,
-        -10000.0,
-        10000.0,
-        10000.0,
-    )
+    world_bounds: tuple[float, float, float, float]
     """World bounds ``(min_x, min_y, max_x, max_y)`` for clamping positions."""
 
-    spatial_hash_dim: float = 100.0
+    spatial_hash_dim: float
     """Spatial hash cell size (pixels)."""
 
-    spatial_hash_count: int = 1000
+    spatial_hash_count: int
     """Initial number of cells allocated for the spatial hash."""
 
-    sleep_time_threshold: float = 0.5
+    sleep_time_threshold: float
     """Time threshold (seconds) before a body is considered asleep."""
 
-    idle_speed_threshold: float = 10.0
+    idle_speed_threshold: float
     """Speed threshold below which a body is considered asleep."""
 
-    iterations: int = 10
+    iterations: int
     """Number of solver iterations per fixed step."""
 
-    damping: float = 1.0
+    damping: float
     """Velocity damping factor (``1.0`` = no damping)."""
 
-    enable_spatial_hash: bool = True
+    enable_spatial_hash: bool
     """Enable the spatial hash for broadphase queries."""
+
+    enabled: bool = True
+    """Whether the physics service is enabled."""
 
     def validate(self) -> None:
         """Validates the physics fields and raises ``ValueError`` if invalid."""
@@ -91,14 +86,14 @@ class ImGuiConfig:
     (inside the drawing block, without scene traversal).
     """
 
-    enabled: bool = False
-    """Whether the ImGui service is enabled."""
-
-    dark_style: bool = True
+    dark_style: bool
     """Use the built-in ImGui dark style."""
 
-    no_ini: bool = True
+    no_ini: bool
     """Disable creation of the ``imgui.ini`` file."""
+
+    enabled: bool = True
+    """Whether the ImGui service is enabled."""
 
     def validate(self) -> None:
         """Validates the ImGui fields (currently always considered valid)."""
@@ -114,32 +109,32 @@ class AudioConfig:
     (device init happens in ``on_attach``).
     """
 
-    enabled: bool = False
-    """Whether the audio service is enabled."""
-
-    master_volume: float = 1.0
+    master_volume: float
     """Master volume in the ``[0.0, 1.0]`` range."""
 
-    sfx_volume: float = 1.0
+    sfx_volume: float
     """SFX volume in the ``[0.0, 1.0]`` range."""
 
-    music_volume: float = 1.0
+    music_volume: float
     """Music volume in the ``[0.0, 1.0]`` range."""
 
-    assets_path: str = "./data/audio"
+    assets_path: str
     """Path to the directory containing audio assets."""
 
-    max_voices: int = 32
+    max_voices: int
     """Maximum number of voices that can play simultaneously."""
 
-    spatial_min_distance: float = 50.0
+    spatial_min_distance: float
     """Minimum distance (pixels) for spatial audio (full volume)."""
 
-    spatial_max_distance: float = 800.0
+    spatial_max_distance: float
     """Maximum distance (pixels) for spatial audio (inaudible)."""
 
-    spatial_rolloff: float = 1.0
+    spatial_rolloff: float
     """Rolloff factor for spatial audio (``> 0``)."""
+
+    enabled: bool = True
+    """Whether the audio service is enabled."""
 
     def validate(self) -> None:
         """Validates the audio fields and raises ``ValueError`` if invalid.
@@ -220,11 +215,23 @@ def _normalize_texture_filter(value: Any) -> TextureFilter | None:
 class GraphicsConfig:
     """Display, scaling, VSync, and rendering quality configuration."""
 
-    display_mode: DisplayMode | str = DisplayMode.WINDOWED
+    display_mode: DisplayMode | str
     """Window presentation mode (``windowed``, ``borderless``, or ``fullscreen``)."""
 
-    scale_mode: ScaleMode | str = ScaleMode.LETTERBOX
+    scale_mode: ScaleMode | str
     """Virtual-canvas scaling mode (letterbox, integer, stretch, expand)."""
+
+    vsync: bool
+    """Enable vertical sync (disables fixed FPS cap to avoid refresh judder)."""
+
+    resizable: bool
+    """Allow interactive window resizing by the user."""
+
+    letterbox_color: ColorType
+    """RGBA clear color used around the virtual viewport."""
+
+    map_mouse: bool
+    """Automatically map raylib mouse coordinates into virtual canvas space."""
 
     virtual_size: tuple[int, int] | None = None
     """Optional base virtual canvas size ``(width, height)``."""
@@ -234,9 +241,6 @@ class GraphicsConfig:
 
     detect_monitor: bool = False
     """Resize initial windowed bounds to match the current monitor."""
-
-    vsync: bool = True
-    """Enable vertical sync (disables fixed FPS cap to avoid refresh judder)."""
 
     msaa_4x: bool = False
     """Request 4x MSAA anti-aliasing hint before window creation."""
@@ -250,17 +254,8 @@ class GraphicsConfig:
     transparent: bool = False
     """Request a transparent framebuffer before window creation."""
 
-    resizable: bool = True
-    """Allow interactive window resizing by the user."""
-
     texture_filter: TextureFilter | int | str | None = None
     """Sampling filter override (None/'auto', 'point', 'bilinear', or TextureFilter)."""
-
-    letterbox_color: ColorType = (0, 0, 0, 255)
-    """RGBA clear color used around the virtual viewport."""
-
-    map_mouse: bool = True
-    """Automatically map raylib mouse coordinates into virtual canvas space."""
 
     def validate(self) -> None:
         """Validate and normalize enum, dimension, and color fields."""
@@ -284,44 +279,46 @@ class AppConfig:
     supports loading from JSON files or dicts with full field validation.
     """
 
-    title: str = "Plyunit Game"
+    title: str
     """Application title."""
 
-    window_width: int = 1280
+    window_width: int
     """Application window width in pixels."""
 
-    window_height: int = 720
+    window_height: int
     """Application window height in pixels."""
 
-    assets_path: Path = Path("./data")
-    """Project Root path"""
+    assets_path: Path | str
+    """Project root assets path."""
 
-    animation_path: Path | None = field(default=None)
-
-    target_fps: int = 60
+    target_fps: int
     """
     Desired frames per second. A value of 0 means no FPS limit.
     """
 
-    fixed_update_hz: int = 60
+    fixed_update_hz: int
     """
-    Fixed update frequency for game logic, in Hertz. A value of 0 means
-    no fixed update.
+    Fixed update frequency for game logic, in Hertz.
     """
 
-    max_frame_delta_time: float = 0.25
+    max_frame_delta_time: float
     """
     Maximum time between frames, in seconds.
     """
 
-    max_substeps_per_frame: int = 5
+    max_substeps_per_frame: int
     """
     Maximum number of fixed update substeps executed per frame to prevent
     a spiral of death.
     """
 
-    log_level: str = "INFO"
+    log_level: str
     """Root logging level (e.g. ``"INFO"``, ``"DEBUG"``)."""
+
+    graphics: GraphicsConfig
+    """Display, scaling, VSync, and rendering quality configuration."""
+
+    animation_path: Path | None = field(default=None)
 
     log_file_path: Path | str | None = None
     """Log file path. ``None`` means logging is not configured automatically."""
@@ -329,17 +326,14 @@ class AppConfig:
     max_sprites: int = MAX_SPRITES
     """FrameBuffer / UBR capacity."""
 
-    physics: PhysicsConfig = field(default_factory=PhysicsConfig)
-    """Optional physics configuration. Active only if ``physics.enabled``."""
+    physics: PhysicsConfig | None = None
+    """Optional physics configuration. Active only if provided and ``enabled``."""
 
-    imgui: ImGuiConfig = field(default_factory=ImGuiConfig)
-    """Optional ImGui configuration. Active only if ``imgui.enabled``."""
+    imgui: ImGuiConfig | None = None
+    """Optional ImGui configuration. Active only if provided and ``enabled``."""
 
-    audio: AudioConfig = field(default_factory=AudioConfig)
-    """Optional audio configuration. Active only if ``audio.enabled``."""
-
-    graphics: GraphicsConfig = field(default_factory=GraphicsConfig)
-    """Display, scaling, VSync, and rendering quality configuration."""
+    audio: AudioConfig | None = None
+    """Optional audio configuration. Active only if provided and ``enabled``."""
 
     def validate(self) -> None:
         """Validates all ``AppConfig`` fields (including sub-configs).
@@ -364,9 +358,12 @@ class AppConfig:
             raise ValueError("max_substeps_per_frame must be > 0")
         if not self.log_level:
             raise ValueError("log_level must not be empty")
-        self.physics.validate()
-        self.imgui.validate()
-        self.audio.validate()
+        if self.physics is not None:
+            self.physics.validate()
+        if self.imgui is not None:
+            self.imgui.validate()
+        if self.audio is not None:
+            self.audio.validate()
         self.graphics.validate()
 
     @classmethod

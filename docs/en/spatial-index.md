@@ -27,14 +27,14 @@ spatial.refresh_scene(scene)  # clear + rebuild all in-scene nodes
 
 Bounds: `get_render_bounds()` **(x, y, w, h)** or a point at the world position.
 
-Opt-in counters: `SpatialIndex(stats_enabled=True)` → `spatial.stats.last_dirty_count`
+Opt-in counters: `SpatialIndex(cell_size=64.0, stats_enabled=True)` → `spatial.stats.last_dirty_count`
 / `last_full_count` / `last_update_ms`.
 
 ### Manual API
 
 ```python
 spatial.set_bounds(key, min_x, min_y, max_x, max_y)
-spatial.remove(key)
+spatial.detach(key)
 hits = spatial.query_aabb(min_x, min_y, max_x, max_y)
 spatial.clear()
 ```

@@ -27,7 +27,16 @@ from functools import partial
 import raylib as rl
 
 import plyunit as pu
+from examples._helpers import (
+    LAYER_BACKGROUND,
+    LAYER_OVERLAY,
+    LAYER_UI,
+    LAYER_WORLD,
+    default_app_config,
+    setup_default_passes,
+)
 from plyunit import Assets, Canvas2D, Image
+from plyunit.services.scene_manager import SceneController, TransitionKind
 
 WINDOW_WIDTH = 800
 WINDOW_HEIGHT = 600
@@ -296,7 +305,7 @@ class StarfieldNode(pu.NodeUnit):
 
     def __init__(self, result: LoadResult) -> None:
         super().__init__(name="Starfield")
-        self.layer = pu.Layer.BACKGROUND
+        self.layer = LAYER_BACKGROUND
         self.stars = result.stars
         self._time = 0.0
 
@@ -322,7 +331,9 @@ class LoadingOverlay(pu.NodeUnit):
 
     def __init__(self, state: _LoadingState) -> None:
         super().__init__(name="LoadingOverlay")
-        self.layer = pu.Layer.OVERLAY
+        self.layer = LAYER_OVERLAY
+        self.pass_name = "ui"
+        self.screen_space = True
         self.state = state
         self._time = 0.0
         self._display_progress = 0.0
@@ -453,14 +464,16 @@ class LoadingScene(pu.SceneUnit):
         if job.error is not None or job.result is None:
             print(f"LoadingScene: load failed ({job.error!r}); returning to menu")
             self._switching = True
-            manager.request_change(MenuScene)
+            manager.request_transition(TransitionKind.CHANGE, MenuScene)
             return
 
         result = job.result
         if not result.images:
             # No GPU uploads are needed; request the target immediately.
             self._switching = True
-            manager.request_change(partial(self._target_factory, result))
+            manager.request_transition(
+                TransitionKind.CHANGE, partial(self._target_factory, result)
+            )
             return
 
         self._images = result.images
@@ -502,9 +515,11 @@ class LoadingScene(pu.SceneUnit):
             return
         result = self._job.result if self._job is not None else None
         if result is None:
-            manager.request_change(MenuScene)
+            manager.request_transition(TransitionKind.CHANGE, MenuScene)
         else:
-            manager.request_change(partial(self._target_factory, result))
+            manager.request_transition(
+                TransitionKind.CHANGE, partial(self._target_factory, result)
+            )
 
     def on_unload(self) -> None:
         if self._job is not None:
@@ -597,7 +612,7 @@ class TileMosaicNode(pu.NodeUnit):
 
     def __init__(self, result: LoadResult) -> None:
         super().__init__(name="TileMosaic")
-        self.layer = pu.Layer.WORLD
+        self.layer = LAYER_WORLD
         self.asset_ids = [asset_id for asset_id, _image in result.images]
         self._time = 0.0
 
@@ -621,10 +636,11 @@ class TileMosaicNode(pu.NodeUnit):
                 index = (offset + row * self.COLS + col) % len(self.asset_ids)
                 texture = assets.get_asset(self.asset_ids[index])
                 renderer.render_sprite(
+                    pass_name="world",
                     texture=texture,
                     source=texture.source_rect,
                     z=0,
-                    layer=pu.Layer.WORLD,
+                    layer=LAYER_WORLD,
                     dest=(
                         origin_x + col * cell,
                         origin_y + row * cell,
@@ -638,7 +654,7 @@ class HeavyScene(pu.SceneUnit):
     """Build the heavy scene after CPU loading and GPU uploads complete."""
 
     def __init__(self, result: LoadResult) -> None:
-        super().__init__(name="HeavyScene")
+        super().__init__(name="HeavyScene", pass_name="world")
         self.result = result
         self.load_stats = (
             f"Level loaded: {len(result.stars)} stars, "
@@ -672,6 +688,8 @@ class HeavyScene(pu.SceneUnit):
 
 class TransitionApp(pu.App):
     def on_load(self) -> None:
+        setup_default_passes(self.renderer)
+        self.scene_manager.set_transition_behavior(SceneController(duration=0.25))
         self.input = pu.Input()
         self.input.map("push_light", rl.KEY_SPACE)
         self.input.map("load_heavy", rl.KEY_ENTER)
@@ -680,6 +698,8 @@ class TransitionApp(pu.App):
         self.scene_manager.push(MenuScene())
         self.scene_manager.apply_pending()
         self.text = pu.Text()
+        self.text.set_template("ui", "default", size=15)
+        self.text["ui"]
 
     def fixed_update(self, dt: float, step: int) -> None:
         _ = step
@@ -687,14 +707,16 @@ class TransitionApp(pu.App):
         current = manager.current
 
         if self.input.is_pressed("push_light"):
-            manager.request_push(LightScene)
+            manager.request_transition(TransitionKind.PUSH, LightScene)
         elif self.input.is_pressed("load_heavy"):
-            manager.request_change(lambda: LoadingScene(HeavyScene))
+            manager.request_transition(
+                TransitionKind.CHANGE, lambda: LoadingScene(HeavyScene)
+            )
         elif self.input.is_pressed("back") and not isinstance(current, MenuScene):
             if manager.depth > 1:
-                manager.request_pop()
+                manager.request_transition(TransitionKind.POP)
             else:
-                manager.request_change(MenuScene)
+                manager.request_transition(TransitionKind.CHANGE, MenuScene)
 
         manager.update(dt)
         manager.apply_pending()
@@ -718,20 +740,23 @@ class TransitionApp(pu.App):
             lines.append(stats)
         for i, line in enumerate(lines):
             self.text.render(
-                z=0,
-                layer=pu.Layer.UI,
-                text=line,
+                line,
                 pos=(12.0, 12.0 + i * 20.0),
-                font_size=15,
                 color=(225, 228, 240, 255),
+                pass_name="ui",
+                z=0,
+                layer=LAYER_UI,
+                screen_space=True,
             )
 
         # Draw the transition fade above the UI.
         if behavior is not None and behavior.alpha > 0.0:
             alpha = int(min(255.0, behavior.alpha))
             self.renderer.render_custom(
+                pass_name="ui",
                 z=0,
-                layer=pu.Layer.OVERLAY,
+                layer=LAYER_OVERLAY,
+                screen_space=True,
                 draw_func=lambda canvas: canvas.draw_rectangle(
                     rect=(0.0, 0.0, float(WINDOW_WIDTH), float(WINDOW_HEIGHT)),
                     color=(0, 0, 0, alpha),
@@ -745,7 +770,7 @@ class TransitionApp(pu.App):
 def main() -> None:
     app = pu.init(
         TransitionApp(),
-        pu.AppConfig(
+        default_app_config(
             title="Transition Scene + Background Loading",
             window_width=WINDOW_WIDTH,
             window_height=WINDOW_HEIGHT,

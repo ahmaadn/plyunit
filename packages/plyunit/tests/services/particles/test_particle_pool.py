@@ -20,7 +20,6 @@ from plyunit.core.components.builtin import ParticleEmitter
 from plyunit.core.units.node_unit import NodeUnit
 from plyunit.core.units.unit_registry import NoResultFound, UnitRegistry
 from plyunit.rendering.canvas import Canvas2D
-from plyunit.rendering.enum import Layer
 from plyunit.rendering.frame_buffer import FrameBuffer
 from plyunit.rendering.renderer import Renderer
 from plyunit.services.animations import AnimationClip, AnimationFrame, Animations
@@ -232,7 +231,7 @@ def test_particle_pool_requires_explicit_services_via_query_one() -> None:
     pool = ParticlePool()
 
     with pytest.raises(NoResultFound):
-        pool.submit()
+        pool.submit(pass_name="world")
 
     @register_particle("needs_asset")
     class NeedsAssetView(ParticleView):
@@ -323,29 +322,47 @@ def test_emit_and_emit_burst_grow_and_reject_at_max_alive() -> None:
     pool = ParticlePool(initial_capacity=2, max_alive=5, seed=1)
     assert pool.emit("idle", (1.0, 2.0), (0.0, 0.0)) is True
     assert pool.count == 1
-    assert pool.alive_count == 1
 
-    spawned = pool.emit_burst(3, "spark", (10.0, 20.0), speed_range=(10.0, 20.0))
+    spawned = pool.emit_burst(3, "idle", (10.0, 20.0), speed_range=(10.0, 20.0))
     assert spawned == 3
     assert pool.count == 4
     assert pool.capacity == 4
 
-    spawned2 = pool.emit_burst(4, "ember", (5.0, 5.0))
+    spawned2 = pool.emit_burst(4, "idle", (5.0, 5.0))
     assert spawned2 == 1
     assert pool.count == 5
     assert pool.capacity == 5
     assert pool.spawn_rejected == 3
 
-    assert pool.emit("smoke", (0.0, 0.0)) is False
+    assert pool.emit("idle", (0.0, 0.0)) is False
     assert pool.spawn_rejected == 4
 
 
 def test_single_pool_holds_multiple_effects_and_behaviors_simultaneously() -> None:
+    @register_particle("test_b1")
+    class _TestB1(ParticleView):
+        pass
+
+    @register_particle("test_b2")
+    class _TestB2(ParticleView):
+        pass
+
+    @particle_effect("test_explosion")
+    def _test_explosion(
+        target_pool: ParticlePool,
+        pos: tuple[float, float],
+        *,
+        scale: float = 1.0,
+    ) -> None:
+        target_pool.emit_burst(int(1200 * scale), "idle", pos)
+        target_pool.emit_burst(int(300 * scale), "test_b1", pos)
+        target_pool.emit_burst(int(150 * scale), "test_b2", pos)
+
     pool = ParticlePool(seed=9)
-    pool.play_effect("explosion", (100.0, 200.0), scale=0.1)
+    pool.play_effect("test_explosion", (100.0, 200.0), params={"scale": 0.1})
     expected_count = int(1200 * 0.1) + int(300 * 0.1) + int(150 * 0.1)
     assert pool.count == expected_count
-    assert set(np.unique(pool.behavior_id[: pool.count]).tolist()) == {0, 1, 2}
+    assert len(set(np.unique(pool.behavior_id[: pool.count]).tolist())) == 3
 
     pool.update(0.2)
     assert pool.count > 0
@@ -499,11 +516,11 @@ def test_tilemap_collider_with_tilemap_node_like_and_inelastic_stop() -> None:
             1 if (16.0 <= x < 32.0 and 16.0 <= y < 32.0) else 2
         ),
     )
-    collider = TileMapCollider(fake_tilemap, require_physics=True)
+    collider = TileMapCollider(fake_tilemap, layer_id="1", require_physics=True)
     assert collider.query_solid_rect(20.0, 20.0) == (16.0, 16.0, 32.0, 32.0)
     assert collider.query_solid_rect(4.0, 4.0) is None
 
-    pool = ParticlePool(physics_source=fake_tilemap)
+    pool = ParticlePool(physics_source=collider)
     assert isinstance(pool.physics_source, TileMapCollider)
     pool.emit(
         "idle",
@@ -522,11 +539,21 @@ def test_tilemap_collider_with_real_tilemap_node_and_require_physics() -> None:
     from plyunit.services.tilemap._node import TileMapNode
     from plyunit.services.tilemap.schemas import parse_map_config
 
-    tilemap = TileMapNode("Arena")
+    tilemap = TileMapNode(
+        "Arena",
+        pass_name="world",
+        margin_chunks=1,
+        max_loaded_chunks=64,
+    )
     tilemap.tile_size = 32
     tilemap.chunk_size = 4
     tilemap.config = parse_map_config({
-        "settings": {"tile_size": [32, 32], "chunk_size": 4, "encoding": "array"},
+        "settings": {
+            "tile_size": [32, 32],
+            "chunk_size": 4,
+            "encoding": "array",
+            "background_color": [0, 0, 0, 0],
+        },
         "tilesets": {
             "1": {
                 "gid": 1,
@@ -589,11 +616,21 @@ def test_tilemap_collider_with_real_tilemap_node_and_require_physics() -> None:
     from plyunit.services.tilemap._node import TileMapNode
     from plyunit.services.tilemap.schemas import parse_map_config
 
-    tilemap = TileMapNode("Arena")
+    tilemap = TileMapNode(
+        "Arena",
+        pass_name="world",
+        margin_chunks=1,
+        max_loaded_chunks=64,
+    )
     tilemap.tile_size = 32
     tilemap.chunk_size = 4
     tilemap.config = parse_map_config({
-        "settings": {"tile_size": [32, 32], "chunk_size": 4, "encoding": "array"},
+        "settings": {
+            "tile_size": [32, 32],
+            "chunk_size": 4,
+            "encoding": "array",
+            "background_color": [0, 0, 0, 0],
+        },
         "tilesets": {
             "1": {
                 "gid": 1,
@@ -716,7 +753,7 @@ def test_spritesheet_animation_from_assets_lifetime_and_fps_and_atlas_remap(
     assert tuple(pool.source_rect[0].tolist()) == pytest.approx((16.0, 0.0, 16.0, 16.0))
 
     # Now pack into a texture atlas; both cached clips and live particles must remap!
-    pages = assets.build_texture_atlas(max_size=512)
+    pages = assets.build_texture_atlas(atlas_id="atlas", max_size=512, padding=2)
     assert pages == ["atlas"]
     expected_f1 = assets["f1"].source_rect
     assert (
@@ -799,7 +836,7 @@ def test_set_frames_grid_and_animation_clip_and_static_reset(
     # Packing fx_sheet into an atlas remaps grid_str and anim_clip animations too
     # (age is now 0.6 + 0.1 + 0.1 = 0.8 -> frame 3 at col=1, row=1)
     assets.create_solid_color("extra", 16, 16, (255, 0, 0, 255))
-    assets.build_texture_atlas(max_size=512)
+    assets.build_texture_atlas(atlas_id="atlas", max_size=512, padding=2)
     pool.update(0.1)
     assert tuple(pool.source_rect[1].tolist()) == pytest.approx((
         assets["fx_sheet"].source_rect[0] + 16.0,
@@ -832,12 +869,12 @@ def test_submit_ubr_batches_circles_and_sprites_with_origins() -> None:
     pool.emit("idle", (99.0, 99.0), size=0.0, texture=tex_a)
     pool.emit("idle", (99.0, 99.0), size=4.0, alpha=0)
 
-    pool.submit(layer=Layer.EFFECTS, z=5.0, scissor=(0.0, 0.0, 100.0, 100.0))
+    pool.submit(pass_name="world", layer=1, z=5.0, scissor=(0.0, 0.0, 100.0, 100.0))
 
     assert fb.count == 4
     expected_state = renderer.intern_state(scissor=(0.0, 0.0, 100.0, 100.0))
     assert np.all(fb.state_id[:4] == expected_state)
-    assert np.all(fb.layer[:4] == int(Layer.EFFECTS))
+    assert np.all(fb.layer[:4] == 1)
     assert np.allclose(fb.sort_key[:4], 5.0)
 
     # Slot 0: circle -> 6x6 centered at (3, 3)
@@ -858,24 +895,24 @@ def test_submit_noop_non_centered_and_requires_renderer_service() -> None:
     pool_unregistered = ParticlePool(center_sprites=False)
     # Without a registered @Renderer, submit raises NoResultFound automatically via .one()
     with pytest.raises(NoResultFound):
-        pool_unregistered.submit()
+        pool_unregistered.submit(pass_name="world")
     pool_unregistered.emit("idle", (1.0, 1.0))
     with pytest.raises(NoResultFound):
-        pool_unregistered.submit()
+        pool_unregistered.submit(pass_name="world")
 
     fb = FrameBuffer(capacity=8)
     renderer = Renderer(canvas=Canvas2D(), ubr=cast(Any, _StubUbr()), frame_buffer=fb)
     renderer.reset_frame()
     pool_unregistered.clear()
     # Empty pool submit with registered @Renderer is a no-op
-    pool_unregistered.submit()
+    pool_unregistered.submit(pass_name="world")
     assert fb.count == 0
 
     tex = make_texture(5, 10, 10)
     pool_unregistered.emit(
         "idle", (3.0, 4.0), texture=cast(Any, tex), source_rect=(1.0, 1.0, 4.0, 6.0)
     )
-    pool_unregistered.submit(layer=77)
+    pool_unregistered.submit(pass_name="world", layer=77)
     assert fb.count == 1
     assert tuple(fb.pos_xy[0]) == pytest.approx((3.0, 4.0))
     assert tuple(fb.origin_xy[0]) == pytest.approx((0.0, 0.0))
@@ -884,12 +921,21 @@ def test_submit_noop_non_centered_and_requires_renderer_service() -> None:
 
 
 def test_particle_emitter_component_targets_singleton_pool() -> None:
+    @particle_effect("test_emitter_burst")
+    def _test_emitter_burst(
+        target_pool: ParticlePool,
+        pos: tuple[float, float],
+        *,
+        count: int = 5,
+    ) -> None:
+        target_pool.emit_burst(count, "idle", pos)
+
     pool = ParticlePool(seed=123)
     node = NodeUnit("VFXNode")
     node.transform.world.position = (100.0, 200.0)
 
     emitter = ParticleEmitter(
-        behavior="spark",
+        behavior="idle",
         offset=(15.0, -10.0),
         rate=20.0,
         playing=False,
@@ -911,7 +957,7 @@ def test_particle_emitter_component_targets_singleton_pool() -> None:
     assert pool.count == 6
 
     emitter.stop()
-    emitter.play_effect("explosion", scale=0.05)
+    emitter.play_effect("test_emitter_burst", params={"count": 5})
     assert pool.count > 6
 
 

@@ -14,6 +14,12 @@ import math
 import raylib as rl
 
 import plyunit as pu
+from examples._helpers import (
+    LAYER_UI,
+    LAYER_WORLD,
+    default_app_config,
+    setup_default_passes,
+)
 from plyunit import Canvas2D
 
 
@@ -85,8 +91,9 @@ class ScissorPanel(pu.NodeUnit):
 
         # Translucent background
         renderer.render_custom(
+            pass_name="world",
             z=-1,
-            layer=pu.Layer.WORLD,
+            layer=LAYER_WORLD,
             draw_func=lambda canvas, rect=(x, y, self.width, self.height): (
                 canvas.draw_rectangle(rect=rect, color=(30, 30, 50, 100))
             ),
@@ -94,10 +101,12 @@ class ScissorPanel(pu.NodeUnit):
         )
 
         # Border
+        border_rect = (x, y, self.width, self.height)
         renderer.render_custom(
+            pass_name="world",
             z=10,
-            layer=pu.Layer.WORLD,
-            draw_func=lambda canvas, rect=(x, y, self.width, self.height), color=self.border_color: (
+            layer=LAYER_WORLD,
+            draw_func=lambda canvas, rect=border_rect, color=self.border_color: (
                 canvas.draw_rectangle(
                     rect=rect,
                     color=color,
@@ -109,12 +118,12 @@ class ScissorPanel(pu.NodeUnit):
 
         # Title
         self.one("@Text").render(
-            z=10,
-            layer=pu.Layer.WORLD,
-            text=self.title,
+            self.title,
             pos=(x + 5, y + 5),
-            font_size=16,
             color=self.border_color,
+            pass_name="world",
+            z=10,
+            layer=LAYER_WORLD,
         )
 
 
@@ -200,8 +209,11 @@ class ScissorCameraApp(pu.App):
         self.camera.teleport((320, 250))
         self._zoom = 1.0
 
+        setup_default_passes(self.renderer)
         self.scene_manager.push(MainScene())
         self.text = pu.Text()
+        self.text.set_template("ui", "default", size=16)
+        self.text["ui"]
 
     def fixed_update(self, dt: float, step: int) -> None:
         _ = step
@@ -236,22 +248,24 @@ class ScissorCameraApp(pu.App):
 
         # Screen-space UI is not affected by the camera.
         self.text.render(
-            z=0,
-            layer=pu.Layer.UI,
-            text="Arrow keys: move | Scroll: zoom | R: reset",
+            "Arrow keys: move | Scroll: zoom | R: reset",
             pos=(10, 10),
-            font_size=16,
             color=(180, 180, 180, 255),
+            pass_name="ui",
+            z=0,
+            layer=LAYER_UI,
+            screen_space=True,
         )
 
         zoom_text = f"Zoom: {self._zoom:.1f}x"
         self.text.render(
-            z=0,
-            layer=pu.Layer.UI,
-            text=zoom_text,
+            zoom_text,
             pos=(10, 30),
-            font_size=16,
             color=(180, 180, 180, 255),
+            pass_name="ui",
+            z=0,
+            layer=LAYER_UI,
+            screen_space=True,
         )
 
         self.renderer.flush_all(camera=self.camera)
@@ -261,7 +275,7 @@ class ScissorCameraApp(pu.App):
 def main():
     app = pu.init(
         ScissorCameraApp(),
-        pu.AppConfig(
+        default_app_config(
             title="Scissor + Camera Example",
             window_width=640,
             window_height=500,

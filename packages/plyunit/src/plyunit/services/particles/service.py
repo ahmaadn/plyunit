@@ -6,7 +6,7 @@ physics, and batched renderer submission.
 from __future__ import annotations
 
 import contextlib
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any, cast
 
 import numpy as np
@@ -16,7 +16,7 @@ from raylib.enums import TextureFilter
 from plyunit.core.units.service_unit import ServiceUnit
 from plyunit.handler import Texture2D
 from plyunit.native import NativeParticleModule, load_particle
-from plyunit.rendering.enum import BlendMode, Layer
+from plyunit.rendering.enum import BlendMode
 from plyunit.utils import ffi
 
 from ._constants import (
@@ -26,7 +26,6 @@ from ._constants import (
 )
 from ._models import SpriteSheetAnimation
 from ._particle_view import ParticleView
-from ._tilemap_collider import TileMapCollider
 from ._types import TileCollider
 from ._utils import _is_multi_texture, _raw_texture_identity
 
@@ -41,7 +40,6 @@ if TYPE_CHECKING:
 from ._registry import (
     PARTICLE_EFFECTS,
     PARTICLE_VIEW_CLASSES,
-    particle_effect,
 )
 
 
@@ -265,12 +263,10 @@ class ParticlePool(ServiceUnit):
             return None
         if hasattr(source, "query_solid_rect"):
             return source
-        if hasattr(source, "get_gid_at") and hasattr(source, "tile_size"):
-            return TileMapCollider(source)
         if callable(source):
             return source
         raise TypeError(
-            "physics_source must be None, a TileCollider, TileMapNode, or callable"
+            "physics_source must be None, a TileCollider, or callable"
         )
 
     def register_behavior(self, name: str, view_cls: type[ParticleView]) -> None:
@@ -652,11 +648,6 @@ class ParticlePool(ServiceUnit):
         """Current number of alive particles."""
         return self._count
 
-    @property
-    def alive_count(self) -> int:
-        """Alias for :attr:`count`."""
-        return self._count
-
     def clear(self) -> None:
         """Remove all alive particles without shrinking capacity."""
         if self._count > 0:
@@ -860,7 +851,11 @@ class ParticlePool(ServiceUnit):
         return n_spawn
 
     def play_effect(
-        self, effect_name: str, position: tuple[float, float], **kwargs: Any
+        self,
+        effect_name: str,
+        position: tuple[float, float],
+        *,
+        params: Mapping[str, Any] | None = None,
     ) -> None:
         """Run a registered composite particle effect recipe at ``position``."""
         effect_fn = self._local_effects.get(effect_name)
@@ -868,7 +863,10 @@ class ParticlePool(ServiceUnit):
             effect_fn = PARTICLE_EFFECTS.get(effect_name)
         if effect_fn is None:
             raise KeyError(f"Unknown particle effect: {effect_name!r}")
-        effect_fn(self, position, **kwargs)
+        if params:
+            effect_fn(self, position, **params)
+        else:
+            effect_fn(self, position)
 
     def _run_behaviors(self, n: int, dt: float) -> None:
         sl = slice(0, n)
@@ -987,12 +985,12 @@ class ParticlePool(ServiceUnit):
     def submit(
         self,
         *,
-        layer: int = Layer.EFFECTS,
+        pass_name: str,
+        layer: int = 0,
         z: float = 0.0,
         y_sort: bool = False,
         y_sort_origin: float = 0.0,
-        pass_name: str | None = None,
-        screen_space: bool | None = None,
+        screen_space: bool = False,
         scissor: RectType | None = None,
         blend_mode: BlendMode | int = BlendMode.ALPHA,
         shader: Shader | None = None,
@@ -1013,12 +1011,8 @@ class ParticlePool(ServiceUnit):
         use_y_sort = bool(y_sort) or layer_int in Y_SORT_LAYERS
         y_sort_origin = float(y_sort_origin)
 
-        item_pass = pass_name or ("ui" if layer_int >= int(Layer.UI) else "world")
-        if item_pass == "default":
-            item_pass = "world"
-        item_screen_space = (
-            layer_int >= int(Layer.UI) if screen_space is None else bool(screen_space)
-        )
+        item_pass = pass_name
+        item_screen_space = bool(screen_space)
         item_state_id = (
             int(state_id)
             if state_id is not None
@@ -1133,37 +1127,3 @@ class ParticlePool(ServiceUnit):
             renderer.frame_profile["sprite_count"] = renderer.frame_profile.get(
                 "sprite_count", 0.0
             ) + float(total_written)
-
-
-@particle_effect("explosion")
-def explosion_effect(
-    pool: ParticlePool, position: tuple[float, float], scale: float = 1.0
-) -> None:
-    """Spawn a layered spark + ember + smoke burst explosion."""
-    s = max(0.0, float(scale))
-    if s <= 0.0:
-        return
-    pool.emit_burst(
-        count=int(1200 * s),
-        behavior="spark",
-        position=position,
-        speed_range=(90.0 * s, 420.0 * s),
-        spawn_radius=6.0 * s,
-        lifetime_range=(0.3, 0.85),
-    )
-    pool.emit_burst(
-        count=int(300 * s),
-        behavior="ember",
-        position=position,
-        speed_range=(30.0 * s, 160.0 * s),
-        spawn_radius=10.0 * s,
-        lifetime_range=(0.7, 1.5),
-    )
-    pool.emit_burst(
-        count=int(150 * s),
-        behavior="smoke",
-        position=position,
-        speed_range=(20.0 * s, 110.0 * s),
-        spawn_radius=12.0 * s,
-        lifetime_range=(0.6, 1.4),
-    )

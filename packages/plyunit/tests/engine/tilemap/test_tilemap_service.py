@@ -35,7 +35,8 @@ def mock_assets():
 @pytest.fixture
 def tilemap_service(mock_assets):
     canvas = FakeCanvas()
-    service = TileMapNode()
+    canvas.draw_texture = canvas.draw_texture_region  # type: ignore[attr-defined]
+    service = TileMapNode(pass_name="world", margin_chunks=1, max_loaded_chunks=64)
     service._test_canvas = canvas
 
     def resolve_one(query, *args, **kwargs):
@@ -53,7 +54,12 @@ def tilemap_service(mock_assets):
 
 def test_tilemap_service_load_map(tilemap_service, tmp_path):
     map_config = {
-        "settings": {"tile_size": [16, 16], "chunk_size": 8},
+        "settings": {
+            "tile_size": [16, 16],
+            "chunk_size": 8,
+            "encoding": "array",
+            "background_color": [0, 0, 0, 255],
+        },
         "tilesets": {"1": {"gid": 1, "asset_id": "terrain"}},
         "chunks": {
             "0,0": {
@@ -79,11 +85,20 @@ def test_tilemap_service_load_map(tilemap_service, tmp_path):
 
 def test_tilemap_service_on_ready_and_baking(tilemap_service):
     tilemap_service.config = parse_map_config({
-        "settings": {"tile_size": [16, 16], "chunk_size": 2},
+        "settings": {
+            "tile_size": [16, 16],
+            "chunk_size": 2,
+            "encoding": "array",
+            "background_color": [0, 0, 0, 255],
+        },
         "tilesets": {
             "1": {"gid": 1, "asset_id": "grass"},
             "2": {"gid": 2, "asset_id": "water"},
             "3": {"gid": 3, "asset_id": "tree"},
+        },
+        "layers": {
+            "1": {"name": "Base", "render_mode": "baked"},
+            "2": {"name": "Props", "render_mode": "tiles"},
         },
         "chunks": {
             "0,0": {
@@ -115,9 +130,14 @@ def test_tilemap_service_on_ready_and_baking(tilemap_service):
 
 def test_tilemap_service_render_submit(tilemap_service):
     tilemap_service.config = parse_map_config({
-        "settings": {"tile_size": [16, 16], "chunk_size": 2},
+        "settings": {
+            "tile_size": [16, 16],
+            "chunk_size": 2,
+            "encoding": "array",
+            "background_color": [0, 0, 0, 255],
+        },
         "layers": {
-            "1": {"name": "Base", "y_sort_enabled": False},
+            "1": {"name": "Base", "render_mode": "baked", "y_sort_enabled": False},
             "2": {"name": "Props", "y_sort_enabled": False},
         },
         "chunks": {
@@ -151,15 +171,14 @@ def test_tilemap_service_render_submit(tilemap_service):
     # Call 1 (Baked chunk)
     _, kwargs1 = queue.render_sprite.call_args_list[0]
     assert kwargs1["texture"] is mock_texture
-    assert kwargs1["z"] == -1000
+    assert kwargs1["z"] == 0.0
     assert kwargs1["source"] == (0, 32, 32, -32)
     assert kwargs1["dest"] == (0, 0, 32, 32)
 
     # Call 2 (Prop tile flat: y_sort_enabled default False)
-    # index 2 -> row 1, col 0 -> y=16; z = layer*100 + z_offset only
     _, kwargs2 = queue.render_sprite.call_args_list[1]
     assert kwargs2["texture"] is prop_texture
-    assert kwargs2["z"] == 200
+    assert kwargs2["z"] == 0.0
     assert kwargs2["y_sort"] is False
     assert kwargs2["y_sort_origin"] == 0.0
     assert kwargs2["dest"] == (0, 16, 16, 16)
@@ -167,9 +186,14 @@ def test_tilemap_service_render_submit(tilemap_service):
 
 def test_tilemap_prop_layer_y_sort_enabled(tilemap_service):
     tilemap_service.config = parse_map_config({
-        "settings": {"tile_size": [16, 16], "chunk_size": 2},
+        "settings": {
+            "tile_size": [16, 16],
+            "chunk_size": 2,
+            "encoding": "array",
+            "background_color": [0, 0, 0, 255],
+        },
         "layers": {
-            "1": {"name": "Base"},
+            "1": {"name": "Base", "render_mode": "baked"},
             "2": {"name": "Props", "y_sort_enabled": True},
         },
         "chunks": {
@@ -193,18 +217,23 @@ def test_tilemap_prop_layer_y_sort_enabled(tilemap_service):
     _, kwargs = queue.render_sprite.call_args_list[1]
     assert kwargs["y_sort"] is True
     assert kwargs["y_sort_origin"] == 16.0
-    assert kwargs["z"] == 216  # layer*100 + ty
+    assert kwargs["z"] == 16.0
 
 
 def test_tilemap_layer_render_mode_baked(tilemap_service):
     tilemap_service.config = parse_map_config({
-        "settings": {"tile_size": [16, 16], "chunk_size": 2},
+        "settings": {
+            "tile_size": [16, 16],
+            "chunk_size": 2,
+            "encoding": "array",
+            "background_color": [0, 0, 0, 255],
+        },
         "tilesets": {
             "1": {"gid": 1, "asset_id": "grass"},
             "3": {"gid": 3, "asset_id": "tree"},
         },
         "layers": {
-            "1": {"name": "Base", "render_mode": "auto"},
+            "1": {"name": "Base", "render_mode": "baked"},
             "2": {
                 "name": "Roof",
                 "render_mode": "baked",
@@ -236,15 +265,20 @@ def test_tilemap_layer_render_mode_baked(tilemap_service):
 
     assert queue.render_sprite.call_count == 2
     zs = [c.kwargs["z"] for c in queue.render_sprite.call_args_list]
-    assert -1000 in zs  # base
-    assert 205 in zs  # layer 2 * 100 + z_offset 5
+    assert 0.0 in zs  # base
+    assert 5.0 in zs  # layer 2 z_offset 5
 
 
 def test_tilemap_baked_clamped_by_y_sort(tilemap_service):
     tilemap_service.config = parse_map_config({
-        "settings": {"tile_size": [16, 16], "chunk_size": 2},
+        "settings": {
+            "tile_size": [16, 16],
+            "chunk_size": 2,
+            "encoding": "array",
+            "background_color": [0, 0, 0, 255],
+        },
         "layers": {
-            "1": {"name": "Base"},
+            "1": {"name": "Base", "render_mode": "baked"},
             "2": {
                 "name": "Props",
                 "render_mode": "baked",
@@ -277,7 +311,12 @@ def test_tilemap_baked_clamped_by_y_sort(tilemap_service):
 def test_parse_map_type_isometric_normalized(tilemap_service):
     cfg = parse_map_config({
         "map_type": "isometric",
-        "settings": {"tile_size": [16, 16], "chunk_size": 2},
+        "settings": {
+            "tile_size": [16, 16],
+            "chunk_size": 2,
+            "encoding": "array",
+            "background_color": [0, 0, 0, 255],
+        },
         "chunks": {},
     })
     assert cfg.map_type == "orthogonal"
@@ -286,7 +325,13 @@ def test_parse_map_type_isometric_normalized(tilemap_service):
 def test_tilemap_service_render_submit_culling(tilemap_service):
     tilemap_service.config = parse_map_config({
         # Each chunk covers 32x32 pixels.
-        "settings": {"tile_size": [16, 16], "chunk_size": 2},
+        "settings": {
+            "tile_size": [16, 16],
+            "chunk_size": 2,
+            "encoding": "array",
+            "background_color": [0, 0, 0, 255],
+        },
+        "layers": {"1": {"name": "Base", "render_mode": "baked"}},
         "chunks": {
             "0,0": {"chunk_x": 0, "chunk_y": 0, "layers": {"1": [1]}},
             "10,10": {"chunk_x": 10, "chunk_y": 10, "layers": {"1": [1]}},

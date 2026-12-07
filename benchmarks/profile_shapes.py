@@ -20,7 +20,6 @@ import numpy as np
 import raylib as rl
 
 import plyunit as pu
-from plyunit.rendering import Layer
 
 SHAPES = 1500
 WARMUP_FRAMES = 60
@@ -36,6 +35,7 @@ def setup_app():
         canvas = pu.Canvas2D()
         ubr = pu.UnifiedBufferBatch()
         renderer = pu.Renderer(canvas=canvas, ubr=ubr, max_sprites=4096)
+        renderer.create_pass("world", order=0, screen_space=False)
         renderer.init()
     except BaseException:
         rl.CloseWindow()
@@ -154,8 +154,9 @@ def _submit_triangles(renderer: pu.Renderer, data) -> None:
     for i in range(SHAPES):
         v1, v2, v3, color = v1_arr[i], v2_arr[i], v3_arr[i], rgba_arr[i]
         renderer.render_custom(
+            pass_name="world",
             z=0,
-            layer=Layer.WORLD,
+            layer=100,
             draw_func=lambda canvas, a=v1, b=v2, c=v3, col=color: canvas.draw_triangle(
                 v1=a, v2=b, v3=c, color=col
             ),

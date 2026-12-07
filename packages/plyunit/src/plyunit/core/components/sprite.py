@@ -7,7 +7,6 @@ from typing import TYPE_CHECKING
 
 from plyunit.core.components import Component
 from plyunit.core.types import ColorType, RectType, Vec2Type
-from plyunit.rendering.enum import Layer
 from plyunit.rendering.render_context import RenderContext
 
 logger = logging.getLogger(__name__)
@@ -150,14 +149,6 @@ class SpriteRenderer(Component):
         else:
             self.source_rect = None
 
-    def set_layer(self, layer: int) -> None:
-        """Changes the sprite's render layer.
-
-        Args:
-            layer: Render layer (lower values are drawn first).
-        """
-        self.layer = layer
-
     def render_submit(
         self, renderer: Renderer, context: RenderContext | None = None
     ) -> None:
@@ -185,15 +176,17 @@ class SpriteRenderer(Component):
         z_index = self.z_index if self.z_index is not None else self.unit.z_index
         layer = self.layer if self.layer is not None else self.unit.layer
 
-        pass_name = context.pass_name if context is not None else None
+        pass_name = context.pass_name if context is not None else self.unit.pass_name
         state_id = context.state_id if context is not None else None
         y_sort = context.y_sort if context is not None else False
         y_sort_origin = context.y_sort_origin if context is not None else 0.0
-        screen_space = context.screen_space if context is not None else None
+        screen_space = (
+            context.screen_space if context is not None else self.unit.screen_space
+        )
 
         renderer.render_sprite(
             z=z_index,
-            layer=Layer(layer),
+            layer=layer,
             texture=texture,
             pos=transform.position,
             tint=self.tint,
@@ -213,11 +206,11 @@ class SpriteRenderer(Component):
         renderer: Renderer,
         transform,
         *,
-        pass_name: str | None,
+        pass_name: str,
         state_id: int,
         y_sort: bool,
         y_sort_origin: float,
-        screen_space: bool | None,
+        screen_space: bool,
     ) -> None:
         """Submit without allocating a RenderContext for common scene traversal."""
         if not self.visible:

@@ -29,8 +29,8 @@ class ChunkTile:
     def __init__(
         self,
         tilemap: TileMapNode,
-        max_loaded: int = 64,
-        margin: int = 1,
+        max_loaded: int,
+        margin: int,
         max_loads_per_update: int = 0,
     ) -> None:
         """Initializes the chunk manager.

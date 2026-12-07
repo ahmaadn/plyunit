@@ -3,6 +3,12 @@
 import math
 
 import plyunit as pu
+from examples._helpers import (
+    LAYER_EFFECTS,
+    LAYER_UI,
+    default_app_config,
+    setup_default_passes,
+)
 from plyunit import Canvas2D, Window
 
 
@@ -35,8 +41,9 @@ class GlowOrb(pu.NodeUnit):
 
         glow_radius = self.radius * 2.0 * pulse
         renderer.render_sprite(
+            pass_name="world",
             z=0,
-            layer=pu.Layer.EFFECTS,
+            layer=LAYER_EFFECTS,
             texture=self._texture,
             dest=(x, y, glow_radius * 2.0, glow_radius * 2.0),
             origin=(glow_radius, glow_radius),
@@ -48,8 +55,9 @@ class GlowOrb(pu.NodeUnit):
         # Inner core
         core_radius = self.radius * pulse
         renderer.render_sprite(
+            pass_name="world",
             z=1,
-            layer=pu.Layer.EFFECTS,
+            layer=LAYER_EFFECTS,
             texture=self._texture,
             dest=(x, y, core_radius * 2.0, core_radius * 2.0),
             origin=(core_radius, core_radius),
@@ -61,8 +69,9 @@ class GlowOrb(pu.NodeUnit):
         # Center bright spot
         spot_radius = self.radius * 0.3
         renderer.render_sprite(
+            pass_name="world",
             z=2,
-            layer=pu.Layer.EFFECTS,
+            layer=LAYER_EFFECTS,
             texture=self._texture,
             dest=(x, y, spot_radius * 2.0, spot_radius * 2.0),
             origin=(spot_radius, spot_radius),
@@ -93,8 +102,9 @@ class ShadowOverlay(pu.NodeUnit):
         oy = math.cos(self.time * 1.0) * 20.0
 
         renderer.render_sprite(
+            pass_name="world",
             z=0,
-            layer=pu.Layer.EFFECTS,
+            layer=LAYER_EFFECTS,
             texture=self._texture,
             dest=(x + ox, y + oy, 100.0, 100.0),
             origin=(50.0, 50.0),
@@ -236,12 +246,15 @@ class BlendModeApp(pu.App):
     window: Window
 
     def on_load(self) -> None:
+        setup_default_passes(self.renderer)
         self.assets.store_texture(
             "blend_circle",
             self.renderer.canvas.create_circle(radius=50.0, color=(255, 255, 255, 255)),
         )
         self.scene_manager.push(MainScene())
         self.text = pu.Text()
+        self.text.set_template("title", "default", size=24)
+        self.text.set_template("sub", "default", size=13)
 
     def fixed_update(self, dt: float, step: int) -> None:
         _ = step
@@ -255,21 +268,23 @@ class BlendModeApp(pu.App):
         self.window.clear_background((15, 15, 20, 255))
         self.scene_manager.render(self.renderer)
 
-        self.text.render(
-            z=0,
-            layer=pu.Layer.UI,
-            text="Blend Modes Comparison",
+        self.text["title"].render(
+            "Blend Modes Comparison",
             pos=(200, 15),
-            font_size=24,
             color=(220, 220, 240, 255),
-        )
-        self.text.render(
+            pass_name="ui",
             z=0,
-            layer=pu.Layer.UI,
-            text="Alpha | Additive (glow/fire) | Multiplied (shadows)",
+            layer=LAYER_UI,
+            screen_space=True,
+        )
+        self.text["sub"].render(
+            "Alpha | Additive (glow/fire) | Multiplied (shadows)",
             pos=(100, 45),
-            font_size=13,
             color=(140, 140, 160, 255),
+            pass_name="ui",
+            z=0,
+            layer=LAYER_UI,
+            screen_space=True,
         )
 
         self.renderer.flush_all()
@@ -279,7 +294,7 @@ class BlendModeApp(pu.App):
 def main():
     app = pu.init(
         BlendModeApp(),
-        pu.AppConfig(
+        default_app_config(
             title="Blend Modes Example",
             window_width=640,
             window_height=480,

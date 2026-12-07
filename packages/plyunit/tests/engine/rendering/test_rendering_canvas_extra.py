@@ -171,16 +171,37 @@ def test_canvas_draw_ellipse_ring_triangle_poly(
     canvas = Canvas
 
     # Ellipse
-    canvas.draw_ellipse(center=(5.5, 5.25), radius_h=10, radius_v=5, outline_only=True)
-    canvas.draw_ellipse(center=(5.5, 5.25), radius_h=10, radius_v=5)
+    canvas.draw_ellipse(
+        center=(5.5, 5.25),
+        radius_h=10,
+        radius_v=5,
+        color=(255, 255, 255, 255),
+        outline_only=True,
+    )
+    canvas.draw_ellipse(
+        center=(5.5, 5.25), radius_h=10, radius_v=5, color=(255, 255, 255, 255)
+    )
     assert len(calls["DrawEllipseLinesV"]) == 1
     assert len(calls["DrawEllipseV"]) == 1
     center_arg = calls["DrawEllipseV"][0][0]
     assert center_arg == (5.5, 5.25)
 
     # Ring
-    canvas.draw_ring(center=(0, 0), outline_only=True)
-    canvas.draw_ring(center=(0, 0))
+    canvas.draw_ring(
+        center=(0, 0),
+        inner_radius=5.0,
+        outer_radius=10.0,
+        segments=16,
+        color=(255, 255, 255, 255),
+        outline_only=True,
+    )
+    canvas.draw_ring(
+        center=(0, 0),
+        inner_radius=5.0,
+        outer_radius=10.0,
+        segments=16,
+        color=(255, 255, 255, 255),
+    )
     assert len(calls["DrawRingLines"]) == 1
     assert len(calls["DrawRing"]) == 1
 
@@ -201,9 +222,11 @@ def test_canvas_draw_ellipse_ring_triangle_poly(
     assert len(calls["DrawTriangle"]) == 3
 
     # Poly
-    canvas.draw_poly(center=(0, 0), sides=5, outline_only=True, thickness=2.0)
-    canvas.draw_poly(center=(0, 0), sides=5, outline_only=True)
-    canvas.draw_poly(center=(0, 0), sides=5)
+    canvas.draw_poly(
+        center=(0, 0), sides=5, radius=10.0, outline_only=True, thickness=2.0
+    )
+    canvas.draw_poly(center=(0, 0), sides=5, radius=10.0, outline_only=True)
+    canvas.draw_poly(center=(0, 0), sides=5, radius=10.0)
     assert len(calls["DrawPolyLinesEx"]) == 1
     assert len(calls["DrawPolyLines"]) == 1
     assert len(calls["DrawPoly"]) == 1
@@ -225,10 +248,10 @@ def test_canvas_draw_pixel(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(canvas_module, "rl", fake_rl)
     canvas = Canvas
 
-    canvas.draw_pixel(pos=(1, 2))
+    canvas.draw_pixel(pos=(1, 2), color=(255, 255, 255, 255))
     assert len(calls["DrawPixelV"]) == 1
     # pyrefly: ignore [bad-argument-type]
-    canvas.draw_pixel(pos=FakeVector2(1, 2))
+    canvas.draw_pixel(pos=FakeVector2(1, 2), color=(255, 255, 255, 255))
     assert len(calls["DrawPixelV"]) == 2
 
 

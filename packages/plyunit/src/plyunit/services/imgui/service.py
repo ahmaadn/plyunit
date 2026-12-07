@@ -174,7 +174,7 @@ class ImGui(ServiceUnit):
             the App.
     """
 
-    def __init__(self, *, dark_style: bool = True, no_ini: bool = True) -> None:
+    def __init__(self, *, dark_style: bool, no_ini: bool) -> None:
         """Initialize the ImGui service (empty state until attached).
 
         Args:
@@ -474,7 +474,9 @@ class ImGui(ServiceUnit):
             mx, my = float(rl.GetMouseX()), float(rl.GetMouseY())
             window = self.one_or_none("@Window", scope="global")
             if window is not None and getattr(window, "is_mouse_mapped", False):
-                mx, my = window.virtual_to_window(mx, my)
+                from plyunit.services.window._layout import virtual_to_window
+
+                mx, my = virtual_to_window(mx, my, window.viewport)
             io.add_mouse_pos_event(mx, my)
         for ray_btn, im_btn in _MOUSE_BUTTON_MAP:
             if rl.IsMouseButtonPressed(ray_btn):

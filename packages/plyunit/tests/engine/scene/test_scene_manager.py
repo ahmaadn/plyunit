@@ -95,8 +95,15 @@ def test_scene_controller_fade_change_and_signals() -> None:
 
     next_scene = CountingScene("Next")
 
-    assert manager.request_change(lambda: next_scene) is True
-    assert manager.request_pop() is False
+    assert (
+        manager.request_transition(
+            scene_manager_module.TransitionKind.CHANGE, lambda: next_scene
+        )
+        is True
+    )
+    assert (
+        manager.request_transition(scene_manager_module.TransitionKind.POP) is False
+    )
     assert controller.busy is True
 
     manager.update(0.1)
@@ -123,7 +130,7 @@ def test_scene_controller_fade_change_and_signals() -> None:
 
 def test_scene_controller_requires_scene_factory_for_non_pop() -> None:
     manager = scene_manager_module.SceneManager()
-    controller = scene_manager_module.SceneController()
+    controller = scene_manager_module.SceneController(duration=0.25)
     manager.set_transition_behavior(controller)
 
     with pytest.raises(ValueError, match="scene_factory is required"):
@@ -168,7 +175,7 @@ def test_scene_manager_rejects_transition_without_behavior() -> None:
     manager.set_transition_behavior(None)
 
     with pytest.raises(RuntimeError, match="not installed"):
-        manager.request_pop()
+        manager.request_transition(scene_manager_module.TransitionKind.POP)
 
 
 def test_scene_manager_stack_limit_cleanup_and_repr() -> None:

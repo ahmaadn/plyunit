@@ -5,18 +5,32 @@ import pytest
 import plyunit as pu
 
 
+def _make_physics(gravity: tuple[float, float] = (0.0, 0.0)) -> pu.Physics:
+    return pu.Physics(
+        world_bounds=(-2000.0, -2000.0, 4000.0, 4000.0),
+        gravity=gravity,
+        spatial_hash_dim=100.0,
+        spatial_hash_count=1000,
+        sleep_time_threshold=0.5,
+        idle_speed_threshold=5.0,
+        iterations=10,
+        damping=1.0,
+        enable_spatial_hash=False,
+    )
+
+
 def test_physics_service_collision_and_query_paths():
-    service = pu.Physics(gravity=(0.0, 900.0), enable_spatial_hash=False)
+    service = _make_physics(gravity=(0.0, 900.0))
     floor = pu.StaticBody(
         position=(0.0, 200.0),
-        shapes=[pu.BoxShape(width=400, height=20)],
-        filter=pu.CollisionFilter.world_static(),
+        shapes=[pu.BoxShape(width=400, height=20, friction=0.5)],
+        filter=pu.CollisionFilter(),
     )
     service.add_static(floor)
     handle = service.create_body(
         position=(0.0, 0.0),
-        shapes=[pu.CircleShape(radius=8.0)],
-        filter=pu.CollisionFilter.dynamic_actor(),
+        shapes=[pu.CircleShape(radius=8.0, friction=0.5)],
+        filter=pu.CollisionFilter(),
     )
     for _ in range(120):
         service.step(1 / 60)
@@ -36,13 +50,15 @@ def test_physics_service_collision_and_query_paths():
 
 
 def test_physics_body_component_forces():
-    service = pu.Physics(gravity=(0.0, 0.0), enable_spatial_hash=False)
+    service = _make_physics(gravity=(0.0, 0.0))
     registry = pu.UnitRegistry()
     registry.register(service)
     node = pu.NodeUnit(name="force-node")
     node.global_units = registry
-    body = node.add_component(pu.PhysicsBody.dynamic(mass=2.0))
-    body.add_shape(pu.CircleShape(radius=6))
+    body = node.add_component(
+        pu.PhysicsBody(body_type=pu.BodyType.DYNAMIC, mass=2.0)
+    )
+    body.add_shape(pu.CircleShape(radius=6, friction=0.5))
     body.on_start()
 
     assert body._registered is True

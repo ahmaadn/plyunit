@@ -103,12 +103,18 @@ class Mouse(_InputServiceBase):
         current_cursor: The current cursor constant value (integer).
     """
 
-    def __init__(self, cursor: CursorShape = "arrow") -> None:
-        """Initialize a Mouse instance with the given initial cursor."""
+    def __init__(
+        self,
+        cursor: CursorShape | None = None,
+        *,
+        emit_to_bus: bool = False,
+    ) -> None:
+        """Initialize a Mouse instance."""
         super().__init__("Mouse", tags={"service", "mouse"})
-        self.emit_to_bus: bool = True
+        self.emit_to_bus: bool = emit_to_bus
         self.current_cursor: int = 0
-        self.set_cursor(cursor)
+        if cursor is not None:
+            self.set_cursor(cursor)
         self._app = None
         self._bus = None
 

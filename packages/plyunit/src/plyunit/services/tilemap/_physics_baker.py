@@ -57,7 +57,7 @@ def _physics_key(p: TilePhysicsData) -> tuple[object, ...]:
         p.get("layer", 0),
         p.get("mask", 0),
         p.get("is_one_way", False),
-        round(p.get("friction", 0.5), 4),
+        round(p.get("friction", 0.0), 4),
         round(p.get("restitution", 0.0), 4),
         shape_kind,
     )
@@ -115,10 +115,10 @@ def _make_merged_body(
     return {
         "shape": shape,
         "world_pos": (world_x, world_y),
-        "physics_layer": physics.get("layer", 1),
-        "physics_mask": physics.get("mask", 0xFFFF),
+        "physics_layer": physics.get("layer", 0),
+        "physics_mask": physics.get("mask", 0),
         "is_one_way": physics.get("is_one_way", False),
-        "friction": physics.get("friction", 0.5),
+        "friction": physics.get("friction", 0.0),
         "restitution": physics.get("restitution", 0.0),
     }
 
@@ -148,10 +148,10 @@ def _make_per_tile_body(
     return {
         "shape": shape,
         "world_pos": (tile_world_x, tile_world_y),
-        "physics_layer": physics.get("layer", 1),
-        "physics_mask": physics.get("mask", 0xFFFF),
+        "physics_layer": physics.get("layer", 0),
+        "physics_mask": physics.get("mask", 0),
         "is_one_way": physics.get("is_one_way", False),
-        "friction": physics.get("friction", 0.5),
+        "friction": physics.get("friction", 0.0),
         "restitution": physics.get("restitution", 0.0),
     }
 
@@ -277,7 +277,7 @@ def bake_chunk_physics(
     tile_size: int,
     gid_physics: dict[GID, TilePhysicsData],
     decode_fn: dict[str, object],
-    default_encoding: str = "csv",
+    default_encoding: str,
 ) -> dict[LayerID, BakedPhysicsChunk]:
     """Bakes all physics for one chunk from raw :class:`ChunkData`.
 
@@ -349,10 +349,10 @@ def bake_all_chunks(
         dict[ChunkKey, dict[LayerID, BakedPhysicsChunk]]: Baking per chunk,
         per layer. Chunks without any collision are skipped.
     """
-    settings = map_config.get("settings", {})
-    tile_size: int = settings.get("tile_size", [16, 16])[0]
-    chunk_size: int = settings.get("chunk_size", 16)
-    default_encoding: str = settings.get("encoding", "csv")
+    settings = map_config["settings"]
+    tile_size: int = settings["tile_size"][0]
+    chunk_size: int = settings["chunk_size"]
+    default_encoding: str = settings["encoding"]
 
     gid_physics = build_gid_physics_map(map_config.get("tilesets", {}))
 

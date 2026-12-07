@@ -24,6 +24,14 @@ from pathlib import Path
 import raylib as rl
 
 import plyunit as pu
+from examples._helpers import (
+    LAYER_BACKGROUND,
+    LAYER_UI,
+    LAYER_WORLD,
+    default_app_config,
+    default_graphics_config,
+    setup_default_passes,
+)
 
 WORLD_SIZE = 2000
 GRID_STEP = 100
@@ -55,7 +63,7 @@ class WorldGrid(pu.NodeUnit):
 
     def __init__(self) -> None:
         super().__init__(name="WorldGrid")
-        self.layer = pu.Layer.BACKGROUND
+        self.layer = LAYER_BACKGROUND
 
     def get_render_bounds(self) -> tuple[float, float, float, float]:
         return (0.0, 0.0, float(WORLD_SIZE), float(WORLD_SIZE))
@@ -85,7 +93,7 @@ class Player(pu.NodeUnit):
 
     def __init__(self) -> None:
         super().__init__(name="Player")
-        self.layer = pu.Layer.WORLD + 100
+        self.layer = LAYER_WORLD + 100
 
     def update(self, dt: float) -> None:
         kb = self.one("@Input", scope="global")
@@ -121,7 +129,7 @@ class MainScene(pu.SceneUnit):
     """Scene holding the world grid and controllable player."""
 
     def __init__(self) -> None:
-        super().__init__(name="Main", tags={"main"})
+        super().__init__(name="Main", tags={"main"}, pass_name="world")
 
     def on_load(self) -> None:
         self.root.attach(WorldGrid())
@@ -135,9 +143,12 @@ class WindowExampleApp(pu.App):
     """Showcase application for the Window, ScaleMode, VSync, and graphics APIs."""
 
     def on_load(self) -> None:
+        setup_default_passes(self.renderer)
         self.input = pu.Input()
         self.mouse = pu.Mouse()
         self.text = pu.Text()
+        self.text.set_template("hud", "default", size=14)
+        self.text["hud"]
 
         self.input.map("move_up", rl.KEY_W, rl.KEY_UP)
         self.input.map("move_down", rl.KEY_S, rl.KEY_DOWN)
@@ -195,11 +206,19 @@ class WindowExampleApp(pu.App):
             self.window.set_window_size(mon_w, mon_h)
 
         if self.input.is_pressed("toggle_fullscreen"):
-            self.window.toggle_fullscreen()
+            self.window.set_display_mode(
+                pu.DisplayMode.WINDOWED
+                if self.window.display_mode is pu.DisplayMode.FULLSCREEN
+                else pu.DisplayMode.FULLSCREEN
+            )
         if self.input.is_pressed("toggle_borderless"):
-            self.window.toggle_borderless()
+            self.window.set_display_mode(
+                pu.DisplayMode.WINDOWED
+                if self.window.display_mode is pu.DisplayMode.BORDERLESS
+                else pu.DisplayMode.BORDERLESS
+            )
         if self.input.is_pressed("toggle_vsync"):
-            self.window.toggle_vsync()
+            self.window.set_vsync(not self.window.is_vsync())
         if self.input.is_pressed("cycle_filter"):
             self._filter_idx = (self._filter_idx + 1) % len(FILTER_CYCLE)
             _, mode = FILTER_CYCLE[self._filter_idx]
@@ -263,14 +282,17 @@ class WindowExampleApp(pu.App):
             self.text.render(
                 line,
                 pos=(10, 10 + idx * 18),
-                font_size=14,
                 color=(225, 232, 242, 255),
-                layer=pu.Layer.UI,
+                pass_name="ui",
+                layer=LAYER_UI,
+                screen_space=True,
             )
 
         self.renderer.render_custom(
-            layer=pu.Layer.UI,
+            pass_name="ui",
+            layer=LAYER_UI,
             z=10,
+            screen_space=True,
             draw_func=lambda canvas, x=mx, y=my: canvas.draw_circle(
                 center=(x, y),
                 radius=4.0,
@@ -282,12 +304,12 @@ class WindowExampleApp(pu.App):
 def main() -> None:
     app = pu.init(
         WindowExampleApp(),
-        pu.AppConfig(
+        default_app_config(
             title="plyunit Window API Example",
             window_width=1280,
             window_height=720,
             target_fps=120,
-            graphics=pu.GraphicsConfig(
+            graphics=default_graphics_config(
                 virtual_size=(640, 360),
                 scale_mode=pu.ScaleMode.LETTERBOX,
                 vsync=True,

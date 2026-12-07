@@ -125,7 +125,7 @@ def test_stored_textures_are_atlas_packable(manager: Assets, gpu: FakeGPU) -> No
     manager.store_texture("rect_a", gpu.texture("rect_a", 32, 16))
     manager.store_texture("rect_b", gpu.texture("rect_b", 16, 16))
     assert manager._collect_atlas_roots(["rect_a", "rect_b"]) == ["rect_a", "rect_b"]
-    pages = manager.build_texture_atlas()
+    pages = manager.build_texture_atlas(atlas_id="atlas", max_size=2048, padding=2)
     assert pages == ["atlas"]
     page = manager["atlas"]
     assert manager["rect_a"].raw_texture is page.raw_texture
@@ -196,7 +196,7 @@ def test_owner_index_is_updated_after_atlas_repacking(
 ) -> None:
     textures = {name: gpu.texture(name, 8, 8) for name in ("a", "b")}
     manager.store_textures(textures)
-    manager.build_texture_atlas()
+    manager.build_texture_atlas(atlas_id="atlas", max_size=2048, padding=2)
     page_id = manager["atlas"].raw_texture.id
 
     assert manager._texture_owners == {page_id: "atlas"}

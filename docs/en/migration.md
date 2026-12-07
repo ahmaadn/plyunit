@@ -42,6 +42,12 @@
 | `AppConfig.background_color` | Pass the application's clear color to `window.clear_background` in `App.update` |
 | `SceneUnit.render_submit` | Attach a `NodeUnit` with `render_submit(renderer, context)` to the scene root |
 | `Renderer.render_rect/circle/line/triangle` and their plural variants | Cached `canvas.create_*` textures + sprite submits, or queued custom Canvas2D drawing |
+| `Layer` enum & default `Renderer` passes | User-defined `int` layer constants + `renderer.create_pass(...)`; `pass_name` required on `render_*` |
+| `Text.push(...)` | `Text.render(..., color=..., pass_name=...)` |
+| `PhysicsBody.dynamic/kinematic`, `PhysicsArea.sensor`, `WORLD_STATIC` etc. | `PhysicsBody(body_type=..., mass=...)`, `PhysicsArea(...)`, user-defined bitmasks in `CollisionFilter(...)`, explicit dimensions & `friction` on shapes |
+| `SpatialIndex()` / `SpatialIndex.remove` | `SpatialIndex(cell_size=...)` / `SpatialIndex.detach(...)` |
+| `TileMapNode.remove_tile` / default `layer_id` | `set_tile(..., 0, layer_id)`; explicit `layer_id` on `get_gid_at`/`set_tile`/`fill`; `pass_name=`, `margin_chunks=`, `max_loaded_chunks=` on `TileMapNode` |
+| `Gamepad()` default deadzone / `get_vector()` / `set_vibration()` | `Gamepad(deadzone=...)`, `get_vector(axis_x, axis_y)`, `set_vibration(left, right, duration=...)` |
 
 Raylib resource handles `Image`, `Texture2D`, `RenderTexture`, `Shader`,
 `Font`, and `StreamingTexture` (plus `PixelBuffer` and `TextureTarget`) live in
@@ -84,8 +90,9 @@ self.assets.store_texture(
 self.renderer.render_sprite(
     texture=self.assets["disc"],
     pos=(100.0, 100.0),
+    pass_name="world",
     tint=(80, 200, 120, 255),
-    layer=pu.Layer.WORLD,
+    layer=0,
 )
 ```
 
@@ -98,7 +105,8 @@ self.renderer.render_custom(
         rect=(20.0, 20.0, 200.0 * self.hp_ratio, 16.0),
         color=(220, 50, 50, 255),
     ),
-    layer=pu.Layer.UI,
+    pass_name="ui",
+    screen_space=True,
 )
 ```
 
@@ -130,7 +138,9 @@ camera and renderer. Two hooks define user-owned work:
 class GameApp(pu.App):
     def on_load(self) -> None:
         # Bootstrap already constructed and configured the default camera.
-        self.scene_manager.push(MainScene())
+        self.renderer.create_pass("world", camera=self.camera)
+        self.renderer.create_pass("ui", screen_space=True)
+        self.scene_manager.push(MainScene(pass_name="world"))
 
     def fixed_update(self, dt: float, step: int) -> None:
         # Deterministic simulation, once per fixed substep.

@@ -151,7 +151,10 @@ def test_asset_root_path_has_priority(
 @pytest.mark.parametrize("method", ["load_asset", "load_spritesheet", "load_folder"])
 def test_asset_manager_rejects_path_traversal(manager: Assets, method: str) -> None:
     with pytest.raises(ValueError, match="escapes base directory"):
-        getattr(manager, method)("../outside")
+        if method == "load_folder":
+            manager.load_folder("../outside", allow_extensions=(".png",))
+        else:
+            getattr(manager, method)("../outside")
 
 
 def test_config_image_and_context_must_stay_inside_base(
@@ -222,11 +225,11 @@ def test_load_folder_processes_configs_once(
         (folder / name).touch()
     write_config(folder / "hero.json", {"id": "hero", "image_path": "hero.png"})
     write_config(folder / "animations.json", {"animations": {}})
-    manager.load_folder("sprites")
+    manager.load_folder("sprites", allow_extensions=(".png",))
     assert images.loaded == [folder / "hero.png", folder / "coin.PNG"]
     assert set(manager.all_assets) == {"hero", "coin"}
     with pytest.raises(FileNotFoundError):
-        manager.load_folder("missing")
+        manager.load_folder("missing", allow_extensions=(".png",))
 
 
 def test_load_folder_respects_extensions(manager: Assets, tmp_path: Path) -> None:

@@ -74,11 +74,6 @@ class PhysicsArea(_PymunkNodeComponent):
         self._physics_handle: PhysicsHandle | None = None
         self._registered = False
 
-    @classmethod
-    def sensor(cls, name: str | None = None) -> PhysicsArea:
-        """Create a sensor area (alias for the default constructor)."""
-        return cls(name=name)
-
     @property
     def name(self) -> str:
         """Return the component name."""

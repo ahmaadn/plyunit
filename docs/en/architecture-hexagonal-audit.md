@@ -51,7 +51,7 @@ render-target baking and submits baked chunks or tiles through
 
 ## Composition root
 
-`init` and `create_app` in `plyunit._bootstrap` wire the application:
+`init` in `plyunit._bootstrap` wires the application:
 
 1. Construct concrete `Window`, `Canvas2D()`, `UnifiedBufferBatch()`, `Renderer`,
    `SceneManager`, `Assets`, `Animations`, and the default camera. Renderer

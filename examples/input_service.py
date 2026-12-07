@@ -1,6 +1,7 @@
 import raylib as ry
 
 import plyunit as pu
+from examples._helpers import LAYER_WORLD, default_app_config, setup_default_passes
 
 
 class VelocityComponent(pu.Component):
@@ -54,8 +55,9 @@ class PlayerUnit(pu.NodeUnit):
 
         x, y = world_transform.position
         renderer.render_sprite(
+            pass_name="world",
             z=0,
-            layer=pu.Layer.WORLD,
+            layer=LAYER_WORLD,
             texture=self._texture,
             pos=(x, y),
         )
@@ -63,7 +65,7 @@ class PlayerUnit(pu.NodeUnit):
 
 class MainScene(pu.SceneUnit):
     def __init__(self) -> None:
-        super().__init__("Main", tags={"main"})
+        super().__init__("Main", tags={"main"}, pass_name="world")
 
     def on_load(self) -> None:
         player = PlayerUnit()
@@ -73,6 +75,7 @@ class MainScene(pu.SceneUnit):
 
 class MyApp(pu.App):
     def on_load(self) -> None:
+        setup_default_passes(self.renderer)
         if not hasattr(self, "input"):
             self.input = pu.Input()
 
@@ -107,7 +110,7 @@ class MyApp(pu.App):
 def main():
     app = pu.init(
         MyApp(),
-        pu.AppConfig(
+        default_app_config(
             title="Input Service Example",
             window_height=400,
             window_width=300,

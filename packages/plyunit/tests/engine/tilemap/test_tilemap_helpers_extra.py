@@ -105,6 +105,7 @@ def test_physics_baker_builds_and_merges_chunks() -> None:
         tile_size=16,
         gid_physics=gid_map,
         decode_fn={"array": lambda raw: raw},
+        default_encoding="array",
     )
 
     assert list(baked) == ["1"]
@@ -120,4 +121,14 @@ def test_physics_baker_builds_and_merges_chunks() -> None:
         "chunks": {"2,3": chunk},
     }
     assert "2,3" in bake_all_chunks(map_config, {"array": lambda raw: raw})
-    assert bake_all_chunks({"tilesets": {}, "chunks": {}}, {"array": lambda raw: raw}) == {}
+    assert (
+        bake_all_chunks(
+            {
+                "settings": {"tile_size": [16, 16], "chunk_size": 2, "encoding": "array"},
+                "tilesets": {},
+                "chunks": {},
+            },
+            {"array": lambda raw: raw},
+        )
+        == {}
+    )

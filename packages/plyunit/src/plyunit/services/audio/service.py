@@ -169,14 +169,14 @@ class Audio(ServiceUnit):
     def __init__(
         self,
         *,
-        assets_path: str | Path = "./data/audio",
+        assets_path: str | Path,
+        max_voices: int,
+        spatial_min_distance: float,
+        spatial_max_distance: float,
+        spatial_rolloff: float,
         master_volume: float = 1.0,
         sfx_volume: float = 1.0,
         music_volume: float = 1.0,
-        max_voices: int = 32,
-        spatial_min_distance: float = 50.0,
-        spatial_max_distance: float = 800.0,
-        spatial_rolloff: float = 1.0,
     ) -> None:
         """Initialize the Audio service.
 
@@ -817,7 +817,7 @@ class Audio(ServiceUnit):
             KeyError: If ``sound_id`` is not found.
         """
         self._require_active()
-        entry = self._get_sound(sound_id)
+        entry = self._sounds[sound_id]
         inst = finite_float(
             entry.default_volume if volume is None else volume, "volume"
         )
@@ -865,7 +865,7 @@ class Audio(ServiceUnit):
             KeyError: If ``sound_id`` is not found.
         """
         self._require_active()
-        entry = self._get_sound(sound_id)
+        entry = self._sounds[sound_id]
         inst = finite_float(
             entry.default_volume if volume is None else volume, "volume"
         )
@@ -896,23 +896,6 @@ class Audio(ServiceUnit):
             x=x,
             y=y,
         )
-
-    def _get_sound(self, sound_id: str) -> _Sound:
-        """Return a loaded sound entry.
-
-        Args:
-            sound_id: The sound ID to look up.
-
-        Returns:
-            The registered sound resource owner.
-
-        Raises:
-            KeyError: If ``sound_id`` is not found.
-        """
-        entry = self._sounds.get(sound_id)
-        if entry is None:
-            raise KeyError(f"Unknown sound id: {sound_id}")
-        return entry
 
     def _start_voice(
         self, entry: _Sound, sound_id: str, volume: float, pitch: float, pan: float

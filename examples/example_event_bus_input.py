@@ -11,10 +11,17 @@ from __future__ import annotations
 import raylib as rl
 
 import plyunit as pu
+from examples._helpers import (
+    LAYER_UI,
+    LAYER_WORLD,
+    default_app_config,
+    setup_default_passes,
+)
 
 
 class EventBusInputApp(pu.App):
     def on_load(self) -> None:
+        setup_default_passes(self.renderer)
         pu.EventBus()
         self.event_bus = self.one("@EventBus")
 
@@ -42,6 +49,8 @@ class EventBusInputApp(pu.App):
         )
 
         self.text = pu.Text()
+        self.text.set_template("header", "default", size=16)
+        self.text.set_template("log", "default", size=14)
         self.assets.store_texture(
             "event_bus_player",
             self.renderer.canvas.create_rect(
@@ -81,27 +90,30 @@ class EventBusInputApp(pu.App):
 
         x, y = self._pos
         self.renderer.render_sprite(
+            pass_name="world",
             z=0,
-            layer=pu.Layer.WORLD,
+            layer=LAYER_WORLD,
             texture=self._player_texture,
             pos=(x, y),
         )
-        self.text.render(
-            z=0,
-            layer=pu.Layer.UI,
-            text="EventBus input: Space=jump, click=mouse, WASD=poll move",
+        self.text["header"].render(
+            "EventBus input: Space=jump, click=mouse, WASD=poll move",
             pos=(12, 12),
-            font_size=16,
             color=(230, 235, 255, 255),
+            pass_name="ui",
+            z=0,
+            layer=LAYER_UI,
+            screen_space=True,
         )
         for i, line in enumerate(self._log):
-            self.text.render(
-                z=0,
-                layer=pu.Layer.UI,
-                text=line,
+            self.text["log"].render(
+                line,
                 pos=(12, 40 + i * 18),
-                font_size=14,
                 color=(160, 170, 200, 255),
+                pass_name="ui",
+                z=0,
+                layer=LAYER_UI,
+                screen_space=True,
             )
 
         self.renderer.flush_all()
@@ -111,7 +123,7 @@ class EventBusInputApp(pu.App):
 def main() -> None:
     app = pu.init(
         EventBusInputApp(),
-        pu.AppConfig(
+        default_app_config(
             title="EventBus Input Example",
             window_width=640,
             window_height=400,

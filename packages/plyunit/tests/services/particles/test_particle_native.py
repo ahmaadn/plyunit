@@ -16,7 +16,7 @@ from plyunit.core.units.unit_registry import UnitRegistry
 from plyunit.handler import Texture2D
 from plyunit.rendering.canvas import Canvas2D
 from plyunit.rendering.frame_buffer import FrameBuffer, is_depth_sorted_layer
-from plyunit.rendering.renderer import Layer, Renderer
+from plyunit.rendering.renderer import Renderer
 from plyunit.services.particles import (
     ParticlePool,
     ParticleView,
@@ -81,7 +81,12 @@ class _StubUbr:
 
 
 def _make_tilemap() -> TileMapNode:
-    tilemap = TileMapNode("native_test_map")
+    tilemap = TileMapNode(
+        "native_test_map",
+        pass_name="world",
+        margin_chunks=1,
+        max_loaded_chunks=64,
+    )
     tilemap.tile_size = 16
     tilemap.chunk_size = 4
 
@@ -95,7 +100,12 @@ def _make_tilemap() -> TileMapNode:
     chunk_neg[2 * 4 + 2] = 1
 
     tilemap.config = MapConfig(
-        settings=MapSettingsRT(tile_size=(16, 16), chunk_size=4, encoding="array"),
+        settings=MapSettingsRT(
+            tile_size=(16, 16),
+            chunk_size=4,
+            encoding="array",
+            background_color=(0, 0, 0, 0),
+        ),
         tilesets={
             1: TilesetRuntime(
                 gid=1, asset_id="solid_wall", physics={"is_one_way": False}
@@ -357,7 +367,7 @@ def test_native_fb_submit_ubr_ysort_cache_and_chunked_flush(
     )
     pool.emit("idle", (10.0, 20.0), size=1.0, texture=tex_b)
 
-    pool.submit(layer=Layer.EFFECTS, z=0.5)
+    pool.submit(pass_name="world", layer=1, z=0.5)
     assert fb.count == 3
     assert renderer.frame_profile.get("sprite_count") == pytest.approx(3.0)
 
@@ -371,16 +381,16 @@ def test_native_fb_submit_ubr_ysort_cache_and_chunked_flush(
 
     monkeypatch.setattr(renderer._ubr, "texture_id", counting_tid)
     renderer.reset_frame()
-    pool.submit(layer=Layer.EFFECTS, z=0.5)
+    pool.submit(pass_name="world", layer=1, z=0.5)
     assert resolved_ids == ["__particle_circle__"]
     assert fb.count == 3
 
     # Native y_sort path uses y_sort_origin as sort_key and marks depth_sorted
     renderer.reset_frame()
-    pool.submit(layer=Layer.EFFECTS, z=0.0, y_sort=True, y_sort_origin=123.5)
+    pool.submit(pass_name="world", layer=1, z=0.0, y_sort=True, y_sort_origin=123.5)
     assert fb.count == 3
     assert np.allclose(fb.sort_key[:3], 123.5)
-    expected_depth = is_depth_sorted_layer(int(Layer.EFFECTS), True)
+    expected_depth = is_depth_sorted_layer(1, True)
     assert np.all(fb.depth_sorted[:3] == expected_depth)
 
     # Chunked overflow flush when visible particles > fb.capacity
@@ -410,7 +420,7 @@ def test_native_fb_submit_ubr_ysort_cache_and_chunked_flush(
         big_pool.emit("idle", (float(i), 10.0), size=1.0, texture=copy.copy(tex_a))
     big_pool.emit("idle", (0.0, 0.0), size=0.0)
 
-    big_pool.submit(layer=Layer.EFFECTS)
+    big_pool.submit(pass_name="world", layer=1)
     flushed_total = sum(int(chunk.size) for chunk in flushed_batches)
     assert flushed_total + small_fb.count == 11
     assert int(small_renderer.frame_profile.get("force_flush_count", 0.0)) >= 2

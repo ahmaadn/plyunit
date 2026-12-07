@@ -19,11 +19,31 @@ def isolated_registry(monkeypatch):
     return registry
 
 
+def _make_physics(
+    *,
+    gravity: tuple[float, float] = (0.0, 0.0),
+    iterations: int = 10,
+    damping: float = 1.0,
+    enable_spatial_hash: bool = False,
+) -> pu.Physics:
+    return pu.Physics(
+        world_bounds=(-2000.0, -2000.0, 4000.0, 4000.0),
+        gravity=gravity,
+        spatial_hash_dim=100.0,
+        spatial_hash_count=1000,
+        sleep_time_threshold=0.5,
+        idle_speed_threshold=5.0,
+        iterations=iterations,
+        damping=damping,
+        enable_spatial_hash=enable_spatial_hash,
+    )
+
+
 def test_physics_service_implements_neutral_port():
-    service: pu.ports.IPhysics[pu.PhysicsBody, pu.PhysicsArea] = pu.Physics(
+    service: pu.ports.IPhysics[pu.PhysicsBody, pu.PhysicsArea] = _make_physics(
         enable_spatial_hash=False
     )
-    handle = service.create_body(shapes=[pu.CircleShape(radius=4)])
+    handle = service.create_body(shapes=[pu.CircleShape(radius=4, friction=0.5)])
     state = next(service.iter_body_states())
     assert state.handle == handle
     assert state.state() == (0.0, 0.0, 0.0)
@@ -34,11 +54,11 @@ def test_physics_service_implements_neutral_port():
 
 
 def test_handle_body_steps_without_nodeunit() -> None:
-    service = pu.Physics(gravity=(0.0, 100.0), enable_spatial_hash=False)
+    service = _make_physics(gravity=(0.0, 100.0), enable_spatial_hash=False)
     handle = service.create_body(
         position=(10.0, 20.0),
-        shapes=[pu.CircleShape(radius=4.0)],
-        filter=pu.CollisionFilter.dynamic_actor(),
+        shapes=[pu.CircleShape(radius=4.0, friction=0.5)],
+        filter=pu.CollisionFilter(),
     )
 
     service.step(1.0 / 30.0)
@@ -54,15 +74,15 @@ def test_handle_body_steps_without_nodeunit() -> None:
 
 
 def test_component_body_registers_and_syncs_owner_node() -> None:
-    service = pu.Physics(gravity=(0.0, 0.0), enable_spatial_hash=False)
+    service = _make_physics(gravity=(0.0, 0.0), enable_spatial_hash=False)
     node = pu.NodeUnit(name="body-node")
     registry = pu.UnitRegistry()
     registry.register(service)
     node.global_units = registry
     node.units = registry
     node.transform.set_position(5.0, 6.0)
-    body = node.add_component(pu.PhysicsBody.dynamic())
-    body.add_shape(pu.CircleShape(radius=6.0))
+    body = node.add_component(pu.PhysicsBody(body_type=pu.BodyType.DYNAMIC))
+    body.add_shape(pu.CircleShape(radius=6.0, friction=0.5))
 
     body.on_start()
     assert body._registered is True
@@ -78,7 +98,7 @@ def test_component_body_registers_and_syncs_owner_node() -> None:
 
 
 def test_dynamic_body_updates_world_transform_after_step() -> None:
-    service = pu.Physics(gravity=(0.0, 0.0), enable_spatial_hash=False)
+    service = _make_physics(gravity=(0.0, 0.0), enable_spatial_hash=False)
     node = pu.NodeUnit(name="body-node")
     registry = pu.UnitRegistry()
     registry.register(service)
@@ -87,8 +107,8 @@ def test_dynamic_body_updates_world_transform_after_step() -> None:
     node.transform.set_position(5.0, 6.0)
     node.transform.recalc_world(parent_world=None)
     node.transform.reset_interpolation()
-    body = node.add_component(pu.PhysicsBody.dynamic())
-    body.add_shape(pu.CircleShape(radius=6.0))
+    body = node.add_component(pu.PhysicsBody(body_type=pu.BodyType.DYNAMIC))
+    body.add_shape(pu.CircleShape(radius=6.0, friction=0.5))
     body.on_start()
 
     body.velocity = (30.0, 0.0)
@@ -103,20 +123,8 @@ def test_dynamic_body_updates_world_transform_after_step() -> None:
     node.destroy_component(body)
 
 
-def test_collision_filter_helpers_default_dynamic_static() -> None:
-    dynamic_filter = pu.CollisionFilter.dynamic_actor()
-    static_filter = pu.CollisionFilter.world_static()
-    dynamic_filter_2 = pu.CollisionFilter.dynamic_actor()
-
-    assert dynamic_filter.can_collide_with(static_filter)
-    assert not dynamic_filter.can_collide_with(dynamic_filter_2)
-    assert pu.CollisionFilter.dynamic_actor(collide_with_dynamic=True).can_collide_with(
-        dynamic_filter_2
-    )
-
-
 def test_runtime_space_configuration_applies_to_pymunk() -> None:
-    service = pu.Physics(iterations=8, damping=0.9, enable_spatial_hash=False)
+    service = _make_physics(iterations=8, damping=0.9, enable_spatial_hash=False)
 
     assert service._space.iterations == 8
     assert math.isclose(service._space.damping, 0.9)
@@ -137,16 +145,19 @@ def _component_node[C: pu.PhysicsBody | pu.PhysicsArea](
     node.global_units = registry
     node.transform.set_position(*position)
     node.add_component(component)
-    component.add_shape(pu.CircleShape(radius=10))
+    component.add_shape(pu.CircleShape(radius=10, friction=0.5))
     component.on_start()
     return node, component
 
 
 @pytest.mark.parametrize("kind", ["body", "area"])
 def test_registered_shape_changes_keep_unique_native_shapes(kind):
-    service = pu.Physics(enable_spatial_hash=False)
+    service = _make_physics(enable_spatial_hash=False)
     node, component = _component_node(
-        service, pu.PhysicsBody.dynamic() if kind == "body" else pu.PhysicsArea()
+        service,
+        pu.PhysicsBody(body_type=pu.BodyType.DYNAMIC)
+        if kind == "body"
+        else pu.PhysicsArea(),
     )
     records = service.iter_body_states if kind == "body" else service.iter_area_states
     record = next(records())
@@ -160,7 +171,7 @@ def test_registered_shape_changes_keep_unique_native_shapes(kind):
         assert component._pm_shapes is record.pm_shapes
         assert len(record.pm_shapes) == len(service._space.shapes) == 1
         assert len(list(record.shape_bounds)) == 1
-    extra = component.add_shape(pu.BoxShape(width=4, height=8))
+    extra = component.add_shape(pu.BoxShape(width=4, height=8, friction=0.5))
     assert len(record.pm_shapes) == len(service._space.shapes) == 2
     assert len({id(shape) for shape in record.pm_shapes}) == 2
     component.remove_shape(extra)
@@ -169,7 +180,7 @@ def test_registered_shape_changes_keep_unique_native_shapes(kind):
     assert record.pm_shapes == []
     assert list(record.shape_bounds) == []
     assert len(service._space.shapes) == 0
-    component.add_shape(pu.CircleShape(radius=3))
+    component.add_shape(pu.CircleShape(radius=3, friction=0.5))
     assert len(record.pm_shapes) == 1
     assert retained_shape.space is None
 
@@ -189,11 +200,12 @@ def test_registered_shape_changes_keep_unique_native_shapes(kind):
 def test_failed_shape_creation_leaves_no_native_or_query_ghosts(
     kind, valid_shapes_before_error
 ):
-    service = pu.Physics(enable_spatial_hash=False)
+    service = _make_physics(enable_spatial_hash=False)
     shapes: list[pu.PhysicsShape] = [
-        pu.CircleShape(radius=4) for _ in range(valid_shapes_before_error)
+        pu.CircleShape(radius=4, friction=0.5)
+        for _ in range(valid_shapes_before_error)
     ]
-    shapes.append(pu.PolygonShape(vertices=[(0, 0), (1, 0)]))
+    shapes.append(pu.PolygonShape(vertices=[(0, 0), (1, 0)], friction=0.5))
     node = pu.NodeUnit(name="invalid-shape-node")
     node.global_units = pu.UnitRegistry()
     node.global_units.register(service)
@@ -207,7 +219,9 @@ def test_failed_shape_creation_leaves_no_native_or_query_ghosts(
         create = lambda: service.add_static(static)
     else:
         component = node.add_component(
-            pu.PhysicsBody.dynamic() if kind == "body" else pu.PhysicsArea()
+            pu.PhysicsBody(body_type=pu.BodyType.DYNAMIC)
+            if kind == "body"
+            else pu.PhysicsArea()
         )
         for shape in shapes:
             component.add_shape(shape)
@@ -225,12 +239,12 @@ def test_failed_shape_creation_leaves_no_native_or_query_ghosts(
     assert service.query_aabb_fast(pu.AABB(-10, -10, 10, 10)) == []
 
     if kind == "handle":
-        handle = service.create_body(shapes=[pu.CircleShape(radius=4)])
+        handle = service.create_body(shapes=[pu.CircleShape(radius=4, friction=0.5)])
         assert service.get_position(handle) == (0.0, 0.0)
         service.destroy_body(handle)
     elif kind == "static":
         assert static is not None
-        static.shapes = [pu.CircleShape(radius=4)]
+        static.shapes = [pu.CircleShape(radius=4, friction=0.5)]
         service.add_static(static)
         assert service.point_query(0, 0) == [static]
         service.remove_static(static.id)
@@ -239,7 +253,7 @@ def test_failed_shape_creation_leaves_no_native_or_query_ghosts(
         assert component._registered is False
         assert component._pm_body is None
         component.clear_shapes()
-        component.add_shape(pu.CircleShape(radius=4))
+        component.add_shape(pu.CircleShape(radius=4, friction=0.5))
         component.on_start()
         assert service.point_query(0, 0) == [component]
         node.destroy_component(component)
@@ -247,15 +261,15 @@ def test_failed_shape_creation_leaves_no_native_or_query_ghosts(
 
 
 def test_fixed_rotation_survives_shape_resync():
-    service = pu.Physics(enable_spatial_hash=False)
+    service = _make_physics(enable_spatial_hash=False)
     node = pu.NodeUnit(name="fixed-body-node")
     node.global_units = pu.UnitRegistry()
     node.global_units.register(service)
-    body = node.add_component(pu.PhysicsBody.dynamic())
+    body = node.add_component(pu.PhysicsBody(body_type=pu.BodyType.DYNAMIC))
     body.fixed_rotation = True
-    body.add_shape(pu.CircleShape(radius=4))
+    body.add_shape(pu.CircleShape(radius=4, friction=0.5))
     body.on_start()
-    body.add_shape(pu.BoxShape(width=8, height=4))
+    body.add_shape(pu.BoxShape(width=8, height=4, friction=0.5))
     pm_body = body._pm_body
     assert pm_body is not None
     assert math.isinf(pm_body.moment)
@@ -269,12 +283,12 @@ def test_fixed_rotation_survives_shape_resync():
 @pytest.mark.parametrize("rotation", [0.0, 90.0, 180.0])
 @pytest.mark.parametrize("gravity_scale", [0.0, 0.5, 1.0, 2.0])
 def test_gravity_scale_is_independent_of_body_rotation(rotation, gravity_scale):
-    service = pu.Physics(gravity=(20.0, 100.0), enable_spatial_hash=False)
+    service = _make_physics(gravity=(20.0, 100.0), enable_spatial_hash=False)
     handle = service.create_body(
         rotation=rotation,
         mass=2.0,
         gravity_scale=gravity_scale,
-        shapes=[pu.CircleShape(radius=4)],
+        shapes=[pu.CircleShape(radius=4, friction=0.5)],
     )
     record = next(service.iter_body_states())
     service.step(0.1)
@@ -287,14 +301,16 @@ def test_gravity_scale_is_independent_of_body_rotation(rotation, gravity_scale):
 
 @pytest.mark.parametrize("enable_spatial_hash", [False, True])
 def test_ray_cast_keeps_nearest_shape_hit_per_body(enable_spatial_hash):
-    service = pu.Physics(enable_spatial_hash=enable_spatial_hash)
+    service = _make_physics(enable_spatial_hash=enable_spatial_hash)
     handle = service.create_body(
         shapes=[
-            pu.CircleShape(radius=11, offset=(-3, 3)),
-            pu.CircleShape(radius=28, offset=(15, -2)),
+            pu.CircleShape(radius=11, offset=(-3, 3), friction=0.5),
+            pu.CircleShape(radius=28, offset=(15, -2), friction=0.5),
         ]
     )
-    static = pu.StaticBody(position=(60, 0), shapes=[pu.CircleShape(radius=4)])
+    static = pu.StaticBody(
+        position=(60, 0), shapes=[pu.CircleShape(radius=4, friction=0.5)]
+    )
     service.add_static(static)
     record = next(service.iter_body_states())
     start, end = (-70, 0), (70, 0)
@@ -316,8 +332,8 @@ def test_ray_cast_keeps_nearest_shape_hit_per_body(enable_spatial_hash):
 
 @pytest.mark.parametrize("enable_spatial_hash", [False, True])
 def test_teleport_reindexes_bounds_and_queries_without_stepping(enable_spatial_hash):
-    service = pu.Physics(enable_spatial_hash=enable_spatial_hash)
-    handle = service.create_body(shapes=[pu.BoxShape(width=20, height=4)])
+    service = _make_physics(enable_spatial_hash=enable_spatial_hash)
+    handle = service.create_body(shapes=[pu.BoxShape(width=20, height=4, friction=0.5)])
     record = next(service.iter_body_states())
     service.set_body_state(handle, position=(100, 0), rotation=90)
     assert record.state() == (100.0, 0.0, 90.0)
@@ -338,10 +354,16 @@ def test_teleport_reindexes_bounds_and_queries_without_stepping(enable_spatial_h
 
 
 def test_nested_collision_exit_destruction_preserves_surviving_body_handle():
-    service = pu.Physics(enable_spatial_hash=False)
-    node_b, body_b = _component_node(service, pu.PhysicsBody.dynamic())
-    node_c, body_c = _component_node(service, pu.PhysicsBody.dynamic(), (100, 0))
-    node_a, body_a = _component_node(service, pu.PhysicsBody.dynamic(), (15, 0))
+    service = _make_physics(enable_spatial_hash=False)
+    node_b, body_b = _component_node(
+        service, pu.PhysicsBody(body_type=pu.BodyType.DYNAMIC)
+    )
+    node_c, body_c = _component_node(
+        service, pu.PhysicsBody(body_type=pu.BodyType.DYNAMIC), (100, 0)
+    )
+    node_a, body_a = _component_node(
+        service, pu.PhysicsBody(body_type=pu.BodyType.DYNAMIC), (15, 0)
+    )
     handle_b, handle_c, handle_a = (
         body_b._physics_handle,
         body_c._physics_handle,
@@ -373,11 +395,13 @@ def test_nested_collision_exit_destruction_preserves_surviving_body_handle():
 
 
 def test_nested_overlap_exit_destruction_preserves_surviving_area_handle():
-    service = pu.Physics(enable_spatial_hash=False)
+    service = _make_physics(enable_spatial_hash=False)
     node_b, area_b = _component_node(service, pu.PhysicsArea(), (-100, 0))
     node_c, area_c = _component_node(service, pu.PhysicsArea(), (100, 0))
     node_a, area_a = _component_node(service, pu.PhysicsArea())
-    node_body, body = _component_node(service, pu.PhysicsBody.dynamic())
+    node_body, body = _component_node(
+        service, pu.PhysicsBody(body_type=pu.BodyType.DYNAMIC)
+    )
     handle_b, handle_c, handle_a = (
         area_b._physics_handle,
         area_c._physics_handle,
@@ -412,7 +436,7 @@ def test_nested_overlap_exit_destruction_preserves_surviving_area_handle():
 
 
 def test_physics_writeback_refreshes_the_indexed_node():
-    service = pu.Physics(enable_spatial_hash=False)
+    service = _make_physics(enable_spatial_hash=False)
     spatial = pu.SpatialIndex(cell_size=32)
     registry = pu.UnitRegistry()
     registry.register(service)
@@ -420,8 +444,8 @@ def test_physics_writeback_refreshes_the_indexed_node():
     service.global_units = registry
     node = pu.NodeUnit(name="indexed-body-node")
     node.global_units = registry
-    body = node.add_component(pu.PhysicsBody.dynamic())
-    body.add_shape(pu.CircleShape(radius=4))
+    body = node.add_component(pu.PhysicsBody(body_type=pu.BodyType.DYNAMIC))
+    body.add_shape(pu.CircleShape(radius=4, friction=0.5))
     body.on_start()
     spatial.attach(node)
     assert spatial.query_aabb(-1, -1, 1, 1) == [node]
@@ -437,7 +461,7 @@ def test_physics_writeback_refreshes_the_indexed_node():
 def test_physics_body_start_requires_global_service():
     node = pu.NodeUnit(name="body-node")
     node.global_units = pu.UnitRegistry()
-    body = node.add_component(pu.PhysicsBody.dynamic())
+    body = node.add_component(pu.PhysicsBody(body_type=pu.BodyType.DYNAMIC))
     with pytest.raises(pu.NoResultFound, match="@Physics"):
         body.on_start()
     assert body._registered is False
@@ -450,11 +474,11 @@ def test_physics_body_start_requires_global_service():
 def test_callback_teleport_reindexes_after_space_unlocks(
     monkeypatch, enable_spatial_hash, change
 ):
-    service = pu.Physics(enable_spatial_hash=enable_spatial_hash)
-    static = pu.StaticBody(shapes=[pu.CircleShape(radius=10)])
+    service = _make_physics(enable_spatial_hash=enable_spatial_hash)
+    static = pu.StaticBody(shapes=[pu.CircleShape(radius=10, friction=0.5)])
     service.add_static(static)
     handle = service.create_body(
-        position=(15, 0), shapes=[pu.BoxShape(width=20, height=4)]
+        position=(15, 0), shapes=[pu.BoxShape(width=20, height=4, friction=0.5)]
     )
     record = next(service.iter_body_states())
     original_reindex = service._space.reindex_shapes_for_body
@@ -504,9 +528,13 @@ def test_callback_teleport_reindexes_after_space_unlocks(
 
 
 def test_collision_exit_teleport_reindexes_before_removal_returns(monkeypatch):
-    service = pu.Physics(enable_spatial_hash=False)
-    node_a, body_a = _component_node(service, pu.PhysicsBody.dynamic())
-    node_b, body_b = _component_node(service, pu.PhysicsBody.dynamic(), (15, 0))
+    service = _make_physics(enable_spatial_hash=False)
+    node_a, body_a = _component_node(
+        service, pu.PhysicsBody(body_type=pu.BodyType.DYNAMIC)
+    )
+    node_b, body_b = _component_node(
+        service, pu.PhysicsBody(body_type=pu.BodyType.DYNAMIC), (15, 0)
+    )
     handle = body_b._physics_handle
     assert handle is not None
     service.step(1 / 60)
@@ -533,10 +561,12 @@ def test_collision_exit_teleport_reindexes_before_removal_returns(monkeypatch):
 
 @pytest.mark.parametrize("kind", ["handle", "body", "area", "static"])
 def test_callback_create_then_destroy_cancels_pending_native_additions(kind):
-    service = pu.Physics(enable_spatial_hash=False)
-    floor = pu.StaticBody(shapes=[pu.CircleShape(radius=10)])
+    service = _make_physics(enable_spatial_hash=False)
+    floor = pu.StaticBody(shapes=[pu.CircleShape(radius=10, friction=0.5)])
     service.add_static(floor)
-    handle = service.create_body(position=(15, 0), shapes=[pu.CircleShape(radius=10)])
+    handle = service.create_body(
+        position=(15, 0), shapes=[pu.CircleShape(radius=10, friction=0.5)]
+    )
     node = pu.NodeUnit(name="callback-object")
     node.global_units = pu.UnitRegistry()
     node.global_units.register(service)
@@ -548,20 +578,24 @@ def test_callback_create_then_destroy_cancels_pending_native_additions(kind):
         calls.append(True)
         if kind == "handle":
             pending = service.create_body(
-                position=(100, 0), shapes=[pu.CircleShape(radius=4)]
+                position=(100, 0), shapes=[pu.CircleShape(radius=4, friction=0.5)]
             )
             service.destroy_body(pending)
             assert service.get_body_state(pending) is None
         elif kind == "static":
-            static = pu.StaticBody(position=(100, 0), shapes=[pu.CircleShape(radius=4)])
+            static = pu.StaticBody(
+                position=(100, 0), shapes=[pu.CircleShape(radius=4, friction=0.5)]
+            )
             service.add_static(static)
             service.remove_static(static.id)
         else:
             node.transform.set_position(100, 0)
             component = node.add_component(
-                pu.PhysicsBody.dynamic() if kind == "body" else pu.PhysicsArea()
+                pu.PhysicsBody(body_type=pu.BodyType.DYNAMIC)
+                if kind == "body"
+                else pu.PhysicsArea()
             )
-            component.add_shape(pu.CircleShape(radius=4))
+            component.add_shape(pu.CircleShape(radius=4, friction=0.5))
             component.on_start()
             node.destroy_component(component)
         assert len(space._add_later) == 0
@@ -581,10 +615,12 @@ def test_callback_create_then_destroy_cancels_pending_native_additions(kind):
 
 @pytest.mark.parametrize("kind", ["handle", "body", "area", "static"])
 def test_callback_failed_creation_rolls_back_pending_native_additions(kind):
-    service = pu.Physics(enable_spatial_hash=False)
-    floor = pu.StaticBody(shapes=[pu.CircleShape(radius=10)])
+    service = _make_physics(enable_spatial_hash=False)
+    floor = pu.StaticBody(shapes=[pu.CircleShape(radius=10, friction=0.5)])
     service.add_static(floor)
-    handle = service.create_body(position=(15, 0), shapes=[pu.CircleShape(radius=10)])
+    handle = service.create_body(
+        position=(15, 0), shapes=[pu.CircleShape(radius=10, friction=0.5)]
+    )
     node = pu.NodeUnit(name="invalid-callback-object")
     node.global_units = pu.UnitRegistry()
     node.global_units.register(service)
@@ -595,8 +631,8 @@ def test_callback_failed_creation_rolls_back_pending_native_additions(kind):
             return
         calls.append(True)
         shapes: list[pu.PhysicsShape] = [
-            pu.CircleShape(radius=4),
-            pu.PolygonShape(vertices=[(0, 0), (1, 0)]),
+            pu.CircleShape(radius=4, friction=0.5),
+            pu.PolygonShape(vertices=[(0, 0), (1, 0)], friction=0.5),
         ]
         with pytest.raises(ValueError, match="at least 3 vertices"):
             if kind == "handle":
@@ -606,7 +642,9 @@ def test_callback_failed_creation_rolls_back_pending_native_additions(kind):
             else:
                 node.transform.set_position(100, 0)
                 component = node.add_component(
-                    pu.PhysicsBody.dynamic() if kind == "body" else pu.PhysicsArea()
+                    pu.PhysicsBody(body_type=pu.BodyType.DYNAMIC)
+                    if kind == "body"
+                    else pu.PhysicsArea()
                 )
                 for shape in shapes:
                     component.add_shape(shape)
@@ -629,15 +667,17 @@ def test_callback_failed_creation_rolls_back_pending_native_additions(kind):
 def test_contact_iterator_copies_native_data_inside_arbiter_callback(monkeypatch):
     import pymunk
 
-    service = pu.Physics(enable_spatial_hash=False)
+    service = _make_physics(enable_spatial_hash=False)
     handles = []
     for x in (0, 100, 200):
         service.add_static(
-            pu.StaticBody(position=(x, 0), shapes=[pu.CircleShape(radius=10)])
+            pu.StaticBody(
+                position=(x, 0), shapes=[pu.CircleShape(radius=10, friction=0.5)]
+            )
         )
         handles.append(
             service.create_body(
-                position=(x + 15, 0), shapes=[pu.CircleShape(radius=10)]
+                position=(x + 15, 0), shapes=[pu.CircleShape(radius=10, friction=0.5)]
             )
         )
     service.step(1 / 60)
@@ -698,12 +738,14 @@ def test_contact_iterator_copies_native_data_inside_arbiter_callback(monkeypatch
 def test_enabling_gravity_wakes_sleeping_handle_and_component_bodies(
     api, enable_spatial_hash
 ):
-    service = pu.Physics(gravity=(0, 0), enable_spatial_hash=enable_spatial_hash)
+    service = _make_physics(gravity=(0, 0), enable_spatial_hash=enable_spatial_hash)
     handle = service.create_body(
-        position=(100, 100), shapes=[pu.BoxShape(width=20, height=20)]
+        position=(100, 100), shapes=[pu.BoxShape(width=20, height=20, friction=0.5)]
     )
     record = next(service.iter_body_states())
-    node, body = _component_node(service, pu.PhysicsBody.dynamic(), (200, 100))
+    node, body = _component_node(
+        service, pu.PhysicsBody(body_type=pu.BodyType.DYNAMIC), (200, 100)
+    )
     for _ in range(60):
         service.step(1 / 60)
     assert record.is_sleeping
@@ -732,10 +774,10 @@ def test_enabling_gravity_wakes_sleeping_handle_and_component_bodies(
 
 @pytest.mark.parametrize("api", ["method", "property"])
 def test_unchanged_gravity_does_not_wake_sleeping_bodies(api):
-    service = pu.Physics(gravity=(0, 0), enable_spatial_hash=False)
+    service = _make_physics(gravity=(0, 0), enable_spatial_hash=False)
     handles = [
         service.create_body(
-            position=(x, 100), shapes=[pu.BoxShape(width=20, height=20)]
+            position=(x, 100), shapes=[pu.BoxShape(width=20, height=20, friction=0.5)]
         )
         for x in (100, 200, 300)
     ]
@@ -775,7 +817,7 @@ def test_physics_example_enables_gravity_for_sleeping_objects(
             return action in self.pressed
 
     app = PhysicsApp()
-    service = pu.Physics(
+    service = _make_physics(
         gravity=(0, 0) if scenario == "configured_zero" else (0, 900),
         enable_spatial_hash=enable_spatial_hash,
     )

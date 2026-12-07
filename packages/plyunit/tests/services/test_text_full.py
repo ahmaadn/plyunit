@@ -15,7 +15,6 @@ from plyunit.handler import Font
 from plyunit.services.text.service import Text
 from plyunit.services.text._cache import ShapeCache
 from plyunit.services.text._models import TemplateText
-from plyunit.services.text.schemas import build_default_templates
 
 
 def _fake_font(*, tex_id: int = 7, base_size: int = 16, advance: int = 8):
@@ -77,10 +76,18 @@ def env(monkeypatch: pytest.MonkeyPatch):
         item.destroy()
 
 
-def test_text_draw_push_and_measure(env) -> None:
-    env.text.draw("hello", pos=(1, 2), color=(255, 0, 0, 255), font_size=20)
+def test_text_draw_render_and_measure(env) -> None:
+    env.text.set_template("base", "default", size=16)
+    env.text["base"].draw("hello", pos=(1, 2), color=(255, 0, 0, 255), font_size=20)
     assert env.renderer.canvas.draw_text.call_args.kwargs["text"] == "hello"
-    env.text.push("world", pos=(3, 4), z=1, layer=2)
+    env.text.render(
+        "world",
+        pos=(3, 4),
+        color=(255, 255, 255, 255),
+        pass_name="ui",
+        z=1,
+        layer=2,
+    )
     shaped = env.renderer.render_shaped_text.call_args.args[0]
     assert shaped.offsets_xy.shape[0] == len("world")
     assert shaped.texture is env.text.get_font().texture
@@ -109,17 +116,18 @@ def test_text_loads_fonts_and_templates_from_json_config(tmp_path, env) -> None:
 
 
 def test_config_reader_is_injectable_without_creating_a_font_wrapper(env) -> None:
-    reader = Mock(return_value={"templates": {"hud": {"size": 14}}})
+    reader = Mock(return_value={"templates": {"hud": {"font": "default", "size": 14}}})
     other = Text(tags={"hud"}, config_reader=reader)
     other.load("hud.json")
     reader.assert_called_once_with("hud.json")
-    assert other.get_template("hud") == TemplateText("default", 0.0, 14)
+    assert other.get_template("hud") == TemplateText("default", None, 14)
     assert other.tags == {"service", "text", "hud"}
 
 
 def test_missing_config_logs_and_keeps_existing_templates(env, caplog) -> None:
     reader = Mock(return_value=None)
     other = Text(config_reader=reader)
+    other.set_template("base", "default", size=16)
     before = other.get_template("base")
     other.load("missing.json")
     assert other.get_template("base") is before
@@ -161,7 +169,7 @@ def test_default_font_fallback_on_failed_load_keeps_previous_font_and_shape(
     env,
 ) -> None:
     previous = env.text.load_font("main", "first.ttf")
-    env.text.set_template("title", "main", spacing=0)
+    env.text.set_template("title", "main", size=16, spacing=0)
     shape = env.text["title"].shape("AA")
     env.rl.LoadFont.side_effect = None
     env.rl.LoadFont.return_value = env.default
@@ -229,7 +237,7 @@ def test_handle_creation_failure_releases_loaded_font(env, monkeypatch) -> None:
 def test_bitmap_image_is_released_when_font_creation_raises(env) -> None:
     env.rl.LoadFontFromImage.side_effect = RuntimeError("invalid bitmap")
     with pytest.raises(RuntimeError, match="invalid bitmap"):
-        env.text.load_font("bitmap", "font.PNG")
+        env.text.load_font("bitmap", "font.PNG", color_key=(1, 2, 3, 4), first_char=65)
     env.rl.UnloadImage.assert_called_once_with(env.image)
     assert "bitmap" not in env.text._fonts
 
@@ -237,12 +245,14 @@ def test_bitmap_image_is_released_when_font_creation_raises(env) -> None:
 def test_invalid_bitmap_image_is_released_before_font_creation(env) -> None:
     env.rl.IsImageValid.return_value = False
     with pytest.raises(OSError, match="bitmap font image"):
-        env.text.load_font("bitmap", "font.png")
+        env.text.load_font("bitmap", "font.png", color_key=(1, 2, 3, 4), first_char=65)
     env.rl.LoadFontFromImage.assert_not_called()
     env.rl.UnloadImage.assert_called_once_with(env.image)
 
 
 def test_pre_window_default_font_is_not_cached_and_recovers_after_setup(env) -> None:
+    env.text.set_template("base", "default", size=16)
+    env.text["base"]
     invalid = _fake_font(tex_id=0, base_size=0)
     env.rl.GetFontDefault.return_value = invalid
     with pytest.raises(RuntimeError, match="initialize the window first"):
@@ -255,6 +265,8 @@ def test_pre_window_default_font_is_not_cached_and_recovers_after_setup(env) -> 
 
 
 def test_default_font_refresh_invalidates_cached_shapes_and_glyph_indices(env) -> None:
+    env.text.set_template("base", "default", size=16)
+    env.text["base"]
     first_font = env.text.get_font()
     first_shape = env.text.shape("AA", spacing=0)
     env.default.baseSize = 0
@@ -270,7 +282,7 @@ def test_default_font_refresh_invalidates_cached_shapes_and_glyph_indices(env) -
 
 def test_custom_font_access_does_not_require_fetching_default_font(env) -> None:
     font = env.text.load_font("main", "main.ttf")
-    env.text.set_template("title", "main", spacing=0)
+    env.text.set_template("title", "main", size=16, spacing=0)
     env.rl.GetFontDefault.reset_mock()
     env.rl.GetFontDefault.side_effect = RuntimeError("default unavailable")
     assert env.text.get_font("main") is font
@@ -279,7 +291,7 @@ def test_custom_font_access_does_not_require_fetching_default_font(env) -> None:
 
 
 def test_template_preserves_requested_font_name_until_later_load(env) -> None:
-    env.text.set_template("title", "later", spacing=0)
+    env.text.set_template("title", "later", size=16, spacing=0)
     first = env.text["title"].shape("AA")
     assert first.texture is env.text.get_font().texture
     loaded = env.text.load_font("later", "later.ttf")
@@ -293,8 +305,9 @@ def test_unload_fonts_never_unloads_or_mutates_default_and_clears_caches(env) ->
     default = env.text.get_font()
     custom = env.text.load_font("main", "main.ttf")
     custom_raw = custom.raw_font
-    env.text.shape("AA")
-    env.text.set_template("title", "main", spacing=0)
+    env.text.set_template("base", "default", size=16)
+    env.text["base"].shape("AA")
+    env.text.set_template("title", "main", size=16, spacing=0)
     env.text["title"].shape("AA")
     env.text.unload_fonts()
     env.text.unload_fonts()
@@ -350,14 +363,9 @@ def test_registry_detach_releases_font_resources(env) -> None:
     env.rl.UnloadFont.assert_called_once()
 
 
-def test_default_templates_are_independent_immutable_values() -> None:
-    first = build_default_templates()
-    second = build_default_templates()
-    first["base"] = TemplateText("custom", 9, 99)
-    assert second["base"] == TemplateText("default", None, 16)
-
-
 def test_shape_cache_is_bounded_and_refreshes_lru_recency(env) -> None:
+    env.text.set_template("base", "default", size=16)
+    env.text["base"]
     env.text._shape_cache = ShapeCache(maxsize=2)
     first = env.text.shape("A")
     second = env.text.shape("B")
@@ -370,6 +378,8 @@ def test_shape_cache_is_bounded_and_refreshes_lru_recency(env) -> None:
 
 
 def test_shape_cache_can_be_disabled_and_rejects_negative_capacity(env) -> None:
+    env.text.set_template("base", "default", size=16)
+    env.text["base"]
     env.text._shape_cache = ShapeCache(maxsize=0)
     assert env.text.shape("A") is not env.text.shape("A")
     assert env.text._shape_cache._store == {}

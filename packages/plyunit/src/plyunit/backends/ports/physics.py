@@ -98,7 +98,7 @@ class IPhysics[BodyComponent, AreaComponent](IServiceUnit, Protocol):
 
     def set_gravity(self, gx: float, gy: float) -> None: ...
 
-    def set_sleeping(self, enabled: bool, threshold: float = 0.5) -> None: ...
+    def set_sleeping(self, enabled: bool, threshold: float) -> None: ...
 
     def set_iterations(self, iterations: int) -> None: ...
 
@@ -112,8 +112,8 @@ class IPhysics[BodyComponent, AreaComponent](IServiceUnit, Protocol):
         collision_slop: float | None = None,
         collision_bias: float | None = None,
         enable_spatial_hash: bool | None = None,
-        spatial_hash_dim: float = 100.0,
-        spatial_hash_count: int = 1000,
+        spatial_hash_dim: float | None = None,
+        spatial_hash_count: int | None = None,
     ) -> None:
         """Selectively configure the simulation space.
 
@@ -144,10 +144,10 @@ class IPhysics[BodyComponent, AreaComponent](IServiceUnit, Protocol):
         rotation: float = 0.0,
         body_type: BodyType = BodyType.DYNAMIC,
         shapes: list[PhysicsShape] | None = None,
-        mass: float = 1.0,
+        mass: float,
         filter: CollisionFilter | None = None,
         fixed_rotation: bool = False,
-        gravity_scale: float = 1.0,
+        gravity_scale: float,
         linear_damping: float = 0.0,
         angular_damping: float = 0.0,
         user_data: object = None,

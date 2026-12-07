@@ -192,9 +192,6 @@ def test_sprite_renderer_setters_and_errors() -> None:
     sprite.set_source_rect(None)
     assert sprite.source_rect is None
 
-    sprite.set_layer(99)
-    assert sprite.layer == 99
-
 
 def test_animation_controller_on_attach_and_sync(
     isolated_registry: pu.UnitRegistry,
@@ -248,7 +245,7 @@ def test_animation_controller_play_validation_and_attach_error(
     animations = Animations()
     clip = AnimationClip(
         name="idle",
-        frames=[AnimationFrame(asset_id="hero")],
+        frames=[AnimationFrame(asset_id="hero", duration=0.1)],
         loop=True,
         speed=1.0,
     )

@@ -16,7 +16,6 @@ from plyunit.core.units.node_unit import NodeUnit
 from plyunit.events.signal import Signal
 
 from ._chunk_tile import ChunkTile
-from ._constants import LAYER_BAKED_BASE, LAYER_WORLD
 from ._physics_baker import bake_all_chunks_runtime
 from ._physics_bridge import TileMapPhysicsBridge
 from ._types import GID, BakedStaticBody, ChunkKey, LayerID, _GidEntry
@@ -46,32 +45,30 @@ class TileMapNode(NodeUnit):
         name: str = "TileMapNode",
         config_path: str | Path | None = None,
         on_objects: Callable[[list[ObjectData]], None] | None = None,
+        *,
+        pass_name: str,
+        render_layer: int = 0,
+        margin_chunks: int,
+        max_loaded_chunks: int,
+        max_loads_per_update: int = 0,
     ) -> None:
-        """Initializes TileMapNode; optionally loads a map from a path right away.
-
-        Args:
-            name: Node name (for debugging / registry).
-            config_path: Path to the map JSON. When given, ``load_map``
-                is called immediately.
-            on_objects: Object hook forwarded to ``load_map``.
-        """
+        """Initializes TileMapNode; optionally loads a map from a path right away."""
         super().__init__(name=name)
 
         self.config: MapConfig | None = None
-        self.tile_size: int = 16
-        self.chunk_size: int = 16
+        self.tile_size: int = 0
+        self.chunk_size: int = 0
+        self._pass_name = pass_name
+        self._render_layer = int(render_layer)
 
         self._gid_map: dict[GID, _GidEntry] = {}
         self._baked_render: dict[tuple[ChunkKey, LayerID], RenderTexture] = {}
         self._spawned_physics: dict[ChunkKey, Sequence[object]] = {}
-        #: Largest overhang ``(right, up)`` across all oversized tiles.
-        #: Widens culling so tall images do not flicker out when their
-        #: owning chunk leaves the camera view.
         self._max_overhang: tuple[float, float] = (0.0, 0.0)
 
-        self.margin_chunks: int = 1
-        self._max_loaded_chunks = 64
-        self._max_loads_per_update: int = 0
+        self.margin_chunks: int = margin_chunks
+        self._max_loaded_chunks = max_loaded_chunks
+        self._max_loads_per_update: int = max_loads_per_update
 
         self._chunk_tile = ChunkTile(
             self,
@@ -306,7 +303,7 @@ class TileMapNode(NodeUnit):
             )
 
     def get_gid_at(
-        self, world_x: float, world_y: float, layer_id: LayerID = "1"
+        self, world_x: float, world_y: float, layer_id: LayerID
     ) -> GID | None:
         """Queries the GID at given world coordinates and layer.
 
@@ -378,7 +375,7 @@ class TileMapNode(NodeUnit):
         world_x: float,
         world_y: float,
         gid: GID,
-        layer_id: LayerID = "1",
+        layer_id: LayerID,
     ) -> bool:
         """Sets a GID at world coordinates (for the editor / gameplay tile editing).
 
@@ -437,7 +434,7 @@ class TileMapNode(NodeUnit):
         self,
         rect: tuple[float, float, float, float],
         gid: GID,
-        layer_id: LayerID = "1",
+        layer_id: LayerID,
     ) -> int:
         """Fill every grid cell intersecting a half-open world rectangle.
 
@@ -465,21 +462,6 @@ class TileMapNode(NodeUnit):
                 if self.set_tile(gx * ts, gy * ts, gid, layer_id):
                     changed += 1
         return changed
-
-    def remove_tile(
-        self, world_x: float, world_y: float, layer_id: LayerID = "1"
-    ) -> bool:
-        """Removes the tile at world coordinates (alias of set_tile(.., 0, ..)).
-
-        Args:
-            world_x: World X position.
-            world_y: World Y position.
-            layer_id: Target layer ID.
-
-        Returns:
-            bool: ``True`` if it was previously non-``0`` and got removed.
-        """
-        return self.set_tile(world_x, world_y, 0, layer_id)
 
     def _invalidate_chunk(
         self, key: ChunkKey, chunk: ChunkRT, layer_id: LayerID
@@ -692,21 +674,11 @@ class TileMapNode(NodeUnit):
         return meta if isinstance(meta, dict) else {}
 
     def _effective_render_mode(self, layer_id: LayerID) -> str:
-        """Determines the final render mode (``"baked"`` / ``"tiles"``) for a layer.
-
-        Accounts for ``y_sort_enabled`` (overrides baked -> tiles) and the
-        ``auto`` rule (``"1"`` = baked, other layers = tiles).
-
-        Args:
-            layer_id: Layer ID.
-
-        Returns:
-            str: ``"baked"`` or ``"tiles"``.
-        """
+        """Determines the final render mode (``"baked"`` / ``"tiles"``) for a layer."""
         meta = self._layer_meta(layer_id)
-        y_sort = bool(meta.get("y_sort_enabled", False)) and layer_id != "1"
+        y_sort = bool(meta.get("y_sort_enabled", False))
         if y_sort:
-            mode = meta.get("render_mode", "auto")
+            mode = meta.get("render_mode", "tiles")
             if mode == "baked":
                 logger.debug(
                     "Layer %s: render_mode=baked ignored because y_sort_enabled",
@@ -714,12 +686,10 @@ class TileMapNode(NodeUnit):
                 )
             return "tiles"
 
-        mode = meta.get("render_mode", "auto")
+        mode = meta.get("render_mode", "tiles")
         if mode == "baked":
             return "baked"
-        if mode == "tiles":
-            return "tiles"
-        return "baked" if layer_id == "1" else "tiles"
+        return "tiles"
 
     def _bake_chunk_layer(
         self, key: ChunkKey, chunk: ChunkRT, layer_id: LayerID
@@ -817,10 +787,10 @@ class TileMapNode(NodeUnit):
             col = i % cs
             row = i // cs
             src = entry.source_rect
-            canvas.draw_texture_region(
-                entry.texture,
-                src,
-                tile_dest_rect(col, row, ts, src[2], src[3]),
+            canvas.draw_texture(
+                texture=entry.texture,
+                source=src,
+                dest=tile_dest_rect(col, row, ts, src[2], src[3]),
             )
 
     def _load_chunk(self, key: ChunkKey, chunk: ChunkRT) -> None:
@@ -942,19 +912,12 @@ class TileMapNode(NodeUnit):
         dest = (float(world_x), float(world_y), float(px), float(px))
 
         meta = self._layer_meta(layer_id)
-        z_offset = int(meta.get("z_offset", 0))
-        if layer_id == "1":
-            z = LAYER_BAKED_BASE
-        else:
-            try:
-                layer_num = int(layer_id)
-            except ValueError:
-                layer_num = 0
-            z = layer_num * 100 + z_offset
+        z = float(meta.get("z_offset", 0))
 
         renderer.render_sprite(
+            pass_name=self._pass_name,
             z=z,
-            layer=LAYER_WORLD,
+            layer=self._render_layer,
             texture=tex,
             source=source,
             dest=dest,
@@ -986,15 +949,7 @@ class TileMapNode(NodeUnit):
             return
 
         meta = self._layer_meta(layer_id)
-        z_offset = int(meta.get("z_offset", 0))
-        if layer_id == "1":
-            base_z = LAYER_BAKED_BASE
-        else:
-            try:
-                layer_num = int(layer_id)
-            except ValueError:
-                layer_num = 0
-            base_z = layer_num * 100 + z_offset
+        base_z = float(meta.get("z_offset", 0))
 
         ts = self.tile_size
         cs = self.chunk_size
@@ -1009,8 +964,9 @@ class TileMapNode(NodeUnit):
             src = entry.source_rect
             dx, dy, dw, dh = tile_dest_rect(col, row, ts, src[2], src[3])
             renderer.render_sprite(
+                pass_name=self._pass_name,
                 z=base_z + 1,
-                layer=LAYER_WORLD,
+                layer=self._render_layer,
                 texture=entry.texture,
                 source=src,
                 dest=(float(world_x + dx), float(world_y + dy), float(dw), float(dh)),
@@ -1034,15 +990,11 @@ class TileMapNode(NodeUnit):
         if gid_array is None:
             return
 
-        try:
-            layer_num = int(layer_id)
-        except ValueError:
-            layer_num = 0
         ts = self.tile_size
         cs = self.chunk_size
         meta = self._layer_meta(layer_id)
-        z_offset = int(meta.get("z_offset", 0))
-        y_sort = bool(meta.get("y_sort_enabled", False)) and layer_id != "1"
+        z_offset = float(meta.get("z_offset", 0))
+        y_sort = bool(meta.get("y_sort_enabled", False))
 
         for i, gid in enumerate(gid_array):
             if gid == 0 or gid not in self._gid_map:
@@ -1052,24 +1004,17 @@ class TileMapNode(NodeUnit):
             col = i % cs
             row = i // cs
             src = entry.source_rect
-            # Original image size, anchored at the cell's bottom-left corner:
-            # excess height grows upward and excess width rightward, so the
-            # object's footing always sits at the base of the chosen cell.
             dx, dy, dw, dh = tile_dest_rect(col, row, ts, src[2], src[3])
             dest = (float(world_x + dx), float(world_y + dy), float(dw), float(dh))
-            z = layer_num * 100 + z_offset
-            # Y-sort uses the **cell** position, not the image's top edge.
-            # Tall bottom-left-anchored images have a ``dy`` far above their
-            # cell; using ``dy`` would sort them as if they were far behind.
-            # The cell-based value is independent of image height, keeping
-            # the ordering against old content unchanged.
+            z = z_offset
             sort_y = float(world_y + row * ts)
             if y_sort:
                 z += sort_y
 
             renderer.render_sprite(
+                pass_name=self._pass_name,
                 z=z,
-                layer=LAYER_WORLD,
+                layer=self._render_layer,
                 texture=entry.texture,
                 source=src,
                 dest=dest,

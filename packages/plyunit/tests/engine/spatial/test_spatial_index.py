@@ -19,16 +19,15 @@ def isolated_registry(monkeypatch: pytest.MonkeyPatch) -> UnitRegistry:
     return registry
 
 
-def test_set_bounds_query_remove():
+def test_set_bounds_query_clear():
     index = SpatialIndex(cell_size=32.0)
     index.set_bounds("a", 0.0, 0.0, 10.0, 10.0)
     index.set_bounds("b", 100.0, 100.0, 110.0, 110.0)
     hits = index.query_aabb(-1.0, -1.0, 20.0, 20.0)
     assert "a" in hits
     assert "b" not in hits
-    index.remove("a")
-    assert index.query_aabb(-1.0, -1.0, 20.0, 20.0) == []
     index.clear()
+    assert index.query_aabb(-1.0, -1.0, 20.0, 20.0) == []
 
 
 def test_refresh_scene_after_update():

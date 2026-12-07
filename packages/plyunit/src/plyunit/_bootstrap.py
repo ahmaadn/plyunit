@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
+from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
 from typing_extensions import Sentinel
@@ -18,7 +19,7 @@ if TYPE_CHECKING:
     from plyunit.services.scene_manager import SceneManager
 
 
-__all__ = ("DEFAULT", "Service", "create_app", "init")
+__all__ = ("DEFAULT", "Service", "init")
 
 
 type Service[T: App, S] = Callable[[T], S]
@@ -72,7 +73,7 @@ def _service[T: App, S](
 
 def init[T: App](
     app: T,
-    config: AppConfig | str | None = None,
+    config: AppConfig | str,
     *,
     asset: Service[T, Assets] | DEFAULT | None = DEFAULT,
     animations: Service[T, Animations] | DEFAULT | None = DEFAULT,
@@ -85,8 +86,7 @@ def init[T: App](
 
     Args:
         app: Application to initialize.
-        config: Application configuration, a JSON config path, or ``None`` for
-            defaults.
+        config: Application configuration or a JSON config path.
         asset: ``DEFAULT`` for the default ``Assets`` service, ``None`` to disable,
             or a factory receiving the application.
         animations: Service override with the same semantics as ``asset``.
@@ -96,6 +96,7 @@ def init[T: App](
         The initialized application.
     """
     from plyunit.core.app import AppConfig
+    from plyunit.core.logging import configure_logging
     from plyunit.rendering.canvas import Canvas2D
     from plyunit.rendering.renderer import Renderer
     from plyunit.rendering.ubr import UnifiedBufferBatch
@@ -104,11 +105,7 @@ def init[T: App](
     from plyunit.services.scene_manager import SceneManager
     from plyunit.services.window import Window
 
-    cfg = (
-        AppConfig.from_file(config)
-        if isinstance(config, str)
-        else config or AppConfig()
-    )
+    cfg = AppConfig.from_file(config) if isinstance(config, str) else config
     cfg.validate()
     app.window = Window()
     app.canvas = Canvas2D()
@@ -118,32 +115,20 @@ def init[T: App](
         max_sprites=cfg.max_sprites,
     )
     app.scene_manager = _service(app, scene_manager, SceneManager)
-    app.assets = _service(app, asset, lambda: Assets(asset_base_path=cfg.assets_path))
-    animation_path = cfg.animation_path or cfg.assets_path
+    app.assets = _service(
+        app, asset, lambda: Assets(asset_base_path=Path(cfg.assets_path))
+    )
+    animation_path = Path(cfg.animation_path or cfg.assets_path)
     app.animations = _service(
         app, animations, lambda: Animations(asset_base_path=animation_path)
     )
     app.init(cfg)
-    if cfg.physics.enabled:
+    if cfg.physics is not None and cfg.physics.enabled:
         _physics(app, cfg.physics)
-    if cfg.imgui.enabled:
+    if cfg.imgui is not None and cfg.imgui.enabled:
         _imgui(app, cfg.imgui)
-    if cfg.audio.enabled:
+    if cfg.audio is not None and cfg.audio.enabled:
         _audio(app, cfg.audio)
     if cfg.log_file_path is not None:
-        app.setup_logging(cfg.log_level, str(cfg.log_file_path))
+        configure_logging(cfg.log_level, str(cfg.log_file_path))
     return app
-
-
-def create_app(config: AppConfig | str | None = None) -> App:
-    """Create and initialize a default application.
-
-    Args:
-        config: Application configuration, a config path, or ``None`` for defaults.
-
-    Returns:
-        The initialized application.
-    """
-    from plyunit.core.app import App
-
-    return init(App(), config)

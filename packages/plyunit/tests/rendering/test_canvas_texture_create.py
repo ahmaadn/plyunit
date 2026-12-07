@@ -191,7 +191,9 @@ def test_create_circles_per_radius(fake_rl: FakeBakeRl) -> None:
 
 
 def test_create_line_pads_thickness(fake_rl: FakeBakeRl) -> None:
-    texture = create_line(start=(2, 3), end=(12, 3), color=None, thickness=4.0)
+    texture = create_line(
+        start=(2, 3), end=(12, 3), color=(255, 255, 255, 255), thickness=4.0
+    )
 
     # Bounding box 10 + margin thickness/2 on both sides = 14.
     assert ("rt_load", 14, 4) in fake_rl.calls

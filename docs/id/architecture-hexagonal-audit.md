@@ -50,7 +50,7 @@ dan mengirim chunk hasil bake atau tile satuan melalui `Renderer.render_sprite`.
 
 ## Composition root
 
-`init` dan `create_app` di `plyunit._bootstrap` merangkai aplikasi:
+`init` di `plyunit._bootstrap` merangkai aplikasi:
 
 1. Mengonstruksi `Window`, `Canvas2D()`, `UnifiedBufferBatch()`, `Renderer`,
    `SceneManager`, `Assets`, `Animations`, dan camera default. Konstruksi

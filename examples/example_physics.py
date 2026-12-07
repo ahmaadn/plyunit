@@ -17,6 +17,7 @@ import random
 import raylib as rl
 
 import plyunit as pu
+from examples._helpers import default_app_config, setup_default_passes
 from plyunit import Canvas2D
 
 # ======================================================================
@@ -40,7 +41,9 @@ class FallingBox(pu.Component):
         self, x: float, y: float, w: float = 32, h: float = 32, color_idx: int = 0
     ) -> None:
         super().__init__(name="FallingBoxRenderer")
-        self.physics = pu.PhysicsBody.dynamic(mass=1.0, name="FallingBox")
+        self.physics = pu.PhysicsBody(
+            body_type=pu.BodyType.DYNAMIC, mass=1.0, name="FallingBox"
+        )
         self.add_shape(pu.BoxShape(width=w, height=h, friction=0.6, elasticity=0.3))
 
         # Belong to PLAYER; detect WORLD, PLAYER, and ENEMY.
@@ -100,7 +103,9 @@ class FallingCircle(pu.Component):
 
     def __init__(self, x: float, y: float, radius: float = 16) -> None:
         super().__init__(name="FallingCircleRenderer")
-        self.physics = pu.PhysicsBody.dynamic(mass=0.8, name="FallingCircle")
+        self.physics = pu.PhysicsBody(
+            body_type=pu.BodyType.DYNAMIC, mass=0.8, name="FallingCircle"
+        )
         self.add_shape(pu.CircleShape(radius=radius, friction=0.4, elasticity=0.6))
 
         # Belong to ENEMY; detect WORLD, PLAYER, and ENEMY.
@@ -163,7 +168,9 @@ class MovingPlatform(pu.Component):
 
     def __init__(self, x: float, y: float, w: float = 120, h: float = 16) -> None:
         super().__init__(name="MovingPlatformRenderer")
-        self.physics = pu.PhysicsBody.kinematic(name="MovingPlatform")
+        self.physics = pu.PhysicsBody(
+            body_type=pu.BodyType.KINEMATIC, mass=1.0, name="MovingPlatform"
+        )
         self.add_shape(pu.BoxShape(width=w, height=h, friction=0.8, elasticity=0.1))
 
         # Other bodies can land on the WORLD layer.
@@ -209,8 +216,8 @@ class TriggerZone(pu.Component):
 
     def __init__(self, x: float, y: float, w: float = 80, h: float = 80) -> None:
         super().__init__(name="TriggerZoneRenderer")
-        self.area = pu.PhysicsArea.sensor(name="TriggerZone")
-        self.add_shape(pu.BoxShape(width=w, height=h))
+        self.area = pu.PhysicsArea(name="TriggerZone")
+        self.add_shape(pu.BoxShape(width=w, height=h, friction=0.0))
 
         # Detect players and enemies.
         self.area.filter.set_layer_bit(LAYER_TRIGGER, True)
@@ -341,7 +348,7 @@ class HUD(pu.NodeUnit):
 
 class PhysicsScene(pu.SceneUnit):
     def __init__(self) -> None:
-        super().__init__("PhysicsScene")
+        super().__init__("PhysicsScene", pass_name="world")
         self._physics: pu.Physics | None = None
         self._debug_draw: pu.PhysicsDebugDraw | None = None
         self._debug_node: pu.NodeUnit | None = None
@@ -520,6 +527,7 @@ class PhysicsScene(pu.SceneUnit):
 
 class PhysicsApp(pu.App):
     def on_load(self) -> None:
+        setup_default_passes(self.renderer)
         self.input = pu.Input()
         self.mouse = pu.Mouse()
         self.input.map("toggle_gravity", rl.KEY_SPACE)
@@ -545,7 +553,7 @@ class PhysicsApp(pu.App):
 def main():
     app = pu.init(
         PhysicsApp(),
-        pu.AppConfig(
+        default_app_config(
             title="Plyunit Physics Demo",
             window_width=800,
             window_height=600,
@@ -553,6 +561,13 @@ def main():
                 enabled=True,
                 gravity=(0, 900),
                 world_bounds=(-500, -500, 1300, 1100),
+                spatial_hash_dim=100.0,
+                spatial_hash_count=1000,
+                sleep_time_threshold=0.5,
+                idle_speed_threshold=10.0,
+                iterations=10,
+                damping=1.0,
+                enable_spatial_hash=True,
             ),
         ),
     )

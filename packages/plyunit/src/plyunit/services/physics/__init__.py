@@ -4,11 +4,6 @@ from plyunit._lazy import create_lazy_loader
 
 from ._types import (
     AABB,
-    DYNAMIC_ACTOR,
-    DYNAMIC_SENSOR_TARGET,
-    PROJECTILE,
-    SENSOR,
-    WORLD_STATIC,
     BodyType,
     BoxShape,
     CircleShape,
@@ -38,11 +33,6 @@ if TYPE_CHECKING:
 
 __all__ = (
     "AABB",
-    "DYNAMIC_ACTOR",
-    "DYNAMIC_SENSOR_TARGET",
-    "PROJECTILE",
-    "SENSOR",
-    "WORLD_STATIC",
     "AreaStateView",
     "BodyStateView",
     "BodyType",

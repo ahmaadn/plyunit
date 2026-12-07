@@ -325,10 +325,7 @@ def test_imgui_sync_mouse_unmaps_virtual_window_coordinates(
         def __init__(self) -> None:
             super().__init__(name="Window", is_unique=True)
             self.is_mouse_mapped = True
-
-        @staticmethod
-        def virtual_to_window(x: float, y: float) -> tuple[float, float]:
-            return (x * 2.0 + 160.0, y * 2.0 + 90.0)
+            self.viewport = SimpleNamespace(x=160.0, y=90.0, scale_x=2.0, scale_y=2.0)
 
     registry.register(VirtualWindow())
 
@@ -351,7 +348,7 @@ def test_imgui_sync_mouse_unmaps_virtual_window_coordinates(
         ),
     )
 
-    imgui_svc = ImGui()
+    imgui_svc = ImGui(dark_style=True, no_ini=True)
     # pyrefly: ignore [bad-argument-type]
     imgui_svc._sync_mouse(fake_io)
     assert recorded == [(260.0, 140.0)]

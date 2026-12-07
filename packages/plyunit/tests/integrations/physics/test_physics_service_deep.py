@@ -16,21 +16,39 @@ def isolated_registry(monkeypatch: pytest.MonkeyPatch) -> UnitRegistry:
     return registry
 
 
+def _make_physics(gravity: tuple[float, float] = (0.0, 0.0)):
+    import plyunit as pu
+
+    return pu.Physics(
+        world_bounds=(-2000.0, -2000.0, 4000.0, 4000.0),
+        gravity=gravity,
+        spatial_hash_dim=100.0,
+        spatial_hash_count=1000,
+        sleep_time_threshold=0.5,
+        idle_speed_threshold=5.0,
+        iterations=10,
+        damping=1.0,
+        enable_spatial_hash=False,
+    )
+
+
 def test_clear_statics_and_body_batch_info():
     pytest.importorskip("pymunk")
     import plyunit as pu
     from plyunit.services.physics import PhysicsBodyCreateInfo
 
-    svc = pu.Physics(gravity=(0.0, 0.0), enable_spatial_hash=False)
+    svc = _make_physics(gravity=(0.0, 0.0))
     for i in range(5):
         svc.add_static(
             pu.StaticBody(
                 position=(i * 50.0, 0.0),
                 shapes=[
-                    pu.BoxShape(width=10, height=10),
-                    pu.CircleShape(radius=5),
-                    pu.SegmentShape(a=(-5, 0), b=(5, 0), radius=1),
-                    pu.PolygonShape(vertices=[(-2, -2), (2, -2), (0, 2)]),
+                    pu.BoxShape(width=10, height=10, friction=0.5),
+                    pu.CircleShape(radius=5, friction=0.5),
+                    pu.SegmentShape(a=(-5, 0), b=(5, 0), radius=1, friction=0.5),
+                    pu.PolygonShape(
+                        vertices=[(-2, -2), (2, -2), (0, 2)], friction=0.5
+                    ),
                 ],
             )
         )
@@ -41,8 +59,8 @@ def test_clear_statics_and_body_batch_info():
     infos = [
         PhysicsBodyCreateInfo(
             position=(float(i), 0.0),
-            shapes=[pu.CircleShape(radius=2.0)],
-            filter=pu.CollisionFilter.dynamic_actor(),
+            shapes=[pu.CircleShape(radius=2.0, friction=0.5)],
+            filter=pu.CollisionFilter(),
         )
         for i in range(4)
     ]
@@ -58,12 +76,12 @@ def test_step_zero_and_profile():
     pytest.importorskip("pymunk")
     import plyunit as pu
 
-    svc = pu.Physics(gravity=(0.0, 900.0), enable_spatial_hash=False)
+    svc = _make_physics(gravity=(0.0, 900.0))
     svc.profile_enabled = True
     h = svc.create_body(
         position=(0.0, 0.0),
-        shapes=[pu.CircleShape(radius=4.0)],
-        filter=pu.CollisionFilter.dynamic_actor(),
+        shapes=[pu.CircleShape(radius=4.0, friction=0.5)],
+        filter=pu.CollisionFilter(),
     )
     svc.step(0.0)  # no-op
     svc.step(1 / 60)
@@ -74,21 +92,25 @@ def test_step_zero_and_profile():
 def test_pre_solve_handler_and_attach():
     import plyunit as pu
 
-    svc = pu.Physics(gravity=(0.0, 0.0), enable_spatial_hash=False)
+    svc = _make_physics(gravity=(0.0, 0.0))
     calls = []
 
     def handler(arbiter, space, data):
         calls.append((arbiter, space))
 
     svc.add_pre_solve_handler(handler)
-    svc.add_static(pu.StaticBody(shapes=[pu.CircleShape(radius=10)]))
-    handle = svc.create_body(position=(15, 0), shapes=[pu.CircleShape(radius=10)])
+    svc.add_static(pu.StaticBody(shapes=[pu.CircleShape(radius=10, friction=0.5)]))
+    handle = svc.create_body(
+        position=(15, 0), shapes=[pu.CircleShape(radius=10, friction=0.5)]
+    )
     app = pu.App()
     app.on_fixed_update.emit(1 / 60)
     assert calls
     assert all(space is svc._space for _, space in calls)
 
-    mover = svc.create_body(position=(100, 0), shapes=[pu.CircleShape(radius=2)])
+    mover = svc.create_body(
+        position=(100, 0), shapes=[pu.CircleShape(radius=2, friction=0.5)]
+    )
     svc.set_body_state(mover, velocity=(10, 0))
     svc._detach_from_app(app)
     before = svc.get_body_state(mover)
@@ -108,14 +130,14 @@ def test_debug_draw_statics_and_areas():
     import plyunit as pu
     from plyunit.backends.physics.pymunk.physics_area import PhysicsArea
 
-    svc = pu.Physics(gravity=(0.0, 0.0), enable_spatial_hash=False)
+    svc = _make_physics(gravity=(0.0, 0.0))
     svc.add_static(
         pu.StaticBody(
             position=(0.0, 0.0),
             shapes=[
-                pu.BoxShape(width=20, height=10),
-                pu.CircleShape(radius=8),
-                pu.SegmentShape(a=(-10, 0), b=(10, 0)),
+                pu.BoxShape(width=20, height=10, friction=0.5),
+                pu.CircleShape(radius=8, friction=0.5),
+                pu.SegmentShape(a=(-10, 0), b=(10, 0), radius=1.0, friction=0.5),
             ],
         )
     )
@@ -126,7 +148,7 @@ def test_debug_draw_statics_and_areas():
     node.global_units = registry
     node.units = registry
     area = node.add_component(PhysicsArea(name="area"))
-    area.add_shape(pu.CircleShape(radius=12))
+    area.add_shape(pu.CircleShape(radius=12, friction=0.5))
     area.on_start()
 
     class FakeRenderer:
@@ -156,7 +178,7 @@ def test_debug_draw_statics_and_areas():
     )
     dbg.on_start()
     r = FakeRenderer()
-    dbg.render_submit(cast(pu.Renderer, r), pu.RenderContext())
+    dbg.render_submit(cast(pu.Renderer, r), pu.RenderContext(pass_name="physics_debug"))
     assert "physics_debug" in r.passes
     assert any(
         kind == "c" and payload["radius"] == 12 for kind, payload in r.primitives

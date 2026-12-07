@@ -39,7 +39,7 @@ Each command exits non-zero if the average FPS falls below target.
 The incremental SpatialIndex path is opt-in; it never runs during bunny.
 If a bunny regression appears after the M5 changes:
 
-1. Toggle `SpatialIndex(stats_enabled=True)` and compare
+1. Toggle `SpatialIndex(cell_size=64.0, stats_enabled=True)` and compare
    `spatial.stats.last_update_ms` against a baseline (separate from bunny).
 2. Confirm `TransformStore.sync()` still returns the recomputed indices and
    the per-frame allocation is negligible (`scene.frame_profile[

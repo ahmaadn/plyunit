@@ -153,3 +153,20 @@ Structure each service package like this:
 `__init__.py` must use lazy imports: expose the public names in `__all__` and
 import each one on first access through a module-level `__getattr__`, as the
 `plyunit/__init__.py` facade does.
+
+## Engine scope (engine vs. user code)
+ 
+The engine defines only the engine. Everything user-facing is defined by the
+user, in their own project code (`projects/*`, `examples/`).
+ 
+- Engine code (`services/*`, `rendering/`, `core/`, `utils/`) holds only the
+  types the engine itself needs and its internal constants.
+- Do not add user-side presets, default policies, or convenience wrappers to the
+  engine. If a value or behavior is a choice a game would make, the game makes it.
+- Do not add game-specific conventions (members, names, sizes, or layouts that
+  only make sense for one kind of game).
+- New engine APIs take what they need as explicit parameters instead of baking in
+  defaults that encode a game's policy.
+ 
+This applies to every service and every module in the engine, with no exceptions.
+ 

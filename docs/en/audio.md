@@ -9,12 +9,32 @@ import plyunit as pu
 
 cfg = pu.AppConfig(
     title="Game",
+    window_width=1280,
+    window_height=720,
+    assets_path="./data",
+    target_fps=60,
+    fixed_update_hz=60,
+    max_frame_delta_time=0.25,
+    max_substeps_per_frame=5,
+    log_level="INFO",
+    graphics=pu.GraphicsConfig(
+        display_mode="windowed",
+        scale_mode="letterbox",
+        vsync=True,
+        resizable=True,
+        letterbox_color=(0, 0, 0, 255),
+        map_mouse=True,
+    ),
     audio=pu.AudioConfig(
         enabled=True,
         master_volume=1.0,
         sfx_volume=1.0,
         music_volume=0.8,
         assets_path="./data/audio",
+        max_voices=32,
+        spatial_min_distance=50.0,
+        spatial_max_distance=800.0,
+        spatial_rolloff=1.0,
     ),
 )
 pu.init(App(), cfg).run()
@@ -110,7 +130,19 @@ Requires `Audio` registered (enable `AppConfig.audio` or construct it while the 
 ## Manual wiring
 
 ```python
-audio = pu.Audio.from_config(pu.AudioConfig(enabled=True))
+audio = pu.Audio.from_config(
+    pu.AudioConfig(
+        enabled=True,
+        master_volume=1.0,
+        sfx_volume=1.0,
+        music_volume=0.8,
+        assets_path="./data/audio",
+        max_voices=32,
+        spatial_min_distance=50.0,
+        spatial_max_distance=800.0,
+        spatial_rolloff=1.0,
+    )
+)
 ```
 
 ## Lifecycle

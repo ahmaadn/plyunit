@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from pathlib import Path
 from types import ModuleType, SimpleNamespace
 from unittest.mock import Mock
 
@@ -13,6 +14,7 @@ from plyunit.core.app import App
 from plyunit.core.schema_config import (
     AppConfig,
     AudioConfig,
+    GraphicsConfig,
     ImGuiConfig,
     PhysicsConfig,
 )
@@ -52,6 +54,39 @@ class ConfigOnlyApp(App):
         self.config = config
 
 
+def _make_config(
+    *,
+    title: str = "test",
+    window_width: int = 800,
+    window_height: int = 600,
+    physics: PhysicsConfig | None = None,
+    imgui: ImGuiConfig | None = None,
+    audio: AudioConfig | None = None,
+) -> AppConfig:
+    return AppConfig(
+        title=title,
+        window_width=window_width,
+        window_height=window_height,
+        assets_path="assets",
+        target_fps=60,
+        fixed_update_hz=60,
+        max_frame_delta_time=0.25,
+        max_substeps_per_frame=4,
+        log_level="INFO",
+        graphics=GraphicsConfig(
+            display_mode="windowed",
+            scale_mode="letterbox",
+            vsync=False,
+            resizable=False,
+            letterbox_color=(0, 0, 0, 255),
+            map_mouse=False,
+        ),
+        physics=physics,
+        imgui=imgui,
+        audio=audio,
+    )
+
+
 def test_init_default(bindings, monkeypatch: pytest.MonkeyPatch) -> None:
     renderer, scene, animations = object(), object(), object()
     renderer_factory = Mock(return_value=renderer)
@@ -61,7 +96,7 @@ def test_init_default(bindings, monkeypatch: pytest.MonkeyPatch) -> None:
         "plyunit.services.animations.Animations", lambda **kwargs: animations
     )
     app = ConfigOnlyApp()
-    config = AppConfig(title="test", window_width=100, window_height=80)
+    config = _make_config(title="test", window_width=100, window_height=80)
 
     assert bootstrap.init(app, config) is app
     assert app.window is bindings["Window"].return_value
@@ -70,7 +105,9 @@ def test_init_default(bindings, monkeypatch: pytest.MonkeyPatch) -> None:
     assert app.assets is bindings["Assets"].return_value
     assert app.animations is animations
     assert app.scene_manager is scene
-    bindings["Assets"].assert_called_once_with(asset_base_path=config.assets_path)
+    bindings["Assets"].assert_called_once_with(
+        asset_base_path=Path(config.assets_path)
+    )
     renderer_factory.assert_called_once_with(
         canvas=app.canvas,
         ubr=bindings["UnifiedBufferBatch"].return_value,
@@ -88,7 +125,7 @@ def test_service_overrides_receive_app_and_none_disables(
     custom_assets = object()
     factory = Mock(return_value=custom_assets)
     app = ConfigOnlyApp()
-    bootstrap.init(app, asset=factory, animations=None, scene_manager=None)
+    bootstrap.init(app, _make_config(), asset=factory, animations=None, scene_manager=None)
     factory.assert_called_once_with(app)
     assert app.assets is custom_assets
     assert app.animations is None
@@ -113,10 +150,31 @@ def test_bootstrap_optional_services_use_configured_factories(
     monkeypatch.setitem(sys.modules, fake_imgui.__name__, fake_imgui)
 
     app = ConfigOnlyApp()
-    config = AppConfig(
-        physics=PhysicsConfig(enabled=True),
-        imgui=ImGuiConfig(enabled=True),
-        audio=AudioConfig(enabled=True),
+    config = _make_config(
+        physics=PhysicsConfig(
+            gravity=(0.0, 980.0),
+            world_bounds=(-1000.0, -1000.0, 1000.0, 1000.0),
+            spatial_hash_dim=64.0,
+            spatial_hash_count=256,
+            sleep_time_threshold=0.5,
+            idle_speed_threshold=10.0,
+            iterations=10,
+            damping=1.0,
+            enable_spatial_hash=True,
+            enabled=True,
+        ),
+        imgui=ImGuiConfig(dark_style=True, no_ini=True, enabled=True),
+        audio=AudioConfig(
+            master_volume=1.0,
+            sfx_volume=1.0,
+            music_volume=1.0,
+            assets_path="assets",
+            max_voices=16,
+            spatial_min_distance=50.0,
+            spatial_max_distance=500.0,
+            spatial_rolloff=1.0,
+            enabled=True,
+        ),
     )
 
     bootstrap.init(app, config, scene_manager=None, animations=None)
@@ -152,7 +210,7 @@ def test_optional_gpu_services_attach_after_window_and_batch_init(
     app = App()
     bootstrap.init(
         app,
-        AppConfig(imgui=ImGuiConfig(enabled=True)),
+        _make_config(imgui=ImGuiConfig(dark_style=True, no_ini=True, enabled=True)),
         asset=None,
         scene_manager=None,
         animations=None,

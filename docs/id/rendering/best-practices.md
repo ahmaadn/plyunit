@@ -20,7 +20,7 @@ Perlu gambar apa?
 │     → Dynamic/debug outlines: render_custom + canvas.draw_*
 │
 ├─ UI (screen space)
-│     → typed render_* with Layer.UI / Text.push
+│     → typed render_* dengan screen_space=True / Text.render(..., pass_name="ui")
 │
 └─ Benar-benar custom (shader procedural, multi-draw Canvas)
       → draw(canvas) + enable_custom_draw()  [terakhir]
@@ -66,7 +66,7 @@ class Player(pu.NodeUnit):
         self.add_component(
             SpriteRenderer(
                 texture=texture,
-                layer=int(pu.Layer.WORLD),
+                layer=0,
                 z_index=0,
                 scale=1.0,
             )
@@ -93,7 +93,8 @@ class BulletField(pu.NodeUnit):
         renderer.render_batch(
             texture=self.texture,
             positions=self.positions,
-            layer=int(pu.Layer.EFFECTS),
+            pass_name=context.pass_name if context else "world",
+            layer=1,
             z=0,
             scale=1.0,
             tint=(255, 255, 255, 255),
@@ -123,7 +124,8 @@ class BunnyLikeField(pu.NodeUnit):
         renderer.render_batch(
             texture=self.texture,
             pos_xy=self.pos_xy,      # vectorized copy → FrameBuffer → UBR
-            layer=int(pu.Layer.WORLD),
+            pass_name=context.pass_name if context else "world",
+            layer=0,
             z=0,
             tint=(255, 255, 255, 255),
         )

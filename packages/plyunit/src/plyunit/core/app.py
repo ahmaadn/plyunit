@@ -10,7 +10,6 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING, cast
 
-from plyunit.core.logging import configure_logging
 from plyunit.core.units.service_unit import ServiceUnit
 from plyunit.events.signal import Signal
 
@@ -127,21 +126,17 @@ class App(ServiceUnit):
 
     def init(
         self,
-        config: str | AppConfig | None = None,
-    ):
-        """Applies configuration to the window clock and (optionally) logging.
-
+        config: str | AppConfig,
+    ) -> None:
+        """Applies configuration to the window clock and renderer.
 
         Args:
-            config: Configuration file path, an ``AppConfig`` instance, or
-                ``None`` to use defaults.
+            config: Configuration file path or an ``AppConfig`` instance.
         """
         if isinstance(config, AppConfig):
             self.config = config
-        elif isinstance(config, str):
-            self.config = AppConfig.from_file(config)
         else:
-            self.config = AppConfig()
+            self.config = AppConfig.from_file(config)
 
         if self.window is not None:
             self.window.init_window(
@@ -151,9 +146,6 @@ class App(ServiceUnit):
                 graphics=self.config.graphics,
                 target_fps=self.config.target_fps,
             )
-            self.window.begin_drawing()
-            self.window.clear_background((245, 245, 245, 255))
-            self.window.end_drawing()
 
             if self.camera is not None:
                 if self.config.graphics.virtual_size is not None:
@@ -296,10 +288,6 @@ class App(ServiceUnit):
         if failures:
             raise failures[0]
 
-    def destroy(self) -> None:
-        """Destroy the app through the full shutdown contract."""
-        self.shutdown()
-
     def _start_frame(self) -> None:
         """Hook internal: advance the window clock and emit ``on_start_frame``."""
         if self.window is not None:
@@ -385,15 +373,6 @@ class App(ServiceUnit):
         if bus is None:
             return
         bus.dispatch()
-
-    def setup_logging(self, log_level: str, log_file_path: str) -> None:
-        """Configures logging via :func:`configure_logging`.
-
-        Args:
-            log_level: Log level (e.g. ``"INFO"``).
-            log_file_path: Destination log file path.
-        """
-        configure_logging(log_level, log_file_path)
 
     def update(self, dt: float) -> None:
         """Mandatory user hook: once per frame, after all fixed substeps.

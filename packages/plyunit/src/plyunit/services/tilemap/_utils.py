@@ -7,8 +7,6 @@ import struct
 import zlib
 from collections.abc import Callable
 
-from plyunit._constants import TILE_ANCHOR
-
 from .exceptions import TileEncodingError
 
 type RawLayerData = str | list[int]
@@ -21,7 +19,6 @@ type EncoderFn = Callable[[list[int]], RawLayerData]
 __all__ = (
     "DECODER_REGISTRY",
     "ENCODER_REGISTRY",
-    "TILE_ANCHOR",
     "DecoderFn",
     "EncoderFn",
     "RawLayerData",

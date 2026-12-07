@@ -347,7 +347,13 @@ def test_audio_subclass_uses_real_registry(
 
     class CustomAudio(Audio):
         def __init__(self) -> None:
-            super().__init__()
+            super().__init__(
+                assets_path="assets",
+                max_voices=16,
+                spatial_min_distance=50.0,
+                spatial_max_distance=500.0,
+                spatial_rolloff=1.0,
+            )
             self._active = True
 
         def play_sound(

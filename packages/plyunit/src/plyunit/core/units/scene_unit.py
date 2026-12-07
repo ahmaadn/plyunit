@@ -7,7 +7,7 @@ import logging
 import time
 from typing import TYPE_CHECKING
 
-from plyunit.rendering.enum import BlendMode, Layer
+from plyunit.rendering.enum import BlendMode
 from plyunit.utils.math import (
     aabb_intersection,
     aabb_intersects,
@@ -49,6 +49,8 @@ class SceneUnit(Unit):
         *,
         is_unique: bool = False,
         tags: set[str] | None = None,
+        pass_name: str = "",
+        cull_margin: float = 0.0,
     ) -> None:
         """Initialize the scene with an empty root node, registry, and
         ``TransformStore``.
@@ -74,7 +76,8 @@ class SceneUnit(Unit):
         self._pending: list[tuple[str, NodeUnit, NodeUnit | None]] = []
         self._flushing = False
 
-        self._cull_margin = 64.0
+        self.pass_name = pass_name
+        self._cull_margin = float(cull_margin)
         self.profile_enabled = False
         self.frame_profile: dict[str, float] = {}
         self.last_frame_profile: dict[str, float] = {}
@@ -238,7 +241,7 @@ class SceneUnit(Unit):
         skip_submit = False
         # Layers >= UI render in screen space (``ui``/``debug`` passes
         # without a camera) — world camera frustum culling does not apply to them.
-        if view_rect is not None and node.layer < Layer.UI:
+        if view_rect is not None and not node.screen_space:
             if candidates is not None:
                 # SpatialIndex path: skip submit when not in candidates.
                 # Nodes without bounds use point AABB at world position in refresh.
@@ -357,7 +360,7 @@ class SceneUnit(Unit):
         """
         y_sort_origin = render_transform.position[1] if node.y_sort_enabled else 0.0
         return renderer.context_for_node(
-            pass_name="ui" if node.layer >= Layer.UI else "world",
+            pass_name=node.pass_name or self.pass_name,
             layer=node.layer,
             z=node.z_index,
             scissor=resolved_scissor,
@@ -365,6 +368,7 @@ class SceneUnit(Unit):
             shader=shader,
             y_sort=node.y_sort_enabled,
             y_sort_origin=y_sort_origin,
+            screen_space=node.screen_space,
             world_transform=node.transform.world,
             render_transform=render_transform,
         )
@@ -409,8 +413,8 @@ class SceneUnit(Unit):
                 shader=shader,
             )
         y_sort_origin = render_transform.position[1] if node.y_sort_enabled else 0.0
-        pass_name = "ui" if node.layer >= Layer.UI else "world"
-        screen_space = node.layer >= Layer.UI
+        pass_name = node.pass_name or self.pass_name
+        screen_space = node.screen_space
 
         for component in components.values():
             if component.is_destroyed or not component.enabled or not component.renders:

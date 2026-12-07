@@ -28,13 +28,13 @@ def render_submit(self, renderer: pu.Renderer, context: pu.RenderContext | None 
 
     renderer.render_custom(
         draw_func=draw_special,
-        layer=context.layer if context is not None else pu.Layer.EFFECTS,
+        pass_name=context.pass_name if context is not None else "world",
+        layer=context.layer if context is not None else 0,
         z=context.z if context is not None else 0,
-        pass_name=context.pass_name if context is not None else None,
         state_id=context.state_id if context is not None else None,
         y_sort=context.y_sort if context is not None else False,
         y_sort_origin=context.y_sort_origin if context is not None else 0.0,
-        screen_space=context.screen_space if context is not None else None,
+        screen_space=context.screen_space if context is not None else False,
     )
 ```
 

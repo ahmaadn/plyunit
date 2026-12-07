@@ -6,7 +6,7 @@ from plyunit._lazy import create_lazy_loader
 
 if TYPE_CHECKING:
     from .canvas import Canvas2D as Canvas2D
-    from .enum import BlendMode, Layer, RenderKind
+    from .enum import BlendMode, RenderKind
     from .frame_buffer import FrameBuffer
     from .render_context import RenderContext
     from .render_state import RenderPass, RenderState, RenderStateCache
@@ -17,7 +17,6 @@ __all__ = (
     "BlendMode",
     "Canvas2D",
     "FrameBuffer",
-    "Layer",
     "RenderContext",
     "RenderKind",
     "RenderPass",
@@ -31,7 +30,6 @@ __getattr__, __dir__ = create_lazy_loader(
     package_name=__name__,
     lazy_modules={
         "BlendMode": "plyunit.rendering.enum",
-        "Layer": "plyunit.rendering.enum",
         "RenderKind": "plyunit.rendering.enum",
         "FrameBuffer": "plyunit.rendering.frame_buffer",
         "RenderContext": "plyunit.rendering.render_context",

@@ -13,7 +13,9 @@ import raylib as rl
 import plyunit as pu
 from benchmarks.report_paths import resolve_report_path, write_text_report
 from plyunit.handler import Texture2D
-from plyunit.rendering import Layer
+
+LAYER_WORLD = 100
+LAYER_UI = 800
 
 PROFILE_PASS_RATIO = {
     "strict": 0.95,
@@ -212,6 +214,8 @@ class ShapesBenchmarkScene(pu.SceneUnit):
 
         if self.config.overlay:
             self._text = pu.Text()
+            self._text.set_template("ui", "default", size=20)
+            self._text["ui"]
         self._prepare_shape_textures()
         self._add_entities(self.config.initial_entities)
 
@@ -245,7 +249,9 @@ class ShapesBenchmarkScene(pu.SceneUnit):
         }
         assets.store_textures(textures)
         if self.config.use_atlas:
-            assets.build_texture_atlas(list(textures))
+            assets.build_texture_atlas(
+                list(textures), atlas_id="atlas", max_size=2048, padding=2
+            )
 
         self._shape_textures = []
         sources: list[tuple[float, float, float, float]] = []
@@ -322,17 +328,19 @@ class ShapesBenchmarkScene(pu.SceneUnit):
             self._submit_individual(renderer)
 
         if self.config.overlay and self._text is not None:
-            self._text.push(
+            self._text.render(
                 (
                     f"Shapes: {self.entity_count} | Target: "
                     f"{self.config.target_entities} | FPS: {self._last_fps:.1f}"
                 ),
                 pos=(12.0, 12.0),
                 color=(30, 30, 30, 255),
+                pass_name="ui",
                 font_size=20,
                 spacing=1.0,
                 z=0,
-                layer=Layer.UI,
+                layer=LAYER_UI,
+                screen_space=True,
             )
 
         self._rendered_frames += 1
@@ -347,6 +355,7 @@ class ShapesBenchmarkScene(pu.SceneUnit):
         render_pos = self.pos_xy + self._render_offsets
         renderer.render_sprites(
             textures=self._entity_textures,
+            pass_name="world",
             positions=render_pos,
             pos_xy=render_pos,
             sources=self._entity_sources,
@@ -354,7 +363,7 @@ class ShapesBenchmarkScene(pu.SceneUnit):
             scales=self._render_scales,
             tints=self.rgba,
             z=0,
-            layer=Layer.WORLD,
+            layer=LAYER_WORLD,
         )
 
     def _submit_individual(self, renderer) -> None:
@@ -365,13 +374,14 @@ class ShapesBenchmarkScene(pu.SceneUnit):
         for i in range(n):
             renderer.render_sprite(
                 texture=self._entity_textures[i],
+                pass_name="world",
                 source=sources[i] if sources is not None else None,
                 pos=pos[i],
                 origin=self._render_origins[i],
                 scale=float(self._render_scales[i]),
                 tint=self.rgba[i],
                 z=0,
-                layer=Layer.WORLD,
+                layer=LAYER_WORLD,
             )
 
     def _add_entities(self, count: int) -> int:
@@ -571,6 +581,8 @@ class ShapesBenchmarkApp(pu.App):
             _resolve_key(cfg.remove_key),
             _resolve_key(cfg.remove_alt_key),
         )
+        self.renderer.create_pass("world", order=0, screen_space=False)
+        self.renderer.create_pass("ui", order=10, screen_space=True)
         self.scene = ShapesBenchmarkScene(self, cfg)
         self.scene_manager.push(self.scene)
 
@@ -784,10 +796,20 @@ def main() -> int:
             title=config.title,
             window_width=config.window_width,
             window_height=config.window_height,
+            assets_path="./data",
             target_fps=runtime_target_fps,
             fixed_update_hz=config.fixed_update_hz,
             max_frame_delta_time=config.max_frame_delta_time,
             max_substeps_per_frame=config.max_substeps_per_frame,
+            log_level="INFO",
+            graphics=pu.GraphicsConfig(
+                display_mode=pu.DisplayMode.WINDOWED,
+                scale_mode=pu.ScaleMode.LETTERBOX,
+                vsync=True,
+                resizable=True,
+                letterbox_color=(0, 0, 0, 255),
+                map_mouse=True,
+            ),
         ),
     )
     start = time.perf_counter()

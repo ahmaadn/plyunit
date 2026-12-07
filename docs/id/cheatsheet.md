@@ -12,6 +12,7 @@ app.run()
 ```python
 class MyApp(pu.App):
     def on_load(self) -> None:
+        self.renderer.create_pass("world")
         self.scene_manager.push(MainScene())
 
     def fixed_update(self, dt: float, step: int) -> None:
@@ -23,7 +24,7 @@ class MyApp(pu.App):
             self.camera.update(self.window.unscaled_dt)
         self.renderer.reset_frame()
         self.window.begin_drawing()
-        self.window.clear_background(self.config.background_color)
+        self.window.clear_background((24, 32, 48, 255))
         self.scene_manager.render(self.renderer)
         self.renderer.flush_all(camera=self.camera)
         self.window.end_drawing()
@@ -69,14 +70,14 @@ self.group("#enemy", scope="scene")
 ```python
 self.scene_manager.push(scene)
 self.scene_manager.change(scene)
-self.scene_manager.request_change(lambda: LevelScene())
+self.scene_manager.request_transition(pu.TransitionKind.CHANGE, lambda: LevelScene())
 ```
 
 ## Rendering
 
 ```python
-renderer.render_sprite(...)
-renderer.render_batch(...)    # same texture, N positions
-renderer.render_sprites(...)      # N textures, N positions
-renderer.render_custom(...)
+renderer.render_sprite(..., pass_name="world")
+renderer.render_batch(..., pass_name="world")    # same texture, N positions
+renderer.render_sprites(..., pass_name="world")  # N textures, N positions
+renderer.render_custom(..., pass_name="world")
 ```

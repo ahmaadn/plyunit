@@ -76,7 +76,13 @@ def svc(audio_dir: Path, raylib: FakeRaylib) -> Iterator[tuple[Audio, FakeRaylib
     Yields:
         The audio service and native call test double.
     """
-    service = Audio(assets_path=audio_dir, max_voices=4)
+    service = Audio(
+        assets_path=audio_dir,
+        max_voices=4,
+        spatial_min_distance=50.0,
+        spatial_max_distance=800.0,
+        spatial_rolloff=1.0,
+    )
     app = SimpleNamespace(on_start_frame=Signal("on_start_frame"))
     service.on_attach(app)
     yield service, raylib

@@ -20,8 +20,6 @@ from plyunit.utils.text import bstr
 from ._layout import (
     compute_viewport,
     compute_virtual_size,
-    virtual_to_window,
-    window_to_virtual,
 )
 from ._types import (
     DisplayMode,
@@ -46,8 +44,8 @@ class Window(ServiceUnit):
         self.total_time: float = 0.0
         self.frame_count: int = 0
         self.time_scale: float = 1.0
-        self.fixed_delta_time: float = 1.0 / 60.0
-        self.max_frame_delta_time: float = 0.25
+        self.fixed_delta_time: float = 0.0
+        self.max_frame_delta_time: float = 0.0
         self.accumulator: float = 0.0
         self.alpha: float = 0.0
         self.fixed_steps: int = 0
@@ -57,24 +55,24 @@ class Window(ServiceUnit):
         self._display_mode: DisplayMode = DisplayMode.WINDOWED
         self._scale_mode: ScaleMode = ScaleMode.LETTERBOX
         self._texture_filter: TextureFilter | None = None
-        self._letterbox_color: ColorType = (0, 0, 0, 255)
-        self._windowed_size: tuple[int, int] = (1280, 720)
-        self._window_size: tuple[int, int] = (1280, 720)
+        self._letterbox_color: ColorType = (0, 0, 0, 0)
+        self._windowed_size: tuple[int, int] = (0, 0)
+        self._window_size: tuple[int, int] = (0, 0)
         self._base_virtual_size: tuple[int, int] | None = None
-        self._virtual_size: tuple[int, int] = (1280, 720)
-        self._viewport: Viewport = Viewport(0.0, 0.0, 1280.0, 720.0, 1.0, 1.0)
+        self._virtual_size: tuple[int, int] = (0, 0)
+        self._viewport: Viewport = Viewport(0.0, 0.0, 0.0, 0.0, 1.0, 1.0)
         self._virtual_target: rl.RenderTexture | None = None
         self._virtual_active: bool = False
-        self._map_mouse: bool = True
+        self._map_mouse: bool = False
         self._mouse_mapped: bool = False
 
-        self._vsync: bool = True
+        self._vsync: bool = False
         self._msaa_4x: bool = False
         self._high_dpi: bool = False
         self._always_run: bool = False
         self._transparent: bool = False
-        self._resizable: bool = True
-        self._target_fps: int = 60
+        self._resizable: bool = False
+        self._target_fps: int = 0
         self._pending_screenshot: Path | None = None
         self._window_open: bool = False
 
@@ -154,8 +152,8 @@ class Window(ServiceUnit):
         height: int,
         title: str,
         *,
-        graphics: GraphicsConfig | None = None,
-        target_fps: int = 60,
+        graphics: GraphicsConfig,
+        target_fps: int,
     ) -> None:
         """Configure raylib flags, open the native window, and apply display settings.
 
@@ -163,7 +161,7 @@ class Window(ServiceUnit):
             width: Initial window width in pixels. Must be > 0.
             height: Initial window height in pixels. Must be > 0.
             title: Window title text.
-            graphics: Optional :class:`GraphicsConfig` controlling VSync, MSAA,
+            graphics: :class:`GraphicsConfig` controlling VSync, MSAA,
                 display mode, scale mode, virtual size, and window flags.
             target_fps: Render FPS cap used when VSync is disabled.
 
@@ -175,12 +173,7 @@ class Window(ServiceUnit):
         if int(target_fps) < 0:
             raise ValueError("target_fps must be >= 0")
 
-        if graphics is None:
-            from plyunit.core.schema_config import GraphicsConfig
-
-            cfg = GraphicsConfig()
-        else:
-            cfg = graphics
+        cfg = graphics
         cfg.validate()
 
         self._vsync = cfg.vsync
@@ -282,10 +275,6 @@ class Window(ServiceUnit):
         if self._window_open:
             rl.SetTargetFPS(0 if self._vsync else self._target_fps)
 
-    def toggle_vsync(self) -> None:
-        """Toggle VSync on or off."""
-        self.set_vsync(not self._vsync)
-
     def is_always_run(self) -> bool:
         """Return True if the loop keeps running when unfocused/minimized."""
         return self._always_run
@@ -350,14 +339,6 @@ class Window(ServiceUnit):
         self._base_virtual_size = (int(width), int(height))
         self._sync_layout(force=True)
 
-    def window_to_virtual(self, x: float, y: float) -> tuple[float, float]:
-        """Convert physical window coordinates into virtual canvas coordinates."""
-        return window_to_virtual(x, y, self._viewport)
-
-    def virtual_to_window(self, x: float, y: float) -> tuple[float, float]:
-        """Convert virtual canvas coordinates into physical window coordinates."""
-        return virtual_to_window(x, y, self._viewport)
-
     @contextmanager
     def virtual_frame(self) -> Iterator[None]:
         """Route draw calls into the virtual canvas ``RenderTexture``."""
@@ -410,10 +391,6 @@ class Window(ServiceUnit):
         """Return the current physical window height in pixels."""
         return int(rl.GetScreenHeight())
 
-    def get_screen_size(self) -> tuple[int, int]:
-        """Return the current ``(width, height)`` physical window size in pixels."""
-        return self.get_screen_width(), self.get_screen_height()
-
     def get_current_monitor(self) -> int:
         """Return the index of the monitor containing the window."""
         return int(rl.GetCurrentMonitor())
@@ -437,7 +414,7 @@ class Window(ServiceUnit):
         target = self.get_current_monitor() if monitor is None else int(monitor)
         origin = rl.GetMonitorPosition(target)
         mon_w, mon_h = self.get_monitor_size(target)
-        win_w, win_h = self.get_screen_size()
+        win_w, win_h = self.get_screen_width(), self.get_screen_height()
         x = origin.x + (mon_w - win_w) // 2
         y = origin.y + (mon_h - win_h) // 2
         rl.SetWindowPosition(int(x), int(max(y, 0)))
@@ -489,24 +466,6 @@ class Window(ServiceUnit):
                 rl.SetWindowSize(mon_w, mon_h)
             rl.ToggleFullscreen()
         self._sync_layout(force=True)
-
-    def toggle_fullscreen(self) -> None:
-        """Toggle between windowed and exclusive fullscreen mode."""
-        target = (
-            DisplayMode.WINDOWED
-            if self._display_mode is DisplayMode.FULLSCREEN
-            else DisplayMode.FULLSCREEN
-        )
-        self.set_display_mode(target)
-
-    def toggle_borderless(self) -> None:
-        """Toggle between windowed and borderless windowed mode."""
-        target = (
-            DisplayMode.WINDOWED
-            if self._display_mode is DisplayMode.BORDERLESS
-            else DisplayMode.BORDERLESS
-        )
-        self.set_display_mode(target)
 
     def is_focused(self) -> bool:
         """Return True if the window currently has input focus."""

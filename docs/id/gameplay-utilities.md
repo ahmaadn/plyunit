@@ -55,8 +55,8 @@ timers.clear()
 ```python
 def cutscene():
     yield timers.wait(0.5, time_base="wall")
-    yield tweens.to(node.transform, 0.3).position((100, 50)).play()
-    yield timers.wait(0.2)
+    yield tweens.to(node.transform, 0.3, easing="quad_out", time_base="wall").position((100, 50)).play()
+    yield timers.wait(0.2, time_base="wall")
 
 
 coro = timers.run(cutscene())
@@ -89,14 +89,14 @@ Writes through `set_position` / `set_rotation` / `set_scale` so TransformStore d
 ### Raw property
 
 ```python
-tweens.tween(getter, setter, end, duration=0.2, easing="linear", time_base="fixed")
+tweens.tween(getter, setter, end, duration=0.2, easing="linear", time_base="fixed", autoplay=True)
 ```
 
 ### Sequence / parallel
 
 ```python
-a = tweens.to(t, 0.3).position((10, 0))
-b = tweens.to(t, 0.3).position((10, 10))
+a = tweens.to(t, 0.3, easing="quad_out", time_base="wall").position((10, 0))
+b = tweens.to(t, 0.3, easing="quad_out", time_base="wall").position((10, 10))
 tweens.sequence(a, b).on_complete(done).play()
 tweens.parallel(a, b).play()  # different properties
 ```
@@ -104,7 +104,7 @@ tweens.parallel(a, b).play()  # different properties
 ### Kill helpers
 
 ```python
-tweens.kill(tw)
+tw.kill()
 tweens.kill_by_target(node.transform)
 tweens.kill_by_tag("ui")
 tweens.kill_all()

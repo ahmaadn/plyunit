@@ -112,14 +112,13 @@ def test_renderer_submit_and_flush_calls_submit_frame():
     FakeUbr.calls = 0
     ubr = FakeUbr()
     r = Renderer(canvas=SimpleNamespace(), ubr=ubr, max_sprites=64)
-    for name in ("ui", "debug"):
-        p = r.get_pass(name)
-        if p:
-            p.enabled = False
+    r.create_pass("world", order=0, screen_space=False)
     r.reset_frame()
     tex = make_texture(42, 8, 8)
-    r.render_sprite(texture=tex, pos=(1.0, 2.0))
-    r.render_batch(texture=tex, positions=[(0.0, 0.0), (1.0, 1.0)])
+    r.render_sprite(texture=tex, pos=(1.0, 2.0), pass_name="world")
+    r.render_batch(
+        texture=tex, positions=[(0.0, 0.0), (1.0, 1.0)], pass_name="world"
+    )
     assert r._frame_buffer.count == 3
     r.flush_all()
     assert FakeUbr.calls == 1
@@ -170,10 +169,12 @@ def test_submit_tile_writes_frame_buffer_soa():
             pass
 
     r = Renderer(canvas=SimpleNamespace(), ubr=FakeUbr(), max_sprites=64)
+    r.create_pass("world", order=0, screen_space=False)
     r.reset_frame()
     tex = make_texture(7, 32, 32)
     r.render_sprite(
         texture=tex,
+        pass_name="world",
         dest=(10.0, 20.0, 16.0, 16.0),
         source=(0.0, 0.0, 16.0, 16.0),
         tint=(255, 128, 64, 200),
@@ -181,6 +182,7 @@ def test_submit_tile_writes_frame_buffer_soa():
     )
     r.render_sprite(
         texture=tex,
+        pass_name="world",
         dest=(0.0, 0.0, 64.0, 64.0),
         source=(0.0, 0.0, 32.0, 32.0),
     )
@@ -221,6 +223,7 @@ def test_submit_text_shaped_writes_frame_buffer():
             pass
 
     r = Renderer(canvas=SimpleNamespace(), ubr=FakeUbr(), max_sprites=64)
+    r.create_pass("world", order=0, screen_space=False)
     r.reset_frame()
     shaped = ShapedText(
         offsets_xy=np.array([[0.0, 0.0], [8.0, 0.0]], dtype=np.float32),
@@ -233,7 +236,11 @@ def test_submit_text_shaped_writes_frame_buffer():
         total_height=16.0,
     )
     r.render_shaped_text(
-        shaped, pos=(100.0, 50.0), color=(255, 0, 0, 255), origin=(0.0, 0.0)
+        shaped,
+        pos=(100.0, 50.0),
+        pass_name="world",
+        color=(255, 0, 0, 255),
+        origin=(0.0, 0.0),
     )
     fb = r._frame_buffer
     assert fb.count == 2
@@ -253,5 +260,5 @@ def test_submit_text_shaped_writes_frame_buffer():
         total_width=0.0,
         total_height=16.0,
     )
-    r.render_shaped_text(empty, pos=(0, 0))
+    r.render_shaped_text(empty, pos=(0, 0), pass_name="world")
     assert fb.count == 2

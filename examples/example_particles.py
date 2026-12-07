@@ -19,7 +19,100 @@ from __future__ import annotations
 import math
 
 import plyunit as pu
+from examples._helpers import (
+    LAYER_EFFECTS,
+    LAYER_UI,
+    default_app_config,
+    setup_default_passes,
+)
 from plyunit.services.tilemap.schemas import parse_map_config
+
+
+@pu.register_particle("spark")
+class SparkView(pu.ParticleView):
+    """Bright gravity-affected spark that bounces and fades over lifetime."""
+
+    __slots__ = ()
+
+    def init(self) -> None:
+        self.acc_y = 450.0
+        self.norm_x = 45.0
+        self.bounce = 0.45
+        self.size = self.rand_uniform(1.5, 3.5)
+        self.tint = (255, 200, 60, 255)
+
+    def behave(self, dt: float) -> None:
+        _ = dt
+        self.alpha = self.life_ratio * 255.0
+
+
+@pu.register_particle("ember")
+class EmberView(SparkView):
+    """Rising ember with slight horizontal turbulence and inverted gravity."""
+
+    __slots__ = ()
+
+    def init(self) -> None:
+        super().init()
+        self.acc_y = -85.0
+        self.bounce = 0.0
+        self.tint = (255, 110, 40, 255)
+
+    def behave(self, dt: float) -> None:
+        super().behave(dt)
+        self.vel_x += self.rand_uniform(-20.0, 20.0) * dt
+
+
+@pu.register_particle("smoke")
+class SmokeView(pu.ParticleView):
+    """Expanding soft smoke cloud with drag and fading alpha."""
+
+    __slots__ = ()
+
+    def init(self) -> None:
+        self.acc_y = -65.0
+        self.norm_x = 130.0
+        self.norm_y = 130.0
+        self.size = self.rand_uniform(6.0, 12.0)
+        self.tint = (90, 90, 95, 180)
+
+    def behave(self, dt: float) -> None:
+        self.size += 12.0 * dt
+        self.alpha = self.life_ratio * 180.0
+
+
+@pu.particle_effect("explosion")
+def explosion_effect(
+    pool: pu.ParticlePool, position: tuple[float, float], scale: float = 1.0
+) -> None:
+    """Spawn a layered spark + ember + smoke burst explosion."""
+    s = max(0.0, float(scale))
+    if s <= 0.0:
+        return
+    pool.emit_burst(
+        count=int(1200 * s),
+        behavior="spark",
+        position=position,
+        speed_range=(90.0 * s, 420.0 * s),
+        spawn_radius=6.0 * s,
+        lifetime_range=(0.3, 0.85),
+    )
+    pool.emit_burst(
+        count=int(300 * s),
+        behavior="ember",
+        position=position,
+        speed_range=(30.0 * s, 160.0 * s),
+        spawn_radius=10.0 * s,
+        lifetime_range=(0.7, 1.5),
+    )
+    pool.emit_burst(
+        count=int(150 * s),
+        behavior="smoke",
+        position=position,
+        speed_range=(20.0 * s, 110.0 * s),
+        spawn_radius=12.0 * s,
+        lifetime_range=(0.6, 1.4),
+    )
 
 
 @pu.register_particle("sparkle_sheet")
@@ -103,6 +196,7 @@ def _build_arena_tilemap() -> pu.TileMapNode:
             "tile_size": [tile_size, tile_size],
             "chunk_size": chunk_size,
             "encoding": "array",
+            "background_color": [0, 0, 0, 255],
         },
         "tilesets": {
             "1": {
@@ -143,7 +237,12 @@ def _build_arena_tilemap() -> pu.TileMapNode:
             }
         },
     })
-    tilemap = pu.TileMapNode("ParticleArena")
+    tilemap = pu.TileMapNode(
+        "ParticleArena",
+        pass_name="world",
+        margin_chunks=1,
+        max_loaded_chunks=64,
+    )
     tilemap.config = cfg
     tilemap.tile_size = tile_size
     tilemap.chunk_size = chunk_size
@@ -152,11 +251,14 @@ def _build_arena_tilemap() -> pu.TileMapNode:
 
 class ParticleApp(pu.App):
     def on_load(self) -> None:
+        setup_default_passes(self.renderer)
         self.mouse = pu.Mouse()
         self._emit_timer = 0.0
         self._time = 0.0
         self._collider_enabled = True
         self.text = pu.Text()
+        self.text.set_template("ui_lg", "default", size=16)
+        self.text.set_template("ui_sm", "default", size=14)
 
         # Register a 4-frame (64x16) procedural spritesheet in Assets
         sheet = pu.Image.gen_color(64, 16, (0, 0, 0, 0))
@@ -177,7 +279,7 @@ class ParticleApp(pu.App):
 
         # Attach TileMapNode to a SceneUnit so it renders and exposes tile queries
         self.tilemap = _build_arena_tilemap()
-        arena_scene = pu.SceneUnit("ParticleArenaScene")
+        arena_scene = pu.SceneUnit("ParticleArenaScene", pass_name="world")
         arena_scene.root.attach(self.tilemap)
         self.scene_manager.push(arena_scene)
         self.scene_manager.apply_pending()
@@ -246,30 +348,30 @@ class ParticleApp(pu.App):
         self.scene_manager.render(self.renderer)
 
         particles = self.particles
-        particles.submit(layer=pu.Layer.EFFECTS)
+        particles.submit(pass_name="world", layer=LAYER_EFFECTS)
 
         state = "ON" if self._collider_enabled else "OFF"
-        self.text.render(
-            z=0,
-            layer=pu.Layer.UI,
-            text=(
-                f"LMB: explosion | RMB: spritesheet | MMB: TileMapCollider ({state})"
-            ),
+        self.text["ui_lg"].render(
+            f"LMB: explosion | RMB: spritesheet | MMB: TileMapCollider ({state})",
             pos=(42, 14),
-            font_size=16,
             color=(235, 238, 255, 255),
+            pass_name="ui",
+            z=0,
+            layer=LAYER_UI,
+            screen_space=True,
         )
         fps = self.window.get_fps()
-        self.text.render(
-            z=0,
-            layer=pu.Layer.UI,
-            text=(
+        self.text["ui_sm"].render(
+            (
                 f"FPS: {fps} | Alive: {particles.count}/{particles.max_alive}  "
                 f"cap={particles.capacity}  rejected={particles.spawn_rejected}"
             ),
             pos=(42, 36),
-            font_size=14,
             color=(160, 170, 200, 255),
+            pass_name="ui",
+            z=0,
+            layer=LAYER_UI,
+            screen_space=True,
         )
 
         self.renderer.flush_all()
@@ -279,7 +381,7 @@ class ParticleApp(pu.App):
 def main() -> None:
     app = pu.init(
         ParticleApp(),
-        pu.AppConfig(
+        default_app_config(
             title="ParticlePool + TileMapCollider Example",
             window_width=800,
             window_height=520,

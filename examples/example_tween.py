@@ -11,10 +11,17 @@ from __future__ import annotations
 import raylib as rl
 
 import plyunit as pu
+from examples._helpers import (
+    LAYER_UI,
+    LAYER_WORLD,
+    default_app_config,
+    setup_default_passes,
+)
 
 
 class TweenApp(pu.App):
     def on_load(self) -> None:
+        setup_default_passes(self.renderer)
         pu.Timer()
         pu.TweenAnimation()
 
@@ -33,6 +40,8 @@ class TweenApp(pu.App):
         self._paused = False
         self._start_motion()
         self.text = pu.Text()
+        self.text.set_template("title", "default", size=22)
+        self.text.set_template("subtitle", "default", size=14)
         self.assets.store_texture(
             "tween_box",
             self.renderer.canvas.create_rect(
@@ -120,36 +129,40 @@ class TweenApp(pu.App):
         sx, sy = b.scale
         w, h = 56.0 * sx, 56.0 * sy
         self.renderer.render_sprite(
+            pass_name="world",
             z=0,
-            layer=pu.Layer.WORLD,
+            layer=LAYER_WORLD,
             texture=self._box_texture,
             dest=(ax, ay, 48.0, 48.0),
             tint=(70, 140, 255, 255),
         )
         self.renderer.render_sprite(
+            pass_name="world",
             z=1,
-            layer=pu.Layer.WORLD,
+            layer=LAYER_WORLD,
             texture=self._box_texture,
             dest=(bx, by, w, h),
             tint=(255, 160, 60, 255),
             rotation=b.rotation,
             origin=(w * 0.5, h * 0.5),
         )
-        self.text.render(
-            z=0,
-            layer=pu.Layer.UI,
-            text="Timer + Tween demo",
+        self.text["title"].render(
+            "Timer + Tween demo",
             pos=(20, 16),
-            font_size=22,
             color=(240, 242, 255, 255),
-        )
-        self.text.render(
+            pass_name="ui",
             z=0,
-            layer=pu.Layer.UI,
-            text=f"Status: {self.status}  |  SPACE replay  P pause",
+            layer=LAYER_UI,
+            screen_space=True,
+        )
+        self.text["subtitle"].render(
+            f"Status: {self.status}  |  SPACE replay  P pause",
             pos=(20, 48),
-            font_size=14,
             color=(170, 180, 210, 255),
+            pass_name="ui",
+            z=0,
+            layer=LAYER_UI,
+            screen_space=True,
         )
 
         self.renderer.flush_all()
@@ -159,7 +172,7 @@ class TweenApp(pu.App):
 def main() -> None:
     app = pu.init(
         TweenApp(),
-        pu.AppConfig(
+        default_app_config(
             title="Tween / Timer Example",
             window_width=800,
             window_height=480,

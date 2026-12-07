@@ -125,6 +125,7 @@ from scripts.main_scene import MainScene
 
 class GameApp(pu.App):
     def on_load(self) -> None:
+        self.renderer.create_pass("world", order=0, screen_space=False)
         self.scene_manager.push(MainScene())
 
     def fixed_update(self, dt: float, step: int) -> None:
@@ -136,7 +137,7 @@ class GameApp(pu.App):
         # Per-frame render pipeline (fully user-owned).
         self.renderer.reset_frame()
         self.window.begin_drawing()
-        self.window.clear_background(self.config.background_color)
+        self.window.clear_background((245, 245, 245, 255))
         self.scene_manager.render(self.renderer)
         self.renderer.flush_all()
         self.window.end_drawing()
@@ -149,8 +150,20 @@ def main() -> None:
             title="$PROJECT_NAME",
             window_width=1280,
             window_height=720,
+            assets_path="./data",
             target_fps=60,
             fixed_update_hz=60,
+            max_frame_delta_time=0.25,
+            max_substeps_per_frame=5,
+            log_level="INFO",
+            graphics=pu.GraphicsConfig(
+                display_mode=pu.DisplayMode.WINDOWED,
+                scale_mode=pu.ScaleMode.LETTERBOX,
+                vsync=True,
+                resizable=True,
+                letterbox_color=(0, 0, 0, 255),
+                map_mouse=True,
+            ),
         ),
     )
     app.run()
@@ -174,6 +187,7 @@ from scripts.main_scene import MainScene
 
 class GameApp(pu.App):
     def on_load(self) -> None:
+        self.renderer.create_pass("world", order=0, screen_space=False)
         self.scene_manager.push(MainScene())
 
     def fixed_update(self, dt: float, step: int) -> None:
@@ -185,7 +199,7 @@ class GameApp(pu.App):
         # Per-frame render pipeline (fully user-owned).
         self.renderer.reset_frame()
         self.window.begin_drawing()
-        self.window.clear_background(self.config.background_color)
+        self.window.clear_background((245, 245, 245, 255))
         self.scene_manager.render(self.renderer)
         self.renderer.flush_all()
         self.window.end_drawing()
@@ -198,8 +212,20 @@ def main() -> None:
             title="$PROJECT_NAME",
             window_width=1280,
             window_height=720,
+            assets_path="./data",
             target_fps=60,
             fixed_update_hz=60,
+            max_frame_delta_time=0.25,
+            max_substeps_per_frame=5,
+            log_level="INFO",
+            graphics=pu.GraphicsConfig(
+                display_mode=pu.DisplayMode.WINDOWED,
+                scale_mode=pu.ScaleMode.LETTERBOX,
+                vsync=True,
+                resizable=True,
+                letterbox_color=(0, 0, 0, 255),
+                map_mouse=True,
+            ),
         ),
     )
     app.run()
@@ -219,7 +245,7 @@ from scripts.player import Player
 
 class MainScene(pu.SceneUnit):
     def __init__(self) -> None:
-        super().__init__(name="Main")
+        super().__init__(name="Main", pass_name="world")
 
     def on_load(self) -> None:
         hero = Player()

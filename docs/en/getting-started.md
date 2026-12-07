@@ -101,6 +101,7 @@ class MainScene(pu.SceneUnit):
 
 class GameApp(pu.App):
     def on_load(self) -> None:
+        self.renderer.create_pass("world")
         self.scene_manager.push(MainScene())
 
     def fixed_update(self, dt: float, step: int) -> None:
@@ -112,7 +113,7 @@ class GameApp(pu.App):
         # Per-frame render pipeline (fully user-owned).
         self.renderer.reset_frame()
         self.window.begin_drawing()
-        self.window.clear_background(self.config.background_color)
+        self.window.clear_background((245, 245, 245, 255))
         self.scene_manager.render(self.renderer)
         self.renderer.flush_all()
         self.window.end_drawing()
@@ -125,8 +126,20 @@ def main() -> None:
             title="My Game",
             window_width=1280,
             window_height=720,
+            assets_path="./data",
             target_fps=60,
             fixed_update_hz=60,
+            max_frame_delta_time=0.25,
+            max_substeps_per_frame=5,
+            log_level="INFO",
+            graphics=pu.GraphicsConfig(
+                display_mode="windowed",
+                scale_mode="letterbox",
+                vsync=True,
+                resizable=True,
+                letterbox_color=(0, 0, 0, 255),
+                map_mouse=True,
+            ),
         ),
     )
     app.run()
@@ -159,12 +172,20 @@ pu.AppConfig(
     title="My Game",
     window_width=1280,
     window_height=720,
+    assets_path="./data",
     target_fps=60,  # 0 = uncapped
     fixed_update_hz=60,
     max_frame_delta_time=0.25,
     max_substeps_per_frame=5,
-    background_color=(245, 245, 245, 255),
     log_level="INFO",
+    graphics=pu.GraphicsConfig(
+        display_mode="windowed",
+        scale_mode="letterbox",
+        vsync=True,
+        resizable=True,
+        letterbox_color=(0, 0, 0, 255),
+        map_mouse=True,
+    ),
     physics=pu.PhysicsConfig(enabled=False, gravity=(0.0, 900.0)),
     imgui=pu.ImGuiConfig(enabled=False, dark_style=True, no_ini=True),
 )
@@ -237,7 +258,7 @@ node.transform.set_position(200.0, 160.0)
 node.add_component(
     SpriteRenderer(
         texture=texture,  # raylib Texture / from Assets
-        layer=int(pu.Layer.WORLD),
+        layer=0,          # user-defined layer integer
         z_index=0,
     )
 )
@@ -285,7 +306,10 @@ Guide: [physics.md](physics.md). Example: `uv run --package plyunit plyunit-phys
 ## 11. ImGui debug UI
 
 ```python
-pu.AppConfig(imgui=pu.ImGuiConfig(enabled=True))
+pu.AppConfig(
+    ...,
+    imgui=pu.ImGuiConfig(enabled=True, dark_style=True, no_ini=True),
+)
 # in on_load:
 self.one("@ImGui").add_draw(self._draw_ui)
 # in update(dt), after flush_all and before end_drawing:

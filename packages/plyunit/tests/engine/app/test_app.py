@@ -193,6 +193,74 @@ def app_rl(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
     return state
 
 
+def _make_graphics_config(
+    *,
+    virtual_size: tuple[int, int] | None = None,
+    detect_monitor: bool = False,
+) -> app_module.GraphicsConfig:
+    return app_module.GraphicsConfig(
+        display_mode="windowed",
+        scale_mode="letterbox",
+        vsync=False,
+        resizable=False,
+        letterbox_color=(0, 0, 0, 255),
+        map_mouse=False,
+        virtual_size=virtual_size,
+        detect_monitor=detect_monitor,
+    )
+
+
+def _make_app_config(
+    *,
+    title: str = "Test",
+    window_width: int = 800,
+    window_height: int = 600,
+    target_fps: int = 60,
+    fixed_update_hz: int = 60,
+    max_frame_delta_time: float = 0.25,
+    max_substeps_per_frame: int = 4,
+    graphics: app_module.GraphicsConfig | None = None,
+) -> app_module.AppConfig:
+    return app_module.AppConfig(
+        title=title,
+        window_width=window_width,
+        window_height=window_height,
+        assets_path="assets",
+        target_fps=target_fps,
+        fixed_update_hz=fixed_update_hz,
+        max_frame_delta_time=max_frame_delta_time,
+        max_substeps_per_frame=max_substeps_per_frame,
+        log_level="INFO",
+        graphics=graphics if graphics is not None else _make_graphics_config(),
+    )
+
+
+def _base_graphics_dict() -> dict[str, object]:
+    return {
+        "display_mode": "windowed",
+        "scale_mode": "letterbox",
+        "vsync": False,
+        "resizable": False,
+        "letterbox_color": [0, 0, 0, 255],
+        "map_mouse": False,
+    }
+
+
+def _base_app_dict() -> dict[str, object]:
+    return {
+        "title": "Test",
+        "window_width": 1280,
+        "window_height": 720,
+        "assets_path": "./data",
+        "target_fps": 60,
+        "fixed_update_hz": 60,
+        "max_frame_delta_time": 0.25,
+        "max_substeps_per_frame": 4,
+        "log_level": "INFO",
+        "graphics": _base_graphics_dict(),
+    }
+
+
 @pytest.mark.parametrize(
     ("overrides", "message"),
     [
@@ -206,7 +274,7 @@ def app_rl(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
 def test_app_config_validate_error_paths(
     overrides: dict[str, object], message: str
 ) -> None:
-    cfg = app_module.AppConfig()
+    cfg = _make_app_config()
     for key, value in overrides.items():
         setattr(cfg, key, value)
 
@@ -224,6 +292,8 @@ def test_app_config_from_dict_and_from_file(monkeypatch: pytest.MonkeyPatch) -> 
         "max_frame_delta_time": 0.2,
         "max_substeps_per_frame": 8,
         "assets_path": "./data",
+        "log_level": "INFO",
+        "graphics": _base_graphics_dict(),
     })
 
     assert config.title == "Test"
@@ -240,10 +310,13 @@ def test_app_config_from_dict_and_from_file(monkeypatch: pytest.MonkeyPatch) -> 
             "title": "FileConfig",
             "window_width": 640,
             "window_height": 360,
+            "assets_path": "./data",
             "target_fps": 30,
             "fixed_update_hz": 30,
             "max_frame_delta_time": 0.1,
             "max_substeps_per_frame": 4,
+            "log_level": "INFO",
+            "graphics": _base_graphics_dict(),
         },
     )
 
@@ -259,7 +332,7 @@ def test_app_config_from_dict_and_from_file(monkeypatch: pytest.MonkeyPatch) -> 
         app_module.AppConfig.from_file("missing.json")
 
 
-def test_app_init_accepts_object_string_and_default(
+def test_app_init_accepts_object_and_string(
     app_rl: dict[str, object], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     init_emits: list[str] = []
@@ -267,7 +340,7 @@ def test_app_init_accepts_object_string_and_default(
     app = TrackingApp()
     app.on_init_complete.connect(lambda: init_emits.append("object"))
     app.init(
-        app_module.AppConfig(
+        _make_app_config(
             title="Obj",
             window_width=800,
             window_height=600,
@@ -294,7 +367,7 @@ def test_app_init_accepts_object_string_and_default(
 
     def fake_from_file(path: str) -> app_module.AppConfig:
         from_file_calls.append(path)
-        return app_module.AppConfig(title="FromFile", target_fps=0, fixed_update_hz=20)
+        return _make_app_config(title="FromFile", target_fps=0, fixed_update_hz=20)
 
     monkeypatch.setattr(
         app_module.AppConfig,
@@ -309,18 +382,13 @@ def test_app_init_accepts_object_string_and_default(
     # pyrefly: ignore [missing-attribute]
     assert second.config.title == "FromFile"
 
-    third = TrackingApp()
-    third.init()
-    # pyrefly: ignore [missing-attribute]
-    assert third.config.title == "Plyunit Game"
-
     assert init_emits == ["object"]
 
 
 def test_app_begin_end_update_and_fixed_steps(app_rl: dict[str, object]) -> None:
     _ = app_rl
     app = TrackingApp()
-    app.config = app_module.AppConfig(max_substeps_per_frame=5)
+    app.config = _make_app_config(max_substeps_per_frame=5)
 
     signals: list[str] = []
     app.on_start_frame.connect(lambda: signals.append("start_frame"))
@@ -372,7 +440,7 @@ def test_app_begin_end_update_and_fixed_steps(app_rl: dict[str, object]) -> None
 def test_app_fixed_step_index_during_catchup(app_rl: dict[str, object]) -> None:
     _ = app_rl
     app = TrackingApp()
-    app.config = app_module.AppConfig(max_substeps_per_frame=5)
+    app.config = _make_app_config(max_substeps_per_frame=5)
 
     indices: list[int] = []
     first_flags: list[bool] = []
@@ -399,7 +467,7 @@ def test_app_run_owns_no_render_pipeline(app_rl: dict[str, object]) -> None:
     """run() never renders: update(dt) is the only per-frame user hook."""
     _ = app_rl
     app = TrackingApp()
-    app.config = app_module.AppConfig()
+    app.config = _make_app_config()
     app_rl["window_should_close_seq"] = [False]
     app_rl["frame_time"] = 0.02
     renderer = app.renderer
@@ -466,7 +534,7 @@ def test_app_run_requires_config(
 
 def test_app_quit_stops_after_current_frame(app_rl: dict[str, object]) -> None:
     app = TrackingApp()
-    app.config = app_module.AppConfig()
+    app.config = _make_app_config()
     app_rl["window_should_close_seq"] = [False, False]
     app_rl["frame_time"] = 0.02
     renders: list[float] = []
@@ -512,7 +580,7 @@ def test_app_shutdown_order_and_idempotence(app_rl: dict[str, object]) -> None:
             events.append("service")
 
     app = LifecycleApp()
-    app.config = app_module.AppConfig()
+    app.config = _make_app_config()
     app.scene_manager = Owned("scenes", "shutdown")
     app.animations = Owned("animations", "clear")
     app.assets = Owned("assets", "clear_all")
@@ -537,7 +605,7 @@ def test_app_preserves_loop_error_when_shutdown_fails(
     app_rl: dict[str, object], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     app = TrackingApp()
-    app.config = app_module.AppConfig()
+    app.config = _make_app_config()
     app_rl["window_should_close_seq"] = [False]
     monkeypatch.setattr(
         app,
@@ -560,7 +628,7 @@ def test_app_run_loop_handles_internal_exception_and_closes_window(
     app_rl: dict[str, object], monkeypatch: pytest.MonkeyPatch
 ) -> None:
     app = TrackingApp()
-    app.config = app_module.AppConfig()
+    app.config = _make_app_config()
     app_rl["window_should_close_seq"] = [False, False, True]
 
     monkeypatch.setattr(app, "on_load", lambda: None)
@@ -588,6 +656,7 @@ def test_app_run_loop_handles_internal_exception_and_closes_window(
 
 def test_app_config_graphics_validation_and_dict_coercion() -> None:
     cfg = app_module.AppConfig.from_dict({
+        **_base_app_dict(),
         "title": "Graphics",
         "graphics": {
             "display_mode": "borderless",
@@ -608,8 +677,9 @@ def test_app_config_graphics_validation_and_dict_coercion() -> None:
     })
     assert cfg.window_width == 1280
     assert cfg.window_height == 720
-    assert app_module.GraphicsConfig().min_window_size is None
-    assert app_module.GraphicsConfig().texture_filter is None
+    default_graphics = _make_graphics_config()
+    assert default_graphics.min_window_size is None
+    assert default_graphics.texture_filter is None
     assert cfg.graphics.display_mode is pu.DisplayMode.BORDERLESS
     assert cfg.graphics.scale_mode is pu.ScaleMode.INTEGER
     assert cfg.graphics.texture_filter is not None
@@ -632,7 +702,10 @@ def test_app_config_graphics_validation_and_dict_coercion() -> None:
         {"letterbox_color": [0, 0, 0, 300]},
     ):
         with pytest.raises(ValueError):
-            app_module.AppConfig.from_dict({"graphics": bad})
+            app_module.AppConfig.from_dict({
+                **_base_app_dict(),
+                "graphics": {**_base_graphics_dict(), **bad},
+            })
 
 
 def test_app_init_configures_camera_with_virtual_size_or_detected_monitor() -> None:
@@ -653,11 +726,13 @@ def test_app_init_configures_camera_with_virtual_size_or_detected_monitor() -> N
     app.camera = SimpleNamespace(setup=lambda w, h: camera_setups.append((w, h)))
 
     app.init(
-        app_module.AppConfig(
-            graphics=app_module.GraphicsConfig(virtual_size=(640, 360))
+        _make_app_config(
+            graphics=_make_graphics_config(virtual_size=(640, 360)),
         )
     )
     app.init(
-        app_module.AppConfig(graphics=app_module.GraphicsConfig(detect_monitor=True))
+        _make_app_config(
+            graphics=_make_graphics_config(detect_monitor=True),
+        )
     )
     assert camera_setups == [(640, 360), (1920, 1080)]

@@ -38,7 +38,7 @@ class RenderContext:
         render_transform: Final transform used when drawing.
     """
 
-    pass_name: str = "world"
+    pass_name: str
     layer: int = 0
     z: float = 0.0
     submit_index_base: int | None = None

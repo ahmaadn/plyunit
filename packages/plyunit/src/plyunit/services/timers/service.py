@@ -78,7 +78,7 @@ class Timer(ServiceUnit):
         seconds: float,
         callback: Callback,
         *,
-        time_base: TimeBase = "fixed",
+        time_base: TimeBase,
     ) -> TimerHandle:
         """Schedule a one-shot callback after ``seconds``.
 
@@ -97,7 +97,7 @@ class Timer(ServiceUnit):
         seconds: float,
         callback: Callback,
         *,
-        time_base: TimeBase = "fixed",
+        time_base: TimeBase,
         count: int | None = None,
     ) -> TimerHandle:
         """Schedule a repeating callback every ``seconds``.
@@ -127,7 +127,7 @@ class Timer(ServiceUnit):
             count=None if count is None else int(count),
         )
 
-    def wait(self, seconds: float, *, time_base: TimeBase = "fixed") -> WaitToken:
+    def wait(self, seconds: float, *, time_base: TimeBase) -> WaitToken:
         """Create a ``WaitToken`` to ``yield`` inside a ``run`` coroutine.
 
         Args:

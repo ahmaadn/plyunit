@@ -167,48 +167,20 @@ class Physics(ServiceUnit):
         enable_spatial_hash: Use the spatial hash instead of the default BB tree.
     """
 
-    @staticmethod
-    def create_static_body(
-        *,
-        position: tuple[float, float] = (0.0, 0.0),
-        shapes: list[PhysicsShape] | None = None,
-        filter: CollisionFilter | None = None,
-        user_data: Any = None,
-    ) -> StaticBody:
-        """Create a ``StaticBody`` (convenience factory).
-
-        Args:
-            position: World position ``(x, y)``.
-            shapes: Collision shapes attached to the static body.
-            filter: Collision filter applied to the shapes.
-            user_data: Optional metadata attached to the static body.
-        """
-        return StaticBody(
-            position=position,
-            shapes=[] if shapes is None else shapes,
-            filter=CollisionFilter() if filter is None else filter,
-            user_data=user_data,
-        )
-
     def __init__(
         self,
         *,
-        world_bounds: tuple[float, float, float, float] = (
-            -10000,
-            -10000,
-            10000,
-            10000,
-        ),
-        gravity: tuple[float, float] = (0.0, 0.0),
-        spatial_hash_dim: float = 100.0,
-        spatial_hash_count: int = 1000,
-        sleep_time_threshold: float = 0.5,
-        idle_speed_threshold: float = 10.0,
-        iterations: int = 10,
-        damping: float = 1.0,
+        world_bounds: tuple[float, float, float, float],
+        gravity: tuple[float, float],
+        spatial_hash_dim: float,
+        spatial_hash_count: int,
+        sleep_time_threshold: float,
+        idle_speed_threshold: float,
+        iterations: int,
+        damping: float,
+        enable_spatial_hash: bool,
         collision_slop: float | None = None,
         collision_bias: float | None = None,
-        enable_spatial_hash: bool = True,
     ) -> None:
         """Initialize the service, the pymunk space, registries and handlers."""
         super().__init__(name="Physics", tags={"service", "physics"})
@@ -790,7 +762,7 @@ class Physics(ServiceUnit):
         if fixed_rotation:
             pm_body.moment = float("inf")
 
-        body_filter = filter if filter is not None else CollisionFilter.dynamic_actor()
+        body_filter = filter if filter is not None else CollisionFilter()
         handle = self._new_handle()
         record = PymunkBodyRecord(
             handle=handle,
@@ -933,7 +905,7 @@ class Physics(ServiceUnit):
             position=position,
             angle=math.radians(rotation),
         )
-        area_filter = filter if filter is not None else CollisionFilter.sensor()
+        area_filter = filter if filter is not None else CollisionFilter()
         handle = self._new_handle()
         record = PymunkAreaRecord(
             handle=handle,
@@ -1585,7 +1557,7 @@ class Physics(ServiceUnit):
         """Set the world gravity ``(gx, gy)``."""
         self.gravity = (gx, gy)
 
-    def set_sleeping(self, enabled: bool, threshold: float = 0.5) -> None:
+    def set_sleeping(self, enabled: bool, threshold: float) -> None:
         """Enable/disable body sleeping."""
         if enabled:
             self._space.sleep_time_threshold = threshold
@@ -1608,8 +1580,8 @@ class Physics(ServiceUnit):
         collision_slop: float | None = None,
         collision_bias: float | None = None,
         enable_spatial_hash: bool | None = None,
-        spatial_hash_dim: float = 100.0,
-        spatial_hash_count: int = 1000,
+        spatial_hash_dim: float | None = None,
+        spatial_hash_count: int | None = None,
     ) -> None:
         """Selectively configure pymunk ``Space`` parameters (``None`` = keep)."""
         if iterations is not None:
@@ -1622,7 +1594,11 @@ class Physics(ServiceUnit):
             self._space.collision_bias = float(collision_bias)
         if enable_spatial_hash is not None:
             self.spatial_hash_enabled = bool(enable_spatial_hash)
-            if self.spatial_hash_enabled:
+            if (
+                self.spatial_hash_enabled
+                and spatial_hash_dim is not None
+                and spatial_hash_count is not None
+            ):
                 self._space.use_spatial_hash(spatial_hash_dim, spatial_hash_count)
 
     @property

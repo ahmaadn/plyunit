@@ -43,7 +43,9 @@ def test_render_target_operations_unwrap_only_inside_adapter(backend):
     assert target.texture is target.texture
     assert isinstance(target.texture, Texture2D)
     canvas.begin_texture_mode(target)
-    canvas.draw_texture_region(target.texture, (0, 0, 8, 8), (1, 2, 8, 8))
+    canvas.draw_texture(
+        texture=target.texture, source=(0, 0, 8, 8), dest=(1, 2, 8, 8)
+    )
     canvas.end_texture_mode()
     canvas.gen_mipmaps(target)
     canvas.unload_render_texture(target)
@@ -227,6 +229,10 @@ def test_moving_examples_enable_antialiasing_and_display_synced_pacing(
         assert config.target_fps == 0
         assert config.fixed_update_hz == 60
         events.append(("init", config.target_fps))
+        for svc in list(app.global_units._service_order.values()):
+            detach = getattr(svc, "_detach_from_app", None)
+            if detach is not None:
+                detach(app)
         app.destroy()
         return application
 

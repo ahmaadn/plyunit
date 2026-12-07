@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 import numpy as np
 
 import plyunit as pu
+from examples._helpers import default_app_config
 
 if TYPE_CHECKING:
     from plyunit import StreamingTexture
@@ -98,7 +99,7 @@ class StreamingApp(pu.App):
 def main() -> None:
     app = pu.init(
         StreamingApp(),
-        pu.AppConfig(
+        default_app_config(
             title="Streaming Texture Example",
             window_width=800,
             window_height=480,

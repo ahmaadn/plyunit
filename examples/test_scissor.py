@@ -9,6 +9,7 @@ import math
 import raylib as rl
 
 import plyunit as pu
+from examples._helpers import default_app_config, setup_default_passes
 from plyunit import Canvas2D
 
 
@@ -206,6 +207,7 @@ class MainScene(pu.SceneUnit):
 
 class MyApp(pu.App):
     def on_load(self) -> None:
+        setup_default_passes(self.renderer)
         self.scene_manager.push(MainScene())
 
     def fixed_update(self, dt: float, step: int) -> None:
@@ -226,7 +228,7 @@ class MyApp(pu.App):
 def main():
     app = pu.init(
         MyApp(),
-        pu.AppConfig(
+        default_app_config(
             title="Nested Scissor Example",
             window_width=600,
             window_height=500,

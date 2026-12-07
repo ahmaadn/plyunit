@@ -186,6 +186,19 @@ def fake_rl(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
     return state
 
 
+def _graphics(**overrides: object) -> GraphicsConfig:
+    data: dict[str, Any] = {
+        "display_mode": DisplayMode.WINDOWED,
+        "scale_mode": ScaleMode.LETTERBOX,
+        "vsync": True,
+        "resizable": True,
+        "letterbox_color": (0, 0, 0, 255),
+        "map_mouse": True,
+    }
+    data.update(overrides)
+    return GraphicsConfig(**data)
+
+
 def test_raylib_window_lifecycle(fake_rl: dict[str, Any]) -> None:
     w = Window()
     assert isinstance(w, ServiceUnit)
@@ -193,7 +206,7 @@ def test_raylib_window_lifecycle(fake_rl: dict[str, Any]) -> None:
     assert w.name == "Window"
     assert w.singleton_kind == "service"
 
-    w.init_window(320, 240, "t")
+    w.init_window(320, 240, "t", graphics=_graphics(), target_fps=60)
     w.set_target_fps(60)
     assert w.window_should_close() is False
     w.begin_drawing()
@@ -215,7 +228,7 @@ def test_init_window_graphics_flags_and_vsync_pacing(
     fake_rl: dict[str, Any],
 ) -> None:
     w = Window()
-    cfg = GraphicsConfig(
+    cfg = _graphics(
         vsync=False,
         msaa_4x=True,
         high_dpi=True,
@@ -235,7 +248,7 @@ def test_init_window_graphics_flags_and_vsync_pacing(
     assert w.is_always_run() is True
     assert w.is_resizable() is False
 
-    w.toggle_vsync()
+    w.set_vsync(True)
     assert w.is_vsync() is True
     assert fake_rl["fps_calls"][-1] == 0  # type: ignore[index]
 
@@ -253,10 +266,10 @@ def test_display_modes_borderless_and_fullscreen(
     fake_rl: dict[str, Any],
 ) -> None:
     w = Window()
-    w.init_window(1280, 720, "Modes")
+    w.init_window(1280, 720, "Modes", graphics=_graphics(), target_fps=60)
     assert w.display_mode is DisplayMode.WINDOWED
 
-    w.toggle_borderless()
+    w.set_display_mode(DisplayMode.BORDERLESS)
     assert w.display_mode is DisplayMode.BORDERLESS
     assert w.is_borderless() is True
     assert w.window_size == (1920, 1080)
@@ -266,7 +279,7 @@ def test_display_modes_borderless_and_fullscreen(
     assert w.is_fullscreen() is True
     assert w.is_borderless() is False
 
-    w.toggle_fullscreen()
+    w.set_display_mode(DisplayMode.WINDOWED)
     assert w.display_mode is DisplayMode.WINDOWED
     assert w.window_size == (1280, 720)
     # Centered on 1920x1080 monitor: (320, 180)
@@ -279,7 +292,13 @@ def test_monitor_detection_and_user_resolution_filtering(
     user_presets = [(1280, 720), (1600, 900), (1920, 1080)]
     fake_rl["monitor_size"] = (1600, 900)
     w = Window()
-    w.init_window(1280, 720, "Monitor", graphics=GraphicsConfig(detect_monitor=True))
+    w.init_window(
+        1280,
+        720,
+        "Monitor",
+        graphics=_graphics(detect_monitor=True),
+        target_fps=60,
+    )
 
     assert w.window_size == (1600, 900)
     assert w.get_monitor_count() == 2
@@ -301,12 +320,12 @@ def test_virtual_frame_scale_modes_expand_and_cleanup(
     fake_rl: dict[str, Any],
 ) -> None:
     w = Window()
-    cfg = GraphicsConfig(
+    cfg = _graphics(
         virtual_size=(640, 360),
         scale_mode=ScaleMode.INTEGER,
         letterbox_color=(10, 20, 30, 255),
     )
-    w.init_window(1600, 900, "Virtual", graphics=cfg)
+    w.init_window(1600, 900, "Virtual", graphics=cfg, target_fps=60)
     assert w.has_virtual_canvas is True
     assert w.virtual_size == (640, 360)
     # 1600x900 / 640x360 = 2.5 -> integer 2.0 (1280x720 at offset 160, 90)
@@ -368,7 +387,7 @@ def test_deferred_screenshot_runs_before_end_drawing(
     tmp_path: Path,
 ) -> None:
     w = Window()
-    w.init_window(1280, 720, "Shot")
+    w.init_window(1280, 720, "Shot", graphics=_graphics(), target_fps=60)
 
     shot_path = w.screenshot(tmp_path / "nested" / "frame.png")
     assert shot_path.parent.exists()
@@ -390,7 +409,7 @@ def test_screenshot_error_still_finishes_drawing(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     w = Window()
-    w.init_window(1280, 720, "Err")
+    w.init_window(1280, 720, "Err", graphics=_graphics(), target_fps=60)
 
     def boom(_path: bytes) -> None:
         raise RuntimeError("disk full")

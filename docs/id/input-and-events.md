@@ -20,7 +20,7 @@ import plyunit as pu
 class GameApp(pu.App):
     def on_load(self) -> None:
         self.input = pu.Input()  # keyboard polling; events are disabled by default
-        self.pad = pu.Gamepad(player=0)
+        self.pad = pu.Gamepad(player=0, deadzone=0.15)
         self.mouse = pu.Mouse()
         self.input.map("jump", rl.KEY_SPACE)
         self.input.map_axis(
@@ -66,15 +66,15 @@ or built-in `load` / `save` API. Binding persistence belongs to the application.
 
 ### Gamepad (device service)
 
-Poll-only, constructed separately: `pu.Gamepad(player=0)`. It does not emit
+Poll-only, constructed separately: `pu.Gamepad(player=0, deadzone=0.15)`. It does not emit
 keyboard action events or enter the `Input` action map.
 
 | Method | Arti |
 | --- | --- |
 | `is_available()` / `name_on_device` | Connection |
 | `is_pressed/down/released("a")` | Button aliases |
-| `get_axis` / `get_vector` | Deadzone default 0.15 |
-| `set_vibration` | Best-effort rumble |
+| `get_axis(axis)` / `get_vector(axis_x, axis_y)` | Menggunakan `deadzone=` eksplisit dari `Gamepad(...)` (bisa di-override per panggilan) |
+| `set_vibration(left, right, duration=...)` | Best-effort rumble |
 
 Aliases: `a/b/x/y`, `lb/rb/lt/rt`, `dpad_*`, `start/select/guide`.
 Axes: `left_x/y`, `right_x/y`, `left_trigger`, `right_trigger`.

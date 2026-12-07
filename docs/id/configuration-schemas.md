@@ -222,7 +222,7 @@ source = texture.source_rect
 parent_id = texture.parent_id  # hero_sheet before atlas packing
 asset_id = texture.texture_id  # logical string "hero_run_0", not a GPU integer
 
-self.renderer.render_sprite(texture=texture, pos=(100.0, 80.0))
+self.renderer.render_sprite(texture=texture, pass_name="world", pos=(100.0, 80.0))
 # source=None uses the handle's source_rect automatically.
 ```
 
@@ -333,7 +333,7 @@ templates:
 ```python
 text = pu.Text()  # create once in App.on_load, after bootstrap
 text.load("data/text.json")
-text["title"].push("My Game", pos=(20, 20), layer=pu.Layer.UI)
+text["title"].render("My Game", pos=(20, 20), color=(255, 255, 255, 255), pass_name="ui", layer=100)
 ```
 
 `Text.load` loads both fonts and templates. `Font` is a raylib resource handle

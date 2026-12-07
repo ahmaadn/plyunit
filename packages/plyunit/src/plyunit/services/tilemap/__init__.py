@@ -9,7 +9,7 @@ from plyunit._lazy import create_lazy_loader
 
 if TYPE_CHECKING:
     from ._autotile import AutotileProcessor
-    from ._constants import DEFAULT_RENDER_MODE, MAP_TYPE_ORTHOGONAL
+    from ._constants import MAP_TYPE_ORTHOGONAL
     from ._node import TileMapNode
     from ._physics_bridge import TileMapPhysicsBridge
     from ._types import (
@@ -50,7 +50,6 @@ if TYPE_CHECKING:
     )
 
 __all__ = (
-    "DEFAULT_RENDER_MODE",
     "GID",
     "MAP_TYPE_ORTHOGONAL",
     "AutotileProcessor",
@@ -92,7 +91,6 @@ __all__ = (
 __getattr__, __dir__ = create_lazy_loader(
     package_name=__name__,
     lazy_modules={
-        "DEFAULT_RENDER_MODE": "plyunit.services.tilemap._constants",
         "MAP_TYPE_ORTHOGONAL": "plyunit.services.tilemap._constants",
         "AutotileProcessor": "plyunit.services.tilemap._autotile",
         "TileMapPhysicsBridge": "plyunit.services.tilemap._physics_bridge",

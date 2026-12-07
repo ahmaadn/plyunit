@@ -13,11 +13,9 @@ from typing import TYPE_CHECKING, Any
 
 import raylib as rl
 
-from plyunit._constants import DEFAULT_IMAGE_EXTENSIONS
-from plyunit.core.types import ColorType, PosType, RectType, Vec2Type
+from plyunit.core.types import ColorType, RectType
 from plyunit.core.units import ServiceUnit
 from plyunit.handler import Image, Texture2D
-from plyunit.rendering.enum import Layer
 from plyunit.services.assets._atlas import pack_shelf
 from plyunit.services.assets.schemas import TextureProperty, _coerce_enum_int
 from plyunit.utils import (
@@ -609,7 +607,7 @@ class Assets(ServiceUnit):
         self,
         path: str,
         *,
-        allow_extensions: list[str] | None = None,
+        allow_extensions: Sequence[str],
     ) -> None:
         """Load all assets from a folder.
 
@@ -619,14 +617,7 @@ class Assets(ServiceUnit):
         Raises:
             FileNotFoundError: If the folder does not exist.
         """
-        extensions = {
-            ext.lower()
-            for ext in (
-                DEFAULT_IMAGE_EXTENSIONS
-                if allow_extensions is None
-                else allow_extensions
-            )
-        }
+        extensions = {ext.lower() for ext in allow_extensions}
         folder_path = resolve_inside(self._base, path)
 
         if not folder_path.is_dir():
@@ -841,9 +832,9 @@ class Assets(ServiceUnit):
         self,
         asset_ids: Sequence[str] | None = None,
         *,
-        atlas_id: str = "atlas",
-        max_size: int = 2048,
-        padding: int = 2,
+        atlas_id: str,
+        max_size: int,
+        padding: int,
     ) -> list[str]:
         """Merge already-loaded assets into an in-memory texture atlas.
 
@@ -1131,43 +1122,3 @@ class Assets(ServiceUnit):
             candidate = f"{base}{suffix}_{counter}"
             counter += 1
         return candidate
-
-    def render(
-        self,
-        asset_id: str,
-        *,
-        z: float = 0.0,
-        layer: int = Layer.WORLD,
-        pos: PosType = (0.0, 0.0),
-        tint: ColorType = (255, 255, 255, 255),
-        rotation: float = 0.0,
-        scale: float = 1.0,
-        source: RectType | None = None,
-        dest: RectType | None = None,
-        origin: Vec2Type = (0.0, 0.0),
-    ) -> None:
-        """Render the asset with the given ID through the Renderer.
-
-        The asset's own source rect (spritesheet or atlas region) is used
-        unless ``source`` is given, so output is identical with or without
-        :meth:`build_texture_atlas`.
-        """
-        handle = self.get_asset(asset_id)
-        logger.debug(
-            f"Rendering asset '{asset_id}' at z={z}, layer={layer} with "
-            f"params: pos = {pos} tint = {tint} rotation = {rotation} scale = {scale} "
-            f"source = {source} dest = {dest} origin = {origin}"
-        )
-
-        self.one("Renderer").render_sprite(
-            z=z,
-            layer=layer,
-            texture=handle,
-            source=handle.source_rect if source is None else source,
-            pos=pos,
-            tint=tint,
-            rotation=rotation,
-            scale=scale,
-            dest=dest,
-            origin=origin,
-        )

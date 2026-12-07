@@ -10,12 +10,19 @@ from __future__ import annotations
 import raylib as rl
 
 import plyunit as pu
+from examples._helpers import (
+    LAYER_UI,
+    LAYER_WORLD,
+    default_app_config,
+    setup_default_passes,
+)
 
 
 class GamepadApp(pu.App):
     def on_load(self) -> None:
+        setup_default_passes(self.renderer)
         self.input = pu.Input()
-        self.gamepad = pu.Gamepad()
+        self.gamepad = pu.Gamepad(deadzone=0.15)
         self.touch = pu.Touch()
 
         self.input.map("jump", rl.KEY_SPACE)
@@ -34,6 +41,8 @@ class GamepadApp(pu.App):
         self._flash = 0.0
         self._log: list[str] = []
         self.text = pu.Text()
+        self.text.set_template("ui", "default", size=16)
+        self.text["ui"]
         self.assets.store_texture(
             "gamepad_player",
             self.renderer.canvas.create_rect(
@@ -53,7 +62,7 @@ class GamepadApp(pu.App):
     def fixed_update(self, dt: float, step: int) -> None:
         _ = step
         # Combine separate keyboard and gamepad services in application code.
-        stick_x, stick_y = self.gamepad.get_vector()
+        stick_x, stick_y = self.gamepad.get_vector("left_x", "left_y")
         dpad_x = float(self.gamepad.is_down("dpad_right")) - float(
             self.gamepad.is_down("dpad_left")
         )
@@ -82,8 +91,9 @@ class GamepadApp(pu.App):
         x, y = self._pos
         color = (255, 220, 80, 255) if self._flash > 0 else (90, 180, 255, 255)
         self.renderer.render_sprite(
+            pass_name="world",
             z=0,
-            layer=pu.Layer.WORLD,
+            layer=LAYER_WORLD,
             texture=self._player_texture,
             pos=(x, y),
             tint=color,
@@ -98,12 +108,13 @@ class GamepadApp(pu.App):
         ]
         for i, line in enumerate(lines):
             self.text.render(
-                z=0,
-                layer=pu.Layer.UI,
-                text=line,
+                line,
                 pos=(12, 12 + i * 20),
-                font_size=16,
                 color=(230, 235, 255, 255),
+                pass_name="ui",
+                z=0,
+                layer=LAYER_UI,
+                screen_space=True,
             )
 
         self.renderer.flush_all()
@@ -113,7 +124,7 @@ class GamepadApp(pu.App):
 def main() -> None:
     app = pu.init(
         GamepadApp(),
-        pu.AppConfig(
+        default_app_config(
             title="plyunit Input + Gamepad",
             window_width=800,
             window_height=600,

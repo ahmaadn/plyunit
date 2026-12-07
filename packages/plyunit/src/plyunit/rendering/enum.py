@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from enum import Enum, IntEnum, auto
 
-__all__ = ("BlendMode", "Layer", "RenderKind")
+__all__ = ("BlendMode", "RenderKind")
 
 
 class RenderKind(Enum):
@@ -45,23 +45,3 @@ class BlendMode(IntEnum):
     ALPHA_PREMULTIPLY = 5
     CUSTOM = 6
     CUSTOM_SEPARATE = 7
-
-
-class Layer(IntEnum):
-    """Default render order. Lower values are drawn first.
-
-    Attributes:
-        BACKGROUND: World background.
-        WORLD: General world layer.
-        EFFECTS: Visual effects (depth-sorted by default).
-        UI: Screen-space UI elements.
-        OVERLAY: Full-screen overlay (black during transitions).
-        DEBUG: Debug visualizations (colliders, gizmos).
-    """
-
-    BACKGROUND = 0
-    WORLD = 100
-    EFFECTS = 500
-    UI = 800
-    OVERLAY = 900
-    DEBUG = 1000

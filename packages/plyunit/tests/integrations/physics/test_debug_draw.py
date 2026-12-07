@@ -75,12 +75,29 @@ def test_transform_point_rotates_local_points() -> None:
     assert math.isclose(y, 24.0, abs_tol=1e-6)
 
 
+def _make_physics(
+    gravity: tuple[float, float] = (0.0, 0.0),
+    enable_spatial_hash: bool = False,
+) -> pu.Physics:
+    return pu.Physics(
+        world_bounds=(-2000.0, -2000.0, 4000.0, 4000.0),
+        gravity=gravity,
+        spatial_hash_dim=100.0,
+        spatial_hash_count=1000,
+        sleep_time_threshold=0.5,
+        idle_speed_threshold=5.0,
+        iterations=10,
+        damping=1.0,
+        enable_spatial_hash=enable_spatial_hash,
+    )
+
+
 def test_render_submit_accepts_context_and_uses_typed_debug_state() -> None:
-    service = pu.Physics(gravity=(0.0, 0.0))
+    service = _make_physics(gravity=(0.0, 0.0))
     service.add_static(
         pu.StaticBody(
             position=(10.0, 20.0),
-            shapes=[pu.CircleShape(radius=5.0)],
+            shapes=[pu.CircleShape(radius=5.0, friction=0.5)],
         )
     )
     debug_draw = pu.PhysicsDebugDraw(draw_bodies=False, draw_areas=False)
@@ -88,30 +105,30 @@ def test_render_submit_accepts_context_and_uses_typed_debug_state() -> None:
     renderer = FakeRenderer()
 
     debug_draw.on_start()
-    debug_draw.render_submit(cast(pu.Renderer, renderer), pu.RenderContext())
+    debug_draw.render_submit(cast(pu.Renderer, renderer), pu.RenderContext(pass_name="physics_debug"))
     renderer.flush()
 
     assert renderer.passes
     pass_name, pass_kwargs = renderer.passes[0]
     assert pass_name == "physics_debug"
-    assert pass_kwargs["min_layer"] == pu.Layer.DEBUG
-    assert pass_kwargs["max_layer"] == pu.Layer.DEBUG
+    assert pass_kwargs["min_layer"] is None
+    assert pass_kwargs["max_layer"] is None
     assert pass_kwargs["screen_space"] is False
     assert renderer.primitives
 
     for _kind, payload in renderer.primitives:
         assert payload["pass_name"] == "physics_debug"
-        assert payload["layer"] == pu.Layer.DEBUG
+        assert payload["layer"] == 0
         assert payload["screen_space"] is False
         assert payload["blend_mode"] == pu.BlendMode.ALPHA
 
 
 def test_debug_draw_interpolates_body_records_with_render_alpha() -> None:
-    service = pu.Physics(gravity=(0.0, 0.0))
+    service = _make_physics(gravity=(0.0, 0.0))
     handle = service.create_body(
         position=(0.0, 0.0),
         rotation=0.0,
-        shapes=[pu.BoxShape(width=10.0, height=20.0)],
+        shapes=[pu.BoxShape(width=10.0, height=20.0, friction=0.5)],
     )
     record = next(service.iter_body_states())
     record.prev_x = 0.0
@@ -134,7 +151,7 @@ def test_debug_draw_interpolates_body_records_with_render_alpha() -> None:
     renderer = FakeRenderer()
 
     debug_draw.on_start()
-    debug_draw.render_submit(cast(pu.Renderer, renderer), pu.RenderContext())
+    debug_draw.render_submit(cast(pu.Renderer, renderer), pu.RenderContext(pass_name="physics_debug"))
     renderer.flush()
 
     rect = next(payload for kind, payload in renderer.primitives if kind == "rect")
@@ -147,9 +164,9 @@ def test_debug_draw_interpolates_body_records_with_render_alpha() -> None:
 
 def test_debug_callbacks_snapshot_each_shape_before_flush() -> None:
     shapes: list[pu.PhysicsShape] = [
-        pu.CircleShape(radius=3, offset=(1, 2)),
-        pu.CircleShape(radius=9, offset=(8, 7)),
-        pu.PolygonShape(vertices=[(0, 0), (10, 0), (0, 10)]),
+        pu.CircleShape(radius=3, offset=(1, 2), friction=0.5),
+        pu.CircleShape(radius=9, offset=(8, 7), friction=0.5),
+        pu.PolygonShape(vertices=[(0, 0), (10, 0), (0, 10)], friction=0.5),
     ]
     debug = pu.PhysicsDebugDraw()
     renderer = FakeRenderer()
@@ -196,11 +213,11 @@ def test_debug_bounds_are_lazy_and_reused(
 ):
     import pymunk
 
-    service = pu.Physics(enable_spatial_hash=False)
+    service = _make_physics(enable_spatial_hash=False)
     node = FakeUnit(service, view_rect)
     shapes: list[pu.PhysicsShape] = [
-        pu.CircleShape(radius=3),
-        pu.CircleShape(radius=9, offset=(30, 0)),
+        pu.CircleShape(radius=3, friction=0.5),
+        pu.CircleShape(radius=9, offset=(30, 0), friction=0.5),
     ]
     handle = None
     area = None
@@ -236,7 +253,7 @@ def test_debug_bounds_are_lazy_and_reused(
         "plyunit.backends.physics.pymunk.service.iter_shape_aabbs", counted_bounds
     )
     renderer = FakeRenderer()
-    debug.render_submit(cast(pu.Renderer, renderer), pu.RenderContext())
+    debug.render_submit(cast(pu.Renderer, renderer), pu.RenderContext(pass_name="physics_debug"))
     renderer.flush()
 
     assert len(requests) == int(view_rect is not None or draw_aabb)
@@ -261,10 +278,10 @@ def test_debug_bounds_are_lazy_and_reused(
 
 
 def test_debug_shape_cap_stops_remaining_static_bounds_requests(monkeypatch):
-    service = pu.Physics(enable_spatial_hash=False)
+    service = _make_physics(enable_spatial_hash=False)
     for x in (0, 20, 40):
         service.add_static(
-            pu.StaticBody(position=(x, 0), shapes=[pu.CircleShape(radius=3)])
+            pu.StaticBody(position=(x, 0), shapes=[pu.CircleShape(radius=3, friction=0.5)])
         )
     debug = pu.PhysicsDebugDraw(max_debug_shapes=1, draw_contacts=False)
     debug.unit = FakeUnit(service)
@@ -280,7 +297,7 @@ def test_debug_shape_cap_stops_remaining_static_bounds_requests(monkeypatch):
         "plyunit.backends.physics.pymunk.service.iter_shape_aabbs", counted_bounds
     )
     renderer = FakeRenderer()
-    debug.render_submit(cast(pu.Renderer, renderer), pu.RenderContext())
+    debug.render_submit(cast(pu.Renderer, renderer), pu.RenderContext(pass_name="physics_debug"))
     renderer.flush()
     assert len(requests) == 1
     assert sum(kind == "circle" for kind, _ in renderer.primitives) == 1

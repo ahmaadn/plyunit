@@ -9,6 +9,11 @@ import random
 from pathlib import Path
 
 import plyunit as pu
+from examples._helpers import (
+    LAYER_UI,
+    default_app_config,
+    setup_default_passes,
+)
 from examples.test_assets.load_assets import load_tiles
 
 SPRITE_COUNT = 100
@@ -69,6 +74,7 @@ class AtlasApp(pu.App):
     FIELD_SIZE = (640, 360)
 
     def on_load(self) -> None:
+        setup_default_passes(self.renderer)
         self.camera = pu.Camera2D(
             self.FIELD_SIZE, (self.FIELD_SIZE[0] / 2.0, self.FIELD_SIZE[1] / 2.0)
         )
@@ -79,12 +85,17 @@ class AtlasApp(pu.App):
         assets = self.one("@Assets")
         assets.set_assets_path(data_dir)
         load_tiles(assets)
-        assets.load_folder("player/run")
+        assets.load_folder(
+            "player/run",
+            allow_extensions=[".png", ".jpg", ".jpeg", ".bmp", ".tga"],
+        )
 
         # --- Opsional: gabungkan semua aset di atas menjadi satu atlas ---
         # Hapus/komentari baris ini untuk membandingkan jumlah draw call;
         # game tetap berjalan identik tanpa atlas.
-        page_ids = assets.build_texture_atlas()
+        page_ids = assets.build_texture_atlas(
+            atlas_id="atlas", max_size=2048, padding=2
+        )
         print(f"atlas pages: {page_ids}")
 
         self.animations.set_base_path(data_dir)
@@ -92,6 +103,8 @@ class AtlasApp(pu.App):
 
         self.one("@SceneManager").push(MainScene())
         self.text = pu.Text()
+        self.text.set_template("ui", "default", size=14)
+        self.text["ui"]
         self.renderer.profile_enabled = True
         self._hud_text = ""
         self._hud_frame = -1
@@ -124,10 +137,11 @@ class AtlasApp(pu.App):
         self.text.render(
             self._hud_text,
             pos=(8, 8),
-            font_size=14,
-            z=0,
-            layer=pu.Layer.UI,
             color=(20, 20, 20, 255),
+            pass_name="ui",
+            z=0,
+            layer=LAYER_UI,
+            screen_space=True,
         )
         self.renderer.flush_all(camera=self.camera)
         self.window.end_drawing()
@@ -136,7 +150,7 @@ class AtlasApp(pu.App):
 def main():
     app = pu.init(
         AtlasApp(),
-        pu.AppConfig(
+        default_app_config(
             title="Texture Atlas Example",
             window_width=1280,
             window_height=720,

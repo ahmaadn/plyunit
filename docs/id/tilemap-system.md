@@ -21,6 +21,9 @@ class Level(pu.SceneUnit):
             name="WorldMap",
             config_path="data/maps/level.json",
             on_objects=self._load_objects,
+            pass_name="world",
+            margin_chunks=1,
+            max_loaded_chunks=64,
         )
         self.root.attach(tilemap)
 
@@ -132,9 +135,9 @@ from the optional `SpatialIndex` service.
 ```python
 gid = tilemap.get_gid_at(world_x, world_y, layer_id="1")
 
-tilemap.set_tile(world_x, world_y, gid=12, layer_id="1")
-tilemap.remove_tile(world_x, world_y, layer_id="1")
-tilemap.fill((x, y, width, height), gid=4, layer_id="1")
+tilemap.set_tile(world_x, world_y, 12, "1")
+tilemap.set_tile(world_x, world_y, 0, "1")  # hapus tile (GID 0)
+tilemap.fill((x, y, width, height), 4, "1")
 
 bodies = tilemap.get_physics_bodies_in_chunk(chunk_key, layer_id="1")
 ```
@@ -161,7 +164,7 @@ Tile layers use `y_sort_enabled`. Other scene sprites can opt in through node
 y-sort state or:
 
 ```python
-pu.Renderer.enable_y_sort_layer(pu.Layer.WORLD, enabled=True)
+pu.Renderer.enable_y_sort_layer(0, enabled=True)
 ```
 
 This setting is process-global renderer state. Disable it explicitly when no

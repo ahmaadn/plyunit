@@ -7,11 +7,11 @@ def test_physics_area_shapes_and_overlap_api():
     pytest.importorskip("pymunk")
     from plyunit.backends.physics.pymunk.physics_area import PhysicsArea
     from plyunit.backends.physics.pymunk.physics_body import PhysicsBody
-    from plyunit.services.physics._types import BoxShape, CircleShape
+    from plyunit.services.physics._types import BodyType, BoxShape, CircleShape
 
     area = PhysicsArea(name="A")
-    s1 = BoxShape(width=10, height=10)
-    s2 = CircleShape(radius=5)
+    s1 = BoxShape(width=10, height=10, friction=0.5)
+    s2 = CircleShape(radius=5, friction=0.5)
     area.add_shape(s1)
     assert s1.is_sensor is True
     assert s1 in area.shapes
@@ -26,7 +26,7 @@ def test_physics_area_shapes_and_overlap_api():
     assert area.has_overlapping_bodies() is False
     assert area.has_overlapping_areas() is False
 
-    body = PhysicsBody.dynamic()
+    body = PhysicsBody(body_type=BodyType.DYNAMIC, mass=1.0)
     area2 = PhysicsArea(name="B")
     area._on_body_enter(body)
     assert area.has_overlapping_bodies()
