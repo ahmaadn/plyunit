@@ -27,7 +27,7 @@ uv run python examples/cli.py --shapes
 | `--input` | Keyboard poll + NodeUnit |
 | `--event-bus-input` | EventBus + key/mouse events |
 | `--imgui` | ImGui debug UI |
-| `--immediate-render` | DrawScope IMMEDIATE |
+| `--immediate-render` | Canvas2D immediate rendering |
 | `--shapes` | Primitive shapes |
 | `--ysort` | Y-sort |
 | `--blend-modes` | Blend modes |

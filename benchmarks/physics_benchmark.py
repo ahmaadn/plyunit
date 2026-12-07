@@ -351,11 +351,25 @@ class PhysicsBenchmarkScene(pu.SceneUnit):
             for shape, texture in (
                 (
                     "box",
-                    canvas.create_rect(rect=(0, 0, 1, 1), color=(255, 255, 255, 255)),
+                    canvas.create_texture(
+                        1,
+                        1,
+                        lambda c: c.draw_rectangle(
+                            rect=(0, 0, 1, 1), color=(255, 255, 255, 255)
+                        ),
+                    ),
                 ),
                 (
                     "circle",
-                    canvas.create_circle(radius=16.0, color=(255, 255, 255, 255)),
+                    canvas.create_texture(
+                        32,
+                        32,
+                        lambda c: c.draw_circle(
+                            center=(16.0, 16.0),
+                            radius=16.0,
+                            color=(255, 255, 255, 255),
+                        ),
+                    ),
                 ),
             ):
                 asset_id = f"physics_benchmark_{shape}"

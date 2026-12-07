@@ -91,7 +91,6 @@ class Renderer(ServiceUnit):
         particles: Particle sub-facade.
         debug: Debug draw sub-facade.
         ui: UI sub-facade.
-        draw: ``DrawScope`` canvas helper.
         profile_enabled: Per-frame profiling.
         frame_profile: Statistics for the frame in progress.
         last_frame_profile: Statistics of the finished frame.
@@ -526,7 +525,7 @@ class Renderer(ServiceUnit):
 
         The inverse of :meth:`render_batch` (one texture, many
         positions): ``render_sprites`` draws N distinct textures at N
-        positions — e.g. the output of ``canvas.create_rects`` — without
+        positions — e.g. textures baked via ``canvas.create_texture`` — without
         a per-sprite ``render_sprite`` loop. Render state (pass, layer,
         z, scissor, blend, shader) is interned once; only texture/UV/
         size/transform differ per sprite. ``None`` textures are ignored.

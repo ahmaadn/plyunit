@@ -19,6 +19,13 @@ from plyunit.core.types import ColorType, NPatchInfo, RectType, Vec2Type
 from plyunit.handler import Font, Image, RenderTexture, Shader, Texture2D
 from plyunit.utils import bstr, ffi
 
+from .scopes import (
+    blend_mode,
+    scissor_mode,
+    shader_mode,
+    stencil_mode,
+    texture_mode,
+)
 from .stencil import (
     begin_stencil_mask,
     end_stencil_mask,
@@ -39,18 +46,10 @@ __all__ = (
     "begin_shader_mode",
     "begin_stencil_mask",
     "begin_texture_mode",
+    "blend_mode",
     "clear_background",
-    "create_circle",
-    "create_circles",
-    "create_line",
-    "create_lines",
-    "create_poly",
-    "create_polys",
-    "create_rect",
-    "create_rects",
     "create_streaming_texture",
-    "create_triangle",
-    "create_triangles",
+    "create_texture",
     "destroy_streaming_texture",
     "draw_circle",
     "draw_circle_batch",
@@ -77,7 +76,11 @@ __all__ = (
     "init_stencil",
     "init_streaming",
     "load_render_texture",
+    "scissor_mode",
     "set_texture_filter",
+    "shader_mode",
+    "stencil_mode",
+    "texture_mode",
     "to_color",
     "to_rect",
     "to_vec2",
@@ -1112,401 +1115,57 @@ def draw_triangle_batch(
         draw_fn(v1s[i], v2s[i], v3s[i], colors[i])
 
 
-def _bake_to_texture(
-    width: float, height: float, draw: Callable[[], None]
+def create_texture(
+    width: float,
+    height: float,
+    draw: Callable[[Canvas2D], None],
+    *,
+    clear_color: ColorLike = (0, 0, 0, 0),
+    blend: blend_mode | None = None,
+    shader: shader_mode | Shader | None = None,
+    texture_filter: TextureFilter | int | None = None,
 ) -> Texture2D:
-    """Bake drawing commands into a standalone GPU ``Texture2D``.
+    """Bake Canvas2D drawing commands into a standalone GPU ``Texture2D``.
 
-    The primitive is drawn once into a transparent render texture sized
-    ``(width, height)``, read back to a CPU image, flipped vertically
-    (render texture pixel rows are stored upside down — the OpenGL FBO
-    convention), then re-uploaded as a standalone texture independent of
-    the render texture's lifetime. The result is compatible with
-    ``Assets.store_texture`` and ``build_texture_atlas``.
+    Draws once into a temporary render texture sized ``(width, height)`` using
+    ``texture_mode``, reads back and flips vertically (OpenGL FBO convention),
+    then uploads a standalone ``Texture2D`` independent of the render texture's
+    lifetime. Compatible with ``Assets.store_texture`` and ``build_texture_atlas``.
 
     Args:
         width: Texture width (rounded up, minimum 1).
         height: Texture height (rounded up, minimum 1).
-        draw: Callback that draws the content to the active render target.
+        draw: Callback receiving a ``Canvas2D`` surface to draw the texture content.
+        clear_color: Background clear color before ``draw`` runs.
+        blend: Optional ``blend_mode`` scope active while drawing.
+        shader: Optional ``shader_mode`` or ``Shader`` active while drawing.
+        texture_filter: Optional texture filter applied to the baked texture.
 
     Returns:
-        The baked GPU texture.
+        The baked standalone GPU texture.
     """
     w = max(1, math.ceil(float(width)))
     h = max(1, math.ceil(float(height)))
     target = load_render_texture(w, h)
     try:
-        begin_texture_mode(target)
-        try:
-            rl.ClearBackground(rl.BLANK)
-            draw()
-        finally:
-            end_texture_mode()
+        with texture_mode(
+            target,
+            clear_color=clear_color,
+            blend=blend,
+            shader=shader,
+        ):
+            draw(Canvas2D())
         image = Image(rl.LoadImageFromTexture(target.texture.raw_texture))
         try:
             rl.ImageFlipVertical(ffi.ptr(image.raw_image))
-            return Texture2D.from_raw(rl.LoadTextureFromImage(image.raw_image))
+            texture = Texture2D.from_raw(rl.LoadTextureFromImage(image.raw_image))
         finally:
             rl.UnloadImage(image.raw_image)
+        if texture_filter is not None:
+            set_texture_filter(texture, texture_filter)
+        return texture
     finally:
         unload_render_texture(target)
-
-
-def create_rect(
-    *,
-    rect: RectLike,
-    color: ColorLike | None = None,
-    border_color: ColorLike | None = None,
-    outline_only: bool = False,
-    thickness: float = 1.0,
-    roundness: float = 0.0,
-    segments: int = 10,
-    gradient_v: tuple[ColorLike, ColorLike] | None = None,
-    gradient_h: tuple[ColorLike, ColorLike] | None = None,
-    gradient_ex: tuple[ColorLike, ColorLike, ColorLike, ColorLike] | None = None,
-    round_tl: bool = True,
-    round_tr: bool = True,
-    round_bl: bool = True,
-    round_br: bool = True,
-) -> Texture2D:
-    """Create a ``Texture2D`` from a single rectangle (drawn from origin 0,0).
-
-    The ``(x, y)`` offset of ``rect`` is ignored — the texture is sized
-    exactly ``(width, height)`` and the primitive is normalized to the
-    top-left corner.
-    """
-    _, _, rw, rh = to_rect(rect)
-    w = abs(rw)
-    h = abs(rh)
-
-    def _draw() -> None:
-        draw_rectangle(
-            rect=(0.0, 0.0, w, h),
-            color=color,
-            border_color=border_color,
-            outline_only=outline_only,
-            thickness=thickness,
-            roundness=roundness,
-            segments=segments,
-            gradient_v=gradient_v,
-            gradient_h=gradient_h,
-            gradient_ex=gradient_ex,
-            round_tl=round_tl,
-            round_tr=round_tr,
-            round_bl=round_bl,
-            round_br=round_br,
-        )
-
-    return _bake_to_texture(w, h, _draw)
-
-
-def create_rects(
-    *,
-    rects: Sequence[RectLike] | None = None,
-    colors: Sequence[ColorLike] | None = None,
-    border_color: ColorLike | None = None,
-    outline_only: bool = False,
-    thickness: float = 1.0,
-    roundness: float = 0.0,
-    segments: int = 10,
-    gradient_v: tuple[ColorLike, ColorLike] | None = None,
-    gradient_h: tuple[ColorLike, ColorLike] | None = None,
-    gradient_ex: tuple[ColorLike, ColorLike, ColorLike, ColorLike] | None = None,
-    round_tl: bool = True,
-    round_tr: bool = True,
-    round_bl: bool = True,
-    round_br: bool = True,
-) -> list[Texture2D]:
-    """Create many rectangle ``Texture2D``s at once (one per rect).
-
-    Style (border, roundness, gradients, etc.) is shared across all rects;
-    only ``rects`` and ``colors`` are per-item.
-    """
-    if not rects:
-        return []
-    count = len(rects)
-    if colors is not None:
-        count = min(count, len(colors))
-    textures: list[Texture2D] = []
-    for i in range(count):
-        textures.append(
-            create_rect(
-                rect=rects[i],
-                color=colors[i] if colors is not None else None,
-                border_color=border_color,
-                outline_only=outline_only,
-                thickness=thickness,
-                roundness=roundness,
-                segments=segments,
-                gradient_v=gradient_v,
-                gradient_h=gradient_h,
-                gradient_ex=gradient_ex,
-                round_tl=round_tl,
-                round_tr=round_tr,
-                round_bl=round_bl,
-                round_br=round_br,
-            )
-        )
-    return textures
-
-
-def create_circle(
-    *,
-    radius: float,
-    color: ColorLike | None = None,
-    border_color: ColorLike | None = None,
-    outline_only: bool = False,
-    thickness: float = 1.0,
-    gradient_outer: ColorLike | None = None,
-    sector_angles: tuple[float, float] | None = None,
-    segments: int = 36,
-) -> Texture2D:
-    """Create a ``Texture2D`` from a single circle (bounding box ``2r x 2r``)."""
-    r = float(radius)
-
-    def _draw() -> None:
-        draw_circle(
-            center=(r, r),
-            radius=r,
-            color=color,
-            border_color=border_color,
-            outline_only=outline_only,
-            thickness=thickness,
-            gradient_outer=gradient_outer,
-            sector_angles=sector_angles,
-            segments=segments,
-        )
-
-    return _bake_to_texture(2.0 * r, 2.0 * r, _draw)
-
-
-def create_circles(
-    *,
-    radii: Sequence[float] | None = None,
-    colors: Sequence[ColorLike] | None = None,
-    border_color: ColorLike | None = None,
-    outline_only: bool = False,
-    thickness: float = 1.0,
-    gradient_outer: ColorLike | None = None,
-    sector_angles: tuple[float, float] | None = None,
-    segments: int = 36,
-) -> list[Texture2D]:
-    """Create many circle ``Texture2D``s at once (one per radius)."""
-    if not radii:
-        return []
-    count = len(radii)
-    if colors is not None:
-        count = min(count, len(colors))
-    textures: list[Texture2D] = []
-    for i in range(count):
-        textures.append(
-            create_circle(
-                radius=float(radii[i]),
-                color=colors[i] if colors is not None else None,
-                border_color=border_color,
-                outline_only=outline_only,
-                thickness=thickness,
-                gradient_outer=gradient_outer,
-                sector_angles=sector_angles,
-                segments=segments,
-            )
-        )
-    return textures
-
-
-def create_line(
-    *,
-    start: Vec2Type = (0, 0),
-    end: Vec2Type = (0, 0),
-    color: ColorLike,
-    thickness: float = 1.0,
-    bezier: bool = False,
-) -> Texture2D:
-    """Create a ``Texture2D`` from a single line (bounding box + thickness/2 margin)."""
-    sx, sy = _xy(start)
-    ex, ey = _xy(end)
-    pad = max(0.0, float(thickness)) / 2.0
-    x0 = min(sx, ex) - pad
-    y0 = min(sy, ey) - pad
-    x1 = max(sx, ex) + pad
-    y1 = max(sy, ey) + pad
-
-    def _draw() -> None:
-        draw_line(
-            start=(sx - x0, sy - y0),
-            end=(ex - x0, ey - y0),
-            color=color,
-            thickness=thickness,
-            bezier=bezier,
-        )
-
-    return _bake_to_texture(x1 - x0, y1 - y0, _draw)
-
-
-def create_lines(
-    *,
-    starts: Sequence[Vec2Type],
-    ends: Sequence[Vec2Type],
-    colors: Sequence[ColorLike],
-    thickness: float = 1.0,
-    bezier: bool = False,
-) -> list[Texture2D]:
-    """Create many line ``Texture2D``s at once (one per point pair)."""
-    count = min(len(starts), len(ends), len(colors))
-    if count <= 0:
-        return []
-    textures: list[Texture2D] = []
-    for i in range(count):
-        textures.append(
-            create_line(
-                start=starts[i],
-                end=ends[i],
-                color=colors[i],
-                thickness=thickness,
-                bezier=bezier,
-            )
-        )
-    return textures
-
-
-def create_poly(
-    *,
-    sides: int,
-    radius: float,
-    rotation: float = 0.0,
-    color: ColorLike | None = None,
-    border_color: ColorLike | None = None,
-    outline_only: bool = False,
-    thickness: float = 1.0,
-) -> Texture2D:
-    """Create a ``Texture2D`` from a single regular polygon with the given radius."""
-    radius_f = float(radius)
-    pad = thickness / 2.0 if (border_color is not None or outline_only) else 0.0
-    diameter = 2.0 * radius_f + 2.0 * pad
-
-    def _draw() -> None:
-        draw_poly(
-            center=(radius_f + pad, radius_f + pad),
-            sides=sides,
-            radius=radius_f,
-            rotation=rotation,
-            color=color,
-            border_color=border_color,
-            outline_only=outline_only,
-            thickness=thickness,
-        )
-
-    return _bake_to_texture(diameter, diameter, _draw)
-
-
-def create_polys(
-    *,
-    sides: Sequence[int] | None = None,
-    radii: Sequence[float] | None = None,
-    rotations: Sequence[float] | None = None,
-    colors: Sequence[ColorLike] | None = None,
-    border_color: ColorLike | None = None,
-    outline_only: bool = False,
-    thickness: float = 1.0,
-) -> list[Texture2D]:
-    """Create many polygon ``Texture2D``s at once."""
-    if sides is None or radii is None:
-        return []
-    count = min(len(sides), len(radii))
-    if rotations is not None:
-        count = min(count, len(rotations))
-    if colors is not None:
-        count = min(count, len(colors))
-    if count <= 0:
-        return []
-
-    textures: list[Texture2D] = []
-    for i in range(count):
-        textures.append(
-            create_poly(
-                sides=sides[i],
-                radius=radii[i],
-                rotation=rotations[i] if rotations is not None else 0.0,
-                color=colors[i] if colors is not None else None,
-                border_color=border_color,
-                outline_only=outline_only,
-                thickness=thickness,
-            )
-        )
-    return textures
-
-
-def create_triangle(
-    *,
-    v1: Vec2Type = (0, 0),
-    v2: Vec2Type = (0, 0),
-    v3: Vec2Type = (0, 0),
-    color: ColorLike | None = None,
-    border_color: ColorLike | None = None,
-    outline_only: bool = False,
-    thickness: float = 1.0,
-    gradient: tuple[ColorLike, ColorLike, ColorLike] | None = None,
-) -> Texture2D:
-    """Create a ``Texture2D`` from a single triangle
-    (bounding box of its three vertices)."""
-    ax, ay = _xy(v1)
-    bx, by = _xy(v2)
-    cx, cy = _xy(v3)
-    pad = thickness / 2.0 if (border_color is not None or outline_only) else 0.0
-    x0 = min(ax, bx, cx) - pad
-    y0 = min(ay, by, cy) - pad
-    x1 = max(ax, bx, cx) + pad
-    y1 = max(ay, by, cy) + pad
-
-    def _draw() -> None:
-        draw_triangle(
-            v1=(ax - x0, ay - y0),
-            v2=(bx - x0, by - y0),
-            v3=(cx - x0, cy - y0),
-            color=color,
-            border_color=border_color,
-            outline_only=outline_only,
-            thickness=thickness,
-            gradient=gradient,
-        )
-
-    return _bake_to_texture(x1 - x0, y1 - y0, _draw)
-
-
-def create_triangles(
-    *,
-    v1s: Sequence[Vec2Type] | None = None,
-    v2s: Sequence[Vec2Type] | None = None,
-    v3s: Sequence[Vec2Type] | None = None,
-    colors: Sequence[ColorLike] | None = None,
-    border_color: ColorLike | None = None,
-    outline_only: bool = False,
-    thickness: float = 1.0,
-    gradient: tuple[ColorLike, ColorLike, ColorLike] | None = None,
-) -> list[Texture2D]:
-    """Create many triangle ``Texture2D``s at once (one per vertex triple)."""
-    if v1s is None or v2s is None or v3s is None:
-        return []
-    count = min(len(v1s), len(v2s), len(v3s))
-    if count <= 0:
-        return []
-    if colors is not None:
-        count = min(count, len(colors))
-    textures: list[Texture2D] = []
-    for i in range(count):
-        textures.append(
-            create_triangle(
-                v1=v1s[i],
-                v2=v2s[i],
-                v3=v3s[i],
-                color=colors[i] if colors is not None else None,
-                border_color=border_color,
-                outline_only=outline_only,
-                thickness=thickness,
-                gradient=gradient,
-            )
-        )
-    return textures
 
 
 def clear_background(color: ColorType) -> None:
@@ -1529,18 +1188,10 @@ class Canvas2D:
     begin_shader_mode = staticmethod(begin_shader_mode)
     begin_stencil_mask = staticmethod(begin_stencil_mask)
     begin_texture_mode = staticmethod(begin_texture_mode)
+    blend_mode = blend_mode
     clear_background = staticmethod(clear_background)
-    create_circle = staticmethod(create_circle)
-    create_circles = staticmethod(create_circles)
-    create_line = staticmethod(create_line)
-    create_lines = staticmethod(create_lines)
-    create_poly = staticmethod(create_poly)
-    create_polys = staticmethod(create_polys)
-    create_rect = staticmethod(create_rect)
-    create_rects = staticmethod(create_rects)
     create_streaming_texture = staticmethod(create_streaming_texture)
-    create_triangle = staticmethod(create_triangle)
-    create_triangles = staticmethod(create_triangles)
+    create_texture = staticmethod(create_texture)
     destroy_streaming_texture = staticmethod(destroy_streaming_texture)
     draw_circle = staticmethod(draw_circle)
     draw_circle_batch = staticmethod(draw_circle_batch)
@@ -1567,7 +1218,11 @@ class Canvas2D:
     init_stencil = staticmethod(init_stencil)
     init_streaming = staticmethod(init_streaming)
     load_render_texture = staticmethod(load_render_texture)
+    scissor_mode = scissor_mode
     set_texture_filter = staticmethod(set_texture_filter)
+    shader_mode = shader_mode
+    stencil_mode = stencil_mode
+    texture_mode = texture_mode
     to_color = staticmethod(to_color)
     to_rect = staticmethod(to_rect)
     to_vec2 = staticmethod(to_vec2)

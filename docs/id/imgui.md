@@ -159,6 +159,6 @@ Tanpa gate, klik UI juga memicu game actions.
 
 ## 8. Lihat juga
 
-- [immediate-rendering.md](immediate-rendering.md) (DrawScope ≠ ImGui)
+- [immediate-rendering.md](immediate-rendering.md) (Canvas2D ≠ ImGui)
 - [input-and-events.md](input-and-events.md)
 - [rendering/queued-submit.md](rendering/queued-submit.md)

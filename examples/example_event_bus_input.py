@@ -53,8 +53,12 @@ class EventBusInputApp(pu.App):
         self.text.set_template("log", "default", size=14)
         self.assets.store_texture(
             "event_bus_player",
-            self.renderer.canvas.create_rect(
-                rect=(0, 0, 28, 28), color=(80, 200, 120, 255)
+            self.canvas.create_texture(
+                28,
+                28,
+                lambda c: c.draw_rectangle(
+                    rect=(0, 0, 28, 28), color=(80, 200, 120, 255)
+                ),
             ),
         )
         self._player_texture = self.assets.get_asset("event_bus_player")

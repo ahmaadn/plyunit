@@ -276,7 +276,11 @@ class HealthBarFast(pu.NodeUnit):
         if not self.assets.is_valid("health_bar_unit"):
             self.assets.store_texture(
                 "health_bar_unit",
-                renderer.canvas.create_rect(rect=(0, 0, 1, 1), color=(255, 255, 255, 255)),
+                renderer.canvas.create_texture(
+                    1,
+                    1,
+                    lambda c: c.draw_rectangle(rect=(0, 0, 1, 1), color=(255, 255, 255, 255)),
+                ),
             )
 
     def render_submit(self, renderer: pu.Renderer, context: pu.RenderContext | None = None) -> None:

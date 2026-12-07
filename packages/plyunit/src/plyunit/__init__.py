@@ -59,6 +59,11 @@ if TYPE_CHECKING:
         RenderPass as RenderPass,
         RenderState as RenderState,
         UnifiedBufferBatch as UnifiedBufferBatch,
+        blend_mode as blend_mode,
+        scissor_mode as scissor_mode,
+        shader_mode as shader_mode,
+        stencil_mode as stencil_mode,
+        texture_mode as texture_mode,
     )
     from plyunit.services.animations import (
         AnimationClip as AnimationClip,
@@ -214,6 +219,7 @@ __all__ = (
     "WaitToken",
     "Window",
     "__version__",
+    "blend_mode",
     "builtin",
     "components",
     "configure_logging",
@@ -222,7 +228,11 @@ __all__ = (
     "particle_effect",
     "ports",
     "register_particle",
+    "scissor_mode",
     "services",
+    "shader_mode",
+    "stencil_mode",
+    "texture_mode",
     "units",
 )
 
@@ -281,6 +291,11 @@ __getattr__, __dir__ = create_lazy_loader(
         "RenderState": "plyunit.rendering",
         "Renderer": "plyunit.rendering",
         "UnifiedBufferBatch": "plyunit.rendering.ubr",
+        "blend_mode": "plyunit.rendering.scopes",
+        "scissor_mode": "plyunit.rendering.scopes",
+        "shader_mode": "plyunit.rendering.scopes",
+        "stencil_mode": "plyunit.rendering.scopes",
+        "texture_mode": "plyunit.rendering.scopes",
         # Audio Service
         "Audio": "plyunit.services.audio",
         "VoiceId": "plyunit.services.audio",

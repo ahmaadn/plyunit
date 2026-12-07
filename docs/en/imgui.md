@@ -160,6 +160,6 @@ Without the gate, UI clicks also trigger game actions.
 
 ## 8. See also
 
-- [immediate-rendering.md](immediate-rendering.md) (DrawScope ≠ ImGui)
+- [immediate-rendering.md](immediate-rendering.md) (Canvas2D ≠ ImGui)
 - [input-and-events.md](input-and-events.md)
 - [rendering/queued-submit.md](rendering/queued-submit.md)

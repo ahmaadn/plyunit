@@ -23,7 +23,6 @@ class StreamingApp(pu.App):
 
     def on_load(self) -> None:
         self._t0 = time.perf_counter()
-        self.draw = self.renderer.draw
 
         if not self.canvas.init_streaming():
             raise RuntimeError("PBO streaming init failed")
@@ -63,7 +62,7 @@ class StreamingApp(pu.App):
         self.window.begin_drawing()
         self.window.clear_background((12, 14, 24, 255))
 
-        # Immediate DrawScope drawing — valid inside the drawing block.
+        # Immediate Canvas2D drawing — valid inside the drawing block.
         t = time.perf_counter() - self._t0
         self._push_frame(t)
         self._frame += 1
@@ -71,15 +70,15 @@ class StreamingApp(pu.App):
         stream = self._stream
         if stream is None:
             raise RuntimeError("The streaming texture is not available")
-        draw = self.draw
-        draw.rect((0, 0, 800, 480), (16, 18, 28, 255))
+        canvas = self.canvas
+        canvas.draw_rectangle(rect=(0, 0, 800, 480), color=(16, 18, 28, 255))
         # Scale streaming texture to window.
-        draw.texture(
+        canvas.draw_texture(
             texture=stream.texture,
             dest=(40, 60, 720, 360),
             tint=(255, 255, 255, 255),
         )
-        draw.canvas.draw_text(
+        canvas.draw_text(
             text=f"StreamingTexture PBO  frame={self._frame}  {self._w}x{self._h}",
             pos=(12, 12),
             font_size=18,

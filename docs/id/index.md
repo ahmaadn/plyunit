@@ -31,7 +31,7 @@ Index panduan engine `plyunit` — mulai dari sini.
 | Dokumen | Isi |
 | --- | --- |
 | [rendering/index.md](rendering/index.md) | **Index rendering** (batch, native, cull) |
-| [immediate-rendering.md](immediate-rendering.md) | DrawScope and direct Canvas drawing |
+| [immediate-rendering.md](immediate-rendering.md) | Scope Canvas2D, baking texture, dan gambar langsung |
 | [node-rendering-guide.md](node-rendering-guide.md) | NodeUnit + SpriteRenderer patterns |
 | [batch-render.md](batch-render.md) | Batch sprite, native C, target FPS bunny |
 
@@ -64,7 +64,7 @@ app.run()
     App.update(dt) (user hook — the render pipeline)
       camera.update → renderer.reset_frame → begin_drawing
       SceneManager.render → flush_all(camera)
-      optional render_custom / controlled DrawScope calls
+      optional render_custom / controlled Canvas2D calls
       ImGui.frame(dt) → end_drawing
 ```
 

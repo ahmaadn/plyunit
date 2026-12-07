@@ -16,7 +16,7 @@ What do you need to draw?
 │     → Hot path: store positions as float32 (n,2), pass pos_xy=
 │
 ├─ Shapes / lines / circles
-│     → canvas.create_rect / create_circle / ... (bake once)
+│     → canvas.create_texture(...) (bake once and cache)
 │     → store via Assets.store_texture, render via render_sprite / render_sprites
 │     → Dynamic/debug outlines: render_custom + canvas.draw_*
 │

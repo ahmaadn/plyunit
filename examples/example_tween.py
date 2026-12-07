@@ -44,8 +44,12 @@ class TweenApp(pu.App):
         self.text.set_template("subtitle", "default", size=14)
         self.assets.store_texture(
             "tween_box",
-            self.renderer.canvas.create_rect(
-                rect=(0, 0, 56, 56), color=(255, 255, 255, 255)
+            self.canvas.create_texture(
+                56,
+                56,
+                lambda c: c.draw_rectangle(
+                    rect=(0, 0, 56, 56), color=(255, 255, 255, 255)
+                ),
             ),
         )
         self._box_texture = self.assets.get_asset("tween_box")

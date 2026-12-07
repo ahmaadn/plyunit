@@ -35,7 +35,7 @@ perantara, sementara backend physics opsional mengisolasi vendornya di balik
 | --- | --- | --- | --- |
 | Window | Export root `App`, `Window` | Service raylib langsung | `services/window.py` (`Window`) |
 | Camera | Export root `Camera2D` | Service raylib langsung | `services/camera2d.py` (`Camera2D`) |
-| Canvas/rendering | `Renderer`, `DrawScope`, `RenderPass`, `Canvas2D`, `UnifiedBufferBatch` | Raylib langsung + UBR C native | `rendering/canvas.py`, `rendering/ubr.py` |
+| Canvas/rendering | `Renderer`, `RenderPass`, `Canvas2D`, `UnifiedBufferBatch` | Raylib langsung + UBR C native | `rendering/canvas.py`, `rendering/scopes.py`, `rendering/ubr.py` |
 | Resource handles & gambar CPU | `Image`, `Texture2D`, `RenderTexture`, `Shader`, `Font`, `StreamingTexture` | Dataclass/class raylib langsung (`Image` memuat operasi piksel CPU) | `handler.py` |
 | Assets | `Assets` | Service raylib langsung + skema aset | `services/assets/` |
 | Text/fonts | `Text`, `ShapedText`, `TemplateText` | Service raylib langsung + data shape | `services/text/` |
@@ -111,8 +111,9 @@ SceneManager.render(renderer)
 `render_custom(draw_func=lambda canvas: canvas.draw_*())`. Method primitive
 submit yang lama sudah dihapus.
 
-Tidak ada enum `RenderPipeline` maupun penjadwal callback immediate. `DrawScope`
-adalah helper milik renderer; kendali siklus hidup Canvas langsung tetap di
+Tidak ada enum `RenderPipeline` maupun penjadwal callback immediate. Mode scope GPU
+(`blend_mode`, `texture_mode`, `scissor_mode`, `shader_mode`, `stencil_mode`)
+berada langsung di `Canvas2D`; kendali siklus hidup Canvas tetap di
 tangan pemanggil.
 
 ## Resource handle dan kepemilikan

@@ -238,13 +238,31 @@ class ShapesBenchmarkScene(pu.SceneUnit):
         assets = self.one("@Assets")
         white = (255, 255, 255, 255)
         textures = {
-            "benchmark_circle": canvas.create_circle(radius=16.0, color=white),
-            "benchmark_rect": canvas.create_rect(rect=(0, 0, 32, 32), color=white),
-            "benchmark_line": canvas.create_line(
-                start=(0, 0), end=(32, 32), color=white, thickness=2.0
+            "benchmark_circle": canvas.create_texture(
+                32,
+                32,
+                lambda c: c.draw_circle(
+                    center=(16.0, 16.0), radius=16.0, color=white
+                ),
             ),
-            "benchmark_triangle": canvas.create_triangle(
-                v1=(16, 0), v2=(0, 32), v3=(32, 32), color=white
+            "benchmark_rect": canvas.create_texture(
+                32,
+                32,
+                lambda c: c.draw_rectangle(rect=(0, 0, 32, 32), color=white),
+            ),
+            "benchmark_line": canvas.create_texture(
+                32,
+                32,
+                lambda c: c.draw_line(
+                    start=(0, 0), end=(32, 32), color=white, thickness=2.0
+                ),
+            ),
+            "benchmark_triangle": canvas.create_texture(
+                32,
+                32,
+                lambda c: c.draw_triangle(
+                    v1=(16, 0), v2=(0, 32), v3=(32, 32), color=white
+                ),
             ),
         }
         assets.store_textures(textures)

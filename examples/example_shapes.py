@@ -36,61 +36,96 @@ class ShapeShowcase(pu.NodeUnit):
         assets = self.one("@Assets")
         white = (255, 255, 255, 255)
         textures = {
-            "rect": canvas.create_rect(
-                rect=(0, 0, 120, 80),
-                color=(50, 100, 200, 255),
-                border_color=(255, 200, 50, 255),
-                thickness=4.0,
-                roundness=0.4,
-                round_tl=True,
-                round_br=True,
-                round_tr=False,
-                round_bl=False,
+            "rect": canvas.create_texture(
+                120,
+                80,
+                lambda c: c.draw_rectangle(
+                    rect=(0, 0, 120, 80),
+                    color=(50, 100, 200, 255),
+                    border_color=(255, 200, 50, 255),
+                    thickness=4.0,
+                    roundness=0.4,
+                    round_tl=True,
+                    round_br=True,
+                    round_tr=False,
+                    round_bl=False,
+                ),
             ),
-            "gradient_rect": canvas.create_rect(
-                rect=(0, 0, 120, 80),
-                gradient_v=((255, 0, 0, 255), (0, 0, 255, 255)),
-                border_color=white,
-                thickness=2.0,
+            "gradient_rect": canvas.create_texture(
+                120,
+                80,
+                lambda c: c.draw_rectangle(
+                    rect=(0, 0, 120, 80),
+                    gradient_v=((255, 0, 0, 255), (0, 0, 255, 255)),
+                    border_color=white,
+                    thickness=2.0,
+                ),
             ),
-            "pacman": canvas.create_circle(
-                radius=50.0,
-                color=(255, 255, 0, 255),
-                border_color=(255, 100, 0, 255),
-                sector_angles=(45.0, 315.0),
+            "pacman": canvas.create_texture(
+                100,
+                100,
+                lambda c: c.draw_circle(
+                    center=(50.0, 50.0),
+                    radius=50.0,
+                    color=(255, 255, 0, 255),
+                    border_color=(255, 100, 0, 255),
+                    sector_angles=(45.0, 315.0),
+                ),
             ),
-            "gradient_circle": canvas.create_circle(
-                radius=50.0,
-                color=(0, 255, 0, 255),
-                gradient_outer=(0, 50, 0, 0),
+            "gradient_circle": canvas.create_texture(
+                100,
+                100,
+                lambda c: c.draw_circle(
+                    center=(50.0, 50.0),
+                    radius=50.0,
+                    color=(0, 255, 0, 255),
+                    gradient_outer=(0, 50, 0, 0),
+                ),
             ),
-            "triangle": canvas.create_triangle(
-                v1=(50, 0),
-                v2=(0, 80),
-                v3=(100, 80),
-                gradient=((255, 0, 0, 255), (0, 255, 0, 255), (0, 0, 255, 255)),
-                border_color=white,
-                thickness=3.0,
+            "triangle": canvas.create_texture(
+                100,
+                80,
+                lambda c: c.draw_triangle(
+                    v1=(50, 0),
+                    v2=(0, 80),
+                    v3=(100, 80),
+                    gradient=((255, 0, 0, 255), (0, 255, 0, 255), (0, 0, 255, 255)),
+                    border_color=white,
+                    thickness=3.0,
+                ),
             ),
-            "polygon": canvas.create_poly(
-                sides=6,
-                radius=50.0,
-                border_color=(255, 50, 200, 255),
-                thickness=3.0,
-                outline_only=True,
+            "polygon": canvas.create_texture(
+                100,
+                100,
+                lambda c: c.draw_poly(
+                    center=(50.0, 50.0),
+                    sides=6,
+                    radius=50.0,
+                    border_color=(255, 50, 200, 255),
+                    thickness=3.0,
+                    outline_only=True,
+                ),
             ),
-            "line": canvas.create_line(
-                start=(0, 0),
-                end=(150, 0),
-                color=(0, 255, 255, 255),
-                thickness=8.0,
+            "line": canvas.create_texture(
+                150,
+                16,
+                lambda c: c.draw_line(
+                    start=(0, 8),
+                    end=(150, 8),
+                    color=(0, 255, 255, 255),
+                    thickness=8.0,
+                ),
             ),
-            "bezier": canvas.create_line(
-                start=(0, 0),
-                end=(150, 40),
-                color=(255, 100, 100, 255),
-                thickness=4.0,
-                bezier=True,
+            "bezier": canvas.create_texture(
+                150,
+                48,
+                lambda c: c.draw_line(
+                    start=(0, 4),
+                    end=(150, 44),
+                    color=(255, 100, 100, 255),
+                    thickness=4.0,
+                    bezier=True,
+                ),
             ),
         }
         assets.store_textures({

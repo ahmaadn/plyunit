@@ -44,7 +44,7 @@ uv run --group docs mkdocs serve
 | Input / EventBus | [docs/id/input-and-events.md](../../docs/id/input-and-events.md) |
 | ImGui | [docs/id/imgui.md](../../docs/id/imgui.md) |
 | Audio | [docs/id/audio.md](../../docs/id/audio.md) |
-| DrawScope / custom render | [docs/id/immediate-rendering.md](../../docs/id/immediate-rendering.md) |
+| Canvas2D scopes / custom render | [docs/id/immediate-rendering.md](../../docs/id/immediate-rendering.md) |
 | Rendering best practices | [docs/id/rendering/index.md](../../docs/id/rendering/index.md) |
 | Assets / tilemap / particles | [docs/id/assets-tilemap-particles.md](../../docs/id/assets-tilemap-particles.md) |
 | Configuration schemas | [docs/id/configuration-schemas.md](../../docs/id/configuration-schemas.md) |

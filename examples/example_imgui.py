@@ -22,8 +22,12 @@ class ImGuiApp(pu.App):
         self._counter = 0
         self.assets.store_texture(
             "imgui_world_rect",
-            self.renderer.canvas.create_rect(
-                rect=(0, 0, 160, 100), color=(70, 110, 180, 255)
+            self.canvas.create_texture(
+                160,
+                100,
+                lambda c: c.draw_rectangle(
+                    rect=(0, 0, 160, 100), color=(70, 110, 180, 255)
+                ),
             ),
         )
         self._world_texture = self.assets.get_asset("imgui_world_rect")

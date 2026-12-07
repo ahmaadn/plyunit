@@ -35,7 +35,7 @@ while optional physics backends isolate their vendor library behind
 | --- | --- | --- | --- |
 | Window | `App`, `Window` root export | Direct raylib service | `services/window.py` (`Window`) |
 | Camera | `Camera2D` root export | Direct raylib service | `services/camera2d.py` (`Camera2D`) |
-| Canvas/rendering | `Renderer`, `DrawScope`, `RenderPass`, `Canvas2D`, `UnifiedBufferBatch` | Direct raylib + native C UBR | `rendering/canvas.py`, `rendering/ubr.py` |
+| Canvas/rendering | `Renderer`, `RenderPass`, `Canvas2D`, `UnifiedBufferBatch` | Direct raylib + native C UBR | `rendering/canvas.py`, `rendering/scopes.py`, `rendering/ubr.py` |
 | Resource handles & CPU images | `Image`, `Texture2D`, `RenderTexture`, `Shader`, `Font`, `StreamingTexture` | Direct raylib dataclasses/classes (`Image` owns CPU pixel operations) | `handler.py` |
 | Assets | `Assets` | Direct raylib service + asset schemas | `services/assets/` |
 | Text/fonts | `Text`, `ShapedText`, `TemplateText` | Direct raylib service + shape data | `services/text/` |
@@ -110,9 +110,10 @@ Reusable shapes use cached `canvas.create_*` textures and the sprite path;
 dynamic/debug geometry uses `render_custom(draw_func=lambda canvas:
 canvas.draw_*())`. The former primitive submit methods are removed.
 
-There is no `RenderPipeline` enum or immediate callback scheduler. `DrawScope`
-is a helper owned by a renderer; direct Canvas lifecycle control remains with
-the caller.
+There is no `RenderPipeline` enum or immediate callback scheduler. Scoped GPU
+state modes (`blend_mode`, `texture_mode`, `scissor_mode`, `shader_mode`,
+`stencil_mode`) live directly on `Canvas2D`; direct Canvas lifecycle control
+remains with the caller.
 
 ## Resource handles and ownership
 

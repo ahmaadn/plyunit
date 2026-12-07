@@ -15,7 +15,7 @@ Perlu gambar apa?
 │     → Hot path: simpan pos sebagai float32 (n,2), pass pos_xy=
 │
 ├─ Shape / line / circle
-│     → canvas.create_rect / create_circle / ... (bake sekali)
+│     → canvas.create_texture(...) (bake sekali lalu cache)
 │     → simpan via Assets.store_texture, render via render_sprite / render_sprites
 │     → Dynamic/debug outlines: render_custom + canvas.draw_*
 │

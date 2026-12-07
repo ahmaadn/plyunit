@@ -102,15 +102,21 @@ this is a vectorized bulk append, not zero-copy simulation-to-GPU storage.
 positions in one submit. Render state (pass, layer, z, scissor, blend, shader)
 is interned once; only texture, UV, size, and transform vary per sprite. It
 replaces a loop of `render_sprite` calls when the batch comes from
-`canvas.create_rects`/`create_circles`/... :
+`canvas.create_texture` :
 
 ```python
-# Create once in on_load/on_ready, after the graphics context exists.
-rects = canvas.create_rects(
-    rects=[(0, 0, 32, 32), (0, 0, 16, 48)],
-    colors=[(255, 0, 0, 255), (0, 255, 0, 255)],
+# Buat sekali di on_load/on_ready, setelah konteks grafis tersedia, lalu cache.
+red_rect = canvas.create_texture(
+    32,
+    32,
+    lambda c: c.draw_rectangle(rect=(0, 0, 32, 32), color=(255, 0, 0, 255)),
 )
-assets.store_textures({"red_rect": rects[0], "green_rect": rects[1]})
+green_rect = canvas.create_texture(
+    16,
+    48,
+    lambda c: c.draw_rectangle(rect=(0, 0, 16, 48), color=(0, 255, 0, 255)),
+)
+assets.store_textures({"red_rect": red_rect, "green_rect": green_rect})
 
 # Submit each render frame; resolve handles again if assets are repacked.
 renderer.render_sprites(
@@ -128,40 +134,36 @@ are optional; a `pos_xy` contiguous `float32` array is accepted instead of
 
 ## Primitives as textures
 
-The former `Renderer` primitive submit methods are removed, including their
-plural variants. For reusable geometry, bake a shape once with the Canvas
-creation API, transfer its standalone texture to `Assets`, and draw it through
-the sprite path. Do not bake shapes per frame.
+Method submit primitif `Renderer` yang lama sudah dihapus, termasuk
+varian jamaknya. Untuk geometri yang dipakai ulang, bake texture sekali dengan
+`canvas.create_texture`, simpan ke cache `Assets`, dan gambar lewat
+jalur sprite. Jangan membuat ulang texture yang sama setiap frame.
 
 ```python
-# App.on_load, after bootstrap.
+# App.on_load, setelah bootstrap.
 self.assets.store_texture(
     "paddle",
-    self.canvas.create_rect(rect=(0, 0, 32, 8), color=(255, 255, 255, 255)),
+    self.canvas.create_texture(
+        32,
+        8,
+        lambda c: c.draw_rectangle(rect=(0, 0, 32, 8), color=(255, 255, 255, 255)),
+    ),
 )
 
-# App.update, after reset_frame and before flush_all.
+# App.update, setelah reset_frame dan sebelum flush_all.
 self.renderer.render_sprite(texture=self.assets["paddle"], pos=(80.0, 120.0), pass_name="world")
 ```
 
-Each shape is baked into a transparent offscreen target sized to its bounds,
-then copied into a standalone `Texture2D`. `Assets.store_texture`
-adopts this standalone resource and assigns its logical asset ID. Resolve
-that ID again after storage or atlas packing; do not keep stale pre-pack handles.
-Baked shape textures can be packed by `Assets.build_texture_atlas`.
+Setiap texture dibake ke target offscreen transparan sesuai ukurannya,
+lalu disalin menjadi `Texture2D` mandiri. `Assets.store_texture`
+mengadopsi resource mandiri ini dan memberinya asset ID logis. Resolve
+kembali ID tersebut setelah penyimpanan atau atlas packing; jangan simpan handle lama sebelum packing.
+Texture hasil bake dapat dikemas dengan `Assets.build_texture_atlas`.
 
-A render target's `texture`, a font's atlas, and a streaming texture's
-attachment are **borrowed**, unlike these standalone baked textures. `Assets`
-cannot adopt or free them. Keep their owner alive until queued draws finish,
-and release only the owner before the graphics context closes.
-
-| Primitive | Single | Batch |
-| --- | --- | --- |
-| Rectangle | `canvas.create_rect(...)` | `canvas.create_rects(...)` |
-| Circle | `canvas.create_circle(...)` | `canvas.create_circles(...)` |
-| Line | `canvas.create_line(...)` | `canvas.create_lines(...)` |
-| Triangle | `canvas.create_triangle(...)` | `canvas.create_triangles(...)` |
-| Polygon | `canvas.create_poly(...)` | `canvas.create_polys(...)` |
+`texture` milik render target, atlas font, dan attachment streaming texture
+bersifat **pinjaman** (borrowed), berbeda dari texture hasil bake mandiri ini. `Assets`
+tidak dapat mengadopsi atau membebaskannya. Pertahankan pemiliknya tetap hidup sampai draw selesai,
+dan bebaskan hanya pemiliknya sebelum konteks grafis ditutup.
 
 ## Dynamic and debug geometry
 

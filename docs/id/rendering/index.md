@@ -49,12 +49,12 @@ Install: `./init.sh` atau `uv sync --package plyunit` — lihat [ubr.md](ubr.md)
 | --- | --- |
 | 1 sprite / actor | `SpriteRenderer` on `NodeUnit` |
 | Ratusan–ribuan sprite, texture sama | `renderer.render_batch(..., pass_name=...)` |
-| N sprite, N texture (mis. `canvas.create_rects`) | `renderer.render_sprites(textures=..., positions=..., pass_name=...)` |
+| N sprite, N texture (mis. `canvas.create_texture`) | `renderer.render_sprites(textures=..., positions=..., pass_name=...)` |
 | Hot path (particle / bunny-class) | `render_batch(..., pos_xy=float32_array, pass_name=...)` → UBR |
 | Dynamic geometry / debug | `render_custom(draw_func=lambda canvas: canvas.draw_*(), pass_name=...)` |
 | Reusable shape sprites | Cache `canvas.create_*` textures in `Assets`, then `render_sprite` / `render_sprites` |
 | UI | Submit sprite (`screen_space=True`) dan `Text.render(..., color=..., pass_name=...)` |
-| Custom Canvas | `render_custom` / `DrawScope` helper |
+| Custom Canvas | `render_custom` / scope `Canvas2D` |
 
 `SceneUnit` only dispatches its tree; it has no `render_submit` hook.
 `App.update(dt)` owns reset, drawing, scene submission, and flush each frame.

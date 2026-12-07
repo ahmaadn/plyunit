@@ -45,8 +45,12 @@ class GamepadApp(pu.App):
         self.text["ui"]
         self.assets.store_texture(
             "gamepad_player",
-            self.renderer.canvas.create_rect(
-                rect=(0, 0, 32, 32), color=(255, 255, 255, 255)
+            self.canvas.create_texture(
+                32,
+                32,
+                lambda c: c.draw_rectangle(
+                    rect=(0, 0, 32, 32), color=(255, 255, 255, 255)
+                ),
             ),
         )
         self._player_texture = self.assets.get_asset("gamepad_player")

@@ -249,7 +249,13 @@ class BlendModeApp(pu.App):
         setup_default_passes(self.renderer)
         self.assets.store_texture(
             "blend_circle",
-            self.renderer.canvas.create_circle(radius=50.0, color=(255, 255, 255, 255)),
+            self.canvas.create_texture(
+                100,
+                100,
+                lambda c: c.draw_circle(
+                    center=(50.0, 50.0), radius=50.0, color=(255, 255, 255, 255)
+                ),
+            ),
         )
         self.scene_manager.push(MainScene())
         self.text = pu.Text()

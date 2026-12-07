@@ -84,7 +84,11 @@ di setiap render frame:
 # App.on_load, setelah bootstrap.
 self.assets.store_texture(
     "disc",
-    self.canvas.create_circle(radius=12.0, color=(255, 255, 255, 255)),
+    self.canvas.create_texture(
+        24,
+        24,
+        lambda c: c.draw_circle(center=(12.0, 12.0), radius=12.0, color=(255, 255, 255, 255)),
+    ),
 )
 
 # App.update, setelah reset_frame dan sebelum flush_all.
