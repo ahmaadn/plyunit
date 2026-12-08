@@ -106,10 +106,9 @@ class Assets(plyunit.Assets):
             List of region texture handles; empty list when none
             are found.
         """
-        ids = self.get_spritesheet_regions(asset_id)
-        if not ids:
+        if asset_id not in self._sheet_regions:
             return []
-
+        ids = self.get_spritesheet_regions(asset_id)
         return [self._textures[rid] for rid in ids if rid in self._textures]
 
     def load_from_scan(self, scan: ScanResult) -> None:
