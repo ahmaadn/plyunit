@@ -20,6 +20,8 @@ from scripts.ui.panels.status_bar import StatusBar
 from scripts.ui.panels.tabs import TabBar
 from scripts.ui.panels.toolbar import Toolbar
 
+__all__ = ("EditorScreen",)
+
 
 class EditorScreen(Panel):
     """The center canvas area of the editor.
@@ -126,5 +128,3 @@ class EditorScreen(Panel):
             if opened:
                 self.asset_property.draw()
 
-
-__all__ = ["EditorScreen"]

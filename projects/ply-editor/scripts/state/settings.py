@@ -17,6 +17,8 @@ from typing import Any
 from scripts import constants as const
 from scripts.core.exclude import normalize_patterns
 
+__all__ = ("GlobalConfig", "RecentProject")
+
 
 @dataclass(slots=True)
 class RecentProject:
@@ -196,6 +198,3 @@ class GlobalConfig:
             if isinstance(raw_excludes, list):
                 out.exclude_folders = list(normalize_patterns(raw_excludes))
         return out
-
-
-__all__ = ["GlobalConfig", "RecentProject"]

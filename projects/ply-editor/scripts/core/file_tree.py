@@ -14,6 +14,8 @@ from pathlib import Path
 
 from scripts.core.file_kind import FileKind
 
+__all__ = ("DirEntry", "FileEntry")
+
 
 @dataclass(slots=True)
 class FileEntry:
@@ -89,5 +91,3 @@ class DirEntry:
         """
         return any(f.kind.is_relevant for f in self.iter_files())
 
-
-__all__ = ["DirEntry", "FileEntry"]

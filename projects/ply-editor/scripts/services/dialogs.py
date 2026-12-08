@@ -8,6 +8,9 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 
+__all__ = ("ask_open_file", "ask_project_folder", "ask_save_file")
+
+
 def ask_open_file(
     title: str = "Open File",
     filetypes: tuple[tuple[str, str], ...] = (("All files", "*.*"),),
@@ -92,10 +95,3 @@ def _run_dialog(action: str, title: str, **kwargs: Any) -> str | None:
         if root is not None:
             with contextlib.suppress(Exception):
                 root.destroy()
-
-
-__all__ = [
-    "ask_open_file",
-    "ask_project_folder",
-    "ask_save_file",
-]

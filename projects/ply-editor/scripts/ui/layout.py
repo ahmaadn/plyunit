@@ -28,6 +28,24 @@ from scripts.ui import theme
 
 logger = logging.getLogger(__name__)
 
+
+__all__ = (
+    "DEFAULT_LEFT_WIDTH",
+    "DEFAULT_RIGHT_WIDTH",
+    "MAX_SIDEBAR_FRACTION",
+    "MAX_SIDEBAR_WIDTH",
+    "MIN_SECTION_FRACTION",
+    "MIN_SIDEBAR_WIDTH",
+    "STATUS_BAR_HEIGHT",
+    "TAB_BAR_HEIGHT",
+    "TOOLBAR_HEIGHT",
+    "DockLayout",
+    "Rect",
+    "clamp_split",
+    "draw_horizontal_splitter",
+)
+
+
 MIN_SIDEBAR_WIDTH = 180.0
 MAX_SIDEBAR_WIDTH = 640.0
 MAX_SIDEBAR_FRACTION = 0.4
@@ -345,20 +363,3 @@ def draw_horizontal_splitter(
     rect_max = imgui.get_item_rect_max()
     imgui.get_window_draw_list().add_rect_filled(rect_min, rect_max, color)
     return clamp_split(ratio)
-
-
-__all__ = [
-    "DEFAULT_LEFT_WIDTH",
-    "DEFAULT_RIGHT_WIDTH",
-    "MAX_SIDEBAR_FRACTION",
-    "MAX_SIDEBAR_WIDTH",
-    "MIN_SECTION_FRACTION",
-    "MIN_SIDEBAR_WIDTH",
-    "STATUS_BAR_HEIGHT",
-    "TAB_BAR_HEIGHT",
-    "TOOLBAR_HEIGHT",
-    "DockLayout",
-    "Rect",
-    "clamp_split",
-    "draw_horizontal_splitter",
-]

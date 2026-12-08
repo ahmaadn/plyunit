@@ -13,6 +13,9 @@ from scripts.state.settings import GlobalConfig
 from scripts.state.ui import UIState
 from scripts.state.workspace import WorkspaceState
 
+__all__ = ("GLOBAL_CONFIG_DIR", "GLOBAL_CONFIG_PATH", "Context")
+
+
 logger = logging.getLogger(__name__)
 
 SETTINGS_FILENAME: Final = "settings.json"
@@ -160,6 +163,3 @@ class Context(plyunit.ServiceUnit):
         self.save_project_config()
         self.save_editor_config()
         logger.info(f"Project save done in : {self.project_dir}")
-
-
-__all__ = ["GLOBAL_CONFIG_DIR", "GLOBAL_CONFIG_PATH", "Context"]

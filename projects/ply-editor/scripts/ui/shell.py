@@ -10,6 +10,9 @@ if TYPE_CHECKING:
     from app import EditorApp
 
 
+__all__ = ("EditorShell",)
+
+
 class EditorShell(plyunit.ServiceUnit):
     """Facade over the engine ``@ImGui`` service.
 
@@ -63,6 +66,3 @@ class EditorShell(plyunit.ServiceUnit):
 
         if self._sync_project and self.ctx.project_active:
             self.editor_screen.draw()
-
-
-__all__ = ["EditorShell"]

@@ -11,6 +11,8 @@ from scripts.ui import theme
 from scripts.ui.widgets.base import Widget
 
 
+__all__ = ("ConfirmModal",)
+
 @dataclass(frozen=True)
 class _ConfirmPayload:
     title: str
@@ -100,6 +102,3 @@ class ConfirmModal(Widget):
 
         if confirmed:
             request.on_confirm()
-
-
-__all__ = ["ConfirmModal"]

@@ -8,6 +8,8 @@ from scripts.ui import icons, theme
 from scripts.ui.widgets.base import Widget
 from scripts.ui.widgets.buttons import icon_button, icon_button_width
 
+__all__ = ("InlineRename", "search_input")
+
 
 def search_input(
     widget_id: str,
@@ -91,5 +93,3 @@ class InlineRename(Widget):
             self.cancel()
         return False, ""
 
-
-__all__ = ["InlineRename", "search_input"]

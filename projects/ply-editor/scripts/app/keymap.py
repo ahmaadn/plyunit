@@ -3,6 +3,8 @@ from __future__ import annotations
 import plyunit
 from scripts.app import events
 
+__all__ = ("poll_shortcuts",)
+
 
 def poll_shortcuts(
     bus: plyunit.EventBus,
@@ -21,6 +23,3 @@ def poll_shortcuts(
         return
     if input_service.is_down("ctrl") and input_service.is_pressed(events.APP_SAVE):
         bus.publish(events.APP_SAVE)
-
-
-__all__ = ["poll_shortcuts"]

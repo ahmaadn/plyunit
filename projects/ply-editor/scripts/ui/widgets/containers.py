@@ -11,6 +11,19 @@ from scripts.ui import theme
 from scripts.ui.text_utils import set_tooltip
 from scripts.ui.widgets.text import error_text
 
+__all__ = (
+    "bordered_child",
+    "form_error_row",
+    "form_row",
+    "form_table",
+    "tab_bar",
+    "tab_item",
+    "table",
+    "viewport_window",
+    "vspace",
+)
+
+
 _VIEWPORT_WINDOW_FLAGS = int(
     imgui.WindowFlags_.no_decoration
     | imgui.WindowFlags_.no_move
@@ -143,16 +156,3 @@ def tab_item(label: str, *, tooltip: str | None = None) -> Generator[bool]:
 def vspace(height: float) -> None:
     """Insert vertical spacing inside the current window."""
     imgui.dummy(imgui.ImVec2(0.0, height))
-
-
-__all__ = [
-    "bordered_child",
-    "form_error_row",
-    "form_row",
-    "form_table",
-    "tab_bar",
-    "tab_item",
-    "table",
-    "viewport_window",
-    "vspace",
-]

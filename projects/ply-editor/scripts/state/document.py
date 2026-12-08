@@ -26,6 +26,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
 
+__all__ = ("Document", "DocumentKind")
+
 
 class DocumentKind(Enum):
     """Document types that can be opened as tabs.
@@ -106,6 +108,3 @@ class Document(ABC):
         if unique_suffix:
             name = f"{name} ({unique_suffix})"
         return f"{name}{mark}"
-
-
-__all__ = ["Document", "DocumentKind"]

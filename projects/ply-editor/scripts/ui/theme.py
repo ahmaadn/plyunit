@@ -10,6 +10,30 @@ from imgui_bundle import imgui
 
 from scripts import constants as const
 
+__all__ = (
+    "TRANSPARENT",
+    "ColorValue",
+    "ItemFlagParams",
+    "StyleColorParams",
+    "StyleVarParams",
+    "apply_theme",
+    "disabled",
+    "error_color",
+    "error_text",
+    "font",
+    "id_scope",
+    "is_dark_theme",
+    "item_flag",
+    "item_width",
+    "muted_text",
+    "style_color",
+    "style_var",
+    "text_wrap",
+    "transparent_button",
+    "transparent_headers",
+)
+
+
 ColorValue = imgui.ImVec4 | int
 
 TRANSPARENT: Final = imgui.ImVec4(0.0, 0.0, 0.0, 0.0)
@@ -456,27 +480,3 @@ def transparent_button() -> Generator[None]:
         style_var(frame_border_size=0.0),
     ):
         yield
-
-
-__all__ = [
-    "TRANSPARENT",
-    "ColorValue",
-    "ItemFlagParams",
-    "StyleColorParams",
-    "StyleVarParams",
-    "apply_theme",
-    "disabled",
-    "error_color",
-    "error_text",
-    "font",
-    "id_scope",
-    "is_dark_theme",
-    "item_flag",
-    "item_width",
-    "muted_text",
-    "style_color",
-    "style_var",
-    "text_wrap",
-    "transparent_button",
-    "transparent_headers",
-]

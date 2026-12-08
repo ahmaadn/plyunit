@@ -14,6 +14,9 @@ from scripts.ui.text_utils import elide_text, set_tooltip
 if TYPE_CHECKING:
     from scripts.state.document import Document
 
+__all__ = ("TabAction", "TabActionKind")
+
+
 logger = logging.getLogger(__name__)
 
 # Max width of a tab label, in "em" (multiples of the current font size),
@@ -130,6 +133,3 @@ class TabBar(Panel):
             imgui.separator()
             if widgets.menu_item("Close", shortcut="Ctrl+W", icon_slot=False):
                 actions.append(TabAction(TabActionKind.CLOSE, index))
-
-
-__all__ = ["TabAction", "TabActionKind"]

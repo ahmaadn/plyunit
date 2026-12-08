@@ -12,6 +12,8 @@ from scripts.core.exclude import normalize_patterns
 if TYPE_CHECKING:
     from plyunit.core.types import ColorType
 
+__all__ = ("CameraState", "EditorConfig", "GridToggles", "MapDefaults", "ProjectConfig")
+
 logger = logging.getLogger(__name__)
 
 
@@ -308,12 +310,3 @@ class EditorConfig:
                         out.sidebar[key] = float(raw_sidebar[key])
         out.extra = {k: v for k, v in data.items() if k not in _EDITOR_KNOWN}
         return out
-
-
-__all__ = [
-    "CameraState",
-    "EditorConfig",
-    "GridToggles",
-    "MapDefaults",
-    "ProjectConfig",
-]

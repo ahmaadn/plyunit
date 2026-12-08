@@ -28,6 +28,10 @@ from scripts.core.file_tree import DirEntry, FileEntry
 if TYPE_CHECKING:
     from scripts.core.scan import ScanEntry, ScanResult
 
+
+__all__ = ("FileTree",)
+
+
 logger = logging.getLogger(__name__)
 
 
@@ -135,7 +139,7 @@ class FileTree(plyunit.ServiceUnit):
             relative=entry.relative,
             kind=kind,
             asset_id=asset_id,
-            suffix=entry.suffix
+            suffix=entry.suffix,
         )
 
         node.files.append(file_entry)
@@ -199,6 +203,3 @@ class FileTree(plyunit.ServiceUnit):
         ]
         out.sort(key=lambda f: f.relative.lower())
         return out
-
-
-__all__ = ["FileTree"]

@@ -16,6 +16,9 @@ if TYPE_CHECKING:
     from scripts.core.file_tree import DirEntry, FileEntry
     from scripts.services.file_tree import FileTree
 
+__all__ = ("ExplorerPanel",)
+
+
 logger = logging.getLogger(__name__)
 
 
@@ -342,6 +345,3 @@ class ExplorerPanel(Panel):
             if widgets.menu_item("Refresh", shortcut="F5", icon_slot=False):
                 # self.bus.publish(APP_REFRESH_ASSETS)
                 ...
-
-
-__all__ = ["ExplorerPanel"]

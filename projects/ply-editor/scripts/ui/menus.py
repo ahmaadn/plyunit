@@ -15,6 +15,8 @@ from scripts.ui import icons, widgets
 from scripts.ui.layout import DockLayout
 from scripts.ui.panel import Panel
 
+__all__ = ("MainMenuBar",)
+
 
 class MainMenuBar(Panel):
     """Draws the editor's main menu bar.
@@ -91,6 +93,3 @@ class MainMenuBar(Panel):
             title_size = imgui.calc_text_size(title)
             imgui.same_line((imgui.get_window_width() - title_size.x) * 0.5)
             imgui.text_disabled(title)
-
-
-__all__ = ["MainMenuBar"]

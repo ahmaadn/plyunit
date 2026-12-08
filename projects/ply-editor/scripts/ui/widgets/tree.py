@@ -6,6 +6,8 @@ from imgui_bundle import imgui
 
 from scripts.ui import theme
 
+__all__ = ("draw_rounded_item_bg", "rounded_tree_node")
+
 
 def draw_rounded_item_bg(
     draw_list: imgui.ImDrawList,
@@ -57,5 +59,3 @@ def rounded_tree_node(
     draw_list.channels_merge()
     return opened
 
-
-__all__ = ["draw_rounded_item_bg", "rounded_tree_node"]

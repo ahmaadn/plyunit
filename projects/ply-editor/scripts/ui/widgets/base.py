@@ -7,6 +7,8 @@ from contextlib import contextmanager
 
 from scripts.ui import theme
 
+__all__ = ("Widget",)
+
 
 class Widget:
     """Base class for stateful ImGui components.
@@ -25,5 +27,3 @@ class Widget:
         with theme.id_scope(self.id):
             yield
 
-
-__all__ = ["Widget"]

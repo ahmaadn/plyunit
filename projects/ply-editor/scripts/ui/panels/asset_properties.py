@@ -32,6 +32,9 @@ from scripts.ui.text_utils import set_tooltip
 if TYPE_CHECKING:
     from scripts.state.documents.asset_document import ImageDocument
 
+__all__ = ("AssetProperties",)
+
+
 logger = logging.getLogger(__name__)
 
 LABEL_COLUMN_EM: Final[float] = 6.0
@@ -425,6 +428,3 @@ class AssetProperties(Panel):
             "Map tiles that used it are marked as missing."
         )
         self._notify()
-
-
-__all__ = ["AssetProperties"]

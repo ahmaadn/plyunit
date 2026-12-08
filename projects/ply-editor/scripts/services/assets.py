@@ -14,6 +14,10 @@ if TYPE_CHECKING:
     from plyunit import Texture2D
     from scripts.core.scan import ScanEntry, ScanResult
 
+
+__all__ = ("Assets",)
+
+
 logger = logging.getLogger(__name__)
 
 
@@ -318,6 +322,3 @@ class Assets(plyunit.Assets):
 
     def is_asset_id_exists(self, asset_id: str):
         return asset_id in self._textures
-
-
-__all__ = ["Assets"]

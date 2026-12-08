@@ -18,6 +18,9 @@ from scripts.app import events
 from scripts.ui import icons, theme, widgets
 from scripts.ui.panel import Panel
 
+__all__ = ("StartScreen",)
+
+
 logger = logging.getLogger(__name__)
 
 
@@ -138,5 +141,3 @@ class StartScreen(Panel):
                 elif clicked and not exists:
                     self.error = f"Folder can't find: {entry.path}"
 
-
-__all__ = ["StartScreen"]

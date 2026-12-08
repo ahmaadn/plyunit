@@ -13,6 +13,16 @@ from pathlib import Path
 
 from scripts import constants as const
 
+__all__ = (
+    "JSON_KIND_ANIMATION",
+    "JSON_KIND_IMAGE_CONFIG",
+    "JSON_KIND_MAP",
+    "JSON_KIND_OTHER",
+    "JSONKind",
+    "ScanEntry",
+    "ScanResult",
+)
+
 JSONKind = str
 """Return type of :func:`classify_json`: one of the kind names below."""
 
@@ -99,14 +109,3 @@ class ScanResult:
             + len(self.fonts)
             + len(self.audio)
         )
-
-
-__all__ = [
-    "JSON_KIND_ANIMATION",
-    "JSON_KIND_IMAGE_CONFIG",
-    "JSON_KIND_MAP",
-    "JSON_KIND_OTHER",
-    "JSONKind",
-    "ScanEntry",
-    "ScanResult",
-]

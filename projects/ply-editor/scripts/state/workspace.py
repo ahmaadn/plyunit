@@ -8,6 +8,9 @@ from pathlib import Path
 
 from scripts.state.document import Document, DocumentKind
 
+__all__ = ("Document", "WorkspaceState")
+
+
 logger = logging.getLogger(__name__)
 
 
@@ -219,6 +222,3 @@ class WorkspaceState:
             index: Tab index to force-select.
         """
         self._force_select_tab = index
-
-
-__all__ = ["Document", "WorkspaceState"]

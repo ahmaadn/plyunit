@@ -9,6 +9,8 @@ from imgui_bundle import imgui
 
 from scripts.ui import icons
 
+__all__ = ("context_menu", "main_menu_bar", "menu", "menu_item", "menu_toggle")
+
 
 @contextmanager
 def main_menu_bar() -> Generator[bool]:
@@ -83,6 +85,3 @@ def menu_toggle(
     """Draw a checkable menu item; returns ``(clicked, new_selected)``."""
     text = icons.with_icon(icon, label) if icon_slot else label
     return imgui.menu_item(text, shortcut, selected, enabled)
-
-
-__all__ = ["context_menu", "main_menu_bar", "menu", "menu_item", "menu_toggle"]

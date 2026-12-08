@@ -11,6 +11,10 @@ from scripts.ui.panel import Panel
 if TYPE_CHECKING:
     from scripts.ui.layout import DockLayout
 
+
+__all__ = ("StatusBar",)
+
+
 _STATUS_ICONS: Final[dict[StatusType, str | None]] = {
     StatusType.ERROR: icons.ERROR,
     StatusType.INFO: icons.INFO,
@@ -40,6 +44,3 @@ class StatusBar(Panel):
                 widgets.error_text(text)
             else:
                 imgui.text(text)
-
-
-__all__ = ["StatusBar"]

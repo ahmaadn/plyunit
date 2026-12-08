@@ -37,6 +37,13 @@ from scripts.core.scan import (
 if TYPE_CHECKING:
     from scripts.core.exclude import ExcludeRules
 
+__all__ = (
+    "classify_json",
+    "iter_files",
+    "scan_project",
+)
+
+
 logger = logging.getLogger(__name__)
 
 
@@ -250,6 +257,3 @@ def scan_project(
         " [dibatalkan]" if result.cancelled else "",
     )
     return result
-
-
-__all__ = ["classify_json", "iter_files", "scan_project"]

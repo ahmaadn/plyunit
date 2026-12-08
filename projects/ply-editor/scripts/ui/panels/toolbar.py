@@ -10,6 +10,9 @@ if TYPE_CHECKING:
     from scripts.ui.layout import DockLayout
 
 
+__all__ = ("Toolbar",)
+
+
 class Toolbar(Panel):
     """Draws the toolbar strip below the menu bar.
 
@@ -30,6 +33,3 @@ class Toolbar(Panel):
             widgets.align_right(widgets.theme_toggle_width(is_dark=is_dark))
             if widgets.theme_toggle(is_dark=is_dark, id_suffix="toolbar_theme"):
                 self.bus.publish(events.APP_TOGGLE_THEME)
-
-
-__all__ = ["Toolbar"]

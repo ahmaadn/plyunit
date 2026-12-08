@@ -5,6 +5,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import IntEnum, auto
 
+__all__ = ("StatusType", "UIState")
+
 
 class StatusType(IntEnum):
     """Severity of a status-bar message."""
@@ -38,6 +40,3 @@ class UIState:
         self.status_msg = message
         if isinstance(status, StatusType):
             self.status_type = status
-
-
-__all__ = ["StatusType", "UIState"]
