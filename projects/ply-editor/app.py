@@ -53,8 +53,6 @@ class EditorApp(plyunit.App):
         self.ctx.global_.prune_missing()
         self.ctx.save_global_config()
 
-        self.setup_logging("debug", "./logs/editor.log")
-
         # 1. Shared state, complete at construction.
         self.bus = plyunit.EventBus()
         # 2. Engine pieces.
@@ -69,7 +67,22 @@ class EditorApp(plyunit.App):
             position=(0.0, 0.0),
             zoom=2.0,
         )
+        assert self.config is not None
         self.camera.setup(self.config.window_width, self.config.window_height)
+        self.renderer.create_pass(
+            "world",
+            order=0,
+            min_layer=0,
+            max_layer=799,
+            screen_space=False,
+        )
+        self.renderer.create_pass(
+            "ui",
+            order=10,
+            min_layer=800,
+            max_layer=999,
+            screen_space=True,
+        )
         ui = self.one_or_none("@ImGui", scope="global")
         if ui is None:
             raise RuntimeError("Install ImGui")

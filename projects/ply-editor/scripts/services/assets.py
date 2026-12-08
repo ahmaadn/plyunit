@@ -1,19 +1,31 @@
 from __future__ import annotations
 
 import logging
+from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 import plyunit
-from plyunit.backends.interfaces import IAssetsLoader
+from plyunit.services.assets import TextureProperty
 from plyunit.utils import read_json
 from scripts import constants as const
 
 if TYPE_CHECKING:
-    from plyunit.assets.types import TextureData
+    from plyunit import Texture2D
     from scripts.core.scan import ScanEntry, ScanResult
 
 logger = logging.getLogger(__name__)
+
+
+@dataclass(slots=True)
+class AssetEntry:
+    """Editor metadata record for a loaded image or spritesheet asset."""
+
+    image_path: Path
+    config_path: Path | None
+    type: Literal["image", "spritesheet"]
+    texture: TextureProperty
+    name: str
 
 
 class Assets(plyunit.Assets):
@@ -22,21 +34,18 @@ class Assets(plyunit.Assets):
     def __init__(
         self,
         asset_base_path: Path = Path("./data"),
-        *,
-        loader: IAssetsLoader | None = None,
     ) -> None:
         """Initialize the asset manager.
 
         Args:
             asset_base_path: Base path (relative or absolute) to the folder
                 where all assets live.
-            loader: Custom loader implementation. If ``None``, the default
-                (backend-dependent) loader is used.
         """
-        super().__init__(asset_base_path, loader=loader)
+        super().__init__(asset_base_path)
 
         self.root: Path | None = None
         self.assets_root_rel: Path | None = None
+        self._configs: dict[str, AssetEntry] = {}
 
     def set_assets_root(self, assets_root: str) -> bool:
         """Pindahkan basis asset id ke sub-folder lain.
@@ -58,8 +67,22 @@ class Assets(plyunit.Assets):
         if resolved == self.assets_root_rel:
             return False
         self.assets_root_rel = resolved
-        self._asset_base_path = Path(assets_root)
+        self.set_assets_path(assets_root)
         return True
+
+    def clear_all(self) -> None:
+        """Clear all loaded textures and editor metadata."""
+        super().clear_all()
+        self._configs.clear()
+
+    def unload_asset(self, asset_id: str) -> None:
+        """Unload an asset and remove its editor metadata."""
+        super().unload_asset(asset_id)
+        self._configs.pop(asset_id, None)
+
+    def get_config_for(self, asset_id: str) -> AssetEntry | None:
+        """Return the editor metadata record for ``asset_id``, or ``None``."""
+        return self._configs.get(asset_id)
 
     def get_region_ids(self, asset_id: str) -> set[str] | None:
         """Return the region texture IDs for an asset, or ``None``.
@@ -71,23 +94,23 @@ class Assets(plyunit.Assets):
             set of region IDs, or ``None`` when the asset has no
             regions.
         """
-        return self._regions.get(asset_id)
+        return self._sheet_regions.get(asset_id)
 
-    def get_regions(self, asset_id: str) -> list[TextureData]:
-        """Return the region texture datas for an asset.
+    def get_regions(self, asset_id: str) -> list[Texture2D]:
+        """Return the region texture handles for an asset.
 
         Args:
             asset_id: The asset identifier.
 
         Returns:
-            List of region texture data entries; empty list when none
+            List of region texture handles; empty list when none
             are found.
         """
-        ids = self.get_region_ids(asset_id)
-        if not ids or ids is None:
+        ids = self.get_spritesheet_regions(asset_id)
+        if not ids:
             return []
 
-        return [self._textures[id] for id in ids if id in self._textures]
+        return [self._textures[rid] for rid in ids if rid in self._textures]
 
     def load_from_scan(self, scan: ScanResult) -> None:
         """Load every asset from a project scan result.
@@ -152,7 +175,7 @@ class Assets(plyunit.Assets):
             config_dir = config_path.resolve().parent
             candidates.append((config_dir / raw).resolve())
             candidates.append((config_dir / raw.name).resolve())
-            candidates.append((self._asset_base_path.resolve() / raw).resolve())
+            candidates.append((self._base.resolve() / raw).resolve())
 
         for candidate in candidates:
             if candidate.is_file():
@@ -161,7 +184,7 @@ class Assets(plyunit.Assets):
 
     def _load_image_configs(
         self, image_config: list[ScanEntry]
-    ) -> tuple[set[Path], set[ScanEntry]]:
+    ) -> tuple[set[Path], list[ScanEntry]]:
         """Load every image config; collect what succeeded and what did not.
 
         Args:
@@ -172,7 +195,7 @@ class Assets(plyunit.Assets):
             image paths loaded via configs, and config entries that
             must be demoted back to plain JSON files.
         """
-        failed_configs: set[ScanEntry] = set()
+        failed_configs: list[ScanEntry] = []
         loaded_image_paths: set[Path] = set()
         for config in image_config:
             try:
@@ -180,7 +203,7 @@ class Assets(plyunit.Assets):
 
                 if "image_path" not in config_data or not config_data["image_path"]:
                     logger.debug(f"image_path is required in config : '{config.path}'")
-                    failed_configs.add(config)
+                    failed_configs.append(config)
                     continue
 
                 config_data["config_path"] = config.path
@@ -198,19 +221,35 @@ class Assets(plyunit.Assets):
                         f"File gambar '{image_path.name}' "
                         f"tidak ada (config: '{config.path.name}')"
                     )
-                    failed_configs.add(config)
+                    failed_configs.append(config)
                     continue
 
-                loaded_image_paths.add(image_path.absolute())
-
+                config_data["image_path"] = str(image_path)
                 self.load_from_dict(config_data)
+                loaded_image_paths.add(image_path.absolute())
+                resolved_id = str(config_data.get("id") or config.path.stem)
+                kind: Literal["image", "spritesheet"] = (
+                    "spritesheet"
+                    if config_data.get("type") == "spritesheet"
+                    else "image"
+                )
+                self._configs[resolved_id] = AssetEntry(
+                    image_path=image_path,
+                    config_path=config.path,
+                    type=kind,
+                    texture=TextureProperty.from_dict(
+                        config_data.get("texture") or {},
+                        default=self._texture_default,
+                    ),
+                    name=str(config_data.get("name") or resolved_id),
+                )
                 logger.debug(
                     f"Config diproses: {config.path.stem} (gambar: {image_path.name})"
                 )
 
             except Exception as error:
                 logger.error(f"Gagal memproses config '{config.path.name}': {error}")
-                failed_configs.add(config)
+                failed_configs.append(config)
 
         return loaded_image_paths, failed_configs
 
@@ -243,6 +282,14 @@ class Assets(plyunit.Assets):
             try:
                 logger.debug(f"Memproses gambar standalone: {image.path.stem}")
                 self.load_asset(image.relative)
+                resolved_id = image.path.stem
+                self._configs[resolved_id] = AssetEntry(
+                    image_path=image.path.resolve(),
+                    config_path=None,
+                    type="image",
+                    texture=replace(self._texture_default),
+                    name=resolved_id,
+                )
                 standalone_count += 1
 
             except Exception as error:

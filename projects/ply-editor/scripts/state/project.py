@@ -5,7 +5,7 @@ import logging
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Self
 
-from plyunit.tilemap.encoding import ENCODER_REGISTRY
+from plyunit.services.tilemap._utils import ENCODER_REGISTRY
 from scripts import constants as const
 from scripts.core.exclude import normalize_patterns
 

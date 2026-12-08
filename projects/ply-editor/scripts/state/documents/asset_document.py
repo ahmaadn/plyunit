@@ -1,13 +1,14 @@
 from __future__ import annotations
 
+import contextlib
 from dataclasses import asdict, dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
-from plyunit.assets.types import (
+from plyunit import Texture2D
+from plyunit.services.assets import (
     ImageConfig,
     SpriteSheetConfig,
-    TextureData,
     TextureProperty,
 )
 from scripts.services.json_io import write_json_atomic
@@ -177,10 +178,8 @@ class GridParams:
         for field_name, keys in aliases.items():
             for key in keys:
                 if key in data:
-                    try:
+                    with contextlib.suppress(TypeError, ValueError):
                         values[field_name] = max(0, int(data[key]))
-                    except (TypeError, ValueError):
-                        pass
                     break
 
         # Defaults are read from an instance, not the class: on a slots
@@ -214,9 +213,9 @@ class ImageDocument(Document):
     confg_path: Path | None = None
 
     grid: GridParams = field(default_factory=GridParams)
-    _regions: list[TextureData] = field(default_factory=list)
+    _regions: list[Texture2D] = field(default_factory=list)
     # pyrefly: ignore [bad-assignment]
-    _texture_data: TextureData = field(default=None, init=False)
+    _texture_data: Texture2D = field(default=None, init=False)
 
     selected_region: int = field(default=-1, init=False)
 
@@ -251,7 +250,7 @@ class ImageDocument(Document):
         )
 
         doc._regions = assets.get_regions(asset_id)
-        doc._texture_data = assets.get_texture_data(asset_id)
+        doc._texture_data = assets.get_asset(asset_id)
 
         size = doc.image_size()
         if not size or size is None:
@@ -319,7 +318,9 @@ class ImageDocument(Document):
                 config_path=str(self.confg_path),
                 texture=self.texture_property.to_dict(),
                 type="spritesheet",
-                regions={region.id: region.source_rect for region in self.regions},
+                regions={
+                    region.texture_id: region.source_rect for region in self.regions
+                },
             )
 
         # pyrefly: ignore [bad-argument-type]
@@ -332,7 +333,7 @@ class ImageDocument(Document):
         return self.confg_path
 
     @property
-    def regions(self) -> list[TextureData]:
+    def regions(self) -> list[Texture2D]:
         """Named texture regions belonging to this asset."""
         return self._regions
 
@@ -402,10 +403,9 @@ class ImageDocument(Document):
 
         name = self.unique_region_name(f"{self.image_path.stem}_{col}_{row}")
         self.regions.append(
-            TextureData(
-                id=name,
+            self._texture_data.derive(
+                texture_id=name,
                 parent_id=self.asset_id,
-                texture=self._texture_data.texture,
                 source_rect=rect,
             )
         )
@@ -414,9 +414,33 @@ class ImageDocument(Document):
         self.mark_dirty()
         return len(self.regions) - 1
 
+    def rename_region(self, index: int, new_name: str) -> bool:
+        """Rename the region at ``index`` if ``new_name`` is valid and unused."""
+        cleaned = new_name.strip()
+        if not cleaned or not (0 <= index < len(self._regions)):
+            return False
+        if cleaned == self._regions[index].texture_id:
+            return False
+        if any(
+            i != index and region.texture_id == cleaned
+            for i, region in enumerate(self._regions)
+        ):
+            return False
+        self._regions[index] = replace(self._regions[index], texture_id=cleaned)
+        self.mark_dirty()
+        return True
+
+    def remove_region(self, index: int) -> Texture2D | None:
+        """Remove and return the region at ``index``, or ``None`` if out of range."""
+        if not (0 <= index < len(self._regions)):
+            return None
+        removed = self._regions.pop(index)
+        self.mark_dirty()
+        return removed
+
     def unique_region_name(self, base: str) -> str:
         """Generate a unique region name based on ``base``."""
-        existing = {r.id for r in self.regions}
+        existing = {r.texture_id for r in self.regions}
         if base not in existing:
             return base
         index = 2

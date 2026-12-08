@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Final
 import pyray as pr
 
 import plyunit
-from plyunit.utils import contains
+from plyunit.utils.math import contains
 from scripts import constants as const
 from scripts.app import events
 from scripts.state.document import DocumentKind
@@ -17,7 +17,7 @@ from scripts.state.ui import StatusType
 if TYPE_CHECKING:
     from app import EditorApp
 
-    from plyunit.assets.types import TextureData
+    from plyunit import Texture2D
     from plyunit.core.types import ColorType, RectType, SizeType
     from plyunit.services.input._types import CursorShape
 
@@ -103,6 +103,7 @@ class RegionOverlay(plyunit.ServiceUnit):
         hover_edge: str | None = None
         is_over_region = False
         mouse_pos = (0.0, 0.0)
+        region: RectType = (0.0, 0.0, 0.0, 0.0)
         valid = 0 <= index < len(regions)
 
         if valid:
@@ -140,16 +141,22 @@ class RegionOverlay(plyunit.ServiceUnit):
             dy = mouse_pos[1] - self._start_mouse[1]
 
             if self._edge_selected:
-                regions[index].source_rect = self._compute_resized_rect(
-                    self._start_rect, self._edge_selected, dx, dy
+                regions[index] = replace(
+                    regions[index],
+                    source_rect=self._compute_resized_rect(
+                        self._start_rect, self._edge_selected, dx, dy
+                    ),
                 )
             elif self._is_holding_region:
                 sx, sy, sw, sh = self._start_rect
-                regions[index].source_rect = (
-                    round(sx + dx),
-                    round(sy + dy),
-                    round(sw),
-                    round(sh),
+                regions[index] = replace(
+                    regions[index],
+                    source_rect=(
+                        round(sx + dx),
+                        round(sy + dy),
+                        round(sw),
+                        round(sh),
+                    ),
                 )
 
         active_edge = self._edge_selected or (
@@ -305,7 +312,7 @@ class ImageCanvas(plyunit.ServiceUnit):
             return None
 
         try:
-            texture_data = self.assets.get_texture_data(self.document.asset_id)
+            texture_data = self.assets.get_asset(self.document.asset_id)
             (_x, _y, width, height) = texture_data.source_rect
             if width <= 0 or height <= 0:
                 return None
@@ -384,14 +391,15 @@ class ImageCanvas(plyunit.ServiceUnit):
             return
 
         try:
-            texture_data = self.assets.get_texture_data(document.asset_id)
+            texture_data = self.assets.get_asset(document.asset_id)
 
             (sx, sy, sw, sh) = texture_data.source_rect
 
             renderer.render_sprite(
-                texture=texture_data.texture,
+                texture=texture_data,
+                pass_name="world",
                 z=0,
-                layer=plyunit.Layer.WORLD,
+                layer=100,
                 source=(float(sx), float(sy), float(sw), float(sh)),
                 dest=(0.0, 0.0, float(sw), float(sh)),
                 tint=(255, 255, 255, 255),
@@ -399,14 +407,15 @@ class ImageCanvas(plyunit.ServiceUnit):
             )
             renderer.render_custom(
                 draw_func=self._draw_overlay,
+                pass_name="world",
                 z=9500,
-                layer=plyunit.Layer.UI_WORLD,
+                layer=200,
                 screen_space=False,
             )
         except KeyError:
             ...
 
-    def _draw_overlay(self, canvas: plyunit.interfaces.ICanvas2D) -> None:
+    def _draw_overlay(self, canvas: plyunit.Canvas2D) -> None:
         """Draw the guide grid and region boxes on top of the image."""
         _ = canvas
         document = self.document
@@ -507,7 +516,7 @@ class ImageCanvas(plyunit.ServiceUnit):
     def _draw_region(
         self,
         index: int,
-        region: TextureData,
+        region: Texture2D,
         thickness: float,
     ) -> None:
         """Draw one region's bounding box and its name label."""
@@ -520,7 +529,7 @@ class ImageCanvas(plyunit.ServiceUnit):
             thickness * (2.0 if selected else 1.0),
             color,
         )
-        self._draw_region_name(region.id, x, y, w)
+        self._draw_region_name(region.texture_id, x, y, w)
 
     def _draw_region_name(
         self,

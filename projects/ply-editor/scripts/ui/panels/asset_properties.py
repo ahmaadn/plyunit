@@ -404,7 +404,7 @@ class AssetProperties(Panel):
             # allow_overlap: tombol di kolom lain tetap bisa diklik walau
             # selectable membentang di seluruh baris.
             clicked, _ = imgui.selectable(
-                f"{region.id}##sel",
+                f"{region.texture_id}##sel",
                 is_selected,
                 int(
                     imgui.SelectableFlags_.span_all_columns
@@ -428,7 +428,7 @@ class AssetProperties(Panel):
             if imgui.small_button("Delete"):
                 self._ask_confirm(
                     "Delete Region",
-                    f"Delete region '{region.id}'?\n"
+                    f"Delete region '{region.texture_id}'?\n"
                     "Map tiles that use it will be marked as missing.",
                     "Delete",
                     partial(self._delete_region, doc, index),
@@ -438,7 +438,7 @@ class AssetProperties(Panel):
 
         if start_rename:
             self._rename_index = index
-            self._rename_text = region.id
+            self._rename_text = region.texture_id
             self._rename_focus = True
 
     def _draw_status(self) -> None:
@@ -523,7 +523,7 @@ class AssetProperties(Panel):
         new_name = self._rename_text.strip()
         self._rename_index = -1
 
-        if not new_name or new_name == doc.regions[index].id:
+        if not new_name or new_name == doc.regions[index].texture_id:
             return
         if doc.rename_region(index, new_name):
             self.status = f"Region renamed to '{new_name}'."
@@ -547,7 +547,10 @@ class AssetProperties(Panel):
             self._select_region(selected - 1)
 
         self._rename_index = -1
-        self.status = f"Region '{removed.id}' deleted. Map tiles that used it are marked as missing."
+        self.status = (
+            f"Region '{removed.texture_id}' deleted. "
+            "Map tiles that used it are marked as missing."
+        )
         self._notify()
 
 

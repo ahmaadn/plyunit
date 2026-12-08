@@ -55,6 +55,18 @@ def main() -> None:
             window_height=const.WINDOW_HEIGHT,
             target_fps=const.FPS,
             fixed_update_hz=60,
+            max_frame_delta_time=0.25,
+            max_substeps_per_frame=5,
+            log_level="DEBUG",
+            log_file_path="./logs/editor.log",
+            graphics=plyunit.GraphicsConfig(
+                display_mode=plyunit.DisplayMode.WINDOWED,
+                scale_mode=plyunit.ScaleMode.LETTERBOX,
+                vsync=True,
+                resizable=True,
+                letterbox_color=const.COLOR_BG,
+                map_mouse=True,
+            ),
             imgui=plyunit.ImGuiConfig(
                 enabled=True,
                 dark_style=True,
