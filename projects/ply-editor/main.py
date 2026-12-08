@@ -7,6 +7,8 @@ Run from the monorepo root:
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from app import EditorApp
 from imgui_bundle import hello_imgui, imgui
 
@@ -37,12 +39,18 @@ def load_font() -> imgui.ImFont:
     return main_font
 
 
+def get_dir(file_path: str, target_dir: str) -> Path:
+    return Path(file_path).resolve().parent / target_dir
+
+
 def main() -> None:
     """Bootstrap and run the editor."""
+
     app = plyunit.init(
         EditorApp(),
         plyunit.AppConfig(
             title=const.APP_NAME,
+            assets_path=get_dir(__file__, "data"),
             window_width=const.WINDOW_WIDTH,
             window_height=const.WINDOW_HEIGHT,
             target_fps=const.FPS,
@@ -53,7 +61,7 @@ def main() -> None:
                 no_ini=True,
             ),
         ),
-        asset=Assets,
+        asset=lambda app: Assets(),
     )
     app.default_font = load_font()
     app.run()

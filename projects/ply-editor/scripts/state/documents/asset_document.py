@@ -220,6 +220,8 @@ class ImageDocument(Document):
 
     selected_region: int = field(default=-1, init=False)
 
+    error_message: str | None = field(init=False, default=None)
+
     @classmethod
     def from_asset_id(cls, asset_id: str, assets: Assets) -> ImageDocument:
         """Build a document from an asset already loaded in the index.
@@ -321,7 +323,10 @@ class ImageDocument(Document):
             )
 
         # pyrefly: ignore [bad-argument-type]
-        write_json_atomic(self.confg_path, data=data)
+        result = write_json_atomic(self.confg_path, data=data)
+        self.is_dirty = not result
+        if not result:
+            self.error_message = f"Failed to save to {self.confg_path!r}"
 
         # pyrefly: ignore [bad-return]
         return self.confg_path
