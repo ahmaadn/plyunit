@@ -64,7 +64,7 @@ def main() -> None:
                 scale_mode=plyunit.ScaleMode.LETTERBOX,
                 vsync=True,
                 resizable=True,
-                letterbox_color=const.COLOR_BG,
+                letterbox_color=const.theme_color_u8("dark", "bg"),
                 map_mouse=True,
             ),
             imgui=plyunit.ImGuiConfig(

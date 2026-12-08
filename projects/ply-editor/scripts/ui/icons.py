@@ -60,6 +60,8 @@ REFRESH = fa.ICON_FA_ARROWS_ROTATE
 SAVE = fa.ICON_FA_FLOPPY_DISK
 SEARCH = fa.ICON_FA_MAGNIFYING_GLASS
 SETTINGS = fa.ICON_FA_GEAR
+SUN = fa.ICON_FA_SUN
+MOON = fa.ICON_FA_MOON
 UNDO = fa.ICON_FA_ROTATE_LEFT
 
 ICON_PACKS = {
@@ -91,6 +93,8 @@ ICON_PACKS = {
     "save": SAVE,
     "search": SEARCH,
     "settings": SETTINGS,
+    "sun": SUN,
+    "moon": MOON,
     "undo": UNDO,
 }
 

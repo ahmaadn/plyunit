@@ -10,11 +10,12 @@ from __future__ import annotations
 
 import logging
 import time
+from contextlib import nullcontext
 
 from imgui_bundle import imgui
 
 from scripts.app import events
-from scripts.ui import icons
+from scripts.ui import icons, theme, widgets
 from scripts.ui.panel import Panel
 
 logger = logging.getLogger(__name__)
@@ -62,41 +63,41 @@ class StartScreen(Panel):
 
     def draw(self) -> None:
         """Draw the start screen filling the main viewport."""
-        viewport = imgui.get_main_viewport()
-        imgui.set_next_window_pos(viewport.work_pos)
-        imgui.set_next_window_size(viewport.work_size)
-        flags = int(
-            imgui.WindowFlags_.no_decoration
-            | imgui.WindowFlags_.no_move
-            | imgui.WindowFlags_.no_bring_to_front_on_focus
-        )
+        with widgets.viewport_window("##start_screen"):
+            widgets.vspace(24)
+            imgui.text("Plyunit Editor")
+            is_dark = self.ctx.global_.is_dark_theme
+            widgets.align_right(
+                widgets.theme_toggle_width(is_dark=is_dark, show_label=True),
+                same_line=True,
+            )
+            if widgets.theme_toggle(
+                is_dark=is_dark, id_suffix="start_theme", show_label=True
+            ):
+                self.bus.publish(events.APP_TOGGLE_THEME)
+            imgui.text_disabled(
+                "Open a folder as a project to start editing map or assets"
+            )
+            widgets.vspace(16)
 
-        imgui.begin("##start_screen", None, flags)
+            if widgets.icon_button(
+                icons.FOLDER_OPEN,
+                text="Open Folder...",
+                size=imgui.ImVec2(180, 34),
+                transparent=False,
+            ):
+                self.bus.publish(events.APP_OPEN_FOLDER_PROJECT)
 
-        imgui.dummy(imgui.ImVec2(0, 24))
-        imgui.text("Plyunit Editor")
-        imgui.text_disabled("Open a folder as a project to start editing map or assets")
-        imgui.dummy(imgui.ImVec2(0, 16))
+            if self.error:
+                widgets.vspace(8)
+                widgets.error_text(self.error, wrapped=True)
 
-        if imgui.button(
-            icons.with_icon(icons.FOLDER_OPEN, "Open Folder..."), imgui.ImVec2(180, 34)
-        ):
-            self.bus.publish(events.APP_OPEN_FOLDER_PROJECT)
+            widgets.vspace(20)
+            imgui.separator()
+            imgui.text("Last Project")
+            widgets.vspace(6)
 
-        if self.error:
-            imgui.dummy(imgui.ImVec2(0, 8))
-            imgui.push_style_color(imgui.Col_.text, imgui.ImVec4(1.0, 0.4, 0.4, 1.0))
-            imgui.text_wrapped(self.error)
-            imgui.pop_style_color()
-
-        imgui.dummy(imgui.ImVec2(0, 20))
-        imgui.separator()
-        imgui.text("Last Project")
-        imgui.dummy(imgui.ImVec2(0, 6))
-
-        self._draw_recents()
-
-        imgui.end()
+            self._draw_recents()
 
         if self._pending_removal is not None:
             self.ctx.global_.remove_project(self._pending_removal)
@@ -108,44 +109,34 @@ class StartScreen(Panel):
             imgui.text_disabled("(No Project Yet)")
             return
 
-        imgui.begin_child(
-            "##recents", imgui.ImVec2(0, 0), int(imgui.ChildFlags_.borders)
-        )
-        for index, entry in enumerate(self.ctx.global_.recent_projects):
-            exists = entry.exists
-            if not exists:
-                imgui.push_style_color(
-                    imgui.Col_.text, imgui.ImVec4(0.6, 0.6, 0.6, 1.0)
-                )
+        with widgets.bordered_child("##recents"):
+            for index, entry in enumerate(self.ctx.global_.recent_projects):
+                exists = entry.exists
+                with nullcontext() if exists else theme.muted_text():
+                    clicked, _ = imgui.selectable(
+                        f"{icons.with_icon(icons.FOLDER, entry.name)}###recent{index}",
+                        False,
+                        imgui.SelectableFlags_.allow_double_click,
+                    )
 
-            clicked, _ = imgui.selectable(
-                f"{icons.with_icon(icons.FOLDER, entry.name)}###recent{index}",
-                False,
-                imgui.SelectableFlags_.allow_double_click,
-            )
-            if not exists:
-                imgui.pop_style_color()
-
-            imgui.same_line()
-            imgui.text_disabled(entry.path)
-            age = _format_age(entry.opened_at)
-            if age:
                 imgui.same_line()
-                imgui.text_disabled(f"- {age}")
-            if not exists:
-                imgui.same_line()
-                imgui.text_disabled("[Missing Folder]")
+                imgui.text_disabled(entry.path)
+                age = _format_age(entry.opened_at)
+                if age:
+                    imgui.same_line()
+                    imgui.text_disabled(f"- {age}")
+                if not exists:
+                    imgui.same_line()
+                    imgui.text_disabled("[Missing Folder]")
 
-            imgui.same_line(imgui.get_window_width() - 40)
-            if imgui.small_button(f"X##remove{index}"):
-                self._pending_removal = entry.path
+                widgets.align_right(widgets.button_width("X"), same_line=True)
+                if imgui.small_button(f"X##remove{index}"):
+                    self._pending_removal = entry.path
 
-            if clicked and exists:
-                self.bus.publish(events.APP_OPEN_PROJECT_BY_PATH, path=entry.path)
-            elif clicked and not exists:
-                self.error = f"Folder can't find: {entry.path}"
-
-        imgui.end_child()
+                if clicked and exists:
+                    self.bus.publish(events.APP_OPEN_PROJECT_BY_PATH, path=entry.path)
+                elif clicked and not exists:
+                    self.error = f"Folder can't find: {entry.path}"
 
 
 __all__ = ["StartScreen"]

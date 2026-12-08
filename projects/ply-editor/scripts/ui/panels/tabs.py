@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from imgui_bundle import imgui
 
-from scripts.ui import icons
+from scripts.ui import icons, widgets
 from scripts.ui.panel import Panel
 from scripts.ui.text_utils import elide_text, set_tooltip
 
@@ -68,14 +68,12 @@ class TabBar(Panel):
             | imgui.TabBarFlags_.no_close_with_middle_mouse_button
         )
 
-        if not imgui.begin_tab_bar("##map_tabs", flags):
-            return actions
-
-        suffixes = self.ctx.workspace.unique_suffixes()
-        for index, tab in enumerate(list(self.ctx.workspace.tabs)):
-            self._draw_tab(index, tab, suffixes.get(index, ""), actions)
-
-        imgui.end_tab_bar()
+        with widgets.tab_bar("##map_tabs", flags) as opened:
+            if not opened:
+                return actions
+            suffixes = self.ctx.workspace.unique_suffixes()
+            for index, tab in enumerate(list(self.ctx.workspace.tabs)):
+                self._draw_tab(index, tab, suffixes.get(index, ""), actions)
 
         self.ctx.workspace._force_select_tab = None
         return actions
@@ -124,16 +122,14 @@ class TabBar(Panel):
 
     def _draw_context_menu(self, index: int, actions: list[TabAction]) -> None:
         """Right-click menu on a tab."""
-        if not imgui.begin_popup_context_item(f"##tabctx{index}"):
-            return
-
-        if imgui.menu_item("Save", "Ctrl+S", False)[0]:
-            actions.append(TabAction(TabActionKind.SAVE, index))
-        imgui.separator()
-        if imgui.menu_item("Close", "Ctrl+W", False)[0]:
-            actions.append(TabAction(TabActionKind.CLOSE, index))
-
-        imgui.end_popup()
+        with widgets.context_menu(f"##tabctx{index}") as opened:
+            if not opened:
+                return
+            if widgets.menu_item("Save", shortcut="Ctrl+S", icon_slot=False):
+                actions.append(TabAction(TabActionKind.SAVE, index))
+            imgui.separator()
+            if widgets.menu_item("Close", shortcut="Ctrl+W", icon_slot=False):
+                actions.append(TabAction(TabActionKind.CLOSE, index))
 
 
 __all__ = ["TabAction", "TabActionKind"]

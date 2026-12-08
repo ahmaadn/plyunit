@@ -117,39 +117,85 @@ ZOOM_MAX: Final[float] = 8.0
 ZOOM_STEP: Final[float] = 0.1
 
 
-COLOR_BG: Final[tuple[int, int, int, int]] = (30, 30, 34, 255)
-# High alpha so the grid is visible against the dark background
-COLOR_GRID: Final[tuple[int, int, int, int]] = (90, 95, 110, 180)
-COLOR_GRID_CHUNK: Final[tuple[int, int, int, int]] = (150, 155, 175, 220)
-COLOR_GRID_ORIGIN: Final[tuple[int, int, int, int]] = (255, 100, 100, 230)
-COLOR_CURSOR: Final[tuple[int, int, int, int]] = (100, 200, 255, 200)
-COLOR_CURSOR_ERASE: Final[tuple[int, int, int, int]] = (255, 100, 100, 200)
-COLOR_SELECTION: Final[tuple[int, int, int, int]] = (255, 220, 80, 180)
-COLOR_PREVIEW: Final[tuple[int, int, int, int]] = (255, 255, 255, 140)
-COLOR_ORIGIN_AXIS: Final[tuple[int, int, int, int]] = (255, 80, 80, 255)
+# Theme & Palette
+# ---------------------------------------------
 
-COLOR_PANEL: Final[tuple[int, int, int, int]] = (24, 24, 28, 235)
-COLOR_PANEL_HEADER: Final[tuple[int, int, int, int]] = (40, 40, 48, 255)
-COLOR_TEXT: Final[tuple[int, int, int, int]] = (220, 220, 225, 255)
-COLOR_TEXT_DIM: Final[tuple[int, int, int, int]] = (150, 150, 160, 255)
-COLOR_ACCENT: Final[tuple[int, int, int, int]] = (100, 185, 255, 255)
-COLOR_ACCENT_DIM: Final[tuple[int, int, int, int]] = (100, 185, 255, 80)
-COLOR_DANGER: Final[tuple[int, int, int, int]] = (255, 90, 90, 255)
-COLOR_SUCCESS: Final[tuple[int, int, int, int]] = (90, 220, 120, 255)
-COLOR_WARNING: Final[tuple[int, int, int, int]] = (255, 190, 80, 255)
+ColorFloat = tuple[float, float, float, float]
+ColorU8 = tuple[int, int, int, int]
 
-# Overlay collision & object marker
-COLOR_COLLISION: Final[tuple[int, int, int, int]] = (255, 120, 60, 150)
-COLOR_COLLIDER: Final[tuple[int, int, int, int]] = (255, 120, 60, 190)
-COLOR_OBJECT_DEFAULT: Final[tuple[int, int, int, int]] = (200, 200, 210, 220)
-COLOR_OBJECT_MARKER: Final[tuple[int, int, int, int]] = (120, 220, 160, 230)
-COLOR_OBJECT_SELECTED: Final[tuple[int, int, int, int]] = (255, 220, 80, 255)
-COLOR_ORIGIN_AXIS_Y: Final[tuple[int, int, int, int]] = (80, 255, 120, 255)
 
-COLOR_REGION: tuple[int, int, int, int] = (120, 220, 160, 200)
-COLOR_BACKDROP: tuple[int, int, int, int] = (18, 18, 22, 255)
-COLOR_REGION_NAME_BG: tuple[int, int, int, int] = (18, 18, 22, 200)
-COLOR_REGION_NAME: tuple[int, int, int, int] = (255, 255, 255, 230)
+def color_to_u8(rgba: ColorFloat) -> ColorU8:
+    """Convert normalized RGBA ``(0..1)`` to byte RGBA ``(0..255)``."""
+    return (
+        round(rgba[0] * 255),
+        round(rgba[1] * 255),
+        round(rgba[2] * 255),
+        round(rgba[3] * 255),
+    )
+
+
+THEME_STYLE_FLOATS: Final[dict[str, float]] = {
+    "window_rounding": 0.0,
+    "child_rounding": 3.0,
+    "frame_rounding": 3.0,
+    "popup_rounding": 3.0,
+    "scrollbar_rounding": 4.0,
+    "grab_rounding": 3.0,
+    "tab_rounding": 3.0,
+    "selectable_rounding": 4.0,
+    "menu_item_rounding": 3.0,
+    "window_border_size": 1.0,
+    "frame_border_size": 1.0,
+}
+
+THEME_STYLE_VEC2: Final[dict[str, tuple[float, float]]] = {
+    "window_padding": (6.0, 6.0),
+    "frame_padding": (5.0, 4.0),
+    "item_spacing": (6.0, 3.0),
+    "item_inner_spacing": (4.0, 3.0),
+    "cell_padding": (4.0, 2.0),
+}
+
+THEME_PALETTES: Final[dict[str, dict[str, ColorFloat]]] = {
+    "dark": {
+        "bg": (0.10, 0.11, 0.12, 1.00),
+        "surface": (0.13, 0.14, 0.16, 1.00),
+        "surface_hover": (0.18, 0.20, 0.23, 1.00),
+        "surface_active": (0.22, 0.24, 0.28, 1.00),
+        "accent": (0.32, 0.56, 0.88, 1.00),
+        "accent_hover": (0.42, 0.65, 0.96, 1.00),
+        "text": (0.88, 0.90, 0.93, 1.00),
+        "text_muted": (0.52, 0.55, 0.60, 1.00),
+        "border": (0.20, 0.22, 0.26, 0.80),
+        "error": (1.00, 0.40, 0.40, 1.00),
+    },
+    "light": {
+        "bg": (0.91, 0.92, 0.93, 1.00),
+        "surface": (0.94, 0.95, 0.96, 1.00),
+        "surface_hover": (0.87, 0.89, 0.91, 1.00),
+        "surface_active": (0.82, 0.85, 0.88, 1.00),
+        "accent": (0.25, 0.47, 0.74, 1.00),
+        "accent_hover": (0.32, 0.54, 0.81, 1.00),
+        "text": (0.22, 0.24, 0.27, 1.00),
+        "text_muted": (0.50, 0.53, 0.58, 1.00),
+        "border": (0.81, 0.83, 0.86, 0.80),
+        "error": (0.80, 0.16, 0.16, 1.00),
+    },
+}
+
+
+def theme_color_u8(theme_name: str, token: str) -> ColorU8:
+    """Return a theme palette color as byte RGBA ``(0..255)``."""
+    palette = THEME_PALETTES.get(theme_name, THEME_PALETTES["dark"])
+    return color_to_u8(palette[token])
+
+
+# Canvas overrides (colors not covered by the UI theme palette)
+CANVAS_GRID_COLOR: Final[ColorU8] = (90, 95, 110, 180)
+CANVAS_REGION_COLOR: Final[ColorU8] = (120, 220, 160, 200)
+CANVAS_SELECTION_COLOR: Final[ColorU8] = (255, 220, 80, 180)
+CANVAS_REGION_NAME_BG: Final[ColorU8] = (18, 18, 22, 200)
+CANVAS_REGION_NAME_TEXT: Final[ColorU8] = (255, 255, 255, 230)
 
 
 REGION_NAME_FONT_SIZE: int = 8

@@ -8,7 +8,7 @@ from imgui_bundle import imgui
 
 from scripts.app import events
 from scripts.core.file_kind import FileKind
-from scripts.ui import icons
+from scripts.ui import icons, widgets
 from scripts.ui.panel import Panel
 from scripts.ui.text_utils import set_tooltip
 
@@ -62,24 +62,22 @@ class ExplorerPanel(Panel):
         self._draw_toolbar()
         imgui.separator()
 
-        imgui.begin_child(
-            "##explorer_tree", imgui.ImVec2(0, 0), int(imgui.ChildFlags_.borders)
-        )
-        scanning = self.ctx.workspace.scanning
-        if scanning:
-            imgui.text_disabled("Scanning Project...")
+        with widgets.bordered_child("##explorer_tree"):
+            scanning = self.ctx.workspace.scanning
+            if scanning:
+                imgui.text_disabled("Scanning Project...")
+                return
 
-        tree = self._file_tree
-        if tree.is_empty:
-            if not scanning:
-                imgui.text_disabled("(Empty Project)")
-        elif self.search.strip():
-            self._draw_search_results(tree)
-        else:
-            self._draw_dir_children(tree.root)
+            tree = self._file_tree
+            if tree.is_empty:
+                if not scanning:
+                    imgui.text_disabled("(Empty Project)")
+            elif self.search.strip():
+                self._draw_search_results(tree)
+            else:
+                self._draw_dir_children(tree.root)
 
-        self._draw_background_context_menu()
-        imgui.end_child()
+            self._draw_background_context_menu()
 
     def _sync_persisted_state(self) -> None:
         """Pull per-project persisted settings when the project changes.
@@ -98,9 +96,12 @@ class ExplorerPanel(Panel):
 
     def _draw_toolbar(self) -> None:
         """Draw the refresh button, toggles, and search field."""
-        if imgui.button("Refresh##explorer"):
-            ...
-        imgui.same_line()
+        changed, text = widgets.search_input(
+            "##explorer_search", self.search, hint="Search File..."
+        )
+        if changed:
+            self.search = text
+
         changed, value = imgui.checkbox("Only Editor File", self.relevant_only)
         if changed:
             self.relevant_only = value
@@ -111,17 +112,16 @@ class ExplorerPanel(Panel):
             "If turn on, You can see other file but cannot open."
         )
 
-        imgui.set_next_item_width(-1)
-        changed, text = imgui.input_text_with_hint(
-            "##explorer_search", "Search File...", self.search
-        )
-        if changed:
-            self.search = text
-
         tree = self._file_tree
         if tree.root_path != Path():
             shown = tree.root.total_files(relevant_only=self.relevant_only)
             imgui.text_disabled(f"{shown} files - {tree.root_path.name}")
+            widgets.align_right(
+                widgets.icon_button_width(icons.REFRESH), same_line=True
+            )
+
+        if widgets.icon_button(icons.REFRESH, id_suffix="explorer"):
+            self.bus.publish(events.APP_REFRESH_ASSETS)
 
     def _visible(self, entry: FileEntry) -> bool:
         """Return whether a file passes the relevance filter.
@@ -176,12 +176,13 @@ class ExplorerPanel(Panel):
             imgui.TreeNodeFlags_.open_on_arrow
             | imgui.TreeNodeFlags_.open_on_double_click
             | imgui.TreeNodeFlags_.span_avail_width
+            | imgui.TreeNodeFlags_.frame_padding
         )
         if not node.children and not any(self._visible(f) for f in node.files):
             flags |= int(imgui.TreeNodeFlags_.leaf)
 
         node_name = icons.with_icon(icons.folder_icon(is_open=node.is_open), node.name)
-        opened = imgui.tree_node_ex(f"{node_name}###dir_{node.relative}", flags)
+        opened = widgets.rounded_tree_node(f"{node_name}###dir_{node.relative}", flags)
 
         if opened != node.is_open:
             node.is_open = opened
@@ -212,9 +213,10 @@ class ExplorerPanel(Panel):
         """
         style = imgui.get_style()
         # Same height as a tree node row
-        height = imgui.get_text_line_height() + style.frame_padding.y * 2
+        height = imgui.get_text_line_height() + style.frame_padding.y * 1.5
         origin = imgui.get_cursor_screen_pos()
 
+        draw_list = imgui.get_window_draw_list()
         clicked = False
         if enabled:
             clicked, _ = imgui.selectable(
@@ -230,7 +232,7 @@ class ExplorerPanel(Panel):
             origin.x + imgui.get_tree_node_to_label_spacing(),
             origin.y + style.frame_padding.y,
         )
-        imgui.get_window_draw_list().add_text(label_pos, color, text)
+        draw_list.add_text(label_pos, color, text)
         return clicked
 
     def _draw_file(self, entry: FileEntry, *, label: str | None = None) -> None:
@@ -251,9 +253,7 @@ class ExplorerPanel(Panel):
         if not entry.is_openable:
             # Read-only: shown for a complete structure, but not interactive.
             self._draw_file_row(entry, text, selected=False, enabled=False)
-            imgui.set_item_tooltip(
-                f"{entry.relative}\n(Cannot be opened in this editor)"
-            )
+            set_tooltip(f"{entry.relative}\n(Cannot be opened in this editor)")
             self._draw_file_context_menu(entry)
             return
 
@@ -261,7 +261,7 @@ class ExplorerPanel(Panel):
         selected = self.selected == entry.relative or is_active
 
         clicked = self._draw_file_row(entry, text, selected=selected, enabled=True)
-        imgui.set_item_tooltip(entry.relative)
+        set_tooltip(entry.relative)
         if clicked:
             self.selected = entry.relative
             self._activate(entry)
@@ -290,26 +290,25 @@ class ExplorerPanel(Panel):
         Args:
             entry: The file entry the menu belongs to.
         """
-        if not imgui.begin_popup_context_item(f"##filectx_{entry.relative}"):
-            return
-        imgui.text_disabled(entry.relative)
-        imgui.separator()
-
-        if entry.is_openable and imgui.menu_item("Open", "", False)[0]:
-            self.selected = entry.relative
-            self._activate(entry)
-        if imgui.menu_item("Reveal in File Explorer", "", False)[0]:
-            # self.bus.publish(FILE_REVEAL_REQUESTED, entry.path.parent)
-            ...
-        if imgui.menu_item("New Map in Here...", "", False)[0]:
-            # self.bus.publish(MAP_NEW_REQUESTED, entry.path.parent)
-            ...
-        if entry.kind is FileKind.MAP:
-            imgui.separator()
-            if imgui.menu_item("Delete Map", "", False)[0]:
-                # self.bus.publish(MAP_DELETE_REQUESTED, entry.path)
+        with widgets.context_menu(
+            f"##filectx_{entry.relative}", header=entry.relative
+        ) as opened:
+            if not opened:
+                return
+            if entry.is_openable and widgets.menu_item("Open", icon_slot=False):
+                self.selected = entry.relative
+                self._activate(entry)
+            if widgets.menu_item("Reveal in File Explorer", icon_slot=False):
+                # self.bus.publish(FILE_REVEAL_REQUESTED, entry.path.parent)
                 ...
-        imgui.end_popup()
+            if widgets.menu_item("New Map in Here...", icon_slot=False):
+                # self.bus.publish(MAP_NEW_REQUESTED, entry.path.parent)
+                ...
+            if entry.kind is FileKind.MAP:
+                imgui.separator()
+                if widgets.menu_item("Delete Map", icon_slot=False):
+                    # self.bus.publish(MAP_DELETE_REQUESTED, entry.path)
+                    ...
 
     def _draw_dir_context_menu(self, node: DirEntry) -> None:
         """Draw the right-click menu for a folder node.
@@ -317,34 +316,32 @@ class ExplorerPanel(Panel):
         Args:
             node: The directory node the menu belongs to.
         """
-        if not imgui.begin_popup_context_item(f"##dirctx_{node.relative}"):
-            return
-        imgui.text_disabled(node.relative or "(root)")
-        imgui.separator()
-        # self.bus.publish(MAP_NEW_REQUESTED, root / node.relative)
-        if imgui.menu_item("New Map in Here...", "", False)[0]:
-            ...
-        # self.bus.publish(FILE_REVEAL_REQUESTED, root / node.relative)
-        if imgui.menu_item("Reveal in File Explorer", "", False)[0]:
-            ...
-        imgui.end_popup()
+        with widgets.context_menu(
+            f"##dirctx_{node.relative}", header=node.relative or "(root)"
+        ) as opened:
+            if not opened:
+                return
+            # self.bus.publish(MAP_NEW_REQUESTED, root / node.relative)
+            if widgets.menu_item("New Map in Here...", icon_slot=False):
+                ...
+            # self.bus.publish(FILE_REVEAL_REQUESTED, root / node.relative)
+            if widgets.menu_item("Reveal in File Explorer", icon_slot=False):
+                ...
 
     def _draw_background_context_menu(self) -> None:
         """Draw the right-click menu for the empty area of the panel."""
-        flags = int(
-            imgui.PopupFlags_.mouse_button_right | imgui.PopupFlags_.no_open_over_items
-        )
-        if not imgui.begin_popup_context_window("##explorer_bg_ctx", flags):
-            return
-        imgui.text_disabled(self._file_tree.root_path.name or "(root project)")
-        imgui.separator()
-        if imgui.menu_item("New Map...", "", False)[0]:
-            # self.bus.publish(MAP_NEW_REQUESTED, root)
-            ...
-        if imgui.menu_item("Refresh", "F5", False)[0]:
-            # self.bus.publish(APP_REFRESH_ASSETS)
-            ...
-        imgui.end_popup()
+        header = self._file_tree.root_path.name or "(root project)"
+        with widgets.context_menu(
+            "##explorer_bg_ctx", header=header, window=True
+        ) as opened:
+            if not opened:
+                return
+            if widgets.menu_item("New Map...", icon_slot=False):
+                # self.bus.publish(MAP_NEW_REQUESTED, root)
+                ...
+            if widgets.menu_item("Refresh", shortcut="F5", icon_slot=False):
+                # self.bus.publish(APP_REFRESH_ASSETS)
+                ...
 
 
 __all__ = ["ExplorerPanel"]

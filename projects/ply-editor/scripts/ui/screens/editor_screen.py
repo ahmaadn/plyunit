@@ -9,10 +9,8 @@ added later.
 
 from __future__ import annotations
 
-from imgui_bundle import imgui
-
 from scripts.app import events
-from scripts.ui import icons
+from scripts.ui import icons, widgets
 from scripts.ui.layout import TAB_BAR_HEIGHT, DockLayout, Rect
 from scripts.ui.menus import MainMenuBar
 from scripts.ui.panel import Panel
@@ -21,7 +19,6 @@ from scripts.ui.panels.explorer import ExplorerPanel
 from scripts.ui.panels.status_bar import StatusBar
 from scripts.ui.panels.tabs import TabBar
 from scripts.ui.panels.toolbar import Toolbar
-from scripts.ui.text_utils import set_tooltip
 
 
 class EditorScreen(Panel):
@@ -41,7 +38,7 @@ class EditorScreen(Panel):
         self.menus = MainMenuBar(self.layout)
         self.toolbar = Toolbar(self.layout)
         self.explorer = ExplorerPanel()
-        self.status = StatusBar()
+        self.status = StatusBar(self.layout)
         self.tab_bar = TabBar()
 
         self.asset_property = AssetProperties()
@@ -85,25 +82,17 @@ class EditorScreen(Panel):
         """
 
         strip = Rect(rect.x, rect.y, rect.width, min(TAB_BAR_HEIGHT, rect.height))
-        if not self.layout.begin_fixed(
+        with self.layout.fixed_window(
             "##center", strip, transparent=True, padding=False
-        ):
-            imgui.end()
-            return
-
-        imgui.push_style_var(imgui.StyleVar_.window_padding, imgui.ImVec2(6, 4))
-        actions = []
-        if self.tab_bar is not None:
-            actions = self.tab_bar.draw()
-        imgui.pop_style_var()
-
-        imgui.end()
+        ) as opened:
+            if not opened:
+                return
+            actions = self.tab_bar.draw() if self.tab_bar is not None else []
 
         # Apply actions after the window is closed so tab-list mutations do not
         # happen mid-draw of the tab bar.
         if actions:
             self.bus.publish(events.TAB_ACTION_REQUEST, actions)
-            # self._handle_tab_actions(actions)
 
     def draw_left_sidebar(self, rect: Rect) -> None:
         """Draw the left sidebar: Explorer, Assets, and Settings tabs.
@@ -111,29 +100,21 @@ class EditorScreen(Panel):
         Args:
             rect: The left sidebar rect computed by the shell's layout.
         """
-        if not self.layout.begin_fixed("##sidebar_left", rect):
-            imgui.end()
-            return
-
-        if imgui.begin_tab_bar("##left_tabs"):
-            opened, _ = imgui.begin_tab_item(icons.FOLDER_EXPLORER)
-            set_tooltip("Explorer")
-            if opened:
-                self.explorer.draw()
-                imgui.end_tab_item()
-
-            opened, _ = imgui.begin_tab_item(icons.IMAGE)
-            set_tooltip("Assets")
-            if opened:
-                imgui.end_tab_item()
-
-            opened, _ = imgui.begin_tab_item(icons.SETTINGS)
-            set_tooltip("Settings")
-            if opened:
-                imgui.end_tab_item()
-            imgui.end_tab_bar()
-
-        imgui.end()
+        with self.layout.fixed_window("##sidebar_left", rect) as win_open:
+            if not win_open:
+                return
+            with widgets.tab_bar("##left_tabs") as has_tabs:
+                if not has_tabs:
+                    return
+                with widgets.tab_item(
+                    icons.FOLDER_EXPLORER, tooltip="Explorer"
+                ) as opened:
+                    if opened:
+                        self.explorer.draw()
+                with widgets.tab_item(icons.IMAGE, tooltip="Assets"):
+                    pass
+                with widgets.tab_item(icons.SETTINGS, tooltip="Settings"):
+                    pass
 
     def draw_right_sidebar(self, rect: Rect) -> None:
         """Draw the right sidebar (reserved seam).
@@ -141,12 +122,9 @@ class EditorScreen(Panel):
         Args:
             rect: The right sidebar rect computed by the shell's layout.
         """
-        if not self.layout.begin_fixed("##sidebar_right", rect):
-            imgui.end()
-            return
-
-        self.asset_property.draw()
-        imgui.end()
+        with self.layout.fixed_window("##sidebar_right", rect) as opened:
+            if opened:
+                self.asset_property.draw()
 
 
 __all__ = ["EditorScreen"]

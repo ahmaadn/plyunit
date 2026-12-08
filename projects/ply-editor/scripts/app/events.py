@@ -14,6 +14,7 @@ APP_SAVE_AS: Final = "app.save_as"
 APP_OPEN_FOLDER_PROJECT: Final = "app.open_folder_project"
 APP_REFRESH_ASSETS: Final = "app.refresh.assets"
 APP_CLOSE_PROJECT: Final = "app.close_project"
+APP_TOGGLE_THEME: Final = "app.toggle_theme"
 
 # payload parameter (``path=<str>``).
 APP_OPEN_PROJECT_BY_PATH: Final = "app.open_project_by_path"

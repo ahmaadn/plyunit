@@ -73,6 +73,7 @@ class GlobalConfig:
         window_width: Saved window width.
         window_height: Saved window height.
         window_maximized: Whether the window was maximized.
+        theme: UI color theme (``"dark"`` or ``"light"``).
         exclude_folders: Folder patterns skipped when scanning a
             project. Applies to all projects unless overridden per
             project.
@@ -84,9 +85,15 @@ class GlobalConfig:
     window_width: int = 1280
     window_height: int = 800
     window_maximized: bool = False
+    theme: str = "dark"
     exclude_folders: list[str] = field(
         default_factory=lambda: list(const.DEFAULT_EXCLUDES)
     )
+
+    @property
+    def is_dark_theme(self) -> bool:
+        """Return True when the active theme is dark."""
+        return self.theme != "light"
 
     def touch_project(self, path: str | Path, name: str | None = None) -> None:
         """Record a project as just opened.
@@ -142,6 +149,7 @@ class GlobalConfig:
             "window_width": self.window_width,
             "window_height": self.window_height,
             "window_maximized": self.window_maximized,
+            "theme": self.theme,
             "exclude_folders": list(self.exclude_folders),
         }
 
@@ -175,6 +183,10 @@ class GlobalConfig:
 
         if window_maximized := data.get("window_maximized"):
             out.window_maximized = window_maximized
+
+        raw_theme = data.get("theme")
+        if raw_theme in ("dark", "light"):
+            out.theme = raw_theme
 
         # A missing field means an old config: keep the default. An
         # explicit empty list is honored (the user disabled all

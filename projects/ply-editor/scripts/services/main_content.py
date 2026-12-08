@@ -437,7 +437,7 @@ class ImageCanvas(plyunit.ServiceUnit):
         pr.draw_rectangle_lines_ex(
             pr.Rectangle(0.0, 0.0, width, height),
             thickness,
-            _color(const.COLOR_ACCENT),
+            _color(const.theme_color_u8(self.ctx.global_.theme, "accent")),
         )
 
     def _draw_grid(self, doc: ImageDocument, width: float, height: float, thickness):
@@ -454,7 +454,7 @@ class ImageCanvas(plyunit.ServiceUnit):
             thickness: Line thickness in pixels (already zoom-compensated).
         """
         grid = doc.grid
-        color = _color(const.COLOR_GRID)
+        color = _color(const.CANVAS_GRID_COLOR)
 
         start_x = grid.margin_x
         end_x = width - grid.margin_x
@@ -522,7 +522,9 @@ class ImageCanvas(plyunit.ServiceUnit):
         """Draw one region's bounding box and its name label."""
         x, y, w, h = region.source_rect
         selected = index == self.document.selected_region
-        color = _color(const.COLOR_SELECTION if selected else const.COLOR_REGION)
+        color = _color(
+            const.CANVAS_SELECTION_COLOR if selected else const.CANVAS_REGION_COLOR
+        )
 
         pr.draw_rectangle_lines_ex(
             pr.Rectangle(x, y, w, h),
@@ -555,14 +557,14 @@ class ImageCanvas(plyunit.ServiceUnit):
             int(y + const.REGION_NAME_PADDING - 1.0),
             int(label_w + 2.0),
             int(const.REGION_NAME_FONT_SIZE + 2.0),
-            _color(const.COLOR_REGION_NAME_BG),
+            _color(const.CANVAS_REGION_NAME_BG),
         )
         pr.draw_text(
             label,
             int(x + const.REGION_NAME_PADDING),
             int(y + const.REGION_NAME_PADDING),
             const.REGION_NAME_FONT_SIZE,
-            _color(const.COLOR_REGION_NAME),
+            _color(const.CANVAS_REGION_NAME_TEXT),
         )
 
     def on_open_asset_request(self, asset_id: str) -> bool:

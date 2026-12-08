@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 import pyray as pr
+from imgui_bundle import imgui
 
 import plyunit
 from scripts import constants as const
@@ -20,9 +20,7 @@ from scripts.services.main_content import MainContent
 from scripts.services.scan_worker import ScanWorker
 from scripts.state.ui import StatusType
 from scripts.ui.shell import EditorShell
-
-if TYPE_CHECKING:
-    from imgui_bundle import imgui
+from scripts.ui.theme import apply_theme
 
 logger = logging.getLogger(__name__)
 
@@ -87,6 +85,7 @@ class EditorApp(plyunit.App):
         if ui is None:
             raise RuntimeError("Install ImGui")
         self._ui = ui
+        apply_theme(dark=self.ctx.global_.is_dark_theme)
 
         # 3. Services; must exist before the UI layer builds panels.
         self.file_tree = FileTree()
@@ -103,6 +102,7 @@ class EditorApp(plyunit.App):
         self.bus.subscribe(events.APP_SAVE_AS, self.on_save_as)
         self.bus.subscribe(events.APP_REFRESH_ASSETS, self.on_refresh_assets)
         self.bus.subscribe(events.APP_CLOSE_PROJECT, self.on_close_project)
+        self.bus.subscribe(events.APP_TOGGLE_THEME, self.on_toggle_theme)
 
         # 5. UI layer: attaches the draw callback and builds panels.
         self.shell = EditorShell()
@@ -131,7 +131,7 @@ class EditorApp(plyunit.App):
         self.camera.update(self.window.unscaled_dt)
         self.renderer.reset_frame()
         self.window.begin_drawing()
-        self.window.clear_background(const.COLOR_BG)
+        self.window.clear_background(const.theme_color_u8(self.ctx.global_.theme, "bg"))
 
         # Main-thread editor work: apply finished background scans
         # before the UI draws, so this frame already sees fresh state.
@@ -248,6 +248,12 @@ class EditorApp(plyunit.App):
         if not self.ctx.project_active:
             return
         self.scanner.start(self.ctx.project_root, self.ctx.excludes, reason="refresh")
+
+    def on_toggle_theme(self) -> None:
+        """Toggle between dark and light UI themes and persist the choice."""
+        self.ctx.global_.theme = "light" if self.ctx.global_.is_dark_theme else "dark"
+        apply_theme(dark=self.ctx.global_.is_dark_theme)
+        self.ctx.save_global_config()
 
     def open_project(self, path: Path) -> None:
         """Open ``path`` as the project and start the background scan."""

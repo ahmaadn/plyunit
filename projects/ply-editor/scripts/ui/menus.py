@@ -11,7 +11,7 @@ from __future__ import annotations
 from imgui_bundle import imgui
 
 from scripts.app import events
-from scripts.ui import icons
+from scripts.ui import icons, widgets
 from scripts.ui.layout import DockLayout
 from scripts.ui.panel import Panel
 
@@ -36,72 +36,61 @@ class MainMenuBar(Panel):
 
     def draw(self) -> None:
         """Draw the main menu bar and the centered project title."""
-        if not imgui.begin_main_menu_bar():
-            return
+        with widgets.main_menu_bar() as opened:
+            if not opened:
+                return
 
-        if imgui.begin_menu("File"):
-            if imgui.menu_item(
-                icons.with_icon(icons.FOLDER_OPEN, "Open Folder..."), "", False
-            )[0]:
-                self.bus.publish(events.APP_OPEN_FOLDER_PROJECT)
-            imgui.separator()
-            if imgui.menu_item(icons.with_icon(None, "New Map"), "Ctrl+N", False)[0]:
-                self.bus.publish(events.APP_NEW_MAP)
-            if imgui.menu_item(icons.with_icon(icons.SAVE, "Save"), "Ctrl+S", False)[0]:
-                self.bus.publish(events.APP_SAVE)
-            imgui.separator()
-            if imgui.menu_item(
-                icons.with_icon(icons.CLOSE, "Close Project"), "", False
-            )[0]:
-                self.bus.publish(events.APP_CLOSE_PROJECT)
-            imgui.end_menu()
+            with widgets.menu("File") as file_open:
+                if file_open:
+                    if widgets.menu_item("Open Folder...", icon=icons.FOLDER_OPEN):
+                        self.bus.publish(events.APP_OPEN_FOLDER_PROJECT)
+                    imgui.separator()
+                    if widgets.menu_item("New Map", shortcut="Ctrl+N"):
+                        self.bus.publish(events.APP_NEW_MAP)
+                    if widgets.menu_item("Save", icon=icons.SAVE, shortcut="Ctrl+S"):
+                        self.bus.publish(events.APP_SAVE)
+                    imgui.separator()
+                    if widgets.menu_item("Close Project", icon=icons.CLOSE):
+                        self.bus.publish(events.APP_CLOSE_PROJECT)
 
-        if imgui.begin_menu("View"):
-            clicked, value = imgui.menu_item(
-                icons.with_icon(None, "Left Sidebar"), "Ctrl+B", self._layout.show_left
+            with widgets.menu("View") as view_open:
+                if view_open:
+                    for label, shortcut, attr in (
+                        ("Left Sidebar", "Ctrl+B", "show_left"),
+                        ("Right Sudebar", "Ctrl+J", "show_right"),
+                        ("Show Tabs", "", "show_tabs"),
+                    ):
+                        clicked, value = widgets.menu_toggle(
+                            label, getattr(self._layout, attr), shortcut=shortcut
+                        )
+                        if clicked:
+                            setattr(self._layout, attr, value)
+
+                    imgui.separator()
+                    is_dark = self.ctx.global_.is_dark_theme
+                    theme_icon = icons.MOON if is_dark else icons.SUN
+                    if widgets.menu_toggle("Dark Theme", is_dark, icon=theme_icon)[0]:
+                        self.bus.publish(events.APP_TOGGLE_THEME)
+                    if widgets.menu_item("Reset Lebar Sidebar", icon=icons.REFRESH):
+                        self._layout.reset_widths()
+
+            with widgets.menu("Assets") as assets_open:
+                if assets_open and widgets.menu_item(
+                    "Pindai Ulang Folder", icon=icons.REFRESH, shortcut="F5"
+                ):
+                    self.bus.publish(events.APP_REFRESH_ASSETS)
+
+            # Project title, centered in the menu bar. Read live from the
+            # project service so it can never go stale.
+            name = (
+                self.ctx.project.name
+                if self.ctx.project and self.ctx.project_active
+                else ""
             )
-            if clicked:
-                self._layout.show_left = value
-            clicked, value = imgui.menu_item(
-                icons.with_icon(None, "Right Sudebar"),
-                "Ctrl+J",
-                self._layout.show_right,
-            )
-            if clicked:
-                self._layout.show_right = value
-            clicked, value = imgui.menu_item(
-                icons.with_icon(None, "Show Tabs"), "", self._layout.show_tabs
-            )
-            if clicked:
-                self._layout.show_tabs = value
-
-            imgui.separator()
-            if imgui.menu_item(
-                icons.with_icon(icons.REFRESH, "Reset Lebar Sidebar"), "", False
-            )[0]:
-                self._layout.reset_widths()
-            imgui.end_menu()
-
-        if imgui.begin_menu("Assets"):
-            if imgui.menu_item(
-                icons.with_icon(icons.REFRESH, "Pindai Ulang Folder"), "F5", False
-            )[0]:
-                self.bus.publish(events.APP_REFRESH_ASSETS)
-            imgui.end_menu()
-
-        # Project title, centered in the menu bar. Read live from the
-        # project service so it can never go stale.
-        name = (
-            self.ctx.project.name
-            if self.ctx.project and self.ctx.project_active
-            else ""
-        )
-        title = f"Project: {name or '(tanpa project)'}"
-        title_size = imgui.calc_text_size(title)
-        imgui.same_line((imgui.get_window_width() - title_size.x) * 0.5)
-        imgui.text_disabled(title)
-
-        imgui.end_main_menu_bar()
+            title = f"Project: {name or '(tanpa project)'}"
+            title_size = imgui.calc_text_size(title)
+            imgui.same_line((imgui.get_window_width() - title_size.x) * 0.5)
+            imgui.text_disabled(title)
 
 
 __all__ = ["MainMenuBar"]

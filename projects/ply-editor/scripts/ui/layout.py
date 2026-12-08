@@ -18,9 +18,13 @@ also paint tiles.
 from __future__ import annotations
 
 import logging
+from collections.abc import Generator
+from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
 
 from imgui_bundle import imgui
+
+from scripts.ui import theme
 
 logger = logging.getLogger(__name__)
 
@@ -203,12 +207,31 @@ class DockLayout:
         if transparent:
             flags |= imgui.WindowFlags_.no_background
 
-        if not padding:
-            imgui.push_style_var(imgui.StyleVar_.window_padding, imgui.ImVec2(0, 0))
-        expanded, _ = imgui.begin(name, None, int(flags))
-        if not padding:
-            imgui.pop_style_var()  # imgui.StyleVar_.window_padding
-        return bool(expanded)
+        with (
+            nullcontext()
+            if padding
+            else theme.style_var(window_padding=imgui.ImVec2(0.0, 0.0))
+        ):
+            expanded, _ = imgui.begin(name, None, int(flags))
+        return expanded
+
+    @contextmanager
+    def fixed_window(
+        self,
+        name: str,
+        rect: Rect,
+        *,
+        transparent: bool = False,
+        padding: bool = True,
+    ) -> Generator[bool]:
+        """Context manager wrapper around :meth:`begin_fixed` / ``imgui.end``."""
+        expanded = self.begin_fixed(
+            name, rect, transparent=transparent, padding=padding
+        )
+        try:
+            yield expanded
+        finally:
+            imgui.end()
 
     def draw_splitter(self, name: str, rect: Rect, *, is_left: bool) -> None:
         """Draw a draggable handle at the edge of a sidebar.
@@ -236,10 +259,13 @@ class DockLayout:
             | imgui.WindowFlags_.no_bring_to_front_on_focus
         )
         imgui.set_next_window_size(imgui.ImVec2(handle.width, handle.height))
-        imgui.push_style_var(imgui.StyleVar_.window_padding, imgui.ImVec2(0, 0))
-        imgui.push_style_var(imgui.StyleVar_.window_min_size, imgui.ImVec2(0, 0))
-        imgui.push_style_var(imgui.StyleVar_.window_border_size, 0.0)
-        imgui.begin(f"##splitter_{name}", None, int(flags))
+        with theme.style_var(
+            window_padding=imgui.ImVec2(0.0, 0.0),
+            window_min_size=imgui.ImVec2(0.0, 0.0),
+            window_border_size=0.0,
+        ):
+            imgui.begin(f"##splitter_{name}", None, int(flags))
+
         imgui.invisible_button(
             f"##grip_{name}", imgui.ImVec2(handle.width, handle.height)
         )
@@ -273,9 +299,6 @@ class DockLayout:
             )
 
         imgui.end()
-        imgui.pop_style_var()  # imgui.StyleVar_.window_padding
-        imgui.pop_style_var()  # imgui.StyleVar_.window_min_size
-        imgui.pop_style_var()  # imgui.StyleVar_.window_border_size
 
 
 def clamp_split(ratio: float) -> float:
