@@ -201,7 +201,21 @@ class EditorApp(plyunit.App):
         """Persist the global config and the open project."""
         if not self.ctx.project_active:
             return
-        self.ctx.save()
+
+        # store camera
+        doc = self.ctx.workspace.active
+        if doc is not None:
+            self.ctx.editor.camera.x = doc.camera.x
+            self.ctx.editor.camera.y = doc.camera.y
+            self.ctx.editor.camera.zoom = doc.camera.zoom
+
+            if doc.path:
+                self.ctx.editor.last_open = str(doc.path)
+
+        self.ctx.save_global_config()
+        self.ctx.save_project_config()
+        self.ctx.save_editor_config()
+        logger.info(f"Project save done in : {self.ctx.project_dir}")
         self.ctx.ui.set_status("Berhasil disimpan")
 
     def on_save_as(self) -> None:

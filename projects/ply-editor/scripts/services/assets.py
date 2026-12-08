@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import plyunit
+from plyunit.backends.interfaces import IAssetsLoader
 from plyunit.utils import read_json
 from scripts import constants as const
 
@@ -17,6 +18,48 @@ logger = logging.getLogger(__name__)
 
 class Assets(plyunit.Assets):
     """Asset index fed by project scans."""
+
+    def __init__(
+        self,
+        asset_base_path: Path = Path("./data"),
+        *,
+        loader: IAssetsLoader | None = None,
+    ) -> None:
+        """Initialize the asset manager.
+
+        Args:
+            asset_base_path: Base path (relative or absolute) to the folder
+                where all assets live.
+            loader: Custom loader implementation. If ``None``, the default
+                (backend-dependent) loader is used.
+        """
+        super().__init__(asset_base_path, loader=loader)
+
+        self.root: Path | None = None
+        self.assets_root_rel: Path | None = None
+
+    def set_assets_root(self, assets_root: str) -> bool:
+        """Pindahkan basis asset id ke sub-folder lain.
+
+        ``assets_root`` diserap menjadi path absolut saat konstruksi, jadi
+        mengubah nilainya di config saja tidak cukup — index harus dihitung
+        ulang agar asset id tetap konsisten.
+
+        Args:
+            assets_root: Sub-path relatif terhadap root project.
+
+        Returns:
+            True bila nilainya benar-benar berubah.
+        """
+        if self.root is None:
+            return False
+
+        resolved = (self.root / assets_root).resolve()
+        if resolved == self.assets_root_rel:
+            return False
+        self.assets_root_rel = resolved
+        self._asset_base_path = Path(assets_root)
+        return True
 
     def get_region_ids(self, asset_id: str) -> set[str] | None:
         """Return the region texture IDs for an asset, or ``None``.
@@ -80,7 +123,6 @@ class Assets(plyunit.Assets):
 
     def _resolve_config_image_path(self, image_path: str, config_path: Path) -> Path:
         """Resolve a config's ``image_path``, preferring sidecars.
-
         The engine restricts config images to ``_asset_base_path`` and
         therefore rejects legitimate sidecars (e.g. a config at
         ``data/tile/tileset.json`` pointing at ``tile/tileset.png``).
@@ -227,6 +269,9 @@ class Assets(plyunit.Assets):
             ):
                 return asset_id
         return None
+
+    def is_asset_id_exists(self, asset_id: str):
+        return asset_id in self._textures
 
 
 __all__ = ["Assets"]

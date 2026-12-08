@@ -257,6 +257,7 @@ class ImageCanvas(plyunit.ServiceUnit):
         bus.subscribe(events.ASSET_GRID_CHANGE_REQUESTED, self.on_grid_change_request)
         bus.subscribe(events.ASSET_FIT_REQUESTED, self.fit_asset)
         bus.subscribe(events.REGION_SELECTED, self.on_region_selected)
+        bus.subscribe(events.APP_SAVE, self.on_save)
 
     def disable(self):
         self._event_active = False
@@ -265,6 +266,7 @@ class ImageCanvas(plyunit.ServiceUnit):
         bus.unsubscribe(events.ASSET_GRID_CHANGE_REQUESTED, self.on_grid_change_request)
         bus.unsubscribe(events.ASSET_FIT_REQUESTED, self.fit_asset)
         bus.unsubscribe(events.REGION_SELECTED, self.on_region_selected)
+        bus.unsubscribe(events.APP_SAVE, self.on_save)
 
     def update(self, dt: float) -> None:
         """Handle zoom, pan, and region picking for the active image.
@@ -618,6 +620,18 @@ class ImageCanvas(plyunit.ServiceUnit):
     def on_region_selected(self, index: int):
         self.document.selected_region = index
 
+    def on_save(self):
+        """
+        Save document only
+        """
+        self.document.save()
+        if (
+            self.document.error_message is not None
+            and self.document.error_message.strip()
+        ):
+            self.ctx.ui.set_status(self.document.error_message, StatusType.ERROR)
+            self.document.error_message = None
+
 
 class MainContent(plyunit.ServiceUnit):
     """Coordinates the active document view and tab switching.
@@ -789,3 +803,5 @@ class MainContent(plyunit.ServiceUnit):
         doc.camera.x = float(camera.pos[0])
         doc.camera.y = float(camera.pos[1])
         doc.camera.zoom = float(camera.zoom)
+
+    def on_save(self): ...
