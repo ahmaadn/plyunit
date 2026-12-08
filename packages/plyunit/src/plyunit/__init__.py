@@ -27,6 +27,7 @@ if TYPE_CHECKING:
         builtin as builtin,
         components as components,
     )
+    from plyunit.core.components.transform import TransformState as TransformState
     from plyunit.core.logging import configure_logging as configure_logging
     from plyunit.core.units import (
         MultipleResultsFound as MultipleResultsFound,
@@ -208,6 +209,7 @@ __all__ = (
     "Timer",
     "TimerHandle",
     "Touch",
+    "TransformState",
     "Tween",
     "TweenAnimation",
     "UnifiedBufferBatch",
@@ -258,6 +260,7 @@ __getattr__, __dir__ = create_lazy_loader(
         "UnitNotSetError": "plyunit.core.components",
         "builtin": "plyunit.core.components",
         "components": "plyunit.core.components",
+        "TransformState": "plyunit.core.components.transform",
         # Core Logging
         "configure_logging": "plyunit.core.logging",
         # Core Units

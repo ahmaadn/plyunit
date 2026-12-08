@@ -162,7 +162,7 @@ class ScissorContainer(pu.NodeUnit):
 
 class MainScene(pu.SceneUnit):
     def __init__(self) -> None:
-        super().__init__("Main", tags={"main"})
+        super().__init__("Main", tags={"main"}, pass_name="world")
 
     def on_load(self) -> None:
         # Outer container (red clip)

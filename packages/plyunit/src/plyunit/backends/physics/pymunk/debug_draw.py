@@ -179,7 +179,7 @@ class PhysicsDebugDraw(Component):
 
     def _ensure_debug_pass(self, renderer: Renderer) -> None:
         """Create the world-space ``physics_debug`` pass on the renderer if needed."""
-        camera = self.unit.one("@Camera2D", scope="global")
+        camera = self.unit.one_or_none("@Camera2D", scope="global")
         renderer.create_pass(
             _DEBUG_PASS,
             order=5,
@@ -187,13 +187,13 @@ class PhysicsDebugDraw(Component):
             max_layer=None,
             screen_space=False,
             camera=camera,
-            viewport_scissor=camera.viewport
+            viewport_scissor=camera.viewport if camera is not None else None,
         )
 
     def _view_bb(self) -> tuple[float, float, float, float] | None:
         """Return the camera view rect expanded by the cull margin, or ``None``."""
-        camera = self.unit.one("@Camera2D", scope="global")
-        if not hasattr(camera, "get_view_rect"):
+        camera = self.unit.one_or_none("@Camera2D", scope="global")
+        if camera is None or not hasattr(camera, "get_view_rect"):
             return None
 
         left, top, right, bottom = camera.get_view_rect()

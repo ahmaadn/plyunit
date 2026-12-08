@@ -236,3 +236,32 @@ def test_renderer_viewport_scissor_intersection(mock_canvas):
 
     # intersection of (0,0,100,100) and (50,50,100,100) is (50, 50, 50, 50)
     assert (50, 50, 50, 50) in mock_canvas["begin_scissor_mode"]
+
+
+def test_renderer_flush_all_updates_camera_viewport_scissor(mock_canvas):
+    # pyrefly: ignore [bad-argument-type]
+    renderer = Renderer(canvas=mock_canvas["_canvas"], ubr=_FakeUbr())
+    renderer.create_pass("world", screen_space=False)
+
+    camera = type(
+        "_Cam",
+        (),
+        {
+            "viewport": (0.0, 0.0, 640.0, 500.0),
+            "start_frame": lambda self: None,
+            "end_frame": lambda self: None,
+            "draw_letterbox": lambda self: None,
+        },
+    )()
+
+    renderer.flush_all(camera=camera)  # pyrefly: ignore [bad-argument-type]
+    assert renderer._render_passes["world"].viewport_scissor == (0.0, 0.0, 640.0, 500.0)
+
+    camera.viewport = (268.8, 0.0, 1382.4, 1080.0)
+    renderer.flush_all(camera=camera)  # pyrefly: ignore [bad-argument-type]
+    assert renderer._render_passes["world"].viewport_scissor == (
+        268.8,
+        0.0,
+        1382.4,
+        1080.0,
+    )

@@ -150,7 +150,7 @@ class ScrollingText(pu.NodeUnit):
 
 class MainScene(pu.SceneUnit):
     def __init__(self) -> None:
-        super().__init__("Main", tags={"main"})
+        super().__init__("Main", tags={"main"}, pass_name="world")
 
     def on_load(self) -> None:
         # Main panel (red)
@@ -233,7 +233,8 @@ class ScissorCameraApp(pu.App):
         dy = self.input.get_axis("cam_up", "cam_down")
         if dx or dy:
             self.camera.move((dx * speed, dy * speed))
-            self.camera.set_target(tuple(self.camera.pos))
+            cx, cy = self.camera.pos
+            self.camera.set_target((float(cx), float(cy)))
 
         self.scene_manager.update(dt)
         self.scene_manager.apply_pending()
@@ -246,10 +247,11 @@ class ScissorCameraApp(pu.App):
         self.window.clear_background((20, 20, 30, 255))
         self.scene_manager.render(self.renderer)
 
-        # Screen-space UI is not affected by the camera.
+        # Screen-space UI is not affected by the camera, but stays inside its viewport.
+        vx, vy = self.camera.viewport[:2]
         self.text.render(
             "Arrow keys: move | Scroll: zoom | R: reset",
-            pos=(10, 10),
+            pos=(vx + 10, vy + 10),
             color=(180, 180, 180, 255),
             pass_name="ui",
             z=0,
@@ -260,7 +262,7 @@ class ScissorCameraApp(pu.App):
         zoom_text = f"Zoom: {self._zoom:.1f}x"
         self.text.render(
             zoom_text,
-            pos=(10, 30),
+            pos=(vx + 10, vy + 30),
             color=(180, 180, 180, 255),
             pass_name="ui",
             z=0,

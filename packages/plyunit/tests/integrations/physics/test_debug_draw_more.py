@@ -126,3 +126,42 @@ def test_debug_draw_start_requires_global_service():
     assert renderer.passes == []
     assert renderer.primitives == []
     node.destroy_component(dbg)
+
+
+def test_debug_draw_without_camera():
+    svc = pu.Physics(
+        world_bounds=(-200.0, -200.0, 200.0, 200.0),
+        gravity=(0.0, 0.0),
+        spatial_hash_dim=100.0,
+        spatial_hash_count=1000,
+        sleep_time_threshold=0.5,
+        idle_speed_threshold=5.0,
+        iterations=10,
+        damping=1.0,
+        enable_spatial_hash=False,
+    )
+    svc.add_static(
+        pu.StaticBody(
+            position=(0, 0),
+            shapes=[pu.CircleShape(radius=10, friction=0.5)],
+        )
+    )
+    svc.step(1 / 60)
+
+    registry = pu.UnitRegistry()
+    registry.register(svc)
+
+    node = pu.NodeUnit(name="debug-node")
+    node.global_units = registry
+    dbg = node.add_component(PhysicsDebugDraw(draw_statics=True))
+    dbg.on_start()
+
+    renderer = FakeRenderer()
+    dbg.render_submit(cast(pu.Renderer, renderer), pu.RenderContext(pass_name="physics_debug"))
+
+    assert renderer.passes[0][1]["camera"] is None
+    assert renderer.passes[0][1]["viewport_scissor"] is None
+    assert any(kind == "circle" for kind, _ in renderer.primitives)
+
+    node.destroy_component(dbg)
+    svc.clear_statics()

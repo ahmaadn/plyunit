@@ -1038,7 +1038,7 @@ class Renderer(ServiceUnit):
                 if (
                     not render_pass.screen_space
                     and render_pass.target is None
-                    and render_pass.camera is None
+                    and (render_pass.camera is None or render_pass.camera is camera)
                 ):
                     render_pass.camera = camera
                     render_pass.viewport_scissor = camera.viewport

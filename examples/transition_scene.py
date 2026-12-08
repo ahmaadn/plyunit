@@ -420,7 +420,7 @@ class LoadingScene(pu.SceneUnit):
     """
 
     def __init__(self, target_factory: Callable[[LoadResult], pu.SceneUnit]) -> None:
-        super().__init__(name="LoadingScene")
+        super().__init__(name="LoadingScene", pass_name="world")
         self._target_factory = target_factory
         self._job: LoadJob | None = None
         self._thread: threading.Thread | None = None
@@ -540,7 +540,7 @@ class MenuScene(pu.SceneUnit):
     """Display the initial menu scene."""
 
     def __init__(self) -> None:
-        super().__init__(name="MenuScene")
+        super().__init__(name="MenuScene", pass_name="world")
 
     def on_load(self) -> None:
         print("MenuScene loaded")
@@ -573,7 +573,7 @@ class LightScene(pu.SceneUnit):
     """Display a lightweight scene with no background loading."""
 
     def __init__(self) -> None:
-        super().__init__(name="LightScene")
+        super().__init__(name="LightScene", pass_name="world")
 
     def on_load(self) -> None:
         print("LightScene loaded")

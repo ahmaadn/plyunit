@@ -14,7 +14,7 @@ from examples._helpers import (
     default_app_config,
     setup_default_passes,
 )
-from examples.test_assets.load_assets import load_tiles
+from examples.test_assets.run_assets import load_tiles
 
 SPRITE_COUNT = 100
 TILE_KEYS = [
@@ -58,6 +58,9 @@ class Bouncer(pu.NodeUnit):
 
 
 class MainScene(pu.SceneUnit):
+    def __init__(self) -> None:
+        super().__init__(pass_name="world")
+
     def on_load(self) -> None:
         for i in range(SPRITE_COUNT):
             bouncer = Bouncer(ALL_KEYS[i % len(ALL_KEYS)])
@@ -134,9 +137,10 @@ class AtlasApp(pu.App):
                 f"{stats.get('texture_run_count', 0):.0f} | draw calls: "
                 f"{stats.get('draw_call_count', 0):.0f} | atlas: aktif"
             )
+        vx, vy = self.camera.viewport[:2]
         self.text.render(
             self._hud_text,
-            pos=(8, 8),
+            pos=(vx + 8, vy + 8),
             color=(20, 20, 20, 255),
             pass_name="ui",
             z=0,

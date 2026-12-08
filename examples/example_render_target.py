@@ -78,6 +78,10 @@ class House(pu.NodeUnit):
         self.color = color
         self.layer = LAYER_WORLD
 
+    def get_render_bounds(self) -> tuple[float, float, float, float]:
+        x, y = self.transform.world.position
+        return (x - 38.0, y - 55.0, 76.0, 80.0)
+
     def draw(self, canvas: Canvas2D) -> None:
         wt = self.world_transform_lerp()
         x, y = wt.position
