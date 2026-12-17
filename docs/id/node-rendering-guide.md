@@ -209,7 +209,7 @@ auto-batch submit-time). Untuk list posisi homogen, selalu prefer batch API.
 
 ## 7. Banyak `render_sprite` vs `render_batch`
 
-Setiap `render_sprite` menulis satu baris SoA. Untuk ratusan–ribuan posisi
+Setiap `render_sprite` menulis satu baris SoA. Untuk ratusan hingga ribuan posisi
 dengan material sama, pakai `render_batch` (+ `pos_xy` contiguous float32
 untuk vectorized FrameBuffer copy).
 
@@ -421,19 +421,7 @@ class BulletRenderer(pu.NodeUnit):
         )
 ```
 
-## 12. Checklist Performa
-
-Sebelum membuat banyak node atau banyak draw call, cek hal berikut:
-
-- Apakah node statis tidak override `update()`?
-- Apakah sprite biasa memakai `SpriteRenderer`, bukan `draw()`?
-- Apakah banyak sprite identik memakai `render_batch()`?
-- Apakah `z_index` bisa disamakan untuk sprite yang tidak perlu urutan unik?
-- Apakah texture/source/tint/scale/layer/state dibuat sama untuk satu batch?
-- Apakah transform runtime diubah lewat `set_position`, `set_rotation`, atau `set_scale`?
-- Apakah y-sort, shader, scissor, blend mode, dan custom draw hanya dipakai saat perlu?
-
-## 13. Ringkasan Praktis
+## 12. Ringkasan Praktis
 
 - Untuk satu sprite node: `NodeUnit + SpriteRenderer`.
 - Untuk banyak sprite data-oriented: satu node/system + `render_batch()`.

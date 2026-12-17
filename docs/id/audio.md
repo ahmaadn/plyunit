@@ -1,8 +1,8 @@
 # Audio
 
-Optional SFX + music + 2D spatial audio via service `Audio` (raylib backend).
+Service opsional `Audio` menyediakan pemutaran SFX, music stream, dan 2D spatial audio berbasis raylib.
 
-## Enable
+## Mengaktifkan Audio
 
 ```python
 import plyunit as pu
@@ -37,45 +37,47 @@ cfg = pu.AppConfig(
         spatial_rolloff=1.0,
     ),
 )
-pu.init(App(), cfg).run()
+pu.init(MyApp(), cfg).run()
 ```
 
-Query: `one("@Audio")` / `one("Audio")`.
+Ambil service ini lewat `self.one("@Audio", scope="global")`.
 
-## Load & play
+## Memuat dan memutar audio
 
 ```python
-audio = self.one("@Audio", scope="global")
+audio: pu.Audio = self.one("@Audio", scope="global")
 audio.load_sound("sfx/jump.wav", sound_id="jump")
 audio.load_music("music/title.ogg", music_id="bgm")
 
 audio.play_sound("jump", volume=0.9)
 audio.play_music("bgm", loop=True)
+```
 
-# 2D spatial — listener (ear) vs source
-# Prefer: bind a NodeUnit once (auto-follows world pos each frame)
+### 2D spatial audio
+
+Bind sebuah `NodeUnit` sebagai listener (atau pakai koordinat statis) lalu putar suara berdasarkan posisi:
+
+```python
+# Otomatis mengikuti world position NodeUnit tiap frame
 audio.set_listener(player_node)
 
-# Or fixed coords (must re-call when the ear moves)
+# Atau gunakan koordinat statis
 audio.set_listener(player_x, player_y)
 
 audio.play_sound_at("jump", enemy_x, enemy_y, track=True)
 ```
 
-| API | Behavior |
+| API | Perilaku |
 | --- | --- |
-| `set_listener(node)` | Auto-follow `node.transform.world.position` from `on_start_frame` |
-| `set_listener(x, y)` | Fixed position; clears node follow |
-| `clear_listener_follow()` | Stop following; keep last `(x, y)` |
-| `listener` | Current ear position `(x, y)` (from node or fixed) |
-| `listener_node` | Bound node or `None` |
+| `set_listener(node)` | Mengikuti `node.transform.world.position` pada `on_start_frame` |
+| `set_listener(x, y)` | Mengatur posisi listener statis dan melepas tracking node |
+| `clear_listener_follow()` | Berhenti mengikuti node dan mempertahankan posisi `(x, y)` terakhir |
+| `listener` | Koordinat `(x, y)` listener saat ini |
+| `listener_node` | `NodeUnit` yang diikuti, atau `None` |
 
-Music streams are updated once per **wall-clock** frame (`on_start_frame`). Do not call backend stream update from fixed substeps.
+Music stream diperbarui sekali per wall-clock frame (`on_start_frame`).
 
 ## Sound bank JSON
-
-See also the field/default reference in
-[configuration-schemas.md](configuration-schemas.md#audio-bank-configuration).
 
 ```json
 {
@@ -89,18 +91,15 @@ See also the field/default reference in
 ```
 
 ```python
-audio.load_bank("bank.json")  # paths sandboxed under assets_path
+audio.load_bank("bank.json")
 ```
 
-`base_path` di bank relatif terhadap `AudioConfig.assets_path`; resolved paths
-tetap harus berada di bawah direktori tersebut.
+`base_path` di dalam bank bersifat relatif terhadap `AudioConfig.assets_path` dan tetap dibatasi di dalam direktori tersebut. Format yang didukung bergantung pada build raylib (umumnya `.wav` dan `.ogg`, serta `.mp3` jika tersedia). Lihat [configuration-schemas.md](configuration-schemas.md#audio-bank-configuration) untuk skema lengkap.
 
-Supported formats depend on the raylib build (commonly `.wav`, `.ogg`; `.mp3` may be available).
+## Volume bus
 
-## Volume buses
-
-Effective SFX volume = `master * sfx * instance * spatial_attenuation`
-Effective music volume = `master * music * instance`
+- Volume SFX efektif = `master * sfx * instance * spatial_attenuation`
+- Volume music efektif = `master * music * instance`
 
 ```python
 audio.set_master_volume(0.8)
@@ -108,7 +107,9 @@ audio.set_sfx_volume(1.0)
 audio.set_music_volume(0.5)
 ```
 
-## AudioSource component
+## Component AudioSource
+
+Pasang `AudioSource` ke `NodeUnit` jika suara atau musik terikat dengan entity tertentu:
 
 ```python
 from plyunit.core.components.builtin import AudioSource
@@ -117,45 +118,17 @@ node = pu.NodeUnit(name="Enemy")
 node.add_component(AudioSource("jump", auto_play=True, spatial=True, volume=0.9))
 ```
 
-| Field | Notes |
+| Field | Catatan |
 | --- | --- |
-| `kind` | `"sound"` or `"music"` |
-| `spatial` | SFX only; follows `transform.world.position` |
-| `loop` | Music uses stream loop; SFX re-triggers when finished |
-| `auto_play` | Starts in `on_start` |
-| destroy | Stops owned voice / music if still owner |
+| `kind` | `"sound"` atau `"music"` |
+| `spatial` | Khusus SFX; mengikuti `transform.world.position` |
+| `loop` | Music memakai stream loop; SFX diputar ulang saat selesai |
+| `auto_play` | Mulai memutar saat `on_start` |
+| `destroy` | Menghentikan voice atau music milik node ini jika masih aktif |
 
-Requires `Audio` registered (enable `AppConfig.audio` or construct it while the App is active).
+## Batasan
 
-## Manual wiring
-
-```python
-audio = pu.Audio.from_config(
-    pu.AudioConfig(
-        enabled=True,
-        master_volume=1.0,
-        sfx_volume=1.0,
-        music_volume=0.8,
-        assets_path="./data/audio",
-        max_voices=32,
-        spatial_min_distance=50.0,
-        spatial_max_distance=800.0,
-        spatial_rolloff=1.0,
-    )
-)
-```
-
-## Lifecycle
-
-1. `init` after window init → `Audio.from_config` → registry retention
-2. `on_attach` → `InitAudioDevice`, connect `on_start_frame`
-3. Frame → update music stream + tracked voice pan/volume
-4. `on_detach` → stop/unload/`CloseAudioDevice` (before window close)
-
-## Limits
-
-- One active music stream
-- One global listener (`set_listener` node **or** x/y; not multi-ear)
-- No Camera2D auto-bind (pass the camera target / player node yourself)
-- Bank `group` is metadata only (no extra buses)
-- Concurrent same-SFX prefers raylib sound aliases when available
+- Hanya satu music stream yang bisa aktif dalam satu waktu.
+- Hanya satu listener global (`set_listener`).
+- `Camera2D` tidak terhubung otomatis; kirim node player atau target kamera ke `set_listener()`.
+- Field `group` di bank JSON hanya metadata dan tidak membuat mixer bus terpisah.
