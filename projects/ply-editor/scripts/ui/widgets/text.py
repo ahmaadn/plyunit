@@ -8,6 +8,7 @@ from scripts.ui import theme
 
 __all__ = ("disabled_text", "error_text", "status_banner")
 
+
 def error_text(message: str, *, wrapped: bool = False) -> None:
     """Draw text styled with the theme's error color."""
     with theme.error_text():
@@ -33,4 +34,3 @@ def status_banner(message: str, *, dismiss_label: str = "Dismiss") -> bool:
     imgui.separator()
     imgui.text_wrapped(message)
     return imgui.small_button(dismiss_label)
-

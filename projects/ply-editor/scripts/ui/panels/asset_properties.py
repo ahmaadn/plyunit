@@ -18,14 +18,18 @@ meminta konfirmasi lewat satu modal yang sama.
 from __future__ import annotations
 
 import logging
+from collections.abc import Sequence
+from dataclasses import replace
 from functools import partial
-from typing import TYPE_CHECKING, Final
+from typing import TYPE_CHECKING, Any, Final
 
 from imgui_bundle import imgui
+from raylib.enums import TextureFilter, TextureWrap
 
+from plyunit.services.assets import TextureProperty
 from scripts.app import events
 from scripts.state.ui import StatusType
-from scripts.ui import theme, widgets
+from scripts.ui import icons, theme, widgets
 from scripts.ui.panel import Panel
 from scripts.ui.text_utils import set_tooltip
 
@@ -49,6 +53,55 @@ GRID_FIELDS: Final[tuple[tuple[str, str, str, int], ...]] = (
     ("Spacing", "spacing_x", "spacing_y", 0),
     ("Margin", "margin_x", "margin_y", 0),
 )
+
+TEXTURE_FILTER_OPTIONS: Final[tuple[tuple[str, TextureFilter], ...]] = (
+    ("Point", TextureFilter.TEXTURE_FILTER_POINT),
+    ("Bilinear", TextureFilter.TEXTURE_FILTER_BILINEAR),
+    ("Trilinear", TextureFilter.TEXTURE_FILTER_TRILINEAR),
+    ("Anisotropic 4x", TextureFilter.TEXTURE_FILTER_ANISOTROPIC_4X),
+    ("Anisotropic 8x", TextureFilter.TEXTURE_FILTER_ANISOTROPIC_8X),
+    ("Anisotropic 16x", TextureFilter.TEXTURE_FILTER_ANISOTROPIC_16X),
+)
+TEXTURE_FILTER_LABELS: Final[list[str]] = [label for label, _ in TEXTURE_FILTER_OPTIONS]
+
+TEXTURE_WRAP_OPTIONS: Final[tuple[tuple[str, TextureWrap], ...]] = (
+    ("Repeat", TextureWrap.TEXTURE_WRAP_REPEAT),
+    ("Clamp", TextureWrap.TEXTURE_WRAP_CLAMP),
+    ("Mirror Repeat", TextureWrap.TEXTURE_WRAP_MIRROR_REPEAT),
+    ("Mirror Clamp", TextureWrap.TEXTURE_WRAP_MIRROR_CLAMP),
+)
+TEXTURE_WRAP_LABELS: Final[list[str]] = [label for label, _ in TEXTURE_WRAP_OPTIONS]
+
+
+def _enum_option_index(value: int, options: tuple[tuple[str, Any], ...]) -> int:
+    """Return the combo index matching ``value``, defaulting to ``0``."""
+    for index, (_, member) in enumerate(options):
+        if int(member) == value:
+            return index
+    return 0
+
+
+def _texture_props_equal(a: TextureProperty, b: TextureProperty) -> bool:
+    """Compare two ``TextureProperty`` instances by normalized field values."""
+    return (
+        int(a.filter) == int(b.filter)
+        and int(a.wrap) == int(b.wrap)
+        and a.mipmap == b.mipmap
+        and a.srgb == b.srgb
+        and a.premultiply_alpha == b.premultiply_alpha
+        and tuple(a.color_key) == tuple(b.color_key)
+    )
+
+
+def _color_to_floats(color: tuple[int, int, int, int]) -> list[float]:
+    """Convert a 0..255 RGBA tuple into normalized ``[0.0, 1.0]`` floats."""
+    return [max(0.0, min(1.0, channel / 255.0)) for channel in color]
+
+
+def _floats_to_color(values: Sequence[float]) -> tuple[int, int, int, int]:
+    """Convert normalized ``[0.0, 1.0]`` floats back into a 0..255 RGBA tuple."""
+    r, g, b, a = (max(0, min(255, round(channel * 255.0))) for channel in values[:4])
+    return (r, g, b, a)
 
 
 class AssetProperties(Panel):
@@ -95,6 +148,11 @@ class AssetProperties(Panel):
         self._last_selected: int = -2
         self._scroll_pending: bool = False
 
+        self._texture_applied: TextureProperty = (
+            replace(doc.texture_property) if doc is not None else TextureProperty()
+        )
+        self._texture_draft: TextureProperty = replace(self._texture_applied)
+
     def _notify(self) -> None:
         self.bus.publish(events.ASSET_CHANGED)
 
@@ -119,6 +177,8 @@ class AssetProperties(Panel):
         if doc.is_spritesheet:
             self._draw_grid(doc)
             self._draw_region_list(doc)
+
+        self._draw_texture_properties(doc)
 
         if widgets.status_banner(self.status):
             self.status = ""
@@ -260,6 +320,144 @@ class AssetProperties(Panel):
 
         if updates:
             self.bus.publish(events.ASSET_GRID_CHANGE_REQUESTED, updates)
+
+    def _draw_texture_properties(self, doc: ImageDocument) -> None:
+        """Live-preview TextureProperty controls; committed only on Apply."""
+        if not _texture_props_equal(doc.texture_property, self._texture_applied):
+            self._texture_applied = replace(doc.texture_property)
+            self._texture_draft = replace(doc.texture_property)
+
+        draft = self._texture_draft
+        draft_edited = False
+
+        imgui.separator_text("Texture")
+
+        with widgets.form_table("##texture_form", label_em=LABEL_COLUMN_EM) as opened:
+            if opened:
+                with widgets.form_row("Filter"):
+                    filter_idx = _enum_option_index(
+                        int(draft.filter), TEXTURE_FILTER_OPTIONS
+                    )
+                    changed, new_filter_idx = imgui.combo(
+                        "##tex_filter", filter_idx, TEXTURE_FILTER_LABELS
+                    )
+                    if changed:
+                        draft.filter = TEXTURE_FILTER_OPTIONS[new_filter_idx][1]
+                        draft_edited = True
+                    set_tooltip(
+                        "Sampling filter mode previewed immediately; saved on Apply."
+                    )
+
+                with widgets.form_row("Wrap"):
+                    wrap_idx = _enum_option_index(int(draft.wrap), TEXTURE_WRAP_OPTIONS)
+                    changed, new_wrap_idx = imgui.combo(
+                        "##tex_wrap", wrap_idx, TEXTURE_WRAP_LABELS
+                    )
+                    if changed:
+                        draft.wrap = TEXTURE_WRAP_OPTIONS[new_wrap_idx][1]
+                        draft_edited = True
+                    set_tooltip(
+                        "Texture coordinate wrap mode outside [0, 1]; saved on Apply."
+                    )
+
+                with widgets.form_row("Mipmap", stretch_width=False):
+                    changed, mipmap = imgui.checkbox("Generate mipmaps", draft.mipmap)
+                    if changed:
+                        draft.mipmap = mipmap
+                        draft_edited = True
+                    set_tooltip(
+                        "Generate mipmap levels (live preview; saved on Apply)."
+                    )
+
+                with widgets.form_row("sRGB", stretch_width=False):
+                    changed, srgb = imgui.checkbox("Use sRGB color space", draft.srgb)
+                    if changed:
+                        draft.srgb = srgb
+                        draft_edited = True
+                    set_tooltip(
+                        "Store the sRGB color-space preference in the asset schema."
+                    )
+
+                with widgets.form_row("Premultiply", stretch_width=False):
+                    changed, premultiply = imgui.checkbox(
+                        "Premultiply alpha", draft.premultiply_alpha
+                    )
+                    if changed:
+                        draft.premultiply_alpha = premultiply
+                        draft_edited = True
+                    set_tooltip(
+                        "Premultiply RGB channels by alpha "
+                        "(live preview; saved on Apply)."
+                    )
+
+                with widgets.form_row("Color key"):
+                    color_flags = int(
+                        imgui.ColorEditFlags_.uint8
+                        | imgui.ColorEditFlags_.alpha_bar
+                        | imgui.ColorEditFlags_.alpha_preview_half
+                    )
+                    changed, rgba = imgui.color_edit4(
+                        "##tex_color_key",
+                        _color_to_floats(draft.color_key),
+                        color_flags,
+                    )
+                    if changed:
+                        draft.color_key = _floats_to_color(rgba)
+                        draft_edited = True
+                    set_tooltip(
+                        "Pixels matching this RGBA color are replaced with "
+                        "transparency (live preview; saved on Apply)."
+                    )
+
+        has_changes = not _texture_props_equal(
+            self._texture_draft, doc.texture_property
+        )
+        is_default = _texture_props_equal(self._texture_draft, TextureProperty())
+
+        if has_changes:
+            widgets.disabled_text(
+                icons.with_icon(
+                    icons.INFO,
+                    "Previewing unsaved changes — click Apply to save, "
+                    "or Revert to discard.",
+                ),
+                wrapped=True,
+            )
+
+        with theme.disabled(not has_changes):
+            if widgets.button(
+                f"{icons.with_icon(icons.REFRESH, 'Apply')}##apply_texture",
+                tooltip="Save texture settings to the document and reload the texture",
+            ):
+                self.bus.publish(
+                    events.ASSET_TEXTURE_APPLY_REQUESTED, replace(self._texture_draft)
+                )
+            imgui.same_line()
+            if widgets.button(
+                "Revert##revert_texture",
+                tooltip="Discard preview changes and restore the saved texture",
+            ):
+                self._texture_draft = replace(doc.texture_property)
+                self.bus.publish(events.ASSET_TEXTURE_PREVIEW_CLEARED)
+                draft_edited = False
+
+        imgui.same_line()
+        with theme.disabled(is_default):
+            if widgets.button(
+                "Defaults##default_texture",
+                tooltip="Preview TextureProperty default values (click Apply to save)",
+            ):
+                self._texture_draft = TextureProperty()
+                draft_edited = True
+
+        if draft_edited:
+            if _texture_props_equal(self._texture_draft, doc.texture_property):
+                self.bus.publish(events.ASSET_TEXTURE_PREVIEW_CLEARED)
+            else:
+                self.bus.publish(
+                    events.ASSET_TEXTURE_PREVIEW_REQUESTED,
+                    replace(self._texture_draft),
+                )
 
     def _draw_region_list(self, doc: ImageDocument) -> None:
         """Scrollable region list with select, rename and delete."""

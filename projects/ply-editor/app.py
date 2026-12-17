@@ -189,6 +189,7 @@ class EditorApp(plyunit.App):
     def on_unload(self):
         """Stop the background scan and persist everything on shutdown."""
         self.scanner.cancel()
+        self.main_content.image_canvas.clear_preview()
         self.ctx.save_global_config()
         if self.ctx.project_active:
             self.ctx.save()
@@ -247,6 +248,7 @@ class EditorApp(plyunit.App):
         """Rescan the current project's assets."""
         if not self.ctx.project_active:
             return
+        self.main_content.image_canvas.clear_preview()
         self.scanner.start(self.ctx.project_root, self.ctx.excludes, reason="refresh")
 
     def on_toggle_theme(self) -> None:
@@ -313,6 +315,7 @@ class EditorApp(plyunit.App):
         self.ctx.project_active = True
 
         assets = self.one("@Assets")
+        self.main_content.image_canvas.clear_preview()
         assets.clear_all()
         assets.set_assets_path(root)
 
@@ -333,5 +336,6 @@ class EditorApp(plyunit.App):
         self.ctx.global_.last_project = None
 
         self.scanner.cancel()
+        self.main_content.image_canvas.clear_preview()
         self.assets.clear_all()
         self.file_tree.reset()

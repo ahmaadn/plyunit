@@ -17,8 +17,9 @@ from scripts.state.ui import StatusType
 if TYPE_CHECKING:
     from app import EditorApp
 
-    from plyunit import Texture2D
+    from plyunit import Image, Texture2D
     from plyunit.core.types import ColorType, RectType, SizeType
+    from plyunit.services.assets import TextureProperty
     from plyunit.services.input._types import CursorShape
 
 logger = logging.getLogger(__name__)
@@ -238,6 +239,11 @@ class ImageCanvas(plyunit.ServiceUnit):
         self._panning = False
         self._event_active = False
 
+        self._preview_asset_id: str | None = None
+        self._preview_source_image: Image | None = None
+        self._preview_texture: Texture2D | None = None
+        self._preview_prop: TextureProperty | None = None
+
         self.region_overlay = RegionOverlay()
 
     def on_attach(self, app: EditorApp) -> None:
@@ -264,15 +270,30 @@ class ImageCanvas(plyunit.ServiceUnit):
         bus.subscribe(events.ASSET_GRID_CHANGE_REQUESTED, self.on_grid_change_request)
         bus.subscribe(events.ASSET_FIT_REQUESTED, self.fit_asset)
         bus.subscribe(events.REGION_SELECTED, self.on_region_selected)
+        bus.subscribe(
+            events.ASSET_TEXTURE_PREVIEW_REQUESTED, self.on_texture_preview_request
+        )
+        bus.subscribe(events.ASSET_TEXTURE_PREVIEW_CLEARED, self.clear_preview)
+        bus.subscribe(
+            events.ASSET_TEXTURE_APPLY_REQUESTED, self.on_texture_apply_request
+        )
         bus.subscribe(events.APP_SAVE, self.on_save)
 
     def disable(self):
         self._event_active = False
+        self.clear_preview()
         logger.info("Image Canvas Event Disable")
         bus = self.one("@EventBus")
         bus.unsubscribe(events.ASSET_GRID_CHANGE_REQUESTED, self.on_grid_change_request)
         bus.unsubscribe(events.ASSET_FIT_REQUESTED, self.fit_asset)
         bus.unsubscribe(events.REGION_SELECTED, self.on_region_selected)
+        bus.unsubscribe(
+            events.ASSET_TEXTURE_PREVIEW_REQUESTED, self.on_texture_preview_request
+        )
+        bus.unsubscribe(events.ASSET_TEXTURE_PREVIEW_CLEARED, self.clear_preview)
+        bus.unsubscribe(
+            events.ASSET_TEXTURE_APPLY_REQUESTED, self.on_texture_apply_request
+        )
         bus.unsubscribe(events.APP_SAVE, self.on_save)
 
     def update(self, dt: float) -> None:
@@ -306,13 +327,30 @@ class ImageCanvas(plyunit.ServiceUnit):
         # pyrefly: ignore [bad-return]
         return self.ctx.workspace.active
 
+    def _active_texture(self) -> Texture2D:
+        """Return the active preview texture when present, else the cached asset."""
+        doc = self.document
+        if self._preview_texture is not None and self._preview_asset_id == doc.asset_id:
+            return self._preview_texture
+        return self.assets.get_asset(doc.asset_id)
+
+    def _active_texture(self) -> Texture2D:
+        """Return the active preview texture when present, else the cached asset."""
+        doc = self.document
+        if (
+            self._preview_texture is not None
+            and self._preview_asset_id == doc.asset_id
+        ):
+            return self._preview_texture
+        return self.assets.get_asset(doc.asset_id)
+
     def image_size(self) -> SizeType | None:
         """Size of the active image asset in pixels."""
         if self.document is None:
             return None
 
         try:
-            texture_data = self.assets.get_asset(self.document.asset_id)
+            texture_data = self._active_texture()
             (_x, _y, width, height) = texture_data.source_rect
             if width <= 0 or height <= 0:
                 return None
@@ -391,7 +429,7 @@ class ImageCanvas(plyunit.ServiceUnit):
             return
 
         try:
-            texture_data = self.assets.get_asset(document.asset_id)
+            texture_data = self._active_texture()
 
             (sx, sy, sw, sh) = texture_data.source_rect
 
@@ -616,6 +654,95 @@ class ImageCanvas(plyunit.ServiceUnit):
         grid = replace(self.document.grid, **data)
         self.document.set_grid(grid)
 
+    @staticmethod
+    def _requires_texture_reupload(
+        previous: TextureProperty, current: TextureProperty
+    ) -> bool:
+        """Return True when changes require re-preparing/re-uploading pixels."""
+        return (
+            previous.mipmap != current.mipmap
+            or previous.premultiply_alpha != current.premultiply_alpha
+            or tuple(previous.color_key) != tuple(current.color_key)
+        )
+
+    def clear_preview(self) -> None:
+        """Release any uncommitted preview GPU texture and cached CPU source."""
+        if self._preview_texture is not None:
+            self.assets.unload_preview_texture(self._preview_texture)
+            self._preview_texture = None
+        if self._preview_source_image is not None:
+            try:
+                self._preview_source_image.unload()
+            except Exception:
+                logger.warning("Failed to unload preview CPU image", exc_info=True)
+            self._preview_source_image = None
+        self._preview_asset_id = None
+        self._preview_prop = None
+
+    def on_texture_preview_request(self, texture: TextureProperty) -> None:
+        """Build or update an uncommitted live-preview texture for the canvas."""
+        doc = self.document
+        if doc is None:
+            return
+
+        try:
+            if self._preview_asset_id != doc.asset_id:
+                self.clear_preview()
+                self._preview_source_image = self.assets.load_asset_preview_image(
+                    doc.asset_id
+                )
+                self._preview_asset_id = doc.asset_id
+
+            if (
+                self._preview_texture is not None
+                and self._preview_prop is not None
+                and not self._requires_texture_reupload(self._preview_prop, texture)
+            ):
+                self._preview_texture = self.assets.update_preview_params(
+                    self._preview_texture, texture
+                )
+                self._preview_prop = replace(texture)
+                return
+
+            if self._preview_source_image is None:
+                self._preview_source_image = self.assets.load_asset_preview_image(
+                    doc.asset_id
+                )
+            new_preview = self.assets.create_preview_texture(
+                self._preview_source_image, doc.asset_id, texture=texture
+            )
+        except Exception as exc:
+            logger.exception("Failed to preview texture for asset %r", doc.asset_id)
+            self.ctx.ui.set_status(
+                f"Failed to preview texture: {exc}", StatusType.ERROR
+            )
+            return
+
+        if self._preview_texture is not None:
+            self.assets.unload_preview_texture(self._preview_texture)
+        self._preview_texture = new_preview
+        self._preview_prop = replace(texture)
+
+    def on_texture_apply_request(self, texture: TextureProperty) -> None:
+        """Apply new texture schema settings and reload/reset the GPU texture."""
+        doc = self.document
+        if doc is None:
+            return
+        try:
+            new_root = self.assets.reload_asset_texture(doc.asset_id, texture)
+        except Exception as exc:
+            logger.exception("Failed to reload texture for asset %r", doc.asset_id)
+            self.ctx.ui.set_status(f"Failed to reload texture: {exc}", StatusType.ERROR)
+            return
+
+        self.clear_preview()
+        doc.apply_texture_property(texture, new_root)
+        self.reset()
+        self.bus.publish(events.ASSET_CHANGED)
+        self.ctx.ui.set_status(
+            f"Texture settings applied and '{doc.asset_id}' reloaded"
+        )
+
     def fit_asset(self) -> None:
         """Adjust zoom so the entire image asset is visible."""
         doc = self.document
@@ -753,6 +880,8 @@ class MainContent(plyunit.ServiceUnit):
 
         self.ctx.workspace.close(index)
         self._close_prompt_index = None
+        if isinstance(tab, ImageDocument):
+            self.image_canvas.clear_preview()
         if not self.ctx.workspace.is_empty:
             self._bind_active_tab()
 
@@ -769,6 +898,7 @@ class MainContent(plyunit.ServiceUnit):
         subsystems are only redirected when the active tab contains a
         map.
         """
+        self.image_canvas.clear_preview()
         doc = self.ctx.workspace.active
         if doc is None:
             return

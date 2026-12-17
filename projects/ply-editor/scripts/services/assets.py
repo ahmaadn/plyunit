@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 import plyunit
+from plyunit import Image
 from plyunit.services.assets import TextureProperty
 from plyunit.utils import read_json
 from scripts import constants as const
@@ -87,6 +88,118 @@ class Assets(plyunit.Assets):
     def get_config_for(self, asset_id: str) -> AssetEntry | None:
         """Return the editor metadata record for ``asset_id``, or ``None``."""
         return self._configs.get(asset_id)
+
+    def reload_asset_texture(
+        self, asset_id: str, texture: TextureProperty
+    ) -> Texture2D:
+        """Reload an asset's GPU texture with updated ``TextureProperty`` settings.
+
+        The new GPU texture is decoded, prepared, and uploaded before the old
+        GPU texture is unloaded, so failures leave the existing asset intact.
+        """
+        self._check_asset_id(asset_id)
+        entry = self._configs.get(asset_id)
+        if entry is None:
+            raise KeyError(f"Asset ID '{asset_id}' not found")
+        old_handle = self.get_asset(asset_id)
+        if not old_handle._is_root or asset_id in self._atlases:
+            raise ValueError(f"Asset '{asset_id}' is not a standalone root texture")
+        if not entry.image_path.is_file():
+            raise FileNotFoundError(
+                f"Image file '{entry.image_path.name}' not found for asset '{asset_id}'"
+            )
+
+        prop = replace(texture)
+        self._check_texture_params(prop)
+        new_root = self._texture_from_file(entry.image_path, asset_id, prop)
+
+        old_key = self._texture_key(old_handle.raw_texture)
+        new_key = self._texture_key(new_root.raw_texture)
+
+        self._textures[asset_id] = new_root
+        if old_key != new_key:
+            self._texture_owners.pop(old_key, None)
+        self._texture_owners[new_key] = asset_id
+
+        child_ids = set(self._regions.get(asset_id, ())) | set(
+            self._sheet_regions.get(asset_id, ())
+        )
+        for region_id in child_ids:
+            old_region = self._textures.get(region_id)
+            if old_region is not None:
+                self._textures[region_id] = new_root.derive(
+                    texture_id=region_id,
+                    parent_id=asset_id,
+                    source_rect=old_region.source_rect,
+                )
+
+        if old_key != new_key:
+            try:
+                self._unload_texture(old_handle.raw_texture)
+            except Exception:
+                logger.warning(
+                    "Failed to unload previous texture '%s'", asset_id, exc_info=True
+                )
+
+        entry.texture = replace(prop)
+        logger.info("Reloaded texture for asset '%s'", asset_id)
+        return new_root
+
+    def load_asset_preview_image(self, asset_id: str) -> Image:
+        """Decode an asset's source image into an owned CPU image for preview."""
+        entry = self._configs.get(asset_id)
+        if entry is None:
+            raise KeyError(f"Asset ID '{asset_id}' not found")
+        if not entry.image_path.is_file():
+            raise FileNotFoundError(
+                f"Image file '{entry.image_path.name}' not found for asset '{asset_id}'"
+            )
+        image = Image.load(entry.image_path)
+        if not image.is_valid():
+            image.unload()
+            raise ValueError(f"Failed to decode image '{entry.image_path.name}'")
+        return image
+
+    def create_preview_texture(
+        self,
+        image: Image,
+        asset_id: str,
+        *,
+        texture: TextureProperty | None = None,
+    ) -> Texture2D:
+        """Build an uncached preview ``Texture2D`` from a decoded CPU ``image``."""
+        self._check_asset_id(asset_id)
+        if not image.is_valid():
+            raise ValueError(f"Image for preview '{asset_id}' is invalid")
+        prop = (
+            replace(texture) if texture is not None else replace(self._texture_default)
+        )
+        self._check_texture_params(prop)
+        copy = image.copy()
+        return self._texture_from_owned_image(
+            copy, asset_id, prop, source=f"preview:{asset_id}"
+        )
+
+    def update_preview_params(
+        self, preview: Texture2D, texture: TextureProperty
+    ) -> Texture2D:
+        """Update sampler state (filter/wrap) on an existing preview texture."""
+        prop = replace(texture)
+        self._apply_texture_params(preview.raw_texture, prop)
+        return replace(preview, metadata=prop)
+
+    def unload_preview_texture(self, preview: Texture2D | None) -> None:
+        """Release a preview texture created by :meth:`create_preview_texture`."""
+        if preview is None:
+            return
+        try:
+            self._unload_texture(preview.raw_texture)
+        except Exception:
+            logger.warning(
+                "Failed to unload preview texture '%s'",
+                preview.texture_id,
+                exc_info=True,
+            )
 
     def get_region_ids(self, asset_id: str) -> set[str] | None:
         """Return the region texture IDs for an asset, or ``None``.

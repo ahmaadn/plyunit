@@ -480,3 +480,4 @@ def transparent_button() -> Generator[None]:
         style_var(frame_border_size=0.0),
     ):
         yield
+

@@ -10,7 +10,6 @@ from imgui_bundle import imgui
 from scripts.ui import theme
 from scripts.ui.widgets.base import Widget
 
-
 __all__ = ("ConfirmModal",)
 
 @dataclass(frozen=True)

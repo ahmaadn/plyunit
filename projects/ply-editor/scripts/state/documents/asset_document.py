@@ -466,6 +466,25 @@ class ImageDocument(Document):
         self.mark_dirty()
         return True
 
+    def apply_texture_property(
+        self, texture_property: TextureProperty, texture_data: Texture2D
+    ) -> None:
+        """Commit new texture settings and rebind the document's texture handles."""
+        self.texture_property = replace(texture_property)
+        self._texture_data = texture_data
+        self._regions = [
+            texture_data.derive(
+                texture_id=region.texture_id,
+                parent_id=self.asset_id,
+                source_rect=region.source_rect,
+            )
+            for region in self._regions
+        ]
+        size = self.image_size()
+        if size is not None:
+            self.grid.width, self.grid.height = int(size[0]), int(size[1])
+        self.mark_dirty()
+
     def image_size(self):
         """Size of the active image asset in pixels.
 
