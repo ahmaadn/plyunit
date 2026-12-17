@@ -80,7 +80,10 @@ class EditorApp(plyunit.App):
         if ui is None:
             raise RuntimeError("Install ImGui")
         self._ui = ui
-        apply_theme(dark=self.ctx.global_.is_dark_theme)
+        apply_theme(
+            dark=self.ctx.global_.is_dark_theme,
+            ui_config=self.ctx.global_.ui,
+        )
 
         # 3. Services; must exist before the UI layer builds panels.
         self.file_tree = FileTree()
@@ -102,6 +105,7 @@ class EditorApp(plyunit.App):
         # 5. UI layer: attaches the draw callback and builds panels.
         self.start_screen = StartScreen(self.ctx, self.bus)
         self.editor_screen = EditorScreen(self.ctx, self.bus)
+        self.editor_screen.layout.apply_spacing(self.ctx.global_.ui.spacing)
         self._sync_project = False
         self._ui.add_draw(self._draw_ui)
 
@@ -129,7 +133,9 @@ class EditorApp(plyunit.App):
         self.camera.update(self.window.unscaled_dt)
         self.renderer.reset_frame()
         self.window.begin_drawing()
-        self.window.clear_background(const.theme_color_u8(self.ctx.global_.theme, "bg"))
+        self.window.clear_background(
+            self.ctx.global_.ui.color_u8(self.ctx.global_.theme, "bg")
+        )
 
         # Main-thread editor work: apply finished background scans
         # before the UI draws, so this frame already sees fresh state.
@@ -141,15 +147,14 @@ class EditorApp(plyunit.App):
                 scan_result,
                 resolve_asset_id=self.assets.get_asset_id_by_path,
             )
-            verb = (
-                "dipindai ulang"
+            status_msg = (
+                "Assets rescanned."
                 if self.scanner.last_reason == "refresh"
-                else "ditemukan"
+                else "Assets loaded."
             )
-            self.ctx.ui.set_status(
-                f"aset {verb}." + (" (dibatalkan)" if scan_result.cancelled else ""),
-                status=StatusType.INFO,
-            )
+            if scan_result.cancelled:
+                status_msg = f"{status_msg} (cancelled)"
+            self.ctx.ui.set_status(status_msg, status=StatusType.INFO)
 
         if self.ctx.project_active:
             if not self.ctx.workspace.scanning and not self._sync_project:
@@ -272,7 +277,10 @@ class EditorApp(plyunit.App):
     def on_toggle_theme(self) -> None:
         """Toggle between dark and light UI themes and persist the choice."""
         self.ctx.global_.theme = "light" if self.ctx.global_.is_dark_theme else "dark"
-        apply_theme(dark=self.ctx.global_.is_dark_theme)
+        apply_theme(
+            dark=self.ctx.global_.is_dark_theme,
+            ui_config=self.ctx.global_.ui,
+        )
         self.ctx.save_global_config()
 
     def open_project(self, path: Path) -> None:

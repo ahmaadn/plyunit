@@ -10,11 +10,13 @@ if str(EDITOR_ROOT) not in sys.path:
     sys.path.insert(0, str(EDITOR_ROOT))
 
 import plyunit  # noqa: E402
+from scripts import constants as const  # noqa: E402
 from scripts.app.context import Context, ProjectError  # noqa: E402
 from scripts.core.exclude import ExcludeRules  # noqa: E402
 from scripts.services.file_tree import FileKind, FileTree  # noqa: E402
 from scripts.services.scan import scan_project  # noqa: E402
 from scripts.state.document import CameraState, Document, DocumentKind  # noqa: E402
+from scripts.state.settings import GlobalConfig  # noqa: E402
 from scripts.ui.panel import Panel  # noqa: E402
 
 
@@ -115,3 +117,39 @@ def test_panel_constructible_with_explicit_ctx_and_bus() -> None:
     assert panel.ctx is ctx
     assert panel.bus is bus
     assert panel.draw() == "ok"
+
+
+def test_global_config_ui_customization_roundtrip_and_fallback() -> None:
+    cfg = GlobalConfig.from_dict(
+        {
+            "theme": "light",
+            "ui": {
+                "font": {"size": 20, "path": "fonts/missing.ttf"},
+                "spacing": {"window_padding": [12, 10], "status_bar_height": 32},
+                "style": {"frame_rounding": 6.0},
+                "themes": {
+                    "dark": {"accent": "#FF8800"},
+                    "light": {"bg": [240, 240, 245, 255]},
+                    "sepia": {"bg": "#704214"},
+                },
+            },
+        }
+    )
+
+    defaults = GlobalConfig()
+    assert cfg.theme == "light"
+    assert cfg.ui.font.size == 20
+    assert cfg.ui.font.resolve_path() == const.DATA_PATH / "fonts" / "Roboto-Regular.ttf"
+    assert cfg.ui.spacing.window_padding == (12.0, 10.0)
+    assert cfg.ui.spacing.status_bar_height == 32.0
+    assert cfg.ui.style.frame_rounding == 6.0
+
+    # Only dark and light are supported; partial overrides preserve other tokens.
+    assert set(cfg.ui.themes) == {"dark", "light"}
+    assert cfg.ui.color_u8("dark", "accent") == (255, 136, 0, 255)
+    assert cfg.ui.color_u8("dark", "bg") == defaults.ui.color_u8("dark", "bg")
+    assert cfg.ui.color_u8("light", "bg") == (240, 240, 245, 255)
+
+    serialized = cfg.to_dict()
+    assert serialized["ui"]["themes"]["dark"]["accent"] == "#FF8800"
+    assert set(serialized["ui"]["themes"]) == {"dark", "light"}

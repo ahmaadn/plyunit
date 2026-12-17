@@ -94,33 +94,39 @@ class ExplorerPanel(Panel):
         self.relevant_only = self.ctx.editor.explorer_relevant_only
 
     def _draw_toolbar(self) -> None:
-        """Draw the refresh button, toggles, and search field."""
+        """Draw the search field, refresh button, and file filter."""
+        style = imgui.get_style()
+        refresh_w = widgets.icon_button_width(icons.REFRESH)
+        input_w = max(
+            1.0,
+            imgui.get_content_region_avail().x - refresh_w - style.item_spacing.x,
+        )
         changed, text = widgets.search_input(
-            "##explorer_search", self.search, hint="Search File..."
+            "##explorer_search", self.search, hint="Search files...", width=input_w
         )
         if changed:
             self.search = text
 
-        changed, value = imgui.checkbox("Only Editor File", self.relevant_only)
+        imgui.same_line()
+        if widgets.icon_button(
+            icons.REFRESH, id_suffix="explorer", tooltip="Rescan folder (F5)"
+        ):
+            self.bus.publish(events.APP_REFRESH_ASSETS)
+
+        changed, value = imgui.checkbox("Editor files only", self.relevant_only)
         if changed:
             self.relevant_only = value
             self.ctx.editor.explorer_relevant_only = value
 
         set_tooltip(
-            "Only show image, map and configurate files.\n"
-            "If turn on, You can see other file but cannot open."
+            "Show only images, maps, and config files.\n"
+            "When enabled, other files are hidden."
         )
 
         tree = self._file_tree
         if tree.root_path != Path():
             shown = tree.root.total_files(relevant_only=self.relevant_only)
             imgui.text_disabled(f"{shown} files - {tree.root_path.name}")
-            widgets.align_right(
-                widgets.icon_button_width(icons.REFRESH), same_line=True
-            )
-
-        if widgets.icon_button(icons.REFRESH, id_suffix="explorer"):
-            self.bus.publish(events.APP_REFRESH_ASSETS)
 
     def _visible(self, entry: FileEntry) -> bool:
         """Return whether a file passes the relevance filter.
@@ -145,7 +151,7 @@ class ExplorerPanel(Panel):
         """
         matches = tree.search(self.search, relevant_only=self.relevant_only)
         if not matches:
-            imgui.text_disabled("(File dont match)")
+            imgui.text_disabled("No matching files.")
             return
         for entry in matches:
             self._draw_file(entry, label=entry.relative)

@@ -28,16 +28,14 @@ _STATUS_ICONS: Final[dict[StatusType, str | None]] = {
 class StatusBar(Panel):
     """Draws the status message strip at the bottom of the window."""
 
-    def __init__(
-        self, ctx: Context, bus: plyunit.EventBus, layout: DockLayout
-    ) -> None:
+    def __init__(self, ctx: Context, bus: plyunit.EventBus, layout: DockLayout) -> None:
         super().__init__(ctx, bus)
         self._layout = layout
 
     def draw(self) -> None:
         """Draw the status strip."""
         rect = self._layout.status_bar_rect()
-        with self._layout.fixed_window("##status", rect) as opened:
+        with self._layout.fixed_window("##status", rect, padding=False) as opened:
             if not opened:
                 return
             status = self.ctx.ui
@@ -45,6 +43,9 @@ class StatusBar(Panel):
             text = (
                 icons.with_icon(icon, status.status_msg) if icon else status.status_msg
             )
+            pad_x = imgui.get_style().window_padding.x
+            pad_y = max(0.0, (rect.height - imgui.get_text_line_height()) * 0.5)
+            imgui.set_cursor_pos(imgui.ImVec2(pad_x, pad_y))
             if status.status_type == StatusType.ERROR:
                 widgets.error_text(text)
             else:

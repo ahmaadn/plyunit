@@ -21,10 +21,14 @@ import logging
 from collections.abc import Generator
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from imgui_bundle import imgui
 
 from scripts.ui import theme
+
+if TYPE_CHECKING:
+    from scripts.state.settings import UISpacingConfig
 
 logger = logging.getLogger(__name__)
 
@@ -51,8 +55,8 @@ MAX_SIDEBAR_FRACTION = 0.4
 DEFAULT_LEFT_WIDTH = 300.0
 DEFAULT_RIGHT_WIDTH = 340.0
 SPLITTER_THICKNESS = 6.0
-STATUS_BAR_HEIGHT = 26.0
-TAB_BAR_HEIGHT = 32.0
+STATUS_BAR_HEIGHT = 30.0
+TAB_BAR_HEIGHT = 34.0
 
 MIN_SECTION_FRACTION = 0.15
 """Minimum share of one section in a vertical sidebar split.
@@ -101,10 +105,17 @@ class DockLayout:
         """Initialize the layout with the given sidebar widths."""
         self.left_width = left_width
         self.right_width = right_width
+        self.status_bar_height = STATUS_BAR_HEIGHT
+        self.tab_bar_height = TAB_BAR_HEIGHT
         self.show_left = True
         self.show_right = True
         self.show_tabs = True
         self.viewport = Rect(0.0, 0.0, 0.0, 0.0)
+
+    def apply_spacing(self, spacing: UISpacingConfig) -> None:
+        """Update layout chrome heights from user spacing settings."""
+        self.status_bar_height = spacing.status_bar_height
+        self.tab_bar_height = spacing.tab_bar_height
 
     @staticmethod
     def max_sidebar_width(total_width: float) -> float:
@@ -134,8 +145,11 @@ class DockLayout:
         self.left_width = DEFAULT_LEFT_WIDTH
         self.right_width = DEFAULT_RIGHT_WIDTH
 
-    def compute(self) -> tuple[Rect, Rect, Rect]:
+    def compute(self, *, has_tabs: bool = True) -> tuple[Rect, Rect, Rect]:
         """Compute the left, center, and right rects for this frame.
+
+        Args:
+            has_tabs: Whether any document tabs are currently open.
 
         Returns:
             Tuple ``(left, center, right)``.
@@ -151,7 +165,7 @@ class DockLayout:
         right_w = self.right_width if self.show_right else 0.0
 
         body_y = origin_y
-        body_h = max(0.0, total_h - STATUS_BAR_HEIGHT)
+        body_h = max(0.0, total_h - self.status_bar_height)
 
         left = Rect(origin_x, body_y, left_w, body_h)
         center = Rect(
@@ -163,7 +177,7 @@ class DockLayout:
         right = Rect(origin_x + total_w - right_w, body_y, right_w, body_h)
 
         # The canvas only accepts the mouse below the tab bar (when present).
-        tabs = TAB_BAR_HEIGHT if self.show_tabs else 0.0
+        tabs = self.tab_bar_height if (self.show_tabs and has_tabs) else 0.0
         self.viewport = Rect(
             center.x,
             center.y + tabs,
@@ -177,9 +191,9 @@ class DockLayout:
         viewport = imgui.get_main_viewport()
         return Rect(
             viewport.work_pos.x,
-            viewport.work_pos.y + viewport.work_size.y - STATUS_BAR_HEIGHT,
+            viewport.work_pos.y + viewport.work_size.y - self.status_bar_height,
             viewport.work_size.x,
-            STATUS_BAR_HEIGHT,
+            self.status_bar_height,
         )
 
     @staticmethod
@@ -212,6 +226,11 @@ class DockLayout:
         )
         if transparent:
             flags |= imgui.WindowFlags_.no_background
+        if not padding:
+            flags |= (
+                imgui.WindowFlags_.no_scrollbar
+                | imgui.WindowFlags_.no_scroll_with_mouse
+            )
 
         with (
             nullcontext()

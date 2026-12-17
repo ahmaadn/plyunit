@@ -11,11 +11,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from imgui_bundle import imgui
+
 import plyunit
 from scripts.app import events
 from scripts.app.context import Context
 from scripts.ui import icons, widgets
-from scripts.ui.layout import TAB_BAR_HEIGHT, DockLayout, Rect
+from scripts.ui.layout import DockLayout, Rect
 from scripts.ui.menus import MainMenuBar
 from scripts.ui.panel import Panel
 from scripts.ui.panels.asset_properties import AssetProperties
@@ -62,13 +64,16 @@ class EditorScreen(Panel):
     def draw(self) -> None:
         """Draw the whole screen: menus, sidebars, tab bar, and status bar."""
         self.menus.draw()
-        left, center, right = self.layout.compute()
+        has_tabs = not self.ctx.workspace.is_empty
+        left, center, right = self.layout.compute(has_tabs=has_tabs)
 
         if self.layout.show_left:
             self.draw_left_sidebar(left)
 
-        if self.layout.show_tabs:
+        if self.layout.show_tabs and has_tabs:
             self._draw_tab_bar(center)
+
+        self._draw_viewport_overlay()
 
         if self.layout.show_right:
             self.draw_right_sidebar(right)
@@ -88,7 +93,12 @@ class EditorScreen(Panel):
             rect: The center rect computed by the shell's layout.
         """
 
-        strip = Rect(rect.x, rect.y, rect.width, min(TAB_BAR_HEIGHT, rect.height))
+        strip = Rect(
+            rect.x,
+            rect.y,
+            rect.width,
+            min(self.layout.tab_bar_height, rect.height),
+        )
         with self.layout.fixed_window(
             "##center", strip, transparent=True, padding=False
         ) as opened:
@@ -118,10 +128,71 @@ class EditorScreen(Panel):
                 ) as opened:
                     if opened:
                         self.explorer.draw()
-                with widgets.tab_item(icons.IMAGE, tooltip="Assets"):
-                    pass
-                with widgets.tab_item(icons.SETTINGS, tooltip="Settings"):
-                    pass
+                with widgets.tab_item(icons.IMAGE, tooltip="Assets") as opened:
+                    if opened:
+                        widgets.vspace(8.0)
+                        widgets.disabled_text(
+                            "Asset browser is not available yet.", wrapped=True
+                        )
+                with widgets.tab_item(icons.SETTINGS, tooltip="Settings") as opened:
+                    if opened:
+                        widgets.vspace(8.0)
+                        widgets.disabled_text(
+                            "Project settings are not available yet.", wrapped=True
+                        )
+
+    def _draw_viewport_overlay(self) -> None:
+        """Draw a non-intrusive empty hint or floating zoom toolbar in the canvas."""
+        vp = self.layout.viewport
+        if vp.width <= 0.0 or vp.height <= 0.0:
+            return
+
+        if self.ctx.workspace.is_empty:
+            msg = "Select an image or map from the Explorer to begin."
+            text_size = imgui.calc_text_size(msg)
+            pos = imgui.ImVec2(
+                vp.x + (vp.width - text_size.x) * 0.5,
+                vp.y + (vp.height - text_size.y) * 0.5,
+            )
+            imgui.set_next_window_pos(pos)
+            flags = int(
+                imgui.WindowFlags_.no_decoration
+                | imgui.WindowFlags_.no_background
+                | imgui.WindowFlags_.no_move
+                | imgui.WindowFlags_.no_inputs
+                | imgui.WindowFlags_.always_auto_resize
+                | imgui.WindowFlags_.no_saved_settings
+            )
+            if imgui.begin("##viewport_empty_hint", None, flags)[0]:
+                imgui.text_disabled(msg)
+            imgui.end()
+            return
+
+        margin = 10.0
+        imgui.set_next_window_pos(
+            imgui.ImVec2(vp.x + vp.width - margin, vp.y + margin),
+            imgui.Cond_.always,
+            imgui.ImVec2(1.0, 0.0),
+        )
+        flags = int(
+            imgui.WindowFlags_.no_decoration
+            | imgui.WindowFlags_.no_move
+            | imgui.WindowFlags_.always_auto_resize
+            | imgui.WindowFlags_.no_saved_settings
+            | imgui.WindowFlags_.no_focus_on_appearing
+            | imgui.WindowFlags_.no_nav
+        )
+        if imgui.begin("##viewport_toolbar", None, flags)[0]:
+            if widgets.button("Fit", tooltip="Fit image in viewport"):
+                self.bus.publish(events.ASSET_FIT_REQUESTED)
+            imgui.same_line()
+            if widgets.button("1:1", tooltip="Zoom to 100%"):
+                self.bus.publish(events.ASSET_ZOOM_ACTUAL_REQUESTED)
+            imgui.same_line()
+            imgui.text_disabled(icons.INFO)
+            if imgui.is_item_hovered():
+                imgui.set_tooltip("Scroll: zoom\nMiddle mouse or Space + drag: pan")
+        imgui.end()
 
     def draw_right_sidebar(self, rect: Rect) -> None:
         """Draw the right sidebar (reserved seam).

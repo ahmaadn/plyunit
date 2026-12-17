@@ -9,6 +9,7 @@ from typing import Any, Final, TypedDict, Unpack
 from imgui_bundle import imgui
 
 from scripts import constants as const
+from scripts.state.settings import UIConfig
 
 __all__ = (
     "TRANSPARENT",
@@ -26,6 +27,7 @@ __all__ = (
     "item_flag",
     "item_width",
     "muted_text",
+    "primary_button",
     "style_color",
     "style_var",
     "text_wrap",
@@ -41,18 +43,18 @@ TRANSPARENT: Final = imgui.ImVec4(0.0, 0.0, 0.0, 0.0)
 _PALETTE_COLOR_MAP: Final[tuple[tuple[imgui.Col_, str], ...]] = (
     (imgui.Col_.window_bg, "bg"),
     (imgui.Col_.child_bg, "surface"),
-    (imgui.Col_.popup_bg, "surface"),
+    (imgui.Col_.popup_bg, "frame"),
     (imgui.Col_.border, "border"),
     (imgui.Col_.menu_bar_bg, "bg"),
     (imgui.Col_.title_bg, "bg"),
     (imgui.Col_.title_bg_active, "surface"),
     (imgui.Col_.text, "text"),
     (imgui.Col_.text_disabled, "text_muted"),
-    (imgui.Col_.frame_bg, "surface"),
+    (imgui.Col_.frame_bg, "frame"),
     (imgui.Col_.frame_bg_hovered, "surface_hover"),
     (imgui.Col_.frame_bg_active, "surface_active"),
-    (imgui.Col_.button, "surface_hover"),
-    (imgui.Col_.button_hovered, "surface_active"),
+    (imgui.Col_.button, "frame"),
+    (imgui.Col_.button_hovered, "surface_hover"),
     (imgui.Col_.button_active, "accent"),
     (imgui.Col_.header, "surface_hover"),
     (imgui.Col_.header_hovered, "surface_active"),
@@ -69,10 +71,10 @@ _PALETTE_COLOR_MAP: Final[tuple[tuple[imgui.Col_, str], ...]] = (
     (imgui.Col_.slider_grab_active, "accent_hover"),
     (imgui.Col_.tab, "bg"),
     (imgui.Col_.tab_hovered, "surface_hover"),
-    (imgui.Col_.tab_selected, "surface"),
+    (imgui.Col_.tab_selected, "frame"),
     (imgui.Col_.tab_selected_overline, "accent"),
     (imgui.Col_.tab_dimmed, "bg"),
-    (imgui.Col_.tab_dimmed_selected, "surface"),
+    (imgui.Col_.tab_dimmed_selected, "frame"),
     (imgui.Col_.table_border_light, "border"),
     (imgui.Col_.table_border_strong, "border"),
 )
@@ -224,20 +226,32 @@ _ITEM_FLAG_MAP: Final[dict[str, int]] = _build_enum_map(
 )
 
 
-def apply_theme(dark: bool = True) -> None:
-    """Apply ImGui's built-in theme, then override with editor constants."""
+_active_ui_config: UIConfig = UIConfig()
+
+
+def _active_palette(*, dark: bool) -> dict[str, const.ColorFloat]:
+    return _active_ui_config.palette("dark" if dark else "light")
+
+
+def apply_theme(dark: bool = True, ui_config: UIConfig | None = None) -> None:
+    """Apply ImGui's built-in theme, then override with editor/user config."""
+    global _active_ui_config
+    if ui_config is not None:
+        _active_ui_config = ui_config
+
     if dark:
         imgui.style_colors_dark()
     else:
         imgui.style_colors_light()
 
+    cfg = _active_ui_config
     style = imgui.get_style()
-    for name, val in const.THEME_STYLE_FLOATS.items():
+    for name, val in cfg.style.to_float_dict().items():
         setattr(style, name, val)
-    for name, (x, y) in const.THEME_STYLE_VEC2.items():
+    for name, (x, y) in cfg.spacing.to_vec2_dict().items():
         setattr(style, name, imgui.ImVec2(x, y))
 
-    palette = const.THEME_PALETTES["dark" if dark else "light"]
+    palette = _active_palette(dark=dark)
     for col_id, token in _PALETTE_COLOR_MAP:
         style.set_color_(col_id, imgui.ImVec4(*palette[token]))
 
@@ -250,7 +264,7 @@ def is_dark_theme() -> bool:
 
 def error_color() -> imgui.ImVec4:
     """Return a high-contrast error text color for the active theme."""
-    palette = const.THEME_PALETTES["dark" if is_dark_theme() else "light"]
+    palette = _active_palette(dark=is_dark_theme())
     return imgui.ImVec4(*palette["error"])
 
 
@@ -375,6 +389,22 @@ def transparent_headers() -> Generator[None]:
 
 
 @contextmanager
+def primary_button() -> Generator[None]:
+    """Style a button with the theme's accent color as a primary action."""
+    palette = _active_palette(dark=is_dark_theme())
+    accent = imgui.ImVec4(*palette["accent"])
+    accent_hover = imgui.ImVec4(*palette["accent_hover"])
+    white = imgui.ImVec4(1.0, 1.0, 1.0, 1.0)
+    with style_color(
+        button=accent,
+        button_hovered=accent_hover,
+        button_active=accent,
+        text=white,
+    ):
+        yield
+
+
+@contextmanager
 def transparent_button() -> Generator[None]:
     """Style a button with no border and a subtle ghost hover/active fill."""
     text = imgui.get_style().color_(imgui.Col_.text)
@@ -385,4 +415,3 @@ def transparent_button() -> Generator[None]:
         style_var(frame_border_size=0.0),
     ):
         yield
-

@@ -171,7 +171,17 @@ class AssetProperties(Panel):
             self._reset_state(doc)
 
         if doc is None:
-            imgui.text_disabled("No image or spritesheet is open.")
+            msg = "No image or spritesheet is open."
+            avail = imgui.get_content_region_avail()
+            text_size = imgui.calc_text_size(msg)
+            cursor = imgui.get_cursor_pos()
+            imgui.set_cursor_pos(
+                imgui.ImVec2(
+                    cursor.x + max(0.0, (avail.x - text_size.x) * 0.5),
+                    cursor.y + max(0.0, (avail.y - text_size.y) * 0.45),
+                )
+            )
+            imgui.text_disabled(msg)
             return
 
         self._draw_header(doc)
@@ -188,8 +198,7 @@ class AssetProperties(Panel):
         self._confirm.draw()
 
     def _draw_header(self, doc: ImageDocument) -> None:
-        """File name, Asset ID / Name form, and view toolbar."""
-        style = imgui.get_style()
+        """File name and Asset ID / Name form."""
         assets = self.ctx.one("@Assets")
 
         imgui.text(doc.image_path.name)
@@ -214,16 +223,20 @@ class AssetProperties(Panel):
             if opened:
                 # Asset ID. Teks disimpan di panel agar tidak hilang saat tombol
                 # Apply diklik (input kehilangan fokus sebelum klik terdaftar).
-                with widgets.form_row("Asset ID", stretch_width=False):
-                    apply_width = widgets.button_width("Apply")
-                    imgui.set_next_item_width(-(apply_width + style.item_spacing.x))
+                with widgets.form_row("Asset ID"):
                     _, self._id_text = imgui.input_text("##asset_id", self._id_text)
-                    imgui.same_line()
-                    with theme.disabled(not can_apply):
-                        apply_clicked = imgui.button("Apply")
 
                 if id_error:
                     widgets.form_error_row(id_error)
+                elif new_id != doc.asset_id:
+                    imgui.table_next_row()
+                    imgui.table_next_column()
+                    imgui.table_next_column()
+                    with (
+                        theme.disabled(not can_apply),
+                        theme.primary_button(),
+                    ):
+                        apply_clicked = imgui.button("Apply Asset ID")
 
                 # Display name. Diterapkan saat Enter atau saat fokus berpindah.
                 with widgets.form_row("Name"):
@@ -247,18 +260,9 @@ class AssetProperties(Panel):
                 partial(self._change_asset_id, doc, new_id),
             )
 
-        if widgets.button("Fit", tooltip="Fit the whole image in the viewport"):
-            self.bus.publish(events.ASSET_FIT_REQUESTED)
-        imgui.same_line()
-        if widgets.button("1:1", tooltip="Zoom to 100%"):
-            self.bus.publish(events.ASSET_ZOOM_ACTUAL_REQUESTED)
-
-        widgets.disabled_text(
-            "Scroll: zoom  |  Middle mouse or Space + drag: pan", wrapped=True
-        )
-
     def _draw_type_switch(self, doc: ImageDocument) -> None:
         """Pilihan tipe aset: image standalone atau spritesheet."""
+        widgets.vspace(4.0)
         imgui.separator_text("Type")
         is_sheet = doc.is_spritesheet
 
@@ -292,6 +296,7 @@ class AssetProperties(Panel):
     def _draw_grid(self, doc: ImageDocument) -> None:
         """Grid settings. Changes are merged and published once per frame."""
         grid = doc.grid
+        widgets.vspace(4.0)
         imgui.separator_text("Grid")
         widgets.disabled_text(
             "A selection aid only: it never creates or moves regions. "
@@ -333,6 +338,7 @@ class AssetProperties(Panel):
         draft = self._texture_draft
         draft_edited = False
 
+        widgets.vspace(4.0)
         imgui.separator_text("Texture")
 
         with widgets.form_table("##texture_form", label_em=LABEL_COLUMN_EM) as opened:
@@ -427,14 +433,17 @@ class AssetProperties(Panel):
                 wrapped=True,
             )
 
+        widgets.vspace(4.0)
         with theme.disabled(not has_changes):
-            if widgets.button(
-                f"{icons.with_icon(icons.REFRESH, 'Apply')}##apply_texture",
-                tooltip="Save texture settings to the document and reload the texture",
-            ):
-                self.bus.publish(
-                    events.ASSET_TEXTURE_APPLY_REQUESTED, replace(self._texture_draft)
-                )
+            with theme.primary_button() if has_changes else theme.id_scope("tex_btn"):
+                if widgets.button(
+                    f"{icons.with_icon(icons.REFRESH, 'Apply')}##apply_texture",
+                    tooltip="Save texture settings and reload the texture",
+                ):
+                    self.bus.publish(
+                        events.ASSET_TEXTURE_APPLY_REQUESTED,
+                        replace(self._texture_draft),
+                    )
             imgui.same_line()
             if widgets.button(
                 "Revert##revert_texture",
@@ -465,6 +474,7 @@ class AssetProperties(Panel):
     def _draw_region_list(self, doc: ImageDocument) -> None:
         """Scrollable region list with select, rename and delete."""
         regions = doc.regions
+        widgets.vspace(4.0)
         imgui.separator_text(f"Regions ({len(regions)})")
 
         if not regions:

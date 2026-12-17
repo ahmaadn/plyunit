@@ -14,19 +14,20 @@ from imgui_bundle import hello_imgui, imgui
 
 import plyunit
 from scripts import constants as const
+from scripts.app.context import Context
 from scripts.services.assets import Assets
+from scripts.state.settings import UIFontConfig
 
 
-def load_font() -> imgui.ImFont:
-    """Load Roboto as the main font, then merge Font Awesome with fixed-width glyphs."""
-    # 1) Font utama, tanpa merge
+def load_font(font_cfg: UIFontConfig) -> imgui.ImFont:
+    """Load the configured UI font and merge Font Awesome icons."""
+    size = float(font_cfg.size)
     main_font = hello_imgui.load_font(
-        str(const.FONT_PATH), const.FONT_SIZE, hello_imgui.FontLoadingParams()
+        str(font_cfg.resolve_path()), size, hello_imgui.FontLoadingParams()
     )
 
-    # 2) Icon, digabung ke font terakhir dengan config sendiri
     icon_cfg = imgui.ImFontConfig()
-    icon_cfg.glyph_min_advance_x = const.FONT_SIZE * 1.25
+    icon_cfg.glyph_min_advance_x = size * font_cfg.icon_advance_scale
 
     icon_params = hello_imgui.FontLoadingParams(
         merge_to_last_font=True,
@@ -34,7 +35,7 @@ def load_font() -> imgui.ImFont:
         font_config=icon_cfg,
     )
 
-    hello_imgui.load_font(str(const.FONT_ICON_PATH), const.FONT_SIZE, icon_params)
+    hello_imgui.load_font(str(font_cfg.resolve_icon_path()), size, icon_params)
 
     return main_font
 
@@ -45,14 +46,15 @@ def get_dir(file_path: str, target_dir: str) -> Path:
 
 def main() -> None:
     """Bootstrap and run the editor."""
+    global_cfg = Context().load_global_config()
 
     app = plyunit.init(
         EditorApp(),
         plyunit.AppConfig(
             title=const.APP_NAME,
             assets_path=get_dir(__file__, "data"),
-            window_width=const.WINDOW_WIDTH,
-            window_height=const.WINDOW_HEIGHT,
+            window_width=global_cfg.window_width,
+            window_height=global_cfg.window_height,
             target_fps=const.FPS,
             fixed_update_hz=60,
             max_frame_delta_time=0.25,
@@ -64,7 +66,7 @@ def main() -> None:
                 scale_mode=plyunit.ScaleMode.LETTERBOX,
                 vsync=True,
                 resizable=True,
-                letterbox_color=const.theme_color_u8("dark", "bg"),
+                letterbox_color=global_cfg.ui.color_u8(global_cfg.theme, "bg"),
                 map_mouse=True,
             ),
             imgui=plyunit.ImGuiConfig(
@@ -75,7 +77,7 @@ def main() -> None:
         ),
         asset=lambda app: Assets(),
     )
-    app.default_font = load_font()
+    app.default_font = load_font(global_cfg.ui.font)
     app.run()
 
 

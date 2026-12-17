@@ -30,9 +30,7 @@ class MainMenuBar(Panel):
         layout: The dock layout (sidebar toggles and widths).
     """
 
-    def __init__(
-        self, ctx: Context, bus: plyunit.EventBus, layout: DockLayout
-    ) -> None:
+    def __init__(self, ctx: Context, bus: plyunit.EventBus, layout: DockLayout) -> None:
         """Store the dock layout used by the View menu.
 
         Args:
@@ -66,7 +64,7 @@ class MainMenuBar(Panel):
                 if view_open:
                     for label, shortcut, attr in (
                         ("Left Sidebar", "Ctrl+B", "show_left"),
-                        ("Right Sudebar", "Ctrl+J", "show_right"),
+                        ("Right Sidebar", "Ctrl+J", "show_right"),
                         ("Show Tabs", "", "show_tabs"),
                     ):
                         clicked, value = widgets.menu_toggle(
@@ -80,12 +78,12 @@ class MainMenuBar(Panel):
                     theme_icon = icons.MOON if is_dark else icons.SUN
                     if widgets.menu_toggle("Dark Theme", is_dark, icon=theme_icon)[0]:
                         self.bus.publish(events.APP_TOGGLE_THEME)
-                    if widgets.menu_item("Reset Lebar Sidebar", icon=icons.REFRESH):
+                    if widgets.menu_item("Reset Sidebar Widths", icon=icons.REFRESH):
                         self._layout.reset_widths()
 
             with widgets.menu("Assets") as assets_open:
                 if assets_open and widgets.menu_item(
-                    "Pindai Ulang Folder", icon=icons.REFRESH, shortcut="F5"
+                    "Rescan Folder", icon=icons.REFRESH, shortcut="F5"
                 ):
                     self.bus.publish(events.APP_REFRESH_ASSETS)
 
@@ -96,7 +94,7 @@ class MainMenuBar(Panel):
                 if self.ctx.project and self.ctx.project_active
                 else ""
             )
-            title = f"Project: {name or '(tanpa project)'}"
+            title = f"Project: {name or '(No Project)'}"
             title_size = imgui.calc_text_size(title)
             imgui.same_line((imgui.get_window_width() - title_size.x) * 0.5)
             imgui.text_disabled(title)

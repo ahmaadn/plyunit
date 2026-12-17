@@ -328,10 +328,7 @@ class ImageCanvas(plyunit.ServiceUnit):
     def _active_texture(self) -> Texture2D:
         """Return the active preview texture when present, else the cached asset."""
         doc = self.document
-        if (
-            self._preview_texture is not None
-            and self._preview_asset_id == doc.asset_id
-        ):
+        if self._preview_texture is not None and self._preview_asset_id == doc.asset_id:
             return self._preview_texture
         return self.assets.get_asset(doc.asset_id)
 
@@ -466,7 +463,7 @@ class ImageCanvas(plyunit.ServiceUnit):
         pr.draw_rectangle_lines_ex(
             pr.Rectangle(0.0, 0.0, width, height),
             thickness,
-            _color(const.theme_color_u8(self.ctx.global_.theme, "accent")),
+            _color(self.ctx.global_.ui.color_u8(self.ctx.global_.theme, "accent")),
         )
 
     def _draw_grid(self, doc: ImageDocument, width: float, height: float, thickness):
@@ -483,7 +480,9 @@ class ImageCanvas(plyunit.ServiceUnit):
             thickness: Line thickness in pixels (already zoom-compensated).
         """
         grid = doc.grid
-        color = _color(const.CANVAS_GRID_COLOR)
+        color = _color(
+            self.ctx.global_.ui.color_u8(self.ctx.global_.theme, "canvas_grid")
+        )
 
         start_x = grid.margin_x
         end_x = width - grid.margin_x
@@ -551,9 +550,8 @@ class ImageCanvas(plyunit.ServiceUnit):
         """Draw one region's bounding box and its name label."""
         x, y, w, h = region.source_rect
         selected = index == self.document.selected_region
-        color = _color(
-            const.CANVAS_SELECTION_COLOR if selected else const.CANVAS_REGION_COLOR
-        )
+        token = "canvas_selection" if selected else "canvas_region"
+        color = _color(self.ctx.global_.ui.color_u8(self.ctx.global_.theme, token))
 
         pr.draw_rectangle_lines_ex(
             pr.Rectangle(x, y, w, h),
@@ -575,25 +573,28 @@ class ImageCanvas(plyunit.ServiceUnit):
         a semi-transparent background keeps the text readable over the
         image.
         """
-        label = _truncate_text(
-            name, width - const.REGION_NAME_PADDING * 2.0, const.REGION_NAME_FONT_SIZE
-        )
+        ui = self.ctx.global_.ui
+        theme_name = self.ctx.global_.theme
+        padding = ui.spacing.region_name_padding
+        font_size = ui.font.region_name_size
+
+        label = _truncate_text(name, width - padding * 2.0, font_size)
         if not label:
             return
-        label_w = float(pr.measure_text(label, const.REGION_NAME_FONT_SIZE))
+        label_w = float(pr.measure_text(label, font_size))
         pr.draw_rectangle(
-            int(x + const.REGION_NAME_PADDING - 1.0),
-            int(y + const.REGION_NAME_PADDING - 1.0),
+            int(x + padding - 1.0),
+            int(y + padding - 1.0),
             int(label_w + 2.0),
-            int(const.REGION_NAME_FONT_SIZE + 2.0),
-            _color(const.CANVAS_REGION_NAME_BG),
+            int(font_size + 2.0),
+            _color(ui.color_u8(theme_name, "canvas_region_name_bg")),
         )
         pr.draw_text(
             label,
-            int(x + const.REGION_NAME_PADDING),
-            int(y + const.REGION_NAME_PADDING),
-            const.REGION_NAME_FONT_SIZE,
-            _color(const.CANVAS_REGION_NAME_TEXT),
+            int(x + padding),
+            int(y + padding),
+            font_size,
+            _color(ui.color_u8(theme_name, "canvas_region_name_text")),
         )
 
     def on_grid_change_request(self, data: dict):
@@ -758,7 +759,8 @@ class MainContent(plyunit.ServiceUnit):
         self.image_canvas.fit_asset()
         self.image_canvas.reset()
         self.ctx.ui.set_status(
-            f"Asset Opened : {doc.title}, tabs: {self.ctx.workspace.active_index}"
+            f"Opened {doc.title}",
+            status=StatusType.INFO,
         )
         if not self.image_canvas._event_active:
             self.image_canvas.set_active()
