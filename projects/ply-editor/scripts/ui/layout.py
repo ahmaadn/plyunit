@@ -38,7 +38,6 @@ __all__ = (
     "MIN_SIDEBAR_WIDTH",
     "STATUS_BAR_HEIGHT",
     "TAB_BAR_HEIGHT",
-    "TOOLBAR_HEIGHT",
     "DockLayout",
     "Rect",
     "clamp_split",
@@ -52,7 +51,6 @@ MAX_SIDEBAR_FRACTION = 0.4
 DEFAULT_LEFT_WIDTH = 300.0
 DEFAULT_RIGHT_WIDTH = 340.0
 SPLITTER_THICKNESS = 6.0
-TOOLBAR_HEIGHT = 40.0
 STATUS_BAR_HEIGHT = 26.0
 TAB_BAR_HEIGHT = 32.0
 
@@ -152,8 +150,8 @@ class DockLayout:
         left_w = self.left_width if self.show_left else 0.0
         right_w = self.right_width if self.show_right else 0.0
 
-        body_y = origin_y + TOOLBAR_HEIGHT
-        body_h = max(0.0, total_h - TOOLBAR_HEIGHT - STATUS_BAR_HEIGHT)
+        body_y = origin_y
+        body_h = max(0.0, total_h - STATUS_BAR_HEIGHT)
 
         left = Rect(origin_x, body_y, left_w, body_h)
         center = Rect(
@@ -173,16 +171,6 @@ class DockLayout:
             max(0.0, center.height - tabs),
         )
         return left, center, right
-
-    def toolbar_rect(self) -> Rect:
-        """Return the toolbar strip rect below the menu bar."""
-        viewport = imgui.get_main_viewport()
-        return Rect(
-            viewport.work_pos.x,
-            viewport.work_pos.y,
-            viewport.work_size.x,
-            TOOLBAR_HEIGHT,
-        )
 
     def status_bar_rect(self) -> Rect:
         """Return the status-bar strip rect at the bottom of the window."""

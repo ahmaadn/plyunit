@@ -46,7 +46,7 @@ scripts/
     ├── layout.py                DockLayout — fixed IDE layout + splitters
     ├── panel.py                 Panel — base class, auto-attached (ctx, bus)
     ├── menus.py                 MainMenuBar
-    ├── panels/                  ExplorerPanel, StatusBar, Toolbar
+    ├── panels/                  ExplorerPanel, StatusBar, TabBar, AssetProperties
     └── screens/                 StartScreen, EditorScreen
 ```
 
@@ -108,7 +108,7 @@ shell.update(dt)                    # editor chrome logic
 scene_manager.render(renderer)      # game preview behind the UI
 renderer.flush_all()
 ui.frame(dt)                        # runs the shell's draw callback:
-                                    #   menu → toolbar → sidebars →
+                                    #   menu → sidebars →
                                     #   splitters → status bar
 window.end_drawing()
 mouse.update(dt) / input.update(dt)

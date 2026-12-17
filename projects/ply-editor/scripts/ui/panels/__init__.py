@@ -1,1 +1,1 @@
-"""Editor dock panels: Explorer, status bar, and toolbar."""
+"""Editor dock panels: Explorer, tabs, asset properties, and status bar."""

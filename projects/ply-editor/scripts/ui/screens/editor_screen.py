@@ -18,7 +18,6 @@ from scripts.ui.panels.asset_properties import AssetProperties
 from scripts.ui.panels.explorer import ExplorerPanel
 from scripts.ui.panels.status_bar import StatusBar
 from scripts.ui.panels.tabs import TabBar
-from scripts.ui.panels.toolbar import Toolbar
 
 __all__ = ("EditorScreen",)
 
@@ -38,7 +37,6 @@ class EditorScreen(Panel):
         """Build the dock layout and the chrome panels it hosts."""
         self.layout = DockLayout()
         self.menus = MainMenuBar(self.layout)
-        self.toolbar = Toolbar(self.layout)
         self.explorer = ExplorerPanel()
         self.status = StatusBar(self.layout)
         self.tab_bar = TabBar()
@@ -58,7 +56,6 @@ class EditorScreen(Panel):
         self.menus.draw()
         left, center, right = self.layout.compute()
 
-        self.toolbar.draw()
         if self.layout.show_left:
             self.draw_left_sidebar(left)
 
@@ -127,4 +124,3 @@ class EditorScreen(Panel):
         with self.layout.fixed_window("##sidebar_right", rect) as opened:
             if opened:
                 self.asset_property.draw()
-

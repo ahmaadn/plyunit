@@ -37,7 +37,7 @@ class MainMenuBar(Panel):
         self._layout = layout
 
     def draw(self) -> None:
-        """Draw the main menu bar and the centered project title."""
+        """Draw the main menu bar, centered project title, and theme toggle."""
         with widgets.main_menu_bar() as opened:
             if not opened:
                 return
@@ -93,3 +93,10 @@ class MainMenuBar(Panel):
             title_size = imgui.calc_text_size(title)
             imgui.same_line((imgui.get_window_width() - title_size.x) * 0.5)
             imgui.text_disabled(title)
+
+            is_dark = self.ctx.global_.is_dark_theme
+            widgets.align_right(
+                widgets.theme_toggle_width(is_dark=is_dark), same_line=True
+            )
+            if widgets.theme_toggle(is_dark=is_dark, id_suffix="menubar_theme"):
+                self.bus.publish(events.APP_TOGGLE_THEME)

@@ -7,6 +7,6 @@ theme.py         Shared ImGui style presets, colors, and context managers
 widgets/         Reusable ImGui components (base, buttons, containers, inputs,
                  menus, modals, text, tree)
 menus.py         MainMenuBar
-panels/          ExplorerPanel, StatusBar, Toolbar, TabBar, AssetProperties
+panels/          ExplorerPanel, StatusBar, TabBar, AssetProperties
 screens/         StartScreen, EditorScreen
 """
