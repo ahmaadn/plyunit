@@ -1,13 +1,13 @@
-# plyunit Cheatsheet
+# plyunit cheatsheet
 
 ## Bootstrap
 
 ```python
-app = pu.init(MyApp(), pu.AppConfig(title="G", physics=..., imgui=..., audio=...))
+app = pu.init(MyApp(), pu.AppConfig.from_file("config.json"))
 app.run()
 ```
 
-## App Hooks
+## App hooks
 
 ```python
 class MyApp(pu.App):
@@ -16,8 +16,8 @@ class MyApp(pu.App):
         self.scene_manager.push(MainScene())
 
     def fixed_update(self, dt: float, step: int) -> None:
-        self.scene_manager.update(dt)  # simulation (mandatory)
-        self.scene_manager.apply_pending()  # scene transitions (mandatory)
+        self.scene_manager.update(dt)
+        self.scene_manager.apply_pending()
 
     def update(self, dt: float) -> None:
         if self.camera is not None:
@@ -30,29 +30,27 @@ class MyApp(pu.App):
         self.window.end_drawing()
 ```
 
-`App.run()` owns frame timing and `step_fixed()` only — the render pipeline
-belongs to `update(dt)`. Call `app.quit()` for a clean stop.
+`App.run()` owns frame timing and fixed-step scheduling; `update(dt)` owns the render pipeline. Call `app.quit()` for a clean shutdown.
 
-## Fixed Step
+## Fixed step order
 
 ```text
 begin_step
-begin_update → EventBus EARLY
-fixed_update (user) → SceneManager.update → transform sync → apply_pending (user)
-on_after_update
-end_update
-on_fixed_update → Physics/Tween/Timers
-EventBus LATE
+on_begin_update -> EventBus (early)
+fixed_update (user) -> SceneManager.update -> TransformStore.sync -> apply_pending (user)
+on_after_update -> on_end_update
+on_fixed_update -> Physics / TweenAnimation / Timer
+EventBus (late)
 end_step
 ```
 
-## Stats
+## Profiling stats
 
 ```python
 renderer.profile_enabled = True
 scene.profile_enabled = True
-spatial = SpatialIndex(stats_enabled=True)
-app.fixed_step_count
+spatial = pu.SpatialIndex(cell_size=64.0, stats_enabled=True)
+print(app.fixed_step_count)
 ```
 
 Details: [observability/stats.md](observability/stats.md).
@@ -65,19 +63,21 @@ self.one("Player", scope="scene")
 self.group("#enemy", scope="scene")
 ```
 
-## Deferred Scene Transitions
+## Deferred scene transitions
 
 ```python
+from plyunit.services.scene_manager import TransitionKind
+
 self.scene_manager.push(scene)
 self.scene_manager.change(scene)
-self.scene_manager.request_transition(pu.TransitionKind.CHANGE, lambda: LevelScene())
+self.scene_manager.request_transition(TransitionKind.CHANGE, lambda: LevelScene())
 ```
 
 ## Rendering
 
 ```python
 renderer.render_sprite(..., pass_name="world")
-renderer.render_batch(..., pass_name="world")    # same texture, N positions
+renderer.render_batch(..., pass_name="world")    # 1 texture, N positions
 renderer.render_sprites(..., pass_name="world")  # N textures, N positions
 renderer.render_custom(..., pass_name="world")
 ```

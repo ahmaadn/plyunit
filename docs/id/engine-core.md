@@ -1,6 +1,6 @@
 # Engine core
 
-Cara kerja inti plyunit: App, unit hierarchy, services, scene stack, time.
+Penjelasan cara kerja `App`, hierarki unit, service, `SceneManager`, dan `Window`.
 
 ## 1. Composition root
 
@@ -8,108 +8,110 @@ Cara kerja inti plyunit: App, unit hierarchy, services, scene stack, time.
 import plyunit as pu
 
 app = pu.init(pu.App(), pu.AppConfig(...))
-
 app.run()
 ```
 
-`init` memasang (minimal):
+`pu.init` menyiapkan komponen berikut:
 
-- Window (raylib)
-- `Canvas`, `Renderer`, `SceneManager`
-- `Assets`, animations helpers
-- `Window` (raylib window and frame clock via App loop)
-- Optional: `Physics`, `ImGui`, dan `Audio` dari config
+- `Window` (window raylib dan frame clock)
+- `Canvas2D`, `Renderer`, `Camera2D`
+- `SceneManager`, `Assets`, `Animations`
+- `Physics`, `ImGui`, dan `Audio` opsional sesuai konfigurasi `AppConfig`
 
-**Query service** (unique name, prefix `@`):
+Service yang terdaftar bisa diambil memakai identifier unik berawalan `@`:
 
 ```python
-physics = app.one("@Physics")
+physics: pu.Physics = app.one("@Physics")
 bus = scene.one_or_none("@EventBus", scope="global")
 ```
 
-## 2. App lifecycle
+Gunakan `one(...)` jika service wajib ada (otomatis raise error jika tidak ditemukan), dan gunakan `one_or_none(...)` hanya jika kondisi tidak ada memang valid.
 
-```
-init
+## 2. Lifecycle App
+
+```text
+pu.init(...)
 app.run()
   on_load
   on_load_complete
   while running:
     on_start_frame
-    fixed updates (0..max_substeps)
-    update(dt)          # user hook — render pipeline
+    fixed_update steps (0..max_substeps_per_frame)
+    update(dt)          # render pipeline milik game
     on_end_frame
   SceneManager.shutdown
   on_unload
-  service on_detach (reverse)
-  animations/assets/renderer cleanup
-  close window
+  service on_detach (urutan terbalik)
+  cleanup animations / assets / renderer
+  tutup window
 ```
 
-### Signals / hooks App (event-style `on_*`)
+### Signal dan hook App
 
-| Signal / hook | Kapan |
+| Hook / Signal | Waktu eksekusi |
 | --- | --- |
-| `on_load` | Sekali sebelum loop |
-| `on_load_complete` | Setelah load |
-| `on_unload` | Sekali saat shutdown, sebelum service detach |
-| `on_start_frame` / `on_end_frame` | Tiap frame wall-clock |
-| `on_begin_update` / `on_end_update` | Each fixed step, around the user's `fixed_update` |
-| `on_after_update` | Once per substep, after `fixed_update` returns |
-| `on_fixed_update` | Setelah sync transform (physics step di sini) |
-
-Subclass:
+| `on_load` | Sekali sebelum main loop dimulai |
+| `on_load_complete` | Tepat setelah `on_load` selesai |
+| `on_unload` | Sekali saat shutdown, sebelum service di-detach |
+| `on_start_frame` / `on_end_frame` | Setiap wall-clock frame |
+| `on_begin_update` / `on_end_update` | Sebelum dan sesudah `fixed_update` pada tiap substep |
+| `on_after_update` | Setelah `fixed_update` selesai pada tiap substep |
+| `on_fixed_update` | Setelah transform sync (physics, timer, dan tween berjalan di sini) |
 
 ```python
 class GameApp(pu.App):
     def on_load(self) -> None:
+        self.renderer.create_pass("world")
         self.scene_manager.push(MainScene())
 
     def fixed_update(self, dt: float, step: int) -> None:
         self.scene_manager.update(dt)
         self.scene_manager.apply_pending()
 
-    def update(
-        self, dt: float
-    ) -> None: ...  # per-frame render pipeline (camera, renderer, window)
+    def update(self, dt: float) -> None:
+        self.renderer.reset_frame()
+        self.window.begin_drawing()
+        self.window.clear_background((24, 32, 48, 255))
+        self.scene_manager.render(self.renderer)
+        self.renderer.flush_all(camera=self.camera)
+        self.window.end_drawing()
 
-    def on_unload(self) -> None: ...  # cleanup resource milik aplikasi
+    def on_unload(self) -> None:
+        pass
 ```
 
-Gunakan `self.quit()` untuk meminta loop berhenti. `App.run()` selalu
-memanggil `shutdown()` tepat satu kali, termasuk scene unload, service detach,
-renderer/UBR cleanup, dan penutupan window.
+Panggil `self.quit()` untuk menghentikan loop dengan rapi. `App.run()` selalu menjalankan shutdown tepat satu kali: meng-unload scene, men-detach service, membersihkan renderer, dan menutup window.
 
-## 3. Unit hierarchy
+## 3. Hierarki unit
 
 | Class | Peran |
 | --- | --- |
-| `Unit` | Base registry: name, tags, query (`one`, `group`, …) |
-| `ServiceUnit` | Service global unique (`is_unique=True`) |
-| `NodeUnit` | Scene graph: parent/children, transform, components |
-| `SceneUnit` | Root scene: `root`, `TransformStore`, load/unload, dispatch |
+| `Unit` | Entity dasar dengan name, tag, dan query (`one`, `one_or_none`, `group`) |
+| `ServiceUnit` | Global singleton service (`is_unique=True`, di-query lewat `"@Name"`) |
+| `NodeUnit` | Node scene graph dengan parent/children, `Transform`, dan component |
+| `SceneUnit` | Container scene yang memiliki `root` (`NodeUnit`) dan `TransformStore` |
 
-```
+```text
 App (ServiceUnit)
   services: SceneManager, Renderer, Physics?, ImGui?, Input?, EventBus?
   SceneManager stack
     SceneUnit
       root: NodeUnit
-        children NodeUnit…
-          components…
+        children (NodeUnit...)
+          components...
 ```
 
-### Query scope
+### Scope query
 
 ```python
-unit.one("@Camera2D", scope="global")  # global registry
-unit.one("Player", scope="scene")  # scene registry
-unit.one_or_none("@EventBus", scope="mixed")  # scene then global
+unit.one("@Camera2D", scope="global")         # registry global
+unit.one("Player", scope="scene")             # registry scene aktif
+unit.one_or_none("@EventBus", scope="mixed")  # cek scene dulu, lalu global
 ```
 
-- ServiceUnit query memaksa **global**.
-- Unique name: string `"@Name"`.
-- Tag: `find_by_tag("enemy")`.
+- Query pada `ServiceUnit` selalu memakai scope `global`.
+- Nama unik memakai awalan `@` (misalnya `"@Physics"`).
+- Query berdasarkan tag memakai `find_by_tag("enemy")` atau `group("#enemy", scope="scene")`.
 
 ## 4. NodeUnit
 
@@ -122,26 +124,26 @@ node.destroy()
 
 ### Lifecycle
 
-| Hook | Kapan |
+| Hook | Waktu eksekusi |
 | --- | --- |
-| `on_enter_tree` | Masuk scene tree (setelah **seluruh subtree** terdaftar di registry) |
-| `on_ready` | Sekali setelah attach + parents ready |
-| `on_exit_tree` | Keluar tree (children-first) |
-| `update(dt)` | Fixed update (jika override / aktif) |
-| `render_submit(renderer, context)` | Antri draw |
-| `draw(canvas)` | Hanya jika custom draw enabled |
+| `on_enter_tree` | Setelah seluruh subtree terdaftar dan terikat ke `TransformStore` |
+| `on_ready` | Sekali setelah `on_enter_tree` saat parent sudah siap |
+| `on_exit_tree` | Saat keluar dari scene tree (child lebih dulu) |
+| `update(dt)` | Setiap fixed step saat aktif |
+| `render_submit(renderer, context)` | Setiap render frame saat visible |
+| `draw(canvas)` | Hanya saat memakai custom draw |
 
-**Attach order (Opsi A):** register + TransformStore bind untuk seluruh subtree, baru `on_enter_tree` preorder. Query sibling/name valid di `on_enter_tree` dan `on_ready`.
+Karena seluruh subtree sudah didaftarkan sebelum `on_enter_tree` dipanggil, query sibling atau nama sudah aman dipakai di `on_enter_tree` maupun `on_ready`.
 
-**Tree mutation policy:**
+### Aturan mutasi tree
 
-| Op | Saat traversal / fixed step | Perilaku |
+| Operasi | Saat traversal / fixed step | Perilaku |
 | --- | --- | --- |
-| `attach` | Any time | Immediate hierarchy/registry entry. The spawn gate skips the current fixed step; first update is the next step. Same-frame rendering is allowed. |
-| `detach` / `destroy` | During `is_traversing` / flush | Mark and hide immediately; structural removal and lifecycle cleanup occur in the end-of-update flush. |
-| `detach` / `destroy` | Di luar traversal | Immediate seperti biasa. |
+| `attach` | Kapan saja | Langsung masuk hierarki dan registry. `update()` pertama berjalan pada fixed step berikutnya; rendering pada frame yang sama tetap berjalan. |
+| `detach` / `destroy` | Saat traversal | Langsung ditandai dan disembunyikan; penghapusan struktur dan `on_exit_tree` dijalankan di akhir fase update. |
+| `detach` / `destroy` | Di luar traversal | Langsung dijalankan. |
 
-Node attach selama `scene.load()` **tidak** di-gate (update normal di fixed step pertama setelah load).
+Node yang di-attach di dalam `SceneUnit.on_load()` tidak ditunda dan langsung ikut update pada fixed step pertama.
 
 ### Transform
 
@@ -149,32 +151,31 @@ Node attach selama `scene.load()` **tidak** di-gate (update normal di fixed step
 node.transform.set_position(x, y)
 node.transform.set_rotation(deg)
 node.transform.set_scale(sx, sy)
-world = node.world_transform_lerp()  # interpolasi render
+world = node.world_transform_lerp()  # world transform terinterpolasi untuk render
 ```
 
-Source of truth in-scene: **`TransformStore`** (SoA) per `SceneUnit`.
-In-scene reparent memakai `TransformStore.reparent` (tanpa unbind penuh).
+Selalu ubah transform lewat `set_position`, `set_rotation`, dan `set_scale`, bukan mengubah `local.position` secara langsung, agar dirty flag di `TransformStore` tetap akurat.
 
-### Components
+### Component
 
 ```python
-node.add_component(MyComponent())  # satu tipe per node
-node[MyComponent]
-node.has_component(MyComponent)
+node.add_component(MyComponent())  # maksimal satu instance per tipe component di satu node
+comp = node[MyComponent]
+has_comp = node.has_component(MyComponent)
 node.destroy_component(comp)
 ```
 
-Component hooks: `on_attach`, `on_start`, `update`, `render_submit`, `on_destroy`.
+Hook component: `on_attach`, `on_start`, `update`, `render_submit`, `on_destroy`.
 
-### Flags & render state
+### Flag dan render state
 
 ```python
 node.set_active(True)
 node.set_visible(True)
-node.set_scissor(world_rect)  # world AABB
+node.set_scissor(world_rect)  # world-space AABB
 node.set_blend_mode(pu.BlendMode.ADDITIVE)
 node.set_shader(shader)
-node.layer = 0  # integer layer milik user
+node.layer = 0
 node.z_index = 0
 node.y_sort_enabled = False
 ```
@@ -186,75 +187,53 @@ class Level(pu.SceneUnit):
     def on_load(self) -> None: ...
     def on_unload(self) -> None: ...
     def update(self, dt: float) -> None: ...
-    def render_submit(self, renderer) -> None: ...  # scene-level draws
 ```
 
-Internal dispatch (jangan dipanggil manual di game code):
-
-- `_dispatch_update` → one tree update pass → **sync transforms** → SpatialIndex refresh → housekeeping
-- `dispatch_render` → frustum cull + DFS submit
-
-`load()` / `unload()` dikelola SceneManager.
+`SceneUnit` meneruskan `update` dan `render_submit` ke seluruh `NodeUnit` di dalamnya. Untuk menggambar sesuatu di level scene, pasang `NodeUnit` dengan `render_submit(renderer, context)` ke `self.root`.
 
 ## 6. SceneManager
 
 ```python
-sm = app.scene_manager  # or one("@SceneManager")
+from plyunit.services.scene_manager import SceneController, TransitionKind
 
-# Deferred until `App.on_after_update` has completed
+sm = app.scene_manager  # atau app.one("@SceneManager")
+
+# Diterapkan di akhir fixed step lewat apply_pending()
 sm.push(scene)
 sm.pop()
 sm.change(scene)
 sm.replace_all(scene)
 
-# Behavior / fade helpers (factories)
-sm.set_transition_behavior(pu.SceneController(duration=0.35))
-sm.request_transition(pu.TransitionKind.PUSH, lambda: MenuScene())
-sm.request_transition(pu.TransitionKind.CHANGE, lambda: Level1())
+# Behavior transisi dan request berbasis factory
+sm.set_transition_behavior(SceneController(duration=0.35))
+sm.request_transition(TransitionKind.PUSH, lambda: MenuScene())
+sm.request_transition(TransitionKind.CHANGE, lambda: Level1())
 ```
 
-- Stack depth max (lihat `MAX_STACK_DEPTH`).
-- `push`/`change` never load synchronously during update; `App` applies them at the post-update boundary.
+Transisi scene ditunda sampai `scene_manager.apply_pending()` dijalankan di akhir `fixed_update`, sehingga scene tree tidak pernah tertukar di tengah proses update.
 
 ## 7. ServiceUnit
 
-```python
-# Optional audio (flag-gated)
-cfg = pu.AppConfig(
-    ...,
-    audio=pu.AudioConfig(
-        enabled=True,
-        master_volume=1.0,
-        sfx_volume=1.0,
-        music_volume=0.8,
-        assets_path="./data/audio",
-        max_voices=32,
-        spatial_min_distance=50.0,
-        spatial_max_distance=800.0,
-        spatial_rolloff=1.0,
-    ),
-)
-pu.init(app, cfg)
+Service yang dibuat saat `App` aktif langsung menerima `on_attach()`, lalu `on_detach()` dalam urutan terbalik saat shutdown.
 
-audio = one("@Audio")  # or one("Audio")
+```python
+audio: pu.Audio = self.one("@Audio", scope="global")
 audio.load_sound("sfx/jump.wav", sound_id="jump")
 audio.play_sound("jump")
 ```
 
-`on_attach` dipanggil saat service selesai dibuat ketika App aktif. Detach saat app shutdown (reverse order).
-Lihat [audio.md](audio.md) untuk SFX, music stream, spatial, bank JSON, dan `AudioSource`.
+Lihat [audio.md](audio.md) untuk panduan lengkap `Audio`.
 
-## 8. Window, Mode Tampilan, Skala, dan Clock
+## 8. Window, display mode, scaling, dan clock
 
 ```python
-window = app.one("@Window")
-# Field clock yang dipakai engine:
-# dt, unscaled_dt, fixed_delta_time, alpha, accumulator, time_scale
+window: pu.Window = app.one("@Window")
+# Properti clock: dt, unscaled_dt, fixed_delta_time, alpha, accumulator, time_scale
 ```
 
-- **Mode tampilan (`DisplayMode`)**: `WINDOWED`, `BORDERLESS`, `FULLSCREEN` lewat `window.set_display_mode(...)`.
-- **Ukuran window & deteksi monitor**: `window.set_window_size(w, h)`, `window.get_monitor_size()`, dan `window.center_window()` (preset atau filter resolusi didefinisikan di sisi user).
-- **Mode skala (`ScaleMode`)**: `LETTERBOX`, `INTEGER`, `STRETCH`, `EXPAND` lewat `window.set_scale_mode(...)` dan `window.set_virtual_size(w, h)`:
+- **Display mode (`pu.DisplayMode`)**: `WINDOWED`, `BORDERLESS`, `FULLSCREEN` melalui `window.set_display_mode(...)`.
+- **Ukuran window**: `window.set_window_size(w, h)`, `window.get_monitor_size()`, dan `window.center_window()`.
+- **Scale mode (`pu.ScaleMode`)**: `LETTERBOX`, `INTEGER`, `STRETCH`, `EXPAND` melalui `window.set_scale_mode(...)` dan `window.set_virtual_size(w, h)`:
 
 ```python
 with self.window.virtual_frame():
@@ -267,41 +246,23 @@ self.window.present_virtual()
 self.window.end_drawing()
 ```
 
-- **VSync & kontrol grafik**: `window.set_vsync(enabled)` (otomatis menonaktifkan FPS cap saat VSync aktif untuk mencegah judder), `window.set_always_run(...)`, `window.set_resizable(...)`, `window.set_texture_filter(...)`, `window.set_letterbox_color(...)`.
-- **Screenshot tertunda**: `window.screenshot(path)` menjadwalkan pengambilan PNG tepat sebelum `EndDrawing()`.
-- **Fixed step**: gameplay + physics
-- **alpha**: interpolasi render (`world_transform_lerp`)
-- Spiral-of-death: sisa accumulator dibuang setelah `max_substeps_per_frame`
+- **Kontrol grafis**: `window.set_vsync(enabled)` (otomatis menonaktifkan FPS cap saat VSync aktif untuk mencegah judder), `window.set_always_run(...)`, `window.set_resizable(...)`, `window.set_texture_filter(...)`, dan `window.set_letterbox_color(...)`.
+- **Screenshot**: `window.screenshot(path)` menjadwalkan capture PNG tepat sebelum `EndDrawing()`.
+- **Interpolasi**: `window.alpha` dipakai oleh `world_transform_lerp()` di antara fixed step. Jika frame melampaui `max_substeps_per_frame`, sisa accumulator dibuang agar tidak terjadi spiral of death.
 
-## 9. TransformStore (ringkas)
+## 9. Hal yang perlu dihindari
 
-- Per-scene SoA local/world + hierarchy links
-- `bind` on enter tree, `unbind` swap-with-last
-- `sync()` linear scan parent_index < child_index
-- Physics dynamic write-back lewat `apply_physics_state` (tanpa dirty cascade penuh)
-
-Detail frame: [frame-execution-order.md](frame-execution-order.md).
-
-## 10. SpatialIndex
-
-Lihat [spatial-index.md](spatial-index.md).
-
-## 11. Gotchas
-
-| Issue | Mitigation |
+| Masalah | Solusi |
 | --- | --- |
-| `run()` tanpa bootstrap | Window/renderer None |
-| Double physics step | Hanya biarkan `on_fixed_update` |
-| One-shot spawn/jump multi-fires under lag | `Mouse`/`Keyboard` edges or `app.is_first_fixed_step` ([input-and-events.md](input-and-events.md)) |
-| Query service dari node tanpa global | `scope="global"` + `@Name` |
-| Attach mid-update | OK — struktur immediate; first `update` next fixed step |
-| Detach/destroy mid-walk | OK — mark+hide now, flush end of phase |
-| Assign `local.position =` runtime | Pakai `set_position` |
-| 8k NodeUnit untuk particle | Pakai flat `render_batch` batch |
+| Memanggil `app.run()` sebelum `pu.init()` | Selalu inisialisasi lewat `pu.init(app, config)` |
+| Double-stepping physics | Biarkan `on_fixed_update` yang menjalankan `Physics.step()` |
+| Input one-shot terpanggil berkali-kali saat lag | Pakai edge method `Input`/`Mouse` atau cek `app.is_first_fixed_step` |
+| Query service dari node tanpa scope global | Berikan `scope="global"` dengan `"@Name"` |
+| Mengubah `local.position` secara langsung | Gunakan `node.transform.set_position(...)` |
+| Membuat ribuan `NodeUnit` untuk partikel | Gunakan `render_batch` atau `ParticlePool` |
 
-## 12. Lihat juga
+## 10. Lihat juga
 
 - [getting-started.md](getting-started.md)
 - [frame-execution-order.md](frame-execution-order.md)
-- [naming-convention.md](naming-convention.md)
 - [cheatsheet.md](cheatsheet.md)

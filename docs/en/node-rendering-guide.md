@@ -436,19 +436,7 @@ class BulletRenderer(pu.NodeUnit):
         )
 ```
 
-## 12. Performance checklist
-
-Before creating many nodes or many draw calls, check the following:
-
-- Do static nodes avoid overriding `update()`?
-- Do ordinary sprites use `SpriteRenderer`, not `draw()`?
-- Do many identical sprites use `render_batch()`?
-- Can `z_index` be shared for sprites that do not need a unique order?
-- Are texture/source/tint/scale/layer/state shared within one batch?
-- Are runtime transforms changed via `set_position`, `set_rotation`, or `set_scale`?
-- Are y-sort, shaders, scissor, blend modes, and custom draws only used when needed?
-
-## 13. Practical summary
+## 12. Practical summary
 
 - One sprite per node: `NodeUnit + SpriteRenderer`.
 - Many data-oriented sprites: one node/system + `render_batch()`.

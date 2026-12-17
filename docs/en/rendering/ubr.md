@@ -1,90 +1,27 @@
-# Unified Buffer Renderer (UBR) — C-only
+# Unified Buffer Renderer (UBR)
 
-**There is no Python fallback** for sprite drawing. One FFI call per flush
-group: `ubr_submit_frame` (expand + VBO upload + draw runs in native code).
+`plyunit` draws all queued sprites and shaped text glyphs through `plyunit-native`, a C extension that expands quads, uploads vertex buffers, and issues draw calls in one FFI call per flush group (`ubr_submit_frame`). There is no pure-Python sprite-drawing fallback.
 
-## Install (native builds by default)
+## Installation and build
 
-plyunit is not published to PyPI — use the monorepo workspace:
+`plyunit-native` compiles automatically when you run `./init.sh` or `uv sync`:
 
-```bash
-./init.sh   # full setup after cloning, or:
-uv sync --package plyunit
-```
+- If a C compiler (`cl`, `gcc`, or `clang`) is on `PATH`, the `.pyd` or `.so` module is built and installed into `plyunit`. On Windows, MinGW-w64 `gcc` is selected automatically when MSVC is absent.
+- If the native extension is missing at runtime, `Renderer` raises a `RuntimeError` during initialization.
 
-`plyunit-native` **attempts to compile automatically** at install time when
-`cl`/`gcc`/`clang` is on PATH. On Windows, MinGW-w64 `gcc` is picked automatically when MSVC is absent.
-
-| Situation | Behavior |
-|---------|----------|
-| Compiler present, build OK | `.pyd` installed → UBR active via bootstrap |
-| Compiler missing / build fails | sync can still succeed (meta only) → **fail-fast at `Renderer` init** |
-
-Manual MinGW fallback (rarely needed):
-
-```powershell
-cd packages/plyunit-native
-python setup.py build_ext --inplace --compiler=mingw32
-```
-
-Without the extension → fatal `RuntimeError` at `Renderer` / `ubr.init()`.
-
-### Runtime: no toggle
-
-**Do not** call `app.use_native_rendering()`. Native is not an option — it is
-wired in:
-
-`plyunit._bootstrap.init` constructs `Canvas2D()` and `UnifiedBufferBatch()`,
-then injects them into `Renderer(canvas=…, ubr=…)`. Construction only prepares
-CPU buffers. `app.init(cfg)` opens the window, sets up the default
-camera, and then calls `Renderer.init()` → `ubr.init(max_sprites)` with a live
-GL context. Optional physics, ImGui, and audio services are constructed afterward,
-before `on_load`.
-
-The raylib UBR implementation lives at `plyunit.rendering.ubr.UnifiedBufferBatch`.
-`Renderer` and `FrameBuffer` delegate GL texture resolution and frame submission
-to `UnifiedBufferBatch`.
-
-If the `.pyd` loads → it is used. Otherwise → a clear error, not a silent
-Python path.
-
-## Layers
-
-| Layer | Role |
-|--------|--------|
-| API | `UnifiedBufferBatch.texture_id(handle)` / `submit_frame` |
-| Domain | `FrameBuffer` SoA + sort/runs (no trig/UV expansion) |
-| Binding | `rendering/ubr.py` binds rlgl → native |
-| Native | `plyunit._native.batch` (`plyunit.native.load_batch`): `ubr_init` / `ubr_submit_frame` |
-
-## Flow
-
-```
-render_sprite / render_batch / render_sprites / render_shaped_text
-           → FrameBuffer in-place (UV resolved)
-flush_all  → sort by texture (ordinary layers) / depth/y-sort
-           → ubr_submit_frame(...) per flush group (expand+upload+draw in C)
-```
-
-`Texture2D.texture_id` is a logical string asset ID.
-`batch.texture_id(handle)` resolves the numeric GPU ID used by `tex_id` and
-native run arrays; regions share their parent's GPU ID. `Renderer` delegates
-ID extraction to `UnifiedBufferBatch` rather than using a logical ID as the
-numeric batch key.
-Shaped text carries a borrowed font-atlas handle and enters the same SoA path.
-
-If a compiler was installed after an earlier sync left the extension missing:
+If you installed a C compiler after an earlier `uv sync`, rebuild the extension with:
 
 ```bash
 uv sync --reinstall-package plyunit-native
 ./verify.sh
 ```
 
-## Native API
+## How UBR works
 
-- `set_rlgl(dict)` — rlgl pointers from the raylib process
-- `ubr_init(max_sprites)`
-- `ubr_submit_frame(pos, size, origin, rot, rgba, uv, starts, counts, tex, n, n_runs)`
-- `ubr_shutdown()`
+1. Calls to `render_sprite`, `render_batch`, `render_sprites`, and `render_shaped_text` append sprite data into the Structure-of-Arrays (SoA) `FrameBuffer` with resolved UV coordinates.
+2. `Renderer.flush_all()` groups items by pass and layer, then sorts by numeric GPU texture ID (or by depth/Y-sort key when enabled).
+3. Each contiguous run is submitted via `UnifiedBufferBatch` to `plyunit._native.batch.ubr_submit_frame(...)` for quad expansion, VBO upload, and drawing in C.
 
-`MAX_SPRITES` defaults to **16384** (a single constant, `max_sprites` parameter).
+Note that `Texture2D.texture_id` is a logical string asset ID. `UnifiedBufferBatch.texture_id(handle)` resolves the numeric GPU texture ID used by native runs.
+
+Default `FrameBuffer` capacity is `16384` sprites (`AppConfig.max_sprites`).

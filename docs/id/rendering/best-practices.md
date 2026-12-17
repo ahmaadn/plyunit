@@ -48,7 +48,7 @@ Perlu gambar apa?
 | `dest=` pada `render_sprite` jika `pos+scale` cukup | Fallback path lebih umum |
 | Assign `transform.local.position = ...` di runtime | Dirty/SoA bisa meleset |
 | Panggil `rl_*` / raw GL di luar `begin_drawing` | Crash / undefined (butuh GL context) |
-| Load raylib kedua di native | Double context — **dilarang**; rlgl dari proses raylib |
+| Memuat raylib kedua di native | Double context (dilarang; rlgl berasal dari proses raylib utama) |
 
 ## 4. Pola yang disarankan
 
@@ -84,7 +84,7 @@ class BulletField(pu.NodeUnit):
     def __init__(self, texture) -> None:
         super().__init__(name="BulletField")
         self.texture = texture
-        # list of (x, y) or Vector2 — OK untuk ratusan
+        # list of (x, y) atau Vector2 (cocok untuk ratusan sprite)
         self.positions: list[tuple[float, float]] = []
 
     def render_submit(self, renderer, context=None) -> None:
@@ -142,59 +142,27 @@ Details: [ubr.md](ubr.md).
 
 ## 5. Entity density cheat sheet
 
-Pilih pola sesuai jumlah objek — salah pilih adalah penyebab paling umum FPS
-drop di Python.
+Pilih pola sesuai jumlah objek. Salah memilih pola adalah penyebab paling umum FPS turun di Python.
 
-| Pola | Direkomendasikan N | Kenapa |
+| Pola | Rekomendasi jumlah | Alasan |
 | --- | --- | --- |
-| `NodeUnit` + `SpriteRenderer` (actor) | < 500 | Tree + component overhead per node |
-| `render_batch` (particles / FX) | 1000s–10k+ | Satu call Python + native run; nol cost per-item NodeUnit |
-| Bunny-class (8k+ sprite homogen) | 8000–10000 | Flat SoA + UBR; **jangan 8k NodeUnit** |
+| `NodeUnit` + `SpriteRenderer` (actor) | < 500 | Overhead scene tree dan component per node |
+| `render_batch` (particles / FX) | 1.000 sampai 10.000+ | Satu call Python + native run; nol overhead `NodeUnit` per item |
+| Stress test sprite homogen (8k+) | 8.000 sampai 10.000 | Flat SoA + UBR (`render_batch`), bukan 8.000 `NodeUnit` |
 
-> **Don't 8k nodes.** Bunny = flat `render_batch` + UBR, **bukan**
-> 8000 `NodeUnit` + `SpriteRenderer`. Satu NodeUnit per particle mengalahkan
-> tujuan batch dan akan jauh di bawah target. Lihat
-> [perf/regression-check.md](../perf/regression-check.md).
+Jika butuh area query untuk ribuan entity, aktifkan `SpatialIndex` (diperbarui secara inkremental hanya untuk node yang bergerak).
 
-Jika butuh query area untuk ribuan entitas, aktifkan `SpatialIndex` (incremental
-sejak M5 — hanya node yang bergerak di-upsert, bukan full rebuild).
+### Karakteristik performa
 
-### Catatan optimasi hot path (M5+)
+- `TransformStore.sync()` menyimpan field integer/boolean di Python list dan melakukan snapshot float array sekali per sync untuk menghindari NumPy scalar boxing.
+- `SpriteRenderer` meng-cache `@Assets` per component lewat `weakref` sambil tetap me-resolve region atlas tiap frame.
+- `NodeUnit` melewati loop update component untuk node yang hanya melakukan render dan meng-cache `@Window` lewat `weakref`.
 
-Biaya per node per substep pernah mencapai ~19µs (400 node ≈ 7.7ms/substep di
-mesin referensi Intel HD 520). Tiga optimasi menurunkannya ke ~8µs
-(-59%):
+Dengan 400 `NodeUnit` aktif, biaya fixed step sekitar 3 sampai 4 ms per substep, render submit sekitar 13 ms per frame, dan UBR flush di bawah 1 ms. Jika jumlah actor di atas ~500, pindahkan objek massal ke `render_batch`.
 
-1. **`TransformStore.sync`** — field int/bool (parent/child link, dirty,
-   fresh) kini Python list; field float di-snapshot via `tolist()` sekali
-   per sync lalu ditulis balik vectorized. Loop utama bebas numpy scalar
-   boxing.
-2. **`SpriteRenderer`** — service `Assets` di-cache per komponen via
-   `weakref` (bukan query registry `one("Assets")` per sprite per frame);
-   dict lookup per frame tetap dijaga agar remap texture atlas tetap
-   transparan.
-3. **`NodeUnit`** — flag `_any_updating_components` skip loop update untuk
-   node render-only; `world_transform_lerp` cache `Window` via weakref;
-   `lerp_world(1.0)` short-circuit (fast path render selalu alpha 1.0).
+## 6. Bacaan lanjutan
 
-Dengan 400 `NodeUnit` aktif: fixed-step ~3–4ms/substep, render submit
-~13ms/frame, flush UBR <1ms. Pedoman tetap: **>500 actor → pindah ke
-`render_batch`** — optimasi di atas menurunkan konstanta,
-bukan mengubah kompleksitas O(node).
-
-## 6. Checklist sebelum ship
-
-- [ ] Sprite actor → `SpriteRenderer`, bukan `draw()`
-- [ ] N≫1 material homogen → `render_batch` (bukan N node)
-- [ ] Hot path → `pos_xy` float32 + UBR (`plyunit-native`)
-- [ ] Layer/z/state disamakan di mana urutan visual tidak butuh unik
-- [ ] Tidak ada second raylib / manual `rl_*` di gameplay code
-- [ ] Overlay/debug off saat mengukur FPS gate
-- [ ] Report bench di `benchmarks/reports/*_<timestamp>.txt`
-
-## 7. Lanjut baca
-
-- [queued-submit.md](queued-submit.md) — API queue lengkap
-- [ubr.md](ubr.md) — FrameBuffer + `ubr_submit_frame`
-- [layers-sort-cull.md](layers-sort-cull.md) — urutan & cull
-- [../node-rendering-guide.md](../node-rendering-guide.md) — NodeUnit mendalam  
+- [queued-submit.md](queued-submit.md): API queue lengkap
+- [ubr.md](ubr.md): `FrameBuffer` dan `ubr_submit_frame`
+- [layers-sort-cull.md](layers-sort-cull.md): urutan dan culling
+- [../node-rendering-guide.md](../node-rendering-guide.md): panduan `NodeUnit` rendering

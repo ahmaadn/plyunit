@@ -1,36 +1,38 @@
 # SpatialIndex
 
-## 1. SpatialIndex
-
-Optional service (spatial hash) for area queries and off-screen culling.
+`SpatialIndex` is an optional spatial hash service for fast area queries and off-screen frustum culling.
 
 ```python
-pu.SpatialIndex(cell_size=64.0)
-# unique name: SpatialIndex → query "@SpatialIndex"
+spatial = pu.SpatialIndex(cell_size=64.0)
+# Registered globally under "@SpatialIndex"
 ```
 
-### Auto refresh (incremental, M5)
+Choose `cell_size` around 2 to 4 times the size of an average entity.
 
-After transforms are synced each fixed update:
+## Incremental updates
 
-1. **Bootstrap** (first encounter): `spatial.refresh_scene(scene)` — full rebuild
-   so the scene root + pre-existing nodes enter the index.
-2. **Default path**: `spatial.mark_dirty_many(recomputed) + flush_dirty()` —
-   only nodes whose world transform changed this step are upserted.
-3. **Physics movers**: `Physics._post_step_sync` marks dynamic bodies
-   dirty after `apply_physics_state` (which bypasses transform dirty).
-4. **Full rebuild** remains available for debug / teleport-all:
+When `SpatialIndex` is registered, the engine keeps it in sync automatically after `TransformStore.sync()` on each fixed step:
+
+1. On first encounter with a scene, `spatial.refresh_scene(scene)` indexes the scene root and existing nodes.
+2. On subsequent steps, only nodes whose world transform changed are updated (`mark_dirty_many` and `flush_dirty`).
+3. Dynamic physics bodies are marked dirty after `Physics` writes their poses back to transforms.
+
+You can trigger a full rebuild manually after teleporting many entities at once:
 
 ```python
-spatial.refresh_scene(scene)  # clear + rebuild all in-scene nodes
+spatial.refresh_scene(scene)
 ```
 
-Bounds: `get_render_bounds()` **(x, y, w, h)** or a point at the world position.
+Node bounds come from `get_render_bounds()` `(x, y, w, h)` or fall back to a point at the node's world position.
 
-Opt-in counters: `SpatialIndex(cell_size=64.0, stats_enabled=True)` → `spatial.stats.last_dirty_count`
-/ `last_full_count` / `last_update_ms`.
+For profiling counters, construct with `stats_enabled=True`:
 
-### Manual API
+```python
+spatial = pu.SpatialIndex(cell_size=64.0, stats_enabled=True)
+print(spatial.stats.last_dirty_count, spatial.stats.last_full_count, spatial.stats.last_update_ms)
+```
+
+## Manual API
 
 ```python
 spatial.set_bounds(key, min_x, min_y, max_x, max_y)
@@ -39,26 +41,13 @@ hits = spatial.query_aabb(min_x, min_y, max_x, max_y)
 spatial.clear()
 ```
 
-### Culling
+## Culling behavior
 
-When the service is registered + camera view:
+When `@SpatialIndex` is registered and a camera view is active:
 
-- `candidates = query_aabb(view as min/max)`
-- Nodes not in the set → skip **submit**, still **recurse** into children
+- `SceneUnit` queries `query_aabb(...)` for the camera bounds.
+- Nodes outside the candidate set skip `render_submit`, while traversal still recurses into their children.
 
-Without the service: AABB fallback.
-**Bunny / flat batch:** leave SpatialIndex off.
+Without `SpatialIndex`, `SceneUnit` falls back to per-node AABB culling. For flat `render_batch` workloads (such as thousands of particles or a bunny benchmark), leave `SpatialIndex` disabled.
 
 Details: [rendering/layers-sort-cull.md](rendering/layers-sort-cull.md).
-
-## 2. Gotchas
-
-| Issue | Fix |
-| --- | --- |
-| Weak unique registry tests | Keep a strong ref to the service in tests |
-| cell_size | ~2–4× the average entity size |
-
-## 3. See also
-
-- [engine-core.md](engine-core.md)
-- [frame-execution-order.md](frame-execution-order.md)

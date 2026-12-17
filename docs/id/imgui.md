@@ -1,11 +1,16 @@
-# ImGui (debug / tool UI)
+# ImGui (debug dan tool UI)
 
-Immediate-mode UI via **imgui-bundle**, di-render **setelah** pass game, masih di dalam `begin_drawing` / `end_drawing`.
+Immediate-mode UI memakai `imgui-bundle` yang dirender setelah game pass selesai, di dalam blok `begin_drawing` / `end_drawing`.
 
-**Deps:** `uv sync --package plyunit --extra imgui` (workspace; belum di PyPI)
-**Contoh:** `uv run --package plyunit plyunit-imgui` · `examples/example_imgui.py`
+Pasang extra `imgui`:
 
-## 1. Enable
+```bash
+uv sync --package plyunit --extra imgui
+```
+
+Jalankan example bawaan: `uv run plyunit-example --imgui` (`examples/example_imgui.py`).
+
+## 1. Mengaktifkan ImGui
 
 ```python
 import plyunit as pu
@@ -33,19 +38,16 @@ app = pu.init(
         imgui=pu.ImGuiConfig(
             enabled=True,
             dark_style=True,
-            no_ini=True,  # no imgui.ini
+            no_ini=True,  # nonaktifkan file imgui.ini
         ),
     ),
 )
 app.run()
 ```
 
-Bootstrap membuat `ImGui` → registry retention → setup context dan renderer.
-Service opsional `ImGui` berada di `plyunit.services.imgui` dan di-load
-secara lazy (import `plyunit` atau `plyunit.services.imgui` tidak meng-import
-`imgui_bundle` atau `OpenGL` sampai `ImGui` diakses).
+Service `ImGui` berada di `plyunit.services.imgui` dan dimuat secara lazy sehingga `import plyunit` tidak memuat `imgui_bundle` atau `PyOpenGL` sampai `ImGui` diaktifkan.
 
-## 2. Draw callbacks
+## 2. Draw callback
 
 ```python
 from imgui_bundle import imgui
@@ -53,10 +55,8 @@ from imgui_bundle import imgui
 
 class MyApp(pu.App):
     def on_load(self) -> None:
-        ui = self.one("@ImGui", scope="global")
+        ui: pu.ImGui = self.one("@ImGui", scope="global")
         ui.add_draw(self._draw_ui)
-        # ui.set_draw(only_one_callback)
-        # ui.remove_draw(cb) / clear_draw()
 
     def _draw_ui(self) -> None:
         imgui.begin("Debug")
@@ -64,101 +64,57 @@ class MyApp(pu.App):
         if imgui.button("Reset"):
             self._reset()
         imgui.end()
-        imgui.show_demo_window()  # optional
 ```
 
-### Kapan dipanggil
-
-`App` tidak lagi memiliki pipeline render — user memanggil `ImGui.frame()`
-manual dari `App.update(dt)`, setelah `flush_all` dan sebelum `end_drawing`:
-
-```
-SceneManager.render → ...app submissions... → renderer.flush_all
-ImGui.frame(dt)   # NewFrame → user draw callbacks → Render
-end_drawing
-```
-
-`frame(dt)` menerima delta frame; tanpa argumen ia fallback ke
-`app.window.dt`.
-
-ImGui **bukan** bagian scene tree / render queue.
-
-## 3. API service `ImGui`
-
-| Method | Arti |
-| --- | --- |
-| `frame(dt=None)` | Satu frame ImGui: NewFrame → callbacks → Render |
-| `add_draw(cb)` | Tambah callback `() -> None` |
-| `remove_draw(cb)` | Hapus |
-| `set_draw(cb)` | Ganti single callback |
-| `clear_draw()` | Kosongkan |
-| `want_capture_mouse()` | UI makan mouse |
-| `want_capture_keyboard()` | UI makan keyboard |
-| `active` | Service sudah terpasang dan siap menggambar |
-| `context` | Context ImGui aktif, atau `None` sebelum attach / setelah detach |
-
-## 4. Game content + ImGui
-
-Queued world tetap lewat `update(dt)` / scene:
+Panggil `ImGui.frame(dt)` secara manual di `App.update(dt)`, setelah `renderer.flush_all()` dan sebelum `window.end_drawing()`:
 
 ```python
-# di on_load: self.renderer.create_pass("world")
-
 def update(self, dt: float) -> None:
     self.renderer.reset_frame()
     self.window.begin_drawing()
     self.window.clear_background((24, 32, 48, 255))
     self.scene_manager.render(self.renderer)
-    self.renderer.render_custom(
-        pass_name="world",
-        z=0,
-        layer=0,
-        draw_func=lambda canvas: canvas.draw_rectangle(
-            rect=(80, 80, 160, 100),
-            color=(70, 110, 180, 255),
-        ),
-    )
     self.renderer.flush_all()
     self.one("@ImGui").frame(dt)
     self.window.end_drawing()
 ```
 
-ImGui panel di atasnya di `_draw_ui`.
+`frame(dt)` otomatis memakai `app.window.dt` jika argumen `dt` tidak diisi. ImGui digambar langsung di atas frame dan bukan bagian dari scene tree maupun render queue.
 
-## 5. Input gating
+## 3. API service ImGui
+
+| Member | Fungsi |
+| --- | --- |
+| `frame(dt=None)` | Menjalankan satu frame ImGui (`NewFrame`, callback, `Render`) |
+| `add_draw(cb)` | Mendaftarkan draw callback `() -> None` |
+| `remove_draw(cb)` | Menghapus draw callback |
+| `set_draw(cb)` | Mengganti semua callback dengan satu callback |
+| `clear_draw()` | Menghapus semua draw callback |
+| `want_capture_mouse()` | `True` saat ImGui sedang memakai input mouse |
+| `want_capture_keyboard()` | `True` saat ImGui sedang memakai input keyboard |
+| `active` | `True` saat service aktif dan siap menggambar |
+| `context` | Context ImGui yang aktif, atau `None` saat tidak aktif |
+
+## 4. Input gating
+
+Periksa flag capture sebelum memproses input gameplay agar klik di UI tidak memicu aksi di dalam game:
 
 ```python
 def fixed_update(self, dt: float, step: int) -> None:
     ui = self.one_or_none("@ImGui", scope="global")
     if ui is not None and ui.want_capture_keyboard():
         return
-    # game input...
+    # input game...
     self.scene_manager.update(dt)
     self.scene_manager.apply_pending()
 ```
 
-Tanpa gate, klik UI juga memicu game actions.
+## 5. ImGui vs HUD in-game
 
-## 6. Gotchas
+Gunakan `ImGui` untuk panel debug, inspector, dan editor. Untuk HUD atau menu game yang dirilis ke pemain, submit sprite dan text melalui `Renderer` pada UI pass atau layer khusus agar ikut terskala dengan resolusi virtual dan tetap masuk batching.
 
-| Issue | Fix |
-| --- | --- |
-| ImportError imgui | Install extra `imgui` |
-| Blank UI | `enabled=True` + `add_draw` di `on_load` + panggil `frame()` di `update` |
-| UI di belakang game | Panggil `frame()` setelah `flush_all`, sebelum `end_drawing` |
-| Menyimpan layout | `no_ini=False` jika ingin `imgui.ini` |
-| Pakai untuk HUD production | Boleh untuk tools; untuk HUD gunakan typed `render_*` pada pass/layer UI |
+## 6. Lihat juga
 
-## 7. Kapan ImGui vs typed UI rendering
-
-| ImGui | `render_*` dengan pass/layer UI |
-| --- | --- |
-| Debug panels, editors, demos | HUD, menus in-engine |
-| Immediate, flexible widgets | Batched, konsisten dengan render queue |
-| Extra dependency | Core renderer |
-
-## 8. Lihat juga
-
-- [immediate-rendering.md](immediate-rendering.md) (Canvas2D ≠ ImGui)
+- [immediate-rendering.md](immediate-rendering.md)
 - [input-and-events.md](input-and-events.md)
 - [rendering/queued-submit.md](rendering/queued-submit.md)

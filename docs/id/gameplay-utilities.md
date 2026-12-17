@@ -1,10 +1,12 @@
-# Gameplay utilities (Timer, Tween, animation events)
+# Utilitas gameplay (`Timer`, `TweenAnimation`, event animasi)
 
-Optional services for delays, property motion, and animation-end signals.
+Service opsional untuk delay callback, coroutine sequence, tweening properti, dan sinyal selesainya animasi.
 
-## Registration
+Contoh bawaan: `uv run plyunit-example --tween`.
 
-**Not** auto-wired by `init`. Explicit only:
+## Registrasi
+
+`Timer`, `TweenAnimation`, dan `EventBus` bersifat opsional dan tidak dibuat otomatis oleh `pu.init`:
 
 ```python
 import plyunit as pu
@@ -12,37 +14,31 @@ import plyunit as pu
 app = pu.init(MyApp(), pu.AppConfig(...))
 timers = pu.Timer()
 tweens = pu.TweenAnimation()
-# optional
-pu.EventBus()  # for animation.finished bus events
+bus = pu.EventBus()  # opsional, diperlukan jika ingin mendengar "animation.finished" di EventBus
 ```
 
-Query:
+Ambil service di mana saja lewat:
 
 ```python
-timers = app.one("@Timer")
-tweens = app.one("@TweenAnimation")
+timers: pu.Timer = app.one("@Timer")
+tweens: pu.TweenAnimation = app.one("@TweenAnimation")
 ```
 
-## Time bases
+## Time base
 
-| Base | Hook | Delta | Typical use |
+| Base | Dijalankan di | Delta | Penggunaan umum |
 | --- | --- | --- | --- |
-| `fixed` | `on_fixed_update` | `fixed_delta_time` | combat CD, physics-synced |
-| `wall` | `on_start_frame` | `unscaled_dt` | UI fades, real-time UX |
-| `scaled` | `on_start_frame` | `dt` (= unscaled × `time_scale`) | game-time UI |
+| `"fixed"` | `on_fixed_update` | `fixed_delta_time` | Cooldown combat, timer sinkron dengan physics |
+| `"wall"` | `on_start_frame` | `unscaled_dt` | Fade UI dan transisi menu |
+| `"scaled"` | `on_start_frame` | `dt` (`unscaled_dt * time_scale`) | Efek slow-motion dan UI gameplay |
 
-Rules:
-
-- Each timer/tween picks **one** base — no double tick.
-- `service.pause()` freezes that service entirely.
-- `time_scale == 0` → no fixed steps; `wall` still advances; `scaled` freezes.
-- On scene unload, call `timers.clear()` / `tweens.kill_all()` from game code.
+Setiap timer atau tween memilih satu time base. Memanggil `service.pause()` membekukan service tersebut. Saat `window.time_scale == 0`, `"fixed"` dan `"scaled"` berhenti sedangkan `"wall"` tetap berjalan. Panggil `timers.clear()` atau `tweens.kill_all()` saat scene di-unload jika diperlukan.
 
 ## Timer
 
 ```python
 h = timers.delay(0.5, on_done, time_base="fixed")
-h = timers.interval(1.0, on_tick, time_base="wall", count=5)  # count=None forever
+h = timers.interval(1.0, on_tick, time_base="wall", count=5)  # count=None berulang selamanya
 h.cancel()
 
 timers.pause()
@@ -50,7 +46,7 @@ timers.resume()
 timers.clear()
 ```
 
-### Generator runner
+### Coroutine runner
 
 ```python
 def cutscene():
@@ -63,11 +59,11 @@ coro = timers.run(cutscene())
 coro.cancel()
 ```
 
-Yield `timers.wait(...)` or a tween / sequence / parallel.
+Anda bisa melakukan `yield` pada `timers.wait(...)`, `Tween`, sequence, maupun parallel group.
 
 ## TweenAnimation
 
-### Fluent transform
+### Fluent transform tween
 
 ```python
 tw = (
@@ -77,31 +73,31 @@ tw = (
     .rotation(90)
     .scale((2, 2))
     .yoyo(True)
-    .loop(2)  # total plays; -1 infinite
+    .loop(2)  # total pemutaran; -1 untuk tak terbatas
     .on_complete(cb)
     .play()
 )
 tw.kill()
 ```
 
-Writes through `set_position` / `set_rotation` / `set_scale` so TransformStore dirty flags stay correct.
+Fluent transform tween mengubah posisi, rotasi, dan skala melalui `set_position`, `set_rotation`, dan `set_scale` agar dirty flag di `TransformStore` tetap akurat.
 
-### Raw property
+### Raw property tween
 
 ```python
 tweens.tween(getter, setter, end, duration=0.2, easing="linear", time_base="fixed", autoplay=True)
 ```
 
-### Sequence / parallel
+### Sequence dan parallel
 
 ```python
 a = tweens.to(t, 0.3, easing="quad_out", time_base="wall").position((10, 0))
 b = tweens.to(t, 0.3, easing="quad_out", time_base="wall").position((10, 10))
 tweens.sequence(a, b).on_complete(done).play()
-tweens.parallel(a, b).play()  # different properties
+tweens.parallel(a, b).play()  # gunakan untuk properti yang berbeda
 ```
 
-### Kill helpers
+### Menghentikan tween
 
 ```python
 tw.kill()
@@ -110,40 +106,30 @@ tweens.kill_by_tag("ui")
 tweens.kill_all()
 ```
 
-### Same-property policy
+### Aturan konflik properti yang sama
 
-Property key = `(id(target), prop_name)`. A new tween on the same property **kills** the previous (no `on_complete`). Parallel is OK across different properties.
+Tween diindeks berdasarkan `(id(target), prop_name)`. Memulai tween baru pada properti yang sama otomatis menghentikan tween sebelumnya tanpa memanggil `on_complete`. Parallel tween pada properti berbeda dapat berjalan bersamaan.
 
-### Easing names
+### Fungsi easing
 
-`linear`, `quad_in/out/in_out`, `cubic_in/out/in_out`, `expo_in/out/in_out`, `back_out`, `elastic_out`.
+Easing bawaan: `linear`, `quad_in`, `quad_out`, `quad_in_out`, `cubic_in`, `cubic_out`, `cubic_in_out`, `expo_in`, `expo_out`, `expo_in_out`, `back_out`, `elastic_out`.
 
 ```python
-from plyunit import get_easing, EASINGS
+from plyunit.services.tween import EASINGS, get_easing
 ```
 
-### Physics note
+Jangan melakukan tween pada transform milik dynamic `PhysicsBody` tanpa mengubahnya ke mode kinematic, karena physics solver akan menimpa posisinya.
 
-Do not tween dynamic physics bodies without kinematic mode — transform fights the solver.
+## Event animation finished
 
-## Animation finished
+Saat clip non-looping selesai diputar, `AnimationController`:
 
-When a **non-looping** clip ends, `AnimationController`:
-
-1. Emits `controller.finished` with `(clip_name, controller)`
-2. If EventBus is registered: `publish("animation.finished", name=..., unit=..., controller=...)`
+1. Mengirim signal `controller.finished` dengan `(clip_name, controller)`.
+2. Mengirim event `"animation.finished"` ke `EventBus` (jika terdaftar) dengan `name`, `unit`, dan `controller`.
 
 ```python
 controller.finished.connect(handler)
-
 bus.subscribe("animation.finished", handler)
-# handler(*, name, unit, controller)
 ```
 
-Looping clips do not emit finished. Frame markers are not in v1.
-
-## Example
-
-```bash
-uv run plyunit-example --tween
-```
+Clip yang di-loop tidak memicu event `finished`.
