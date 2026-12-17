@@ -1,99 +1,115 @@
 # Physics
 
-**pymunk** integration through the `Physics` service. Opt-in; not required for pure-render games.
+`plyunit` integrates `pymunk` through the optional `Physics` service. Pure-render games do not need to enable it.
 
-**Deps:** `uv sync --package plyunit --extra physics` (workspace; not on PyPI)
-**Example:** `uv run --package plyunit plyunit-physics` · `examples/example_physics.py`
+Install the `physics` extra:
 
-## 1. Enable
+```bash
+uv sync --package plyunit --extra physics
+```
+
+Run the bundled example: `uv run plyunit-example --physics` (`examples/example_physics.py`).
+
+## 1. Enable Physics
 
 ```python
 app = pu.init(
     MyApp(),
     pu.AppConfig(
+        title="Physics Demo",
+        window_width=1280,
+        window_height=720,
+        assets_path="./data",
+        target_fps=60,
+        fixed_update_hz=60,
+        max_frame_delta_time=0.25,
+        max_substeps_per_frame=5,
+        log_level="INFO",
+        graphics=pu.GraphicsConfig(
+            display_mode="windowed",
+            scale_mode="letterbox",
+            vsync=True,
+            resizable=True,
+            letterbox_color=(0, 0, 0, 255),
+            map_mouse=True,
+        ),
         physics=pu.PhysicsConfig(
             enabled=True,
             gravity=(0.0, 900.0),
-            iterations=10,
-            enable_spatial_hash=True,
+            world_bounds=(-1000.0, -1000.0, 3000.0, 3000.0),
             spatial_hash_dim=100.0,
+            spatial_hash_count=1024,
+            sleep_time_threshold=0.5,
+            idle_speed_threshold=0.5,
+            iterations=10,
+            damping=1.0,
+            enable_spatial_hash=True,
         ),
     ),
 )
 ```
 
-When `enabled=True`, bootstrap:
+When `physics.enabled` is `True`, `pu.init()` constructs `Physics` and registers it in the global service registry. `Physics` connects to `App.on_fixed_update` automatically, so do not call `Physics.step()` manually inside `update()` or `fixed_update()`.
 
-1. Calls `build_physics_service`
-2. Creates `Physics(...)` while the App is active
-3. The registry invokes `on_attach`, connecting **`App.on_fixed_update` → `Physics.step`**
+## 2. Frame order
 
-### Do not
-
-```python
-# BAD — double step
-def update(self, dt):
-    self.one("@Physics").step(dt)
-```
-
-## 2. Frame order (physics)
-
-```
-update tree (mutate transforms)
+```text
+SceneManager.update(dt)        # update nodes and mutate transforms
 TransformStore.sync()
-on_fixed_update → Physics.step:
-  pre_sync  (kinematic / areas track transform)
+on_fixed_update -> Physics.step:
+  pre_sync                     # kinematic bodies and areas read transforms
   pymunk.step
-  post_sync (dynamic → apply_physics_state on Transform)
-render (world_transform_lerp for smooth motion)
+  post_sync                    # dynamic bodies write poses back to transforms
+update(dt) -> render           # use world_transform_lerp() for smooth motion
 ```
 
 Details: [frame-execution-order.md](frame-execution-order.md).
 
-## 3. Three kinds of geometry
+## 3. Body types
 
-| Kind | API | Scene tree? |
+| Kind | API | Attached to scene tree |
 | --- | --- | --- |
-| Dynamic / kinematic body | `PhysicsBody` component on `NodeUnit` | Yes |
-| Sensor area | `PhysicsArea` component | Yes |
-| Static world | `StaticBody` + `physics.add_static` | **No** |
+| Dynamic or kinematic body | `PhysicsBody` component on `NodeUnit` | Yes |
+| Sensor area | `PhysicsArea` component on `NodeUnit` | Yes |
+| Static world geometry | `StaticBody` via `physics.add_static` | No |
 
 ### Dynamic body
 
 ```python
 body = pu.PhysicsBody(body_type=pu.BodyType.DYNAMIC, mass=1.0)
 body.add_shape(pu.BoxShape(width=32, height=32, friction=0.6, elasticity=0.3))
-body.filter.set_layer_bit(1, True)  # "I am on layer 1"
-body.filter.set_mask_bit(0, True)  # "I collide with layer 0"
+body.filter.set_layer_bit(1, True)  # layer 1
+body.filter.set_mask_bit(0, True)   # collides with layer 0
 
 node = pu.NodeUnit(name="Box")
 node.transform.set_position(100, 50)
 node.add_component(body)
 scene.root.attach(node)
-# Registers when the PhysicsBody component enters the scene tree
 ```
 
-### Kinematic
+`PhysicsBody` registers with `Physics` when the node enters the scene tree.
+
+### Kinematic body
 
 ```python
 body = pu.PhysicsBody(body_type=pu.BodyType.KINEMATIC)
 body.add_shape(pu.BoxShape(width=120, height=16, friction=0.5))
-# Move via transform; engine drives velocity toward target each step
+# Move the NodeUnit transform; the engine drives velocity toward the target each step.
 ```
 
-### StaticBody (floors, walls)
+### StaticBody (floors and walls)
 
 ```python
-physics = scene.one("@Physics", scope="global")
+physics: pu.Physics = scene.one("@Physics", scope="global")
 physics.add_static(
     pu.StaticBody(
         position=(400.0, 560.0),
         shapes=[pu.BoxShape(width=760, height=32, friction=0.8)],
-        filter=pu.CollisionFilter(...),  # optional
+        filter=pu.CollisionFilter(layer=1, mask=0xFFFFFFFF),
     )
 )
 # Batch: physics.add_static_batch([...])
-# Cleanup: physics.remove_static / clear_statics
+# Cleanup: physics.remove_static(handle) / physics.clear_statics()
 ```
 
 ### Sensor area
@@ -101,7 +117,8 @@ physics.add_static(
 ```python
 area = pu.PhysicsArea()
 area.add_shape(pu.BoxShape(width=64, height=64, friction=0.0))
-# signals: on_body_entered / on_body_exited (see PhysicsArea API)
+area.on_body_entered.connect(on_enter)
+area.on_body_exited.connect(on_exit)
 node.add_component(area)
 ```
 
@@ -109,14 +126,14 @@ node.add_component(area)
 
 | Class | Use |
 | --- | --- |
-| `BoxShape(width, height, friction, …)` | Axis-aligned box (offset, elasticity, is_sensor) |
-| `CircleShape(radius, friction, …)` | Circle |
-| `SegmentShape(b, radius, friction, …)` | Edge / thin wall |
-| `PolygonShape` | Convex polygon |
+| `BoxShape(width, height, friction, ...)` | Axis-aligned rectangle (supports `offset`, `elasticity`, `is_sensor`) |
+| `CircleShape(radius, friction, ...)` | Circle |
+| `SegmentShape(b, radius, friction, ...)` | Line segment / thin wall |
+| `PolygonShape(vertices, ...)` | Convex polygon |
 
-Angles in the public API: **degrees** (pymunk internally: radians).
+All angles in the public API are in degrees.
 
-## 5. Collision layers (Godot-style bits)
+## 5. Collision layers
 
 ```python
 LAYER_WORLD = 0
@@ -124,37 +141,38 @@ LAYER_PLAYER = 1
 LAYER_ENEMY = 2
 
 filt = pu.CollisionFilter()
-filt.set_layer_bit(LAYER_PLAYER, True)  # who I am
-filt.set_mask_bit(LAYER_WORLD, True)  # who I hit
+filt.set_layer_bit(LAYER_PLAYER, True)  # what this body is
+filt.set_mask_bit(LAYER_WORLD, True)    # what this body collides with
 filt.set_mask_bit(LAYER_ENEMY, True)
 
 body.filter = filt
 ```
 
-Define your own bitmask constants and pass them to `CollisionFilter(layer=..., mask=...)` (no built-in filter presets).
+Define your own bitmask constants in game code. `plyunit` has no built-in collision layer presets.
 
-## 6. Forces & state
+## 6. Forces, velocity, and collision signals
 
 ```python
 body.apply_force(fx, fy)
 body.apply_impulse(ix, iy)
 body.velocity = (vx, vy)
 body.angular_velocity = deg_per_sec
-body.wake() / body.sleep()
-body.is_sleeping
+body.wake()
+body.sleep()
+is_asleep = body.is_sleeping
 ```
 
-Collision signals (body):
+Collision signals on `PhysicsBody`:
 
 ```python
-body.on_collision_enter.connect(handler)  # CollisionInfo
+body.on_collision_enter.connect(handler)  # receives CollisionInfo
 body.on_collision_exit.connect(handler)
 ```
 
-## 7. Queries
+## 7. Spatial queries
 
 ```python
-physics = self.one("@Physics", scope="global")
+physics: pu.Physics = self.one("@Physics", scope="global")
 physics.point_query(x, y, max_distance=0, filter=None)
 physics.ray_cast(start, end, radius=0, filter=None)
 physics.area_query(aabb, filter=None)
@@ -172,54 +190,30 @@ node.add_component(
         draw_contacts=True,
     )
 )
-# toggle: component.enabled = False
+# Toggle at runtime: component.enabled = False
 ```
 
-Submitted to the debug pass (high z). See the **D** keyboard example in
-`example_physics.py`.
+`PhysicsDebugDraw` submits to the debug pass at a high z-index.
 
-## 9. Render + physics
+## 9. Rendering with physics
 
-Dynamic poses are written to transforms **after** the step. For smooth visuals:
+Dynamic body poses are written back to transforms after `Physics.step()`. For smooth motion between fixed steps, use `world_transform_lerp()` when rendering:
 
 ```python
-world = node.world_transform_lerp()  # uses Window.alpha
-canvas.draw_rectangle(rect=(...), rotation=world.rotation, origin=(...))
+world = node.world_transform_lerp()  # interpolates using Window.alpha
 ```
-
-Do not assume `transform.world` in `update` already reflects the same frame's
-physics — the step happens in `on_fixed_update` **after** the tree update.
 
 ## 10. Tilemap physics
 
-`TileMapNode` + the physics baker/bridge can spawn static collision from a map.
-Example: `plyunit-tilemap-physics` · [assets-tilemap-particles.md](assets-tilemap-particles.md).
+`TileMapNode` can generate static colliders from tilemap collision layers. See [assets-tilemap-particles.md](assets-tilemap-particles.md) and [tilemap-system.md](tilemap-system.md).
 
-## 11. Gotchas
+## 11. Common pitfalls
 
 | Issue | Fix |
 | --- | --- |
-| Body does not collide | Set both layer **and** mask bits |
-| Body does not register | Ensure the node and component are in the scene tree |
-| Static "node" | Use `StaticBody`, not an empty NodeUnit |
-| Double step | Do not `step` inside `update` |
-| Scene reload leaks | `clear_statics` / destroy bodies on unload |
-| Sleeping "stuck" | `wake()` after an impulse |
-
-## 12. Quick API map
-
-```
-Physics
-  step / set_gravity / body_count
-  register_body / unregister_body
-  add_static / add_static_batch / clear_statics
-  register_area / unregister_area
-  point_query / ray_cast / area_query
-
-PhysicsBody(body_type=..., mass=...)
-PhysicsArea()
-StaticBody(position, shapes, filter=)
-PhysicsDebugDraw(...)
-BoxShape / CircleShape / SegmentShape / PolygonShape
-CollisionFilter / CollisionInfo / BodyType
-```
+| Bodies pass through each other | Set both `layer` and `mask` bits on `CollisionFilter` |
+| Body does not register | Attach the `NodeUnit` and `PhysicsBody` to the active scene tree |
+| Using an empty `NodeUnit` for walls | Use `StaticBody` with `physics.add_static(...)` |
+| Double-stepping physics | Never call `physics.step()` inside `update()` or `fixed_update()` |
+| Leftover colliders after scene reload | Call `physics.clear_statics()` or destroy dynamic nodes in `on_unload()` |
+| Sleeping body ignores movement | Call `body.wake()` after applying an impulse or changing gravity |

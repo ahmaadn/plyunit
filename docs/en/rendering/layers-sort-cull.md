@@ -1,15 +1,15 @@
 # Layers, sort, and culling
 
-Draw order and culling determine visual correctness **and** how long texture
-runs stay.
+Draw order and culling control both visual layering and how long GPU texture runs stay merged.
 
-## 1. Layer vs z
+## 1. Layer vs `z` / `z_index`
 
-| | Layer | z / `z_index` |
+| Concept | Purpose | Batching impact |
 | --- | --- | --- |
-| Meaning | Coarse group (user-defined integers: background → entities → UI) | Order within a layer |
-| Type | `int` (user-defined constants; no engine `Layer` enum) | float/int at submit / SpriteRenderer |
-| Batching | Different layer = different run | Different z = different sort key → run breaks |
+| `layer` (`int`) | Coarse grouping (for example background, world, effects, UI) | Different layers always form separate runs |
+| `z` / `z_index` (`int` or `float`) | Ordering within a layer | Different `z` keys split texture runs when depth sorting is active |
+
+Define your own integer layer constants in game code:
 
 ```python
 LAYER_WORLD = 0
@@ -19,105 +19,37 @@ SpriteRenderer(texture=tex, layer=LAYER_WORLD, z_index=0)
 renderer.render_batch(..., pass_name="world", layer=LAYER_EFFECTS, z=0)
 ```
 
-**Best practice:** share the same `z` for objects that do not need a unique
-order (crowds, particles, grass).
+Share the same `z` value for objects that do not need strict relative ordering (such as particles, grass, or crowds) so they stay in one batch.
 
 ## 2. Sort order
 
-Passes and layers always form the primary boundary. Within them, the renderer
-chooses between depth/y sorting and texture grouping:
+Passes and layers are ordered first. Within a layer, the renderer either sorts by depth/Y-sort key or regroups by texture within the same render state:
 
-- Depth-sorted or y-sorted layers/items keep depth/y order.
-- Ordinary sprite layers can regroup by texture within the same state; `z` is
-  not a strict painter-order guarantee on this path.
-- `Renderer.enable_y_sort_layer(layer, enabled=True)` changes the global y-sort
-  set for a layer.
-
-Use a depth/y-sort layer when overlapping sprites must have a deterministic
-order.
+- Depth-sorted or Y-sorted layers preserve depth/Y ordering.
+- Ordinary sprite layers may regroup by texture to reduce draw calls, so `z` is not a strict painter-order guarantee on un-sorted layers.
+- `Renderer.enable_y_sort_layer(layer, enabled=True)` toggles Y-sorting globally for a layer.
 
 ## 3. Y-sort
 
-Enable y-sort per node / layer when you need "lower on screen draws in front".
+Enable Y-sort on a node or layer when sprites lower on screen should draw in front of sprites higher up:
 
 ```python
 node.y_sort_enabled = True
-# submission uses y_sort_origin from world Y
 ```
 
-Effect: sort key = Y → texture batches only within the same Y row.
-**Do not** y-sort 8k particles when unnecessary — expensive and breaks runs.
+Avoid enabling Y-sort on thousands of particles when ordering does not matter, as it fragments texture runs.
 
 ## 4. Off-camera culling
 
-At render submit:
+During `SceneManager.render(renderer)`:
 
-1. Take the view rect from `@Camera2D.get_view_rect()` (+ margin).
-2. If **`@SpatialIndex`** is registered:
-   `candidates = set(spatial.query_aabb(...))`
-   nodes not in candidates → **skip submit**, **still recurse** into children.
-3. Without SpatialIndex: AABB fallback (`get_render_bounds` or a point at the
-   world position).
+1. `SceneUnit` reads the view rectangle from `@Camera2D.get_view_rect()` (with margin).
+2. If `@SpatialIndex` is registered, `SceneUnit` queries `spatial.query_aabb(...)`. Nodes outside the candidate set skip `render_submit`, while traversal still visits their children.
+3. Without `SpatialIndex`, `SceneUnit` falls back to per-node AABB culling using `node.get_render_bounds()` (or a point at `transform.world.position`).
 
-```python
-# Opt-in in the app
-pu.SpatialIndex(cell_size=64.0)
-```
-
-After transform sync, the scene calls `spatial.refresh_scene(self)` automatically.
-
-### Bounds
-
-- `NodeUnit.get_render_bounds()` → world **`(x, y, w, h)`**
-- `SpriteRenderer.get_render_bounds()` fills this in
-- Without bounds: point AABB at `transform.world.position`
-
-### Culling best practices
-
-| Scene | SpatialIndex | Notes |
+| Workload | `SpatialIndex` | Notes |
 | --- | --- | --- |
-| Open world, many bounded nodes | On | cell_size ~ 2–4× entity size |
-| Bunny / flat batch list | **Off** | No per-bunny nodes |
-| UI only | Off / no camera view | view_rect None → no cull |
+| Open world with many bounded `NodeUnit` objects | On | Set `cell_size` to 2 to 4 times the average entity size |
+| Flat `render_batch` lists (particles, bullets) | Off | No per-entity `NodeUnit` overhead |
 
-Culling does **not** replace the physics broadphase (pymunk stays separate).
-
-## 5. SpatialIndex manual vs auto
-
-| Mode | API |
-| --- | --- |
-| Auto (recommended for gameplay) | register the service → `refresh_scene` every fixed update |
-| Manual | `set_bounds(key, min_x, min_y, max_x, max_y)` / `detach` / `query_aabb` |
-
-```python
-spatial = app.one("@SpatialIndex")  # or scene.one_or_none
-hits = spatial.query_aabb(0, 0, 100, 100)
-```
-
-Key = `NodeUnit` identity (or any object).
-
-## 6. Render state inheritance
-
-Scene DFS:
-
-- parent scissor ∩ child scissor
-- blend/shader inherited when the child is `None`
-- culled nodes skip submission but children still receive parent state
-
-Do not set scissor/shader per entity in large crowds.
-
-## 7. Order & cull checklist
-
-- [ ] Layers consistent with the design (BG / entities / FX / UI)
-- [ ] z defaults to 0 unless manual sorting is needed
-- [ ] y-sort only on layers that need it
-- [ ] SpatialIndex only for large sets of bounded nodes
-- [ ] `get_render_bounds` filled for sprites that should be culled
-- [ ] Bunny / flat particle lists: no SpatialIndex
-
-## 8. See also
-
-- [best-practices.md](best-practices.md)
-- [queued-submit.md](queued-submit.md)
-- [../frame-execution-order.md](../frame-execution-order.md)
-- [../batch-render.md](../batch-render.md)
+See [../spatial-index.md](../spatial-index.md) for `SpatialIndex` setup and incremental updates.

@@ -1,87 +1,27 @@
-# Unified Buffer Renderer (UBR) — C-only
+# Unified Buffer Renderer (UBR)
 
-**Tidak ada fallback Python** untuk draw sprite. Satu FFI per flush grup:
-`ubr_submit_frame` (expand + VBO upload + draw runs di native).
+`plyunit` menggambar seluruh sprite dan glyph text melalui `plyunit-native`, yaitu ekstensi C yang melakukan ekspansi quad, upload vertex buffer, dan draw call dalam satu pemanggilan FFI per flush group (`ubr_submit_frame`). Tidak ada fallback pure-Python untuk menggambar sprite.
 
-## Install (native builds by default)
+## Instalasi dan build
 
-plyunit belum ada di PyPI — gunakan workspace monorepo:
+`plyunit-native` otomatis dikompilasi saat Anda menjalankan `./init.sh` atau `uv sync`:
 
-```bash
-./init.sh   # setup penuh setelah clone, atau:
-uv sync --package plyunit
-```
+- Jika compiler C (`cl`, `gcc`, atau `clang`) tersedia di `PATH`, modul `.pyd` atau `.so` langsung dibuat dan dipasang ke `plyunit`. Di Windows, MinGW-w64 `gcc` dipilih otomatis jika MSVC tidak ada.
+- Jika ekstensi native tidak ditemukan saat runtime, `Renderer` langsung memunculkan `RuntimeError` ketika inisialisasi.
 
-`plyunit-native` **mencoba compile otomatis** saat install jika `cl`/`gcc`/`clang`
-ada di PATH. Di Windows, `gcc` MinGW-w64 dipilih otomatis saat MSVC tidak ada.
-
-| Situasi | Perilaku |
-|---------|----------|
-| Compiler ada, build OK | `.pyd` terpasang → UBR aktif lewat bootstrap |
-| Compiler tidak ada / build gagal | sync bisa sukses (meta only) → **fail-fast di `Renderer` init** |
-
-Fallback MinGW manual (jarang diperlukan):
-
-```powershell
-cd packages/plyunit-native
-python setup.py build_ext --inplace --compiler=mingw32
-```
-
-Tanpa ekstensi → `RuntimeError` fatal di `Renderer` / `ubr.init()`.
-
-### Runtime: tidak ada toggle
-
-**Jangan** `app.use_native_rendering()`. Native bukan opsi — sudah di-wire:
-
-`plyunit._bootstrap.init` mengonstruksi `Canvas2D()` dan `UnifiedBufferBatch()`,
-lalu menyuntikkannya ke `Renderer(canvas=…, ubr=…)`. Konstruksi hanya menyiapkan
-buffer CPU. `app.init(cfg)` membuka window, menyiapkan camera default, lalu
-memanggil `Renderer.init()` → `ubr.init(max_sprites)` saat GL context aktif.
-Service opsional physics, ImGui, dan audio dibuat setelahnya, sebelum `on_load`.
-
-Implementasi UBR raylib berada di `plyunit.rendering.ubr.UnifiedBufferBatch`.
-`Renderer` dan `FrameBuffer` mendelegasikan resolusi texture ID GL dan
-submit frame ke `UnifiedBufferBatch`.
-
-Kalau `.pyd` load → dipakai. Kalau tidak → error jelas, bukan silent Python path.
-
-## Layers
-
-| Layer | Peran |
-|--------|--------|
-| API | `UnifiedBufferBatch.texture_id(handle)` / `submit_frame` |
-| Domain | `FrameBuffer` SoA + sort/runs (no trig/UV expansion) |
-| Binding | `rendering/ubr.py` binds rlgl → native |
-| Native | `plyunit._native.batch` (`plyunit.native.load_batch`): `ubr_init` / `ubr_submit_frame` |
-
-## Flow
-
-```
-render_sprite / render_batch / render_sprites / render_shaped_text
-           → FrameBuffer in-place (UV resolved)
-flush_all  → sort by texture (ordinary layers) / depth/y-sort
-           → ubr_submit_frame(...) per flush group (expand+upload+draw in C)
-```
-
-`Texture2D.texture_id` adalah logical string asset ID.
-`batch.texture_id(handle)` me-resolve numeric GPU ID yang dipakai oleh `tex_id`
-dan array run native; region memakai GPU ID milik parent-nya. `Renderer`
-mendelegasikan pengambilan ID ke `UnifiedBufferBatch` dan tidak memakai
-logical ID sebagai numeric batch key.
-Shaped text carries a borrowed font-atlas handle and enters the same SoA path.
-
-If a compiler was installed after an earlier sync left the extension missing:
+Jika Anda baru memasang compiler C setelah `uv sync` sebelumnya, kompilasi ulang ekstensi dengan:
 
 ```bash
 uv sync --reinstall-package plyunit-native
 ./verify.sh
 ```
 
-## API native
+## Cara kerja UBR
 
-- `set_rlgl(dict)` — pointer rlgl dari proses raylib
-- `ubr_init(max_sprites)`
-- `ubr_submit_frame(pos, size, origin, rot, rgba, uv, starts, counts, tex, n, n_runs)`
-- `ubr_shutdown()`
+1. Pemanggilan `render_sprite`, `render_batch`, `render_sprites`, dan `render_shaped_text` memasukkan data sprite beserta koordinat UV ke dalam `FrameBuffer` Structure-of-Arrays (SoA).
+2. `Renderer.flush_all()` mengelompokkan item berdasarkan pass dan layer, lalu mengurutkannya berdasarkan GPU texture ID numerik (atau depth/Y-sort key jika diaktifkan).
+3. Setiap run yang berurutan dikirim lewat `UnifiedBufferBatch` ke `plyunit._native.batch.ubr_submit_frame(...)` untuk ekspansi quad, upload VBO, dan rendering di C.
 
-`MAX_SPRITES` default **16384** (satu konstanta, parameter `max_sprites`).
+`Texture2D.texture_id` adalah string ID aset logis, sedangkan `UnifiedBufferBatch.texture_id(handle)` menerjemahkannya menjadi GPU texture ID numerik untuk batching.
+
+Kapasitas default `FrameBuffer` adalah `16384` sprite (`AppConfig.max_sprites`).

@@ -1,108 +1,73 @@
-# Assets, tilemap, and particles
+# Assets, tilemap, dan particles
+
+Ringkasan penggunaan `Assets`, `TileMapNode`, `ParticlePool` / `ParticleEmitter`, `Camera2D`, shader, dan text.
 
 ## 1. Assets
 
-Service/bootstrap memasang `Assets` di app (`app.assets` setelah bootstrap).
+`pu.init` membuat instance `Assets` di `app.assets` (juga bisa diambil lewat `self.one("@Assets", scope="global")`).
 
-**Contoh:** `plyunit-assets` · `examples/test_assets/`
+Contoh bawaan: `uv run plyunit-example --assets` (`examples/test_assets/`).
 
 ```python
+from pathlib import Path
+import plyunit as pu
+
+
 class MyApp(pu.App):
     def on_load(self) -> None:
         self.assets.set_assets_path(Path(__file__).parent / "data")
         self.assets.load_spritesheet("tile/tileset.json")
         self.assets.load_asset("sprites/player.png")
-        tex = self.assets.get_asset("player")  # or self.assets["player"]
+        tex = self.assets.get_asset("player")  # atau self.assets["player"]
 ```
 
-Pola umum:
+Skema JSON lengkap untuk asset, spritesheet, dan animasi ada di [configuration-schemas.md](configuration-schemas.md).
 
-- Path root assets → `set_assets_path`
-- JSON sidecar untuk frame/spritesheet
-- Animations lewat `plyunit.assets.animations` / player clip data
+### Texture atlas di memori
 
-Lihat example `test_assets` untuk struktur folder JSON + PNG.
-Contoh lengkap schema image, spritesheet, dan animation ada di
-[configuration-schemas.md](configuration-schemas.md).
-
-### Texture atlas (opsional, in-memory)
-
-`Assets.build_texture_atlas()` menggabungkan semua aset yang sudah dimuat
-menjadi satu (atau beberapa) texture atlas **di memori** — tidak ada file
-yang ditulis ke disk. Cukup satu baris setelah memuat aset:
+`Assets.build_texture_atlas()` menggabungkan texture yang sudah dimuat ke satu atau beberapa halaman atlas di memori tanpa menulis file ke disk:
 
 ```python
 class MyApp(pu.App):
     def on_load(self) -> None:
         self.assets.load_spritesheet("tile/tileset.json")
         self.assets.load_asset("sprites/player.png")
-        self.one("@Assets").build_texture_atlas(
+        self.assets.build_texture_atlas(
             atlas_id="atlas",
             max_size=2048,
             padding=2,
-        )  # opsional
-        ...
+        )
 ```
 
-Perilaku:
+- Asset ID tidak berubah; cache otomatis diarahkan ke region atlas.
+- Region spritesheet dan frame `Animations` ikut di-remap, dan texture lama dilepas dari GPU.
+- Texture yang lebih besar dari `max_size` tetap berdiri sendiri, sedangkan kelebihan asset masuk ke halaman atlas tambahan.
+- Panggil `build_texture_atlas()` setelah memuat asset dan sebelum scene atau entity menyimpan referensi `Texture2D` mentah (`SpriteRenderer` dengan `asset_key` aman karena di-resolve tiap frame).
 
-- ID aset **tidak berubah** — entry cache diarahkan ulang ke region atlas,
-  jadi game berjalan identik dengan atau tanpa atlas.
-- Region spritesheet dan frame `Animations` (baik `asset_id` maupun
-  `texture` langsung) otomatis diremap; texture lama di-unload dari GPU.
-- Aset > `max_size` (misalnya `2048`) dibiarkan sebagai texture mandiri;
-  lebih banyak aset otomatis mengalir ke halaman atlas berikutnya.
-- Manfaat: sprite yang berbagi texture di-batch UBR jadi satu run/draw
-  call — pantau lewat `renderer.profile_enabled` →
-  `last_frame_profile["texture_run_count"]`.
-
-Panggil setelah memuat aset dan **sebelum** scene/entity lain menyimpan
-referensi texture langsung (`SpriteRenderer` ber-`asset_key` aman —
-resolusinya lazy tiap frame; tilemap aman jika dimuat di scene
-`on_load` seperti biasa).
-
-**Contoh:** `plyunit-example texture-atlas` · `examples/example_texture_atlas.py`
+Contoh bawaan: `uv run plyunit-example --texture-atlas` (`examples/example_texture_atlas.py`).
 
 ## 2. Tilemap
 
-`TileMapNode` memuat map, cull chunk, render baked chunk/individual tile, dan
-optional physics.
-
-**Contoh:** `plyunit-tilemap`, `plyunit-tilemap-physics`  
-**Data sample:** `examples/tilemap/data/`  
-**Arsitektur lengkap:** [tilemap-system.md](tilemap-system.md)
-**Schema JSON:** [configuration-schemas.md](configuration-schemas.md#tilemap-and-tileset-configuration)
+`TileMapNode` memuat map JSON orthogonal, melakukan culling chunk berdasarkan kamera, merender chunk hasil bake atau per-tile, dan opsional membuat static physics collider.
 
 ```python
-from plyunit import TileMapNode
-
 class Level(pu.SceneUnit):
     def on_load(self) -> None:
-        self.tilemap = TileMapNode("WorldMap", map_path)
+        self.tilemap = pu.TileMapNode("WorldMap", "data/maps/level.json")
         self.root.attach(self.tilemap)
-        # on_ready: resolve GIDs, bake RTs, spawn statics if physics bridge
 ```
 
-Fitur terkait:
-
-| Modul | Peran |
-| --- | --- |
-| `AutotileProcessor` | Autotile rules (offline) |
-| Chunk store | Streaming + LRU; bake layer 1 → RenderTexture |
-| Physics baker / bridge | Collision statics + one-way |
-
-Hybrid render per layer meta: `render_mode` (`auto`/`baked`/`tiles`, default auto) + `y_sort_enabled` (default false; memaksa tiles). Auto ≈ L1 bake, L>1 per-tile. Map type hanya orthogonal. Detail: [tilemap-system.md](tilemap-system.md).
+Lihat [tilemap-system.md](tilemap-system.md) untuk detail chunk streaming, render mode, runtime editing, dan integrasi physics, serta [configuration-schemas.md](configuration-schemas.md#tilemap-and-tileset-configuration) untuk format JSON.
 
 ## 3. Particles
 
-### Path A — `ParticlePool` ServiceUnit (satu pool untuk semua efek)
+### Opsi A: Service `ParticlePool`
 
-`ParticlePool` adalah `ServiceUnit` global (`@ParticlePool`) yang menampung
-seluruh behavior dan efek gabungan dalam satu pool NumPy SoA terpadu, termasuk
-animasi spritesheet dari `Assets` dan `Animations`.
+`ParticlePool` adalah `ServiceUnit` global (`@ParticlePool`) berbasis NumPy Structure-of-Arrays (SoA) dengan dukungan animasi spritesheet opsional.
 
 ```python
 import plyunit as pu
+
 
 @pu.register_particle("fire_puff")
 class FirePuffView(pu.ParticleView):
@@ -113,98 +78,81 @@ class FirePuffView(pu.ParticleView):
     def behave(self, dt: float) -> None:
         self.alpha = self.life_ratio * 255.0
 
-# App.on_load:
-self.particles = pu.ParticlePool()  # terdaftar sebagai @ParticlePool
+
+# Di App.on_load:
+self.particles = pu.ParticlePool()
+
+# Memunculkan partikel:
 self.particles.play_effect("explosion", (x, y))
 self.particles.emit_burst(16, behavior="fire_puff", position=(x, y), speed_range=(40.0, 120.0))
 
-# fixed_update (atau pakai auto_update=True pada ParticlePool):
+# Di fixed_update (atau set auto_update=True saat membuat ParticlePool):
 self.particles.update(dt)
 
-# update / render_submit:
+# Di render_submit:
 self.particles.submit(pass_name="world", layer=2)
 ```
 
-Helper animasi spritesheet pada `ParticleView`:
+Helper animasi pada `ParticleView`:
+
 - `set_spritesheet("sheet_id", regions=..., fps=..., loop=...)`: memakai region yang terdaftar di `Assets`.
 - `set_frames(["frame_0", "frame_1"], ...)`: memakai daftar ID `Assets` atau handle `Texture2D`.
-- `set_spritesheet_grid("sheet_id", frame_count, sheet_cols, frame_size, ...)`: pemotongan grid seragam.
-- `set_animation_clip("clip_name", ...)`: memakai clip dari service `Animations`.
+- `set_spritesheet_grid("sheet_id", frame_count, sheet_cols, frame_size, ...)`: memotong spritesheet berbentuk grid seragam.
+- `set_animation_clip("clip_name", ...)`: memakai clip dari `Animations`.
 
-**Contoh:** `plyunit-particles` · `examples/example_particles.py`
+Contoh bawaan: `uv run plyunit-example --particles` (`examples/example_particles.py`).
 
-### Path B — Component `ParticleEmitter`
+### Opsi B: Component `ParticleEmitter`
 
-`ParticleEmitter` dapat dipasang ke `NodeUnit`, membaca posisi world (`+ offset`),
-dan men-spawn partikel langsung ke singleton `@ParticlePool` (atau `pool=` eksplisit):
+Pasang `ParticleEmitter` ke `NodeUnit` agar partikel muncul mengikuti posisi world node tersebut ke dalam `@ParticlePool`:
 
 ```python
 emitter = pu.builtin.ParticleEmitter(behavior="spark", rate=40.0, playing=True)
 node.add_component(emitter)
 ```
 
-### Path C — Flat batch (maks performa)
+### Opsi C: Flat sprite batch
 
-Untuk ribuan quad sederhana, pola bunny:
-
-```python
-renderer.render_batch(texture=tex, pass_name="world", pos_xy=pos_xy, positions=pos_xy, ...)
-```
-
-[rendering/ubr.md](rendering/ubr.md).
+Untuk ribuan quad sederhana tanpa perilaku per-partikel di Python, gunakan `renderer.render_batch(...)` secara langsung. Lihat [batch-render.md](batch-render.md).
 
 ## 4. Camera2D
 
-Center-follow camera with optional easing, dead zone, and bounds. `App` updates
-the active camera automatically once per render frame.
+`Camera2D` adalah kamera center-follow dengan dukungan easing, dead zone, dan batas area world. Perbarui kamera sekali per render frame di dalam `App.update(dt)`:
 
 ```python
 self.camera = pu.Camera2D(size=(320, 240), position=(0, 0), slowness=0.3)
 self.camera.setup(800, 600)
-self.camera.set_target(player)   # or (x, y)
+self.camera.set_target(player)  # NodeUnit atau (x, y)
 self.camera.set_dead_zone(64, 48)
-self.camera.teleport(player)     # snap
-
+self.camera.teleport(player)    # langsung pindah ke target
 ```
 
-| Field | Meaning |
+| Member | Fungsi |
 | --- | --- |
-| `pos` | Current focus (world center) |
-| `slowness` | Ease; `<= 0` = snap (alias: `lerp_speed`) |
-| `set_dead_zone` | Soft box before follow moves |
-| `set_limits` | Optional clamp on `pos` |
+| `pos` | Titik fokus kamera saat ini (tengah world) |
+| `slowness` | Easing pergerakan kamera; `<= 0` langsung snap (alias: `lerp_speed`) |
+| `set_dead_zone(w, h)` | Area dead zone sebelum kamera mulai mengikuti target |
+| `set_limits(...)` | Batas area opsional untuk `pos` kamera |
 
-Contoh: `plyunit-example --tilemap`, `--scissor-camera`.
+Contoh bawaan: `uv run plyunit-example --scissor-camera`.
 
-## 5. Shaders & render targets
+## 5. Shader, render target, dan text
 
-| CLI | Topik |
+| CLI example | Topik |
 | --- | --- |
-| `plyunit-shader` | Shader example |
-| `plyunit-render-target` | Offscreen RT |
-| `plyunit-blend-modes` | Blend |
-| `plyunit-stencil` | Stencil masks |
-| `plyunit-streaming-texture` | PBO streaming |
+| `uv run plyunit-example --shader` | Custom shader (`Shaders`, `Shader`) |
+| `uv run plyunit-example --render-target` | Offscreen `RenderTexture` |
+| `uv run plyunit-example --blend-modes` | Mode blending (`BlendMode`) |
+| `uv run plyunit-example --stencil` | Stencil masking |
+| `uv run plyunit-example --streaming-texture` | Update `StreamingTexture` |
+| `uv run plyunit-example --text-font` | `Text`, `TemplateText`, dan `Renderer.render_shaped_text` |
 
-Engine: `Shaders`, `Shader`, typed `render_*` + state shader.
+## 6. Masalah umum
 
-## 6. Text / fonts
-
-`plyunit-text-font` · `examples/test_text_font/`  
-API: `Text`, `TemplateText`, `Text.render`, dan `Renderer.render_shaped_text`.
-
-## 7. Gotchas
-
-| Issue | Fix |
+| Masalah | Solusi |
 | --- | --- |
-| Assets path wrong | `set_assets_path` absolute/resolved |
-| Tilemap blank | map path + tileset JSON valid |
-| Particles not drawn | `submit` di `render_submit` setiap frame |
-| Physics tiles leftover | unload scene / clear statics |
-| Atlas: sprite salah region | panggil `build_texture_atlas` sebelum scene/entity load |
-
-## 8. Lihat juga
-
-- [physics.md](physics.md) tilemap physics  
-- [rendering/index.md](rendering/index.md)  
-- [examples-and-cli.md](examples-and-cli.md)  
+| Asset gagal dimuat | Berikan path absolut atau yang sudah di-resolve ke `set_assets_path` |
+| Tilemap kosong | Pastikan path map dan JSON tileset valid |
+| Partikel tidak muncul | Panggil `particles.submit(...)` di `render_submit` atau `App.update` |
+| Sisa collider tilemap tertinggal | Bersihkan static body atau unload scene dengan benar |
+| Region sprite salah setelah build atlas | Panggil `build_texture_atlas()` sebelum scene/entity menyimpan `Texture2D` |

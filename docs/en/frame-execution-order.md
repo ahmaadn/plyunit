@@ -1,77 +1,65 @@
-# Frame Execution Order
+# Frame execution order
 
-`App` owns frame timing and fixed-step scheduling only. Application subclasses
-implement two mandatory hooks — `fixed_update(dt, step)` for deterministic
-simulation and `update(dt)` for per-frame work (typically the whole render
-pipeline). The engine guarantees when a hook or signal fires, never what
-happens inside it.
+`App` owns frame timing and fixed-step scheduling. Your `App` subclass implements `fixed_update(dt, step)` for deterministic simulation and `update(dt)` for per-frame rendering.
 
 > Index: [index.md](index.md) | Core: [engine-core.md](engine-core.md)
-> | Migration: [migration.md](migration.md)
 
-## Wall-Clock Frame
+## Wall-clock frame
 
 ```text
-_start_frame()       # window clock and on_start_frame
-step_fixed()         # zero or more fixed simulation steps
-update(dt)           # USER HOOK — once per frame, render pipeline lives here
-_end_frame()         # on_end_frame
+start_frame          # updates Window clock and fires on_start_frame
+fixed_steps          # runs 0..max_substeps_per_frame fixed steps
+App.update(dt)       # user hook, once per frame (render pipeline lives here)
+end_frame            # fires on_end_frame
 ```
 
-`App.update(dt)` receives the scaled frame delta (`window.dt`). There is no
-engine-owned render pass: if the user's `update()` does not draw, nothing is
-drawn.
+`App.update(dt)` receives the scaled frame delta (`window.dt`). The engine has no automatic render pass: if `update(dt)` does not draw, nothing appears on screen.
 
-## Fixed Step
+## Fixed step
 
 ```text
 SceneManager.begin_step()
 on_begin_update(dt)
 EventBus.dispatch()              # early input events
-App.fixed_update(dt, step)       # USER HOOK — mandatory
-  SceneManager.update(dt)        # called by the USER
-  SceneManager.apply_pending()   # called by the USER (scene transitions)
+App.fixed_update(dt, step)       # user hook
+  SceneManager.update(dt)        # called by your App
+  SceneManager.apply_pending()   # applies queued scene transitions
 on_after_update(dt)
 on_end_update(dt)
-on_fixed_update(dt)              # physics, tween, and timer services
+on_fixed_update(dt)              # Physics, Timer, and TweenAnimation step here
 EventBus.dispatch()              # late gameplay events
 SceneManager.end_step()
 ```
 
-`SceneManager.update(dt)` and `SceneManager.apply_pending()` are never called
-by the engine. If the user never calls `apply_pending()`, queued scene
-transitions (`push`/`pop`) are simply never applied.
+`SceneManager.update(dt)` and `SceneManager.apply_pending()` are called by your code inside `fixed_update`. If you omit `apply_pending()`, queued `push()` or `change()` transitions never execute.
 
-### Tree Mutation Rules
+### Tree mutation rules
 
-| Rule | Behavior |
-| --- | --- |
-| Attach during a step | Immediate hierarchy/registry entry, but first update is the next fixed step |
-| Attach during scene load | No gate; updates on the first fixed step |
-| Detach/destroy during scene update | Hidden immediately and structurally removed by the end-of-update flush |
-| Pending housekeeping | `_flush_pending()` and `_clear_spawn_gates()` run after transform/spatial synchronization |
+| Operation | During traversal / fixed step | Behavior |
+| --- | --- | --- |
+| `attach` | Any time | Enters hierarchy and registry immediately; first `update()` runs on the next fixed step. Same-frame rendering still works. |
+| `attach` | During `SceneUnit.on_load()` | No delay; updates on the first fixed step. |
+| `detach` / `destroy` | During scene update | Hidden immediately; structural removal and `on_exit_tree` run at the end of the update pass. |
 
-## Render Frame (user-owned)
+## Render frame
 
-The canonical `update(dt)` implementation:
+A standard `update(dt)` implementation:
 
-```text
-camera.update(window.unscaled_dt)
-renderer.reset_frame()
-window.begin_drawing()
-window.clear_background(config.background_color)
-SceneManager.render(renderer)     # scene tree submission
-...app-level submissions...
-renderer.flush_all(camera)        # single owner of camera start_frame/end_frame
-ImGui.frame(dt)                   # optional, when imgui is enabled
-window.end_drawing()
+```python
+def update(self, dt: float) -> None:
+    if self.camera is not None:
+        self.camera.update(self.window.unscaled_dt)
+    self.renderer.reset_frame()
+    self.window.begin_drawing()
+    self.window.clear_background((24, 32, 48, 255))
+    self.scene_manager.render(self.renderer)
+    self.renderer.flush_all(camera=self.camera)
+    # Optional: self.one("@ImGui").frame(dt)
+    self.window.end_drawing()
 ```
 
-`Renderer.flush_all()` exclusively owns camera `start_frame()` and
-`end_frame()` calls.
+`Renderer.flush_all()` manages `camera.start_frame()` and `camera.end_frame()` internally.
 
-## Input and Event Drains
+## Input and event drains
 
-`step_fixed()` may run zero to `max_substeps_per_frame` times. One-shot input
-is gated by `App.is_first_fixed_step`. Poll input from `on_begin_update` when
-deferred input events must be available to the early EventBus drain.
+Under frame lag, the engine may run up to `max_substeps_per_frame` fixed steps in one frame (or zero steps if the frame was very fast). Gate one-shot actions on `App.is_first_fixed_step` or use the edge methods on `Input`, `Mouse`, and `Gamepad`. If you want `EventBus` listeners to see input events during the early drain, poll input in `on_begin_update`.

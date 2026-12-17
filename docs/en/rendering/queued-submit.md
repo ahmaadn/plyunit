@@ -8,7 +8,7 @@ custom callbacks use the typed render queue. `Renderer.flush_all` draws both.
 ## Lifecycle
 
 ```text
-App.update(dt)  (user hook — the render pipeline)
+App.update(dt)  (user hook for the render pipeline)
   renderer.reset_frame()
   window.begin_drawing()
   SceneManager.render(renderer)

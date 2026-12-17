@@ -1,77 +1,65 @@
-# Frame Execution Order
+# Frame execution order
 
-`App` owns frame timing and fixed-step scheduling only. Application subclasses
-implement two mandatory hooks — `fixed_update(dt, step)` for deterministic
-simulation and `update(dt)` for per-frame work (typically the whole render
-pipeline). The engine guarantees when a hook or signal fires, never what
-happens inside it.
+`App` mengatur frame timing dan jadwal fixed step. Subclass `App` mengimplementasikan `fixed_update(dt, step)` untuk simulasi deterministik dan `update(dt)` untuk render pipeline per frame.
 
 > Index: [index.md](index.md) | Core: [engine-core.md](engine-core.md)
-> | Migration: [migration.md](migration.md)
 
-## Wall-Clock Frame
+## Wall-clock frame
 
 ```text
-_start_frame()       # window clock and on_start_frame
-step_fixed()         # zero or more fixed simulation steps
-update(dt)           # USER HOOK — once per frame, render pipeline lives here
-_end_frame()         # on_end_frame
+start_frame          # memperbarui clock Window dan memicu on_start_frame
+fixed_steps          # menjalankan 0..max_substeps_per_frame fixed step
+App.update(dt)       # user hook, sekali per frame (render pipeline di sini)
+end_frame            # memicu on_end_frame
 ```
 
-`App.update(dt)` receives the scaled frame delta (`window.dt`). There is no
-engine-owned render pass: if the user's `update()` does not draw, nothing is
-drawn.
+`App.update(dt)` menerima scaled frame delta (`window.dt`). Engine tidak punya render pass otomatis: jika `update(dt)` tidak menggambar apa pun, layar akan kosong.
 
-## Fixed Step
+## Fixed step
 
 ```text
 SceneManager.begin_step()
 on_begin_update(dt)
-EventBus.dispatch()              # early input events
-App.fixed_update(dt, step)       # USER HOOK — mandatory
-  SceneManager.update(dt)        # called by the USER
-  SceneManager.apply_pending()   # called by the USER (scene transitions)
+EventBus.dispatch()              # event input awal (early drain)
+App.fixed_update(dt, step)       # user hook
+  SceneManager.update(dt)        # dipanggil oleh kode App Anda
+  SceneManager.apply_pending()   # menerapkan transisi scene yang tertunda
 on_after_update(dt)
 on_end_update(dt)
-on_fixed_update(dt)              # physics, tween, and timer services
-EventBus.dispatch()              # late gameplay events
+on_fixed_update(dt)              # Physics, Timer, dan TweenAnimation berjalan di sini
+EventBus.dispatch()              # event gameplay (late drain)
 SceneManager.end_step()
 ```
 
-`SceneManager.update(dt)` and `SceneManager.apply_pending()` are never called
-by the engine. If the user never calls `apply_pending()`, queued scene
-transitions (`push`/`pop`) are simply never applied.
+`SceneManager.update(dt)` dan `SceneManager.apply_pending()` harus dipanggil oleh kode Anda di dalam `fixed_update`. Jika `apply_pending()` tidak dipanggil, transisi `push()` atau `change()` tidak akan pernah dijalankan.
 
-### Tree Mutation Rules
+### Aturan mutasi tree
 
-| Rule | Behavior |
-| --- | --- |
-| Attach during a step | Immediate hierarchy/registry entry, but first update is the next fixed step |
-| Attach during scene load | No gate; updates on the first fixed step |
-| Detach/destroy during scene update | Hidden immediately and structurally removed by the end-of-update flush |
-| Pending housekeeping | `_flush_pending()` and `_clear_spawn_gates()` run after transform/spatial synchronization |
+| Operasi | Saat traversal / fixed step | Perilaku |
+| --- | --- | --- |
+| `attach` | Kapan saja | Langsung masuk hierarki dan registry; `update()` pertama berjalan di fixed step berikutnya. Render pada frame yang sama tetap jalan. |
+| `attach` | Di dalam `SceneUnit.on_load()` | Tanpa jeda; langsung ikut update pada fixed step pertama. |
+| `detach` / `destroy` | Saat update scene | Langsung disembunyikan; penghapusan struktur dan `on_exit_tree` berjalan di akhir fase update. |
 
-## Render Frame (user-owned)
+## Render frame
 
-The canonical `update(dt)` implementation:
+Contoh implementasi standar `update(dt)`:
 
-```text
-camera.update(window.unscaled_dt)
-renderer.reset_frame()
-window.begin_drawing()
-window.clear_background(config.background_color)
-SceneManager.render(renderer)     # scene tree submission
-...app-level submissions...
-renderer.flush_all(camera)        # single owner of camera start_frame/end_frame
-ImGui.frame(dt)                   # optional, when imgui is enabled
-window.end_drawing()
+```python
+def update(self, dt: float) -> None:
+    if self.camera is not None:
+        self.camera.update(self.window.unscaled_dt)
+    self.renderer.reset_frame()
+    self.window.begin_drawing()
+    self.window.clear_background((24, 32, 48, 255))
+    self.scene_manager.render(self.renderer)
+    self.renderer.flush_all(camera=self.camera)
+    # Opsional: self.one("@ImGui").frame(dt)
+    self.window.end_drawing()
 ```
 
-`Renderer.flush_all()` exclusively owns camera `start_frame()` and
-`end_frame()` calls.
+`Renderer.flush_all()` mengelola pemanggilan `camera.start_frame()` dan `camera.end_frame()` secara internal.
 
-## Input and Event Drains
+## Input dan EventBus drain
 
-`step_fixed()` may run zero to `max_substeps_per_frame` times. One-shot input
-is gated by `App.is_first_fixed_step`. Poll input from `on_begin_update` when
-deferred input events must be available to the early EventBus drain.
+Saat terjadi lag, engine bisa menjalankan hingga `max_substeps_per_frame` fixed step dalam satu frame (atau nol kali jika frame sangat cepat). Batasi aksi one-shot memakai `App.is_first_fixed_step` atau gunakan edge method pada `Input`, `Mouse`, dan `Gamepad`. Jika listener `EventBus` perlu menerima event input pada early drain, lakukan polling input di `on_begin_update`.

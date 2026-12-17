@@ -47,43 +47,35 @@ plugins:
           site_name: plyunit (Bahasa Indonesia)
           nav_translations:
             Home: Beranda
-            Getting started: Memulai
-            Engine core: Inti engine
-            Frame execution order: Urutan eksekusi frame
-            "Migration (breaking)": "Migrasi (breaking)"
-            Naming convention: Konvensi penamaan
+            Getting started: Getting started
+            Engine core: Engine core
+            Frame execution order: Frame execution order
             Configuration schemas: Skema konfigurasi
-            Physics: Fisika
+            Physics: Physics
             "Input & events": "Input & event"
-            "Assets, tilemap & particles": "Assets, tilemap & partikel"
+            "Assets, tilemap & particles": "Assets, tilemap & particles"
             Tilemap system: Sistem tilemap
-            "Spatial index": "Index spasial"
+            "Spatial index": "Spatial index"
             Gameplay utilities: Utilitas gameplay
             Rendering: Rendering
             Overview: Ringkasan
-            Best practices: Praktik terbaik
-            Queued submit: Submit antrean
-            "Layers, sort & cull": "Layer, sort & cull"
+            Best practices: Best practices
+            Queued submit: Queued submit
+            "Layers, sort & cull": "Layers, sort & cull"
             "UBR (native)": "UBR (native)"
-            Immediate rendering: Render immediate
-            Node rendering guide: Panduan render node
-            Batch render: Render batch
+            Immediate rendering: Immediate rendering
+            Node rendering guide: Panduan node rendering
+            Batch render: Batch render
             Reference: Referensi
-            "Examples & CLI": "Contoh & CLI"
-            Architecture summary: Ringkasan arsitektur
-            Hexagonal audit: Audit heksagonal
-            Architecture layers: Lapisan arsitektur
+            "Examples & CLI": "Examples & CLI"
             Cheatsheet: Cheatsheet
-            Observability stats: Statistik observabilitas
-            Perf regression check: Cek regresi performa
+            Observability stats: Statistik & profiling
 
 nav:
   - Home: index.md
   - Getting started: getting-started.md
   - Engine core: engine-core.md
   - Frame execution order: frame-execution-order.md
-  - "Migration (breaking)": migration.md
-  - Naming convention: naming-convention.md
   - Configuration schemas: configuration-schemas.md
   - Gameplay:
       - Physics: physics.md
@@ -105,9 +97,5 @@ nav:
       - Batch render: batch-render.md
   - Reference:
       - "Examples & CLI": examples-and-cli.md
-      - Architecture summary: architecture-plan-alignment.md
-      - Hexagonal audit: architecture-hexagonal-audit.md
-      - Architecture layers: architecture-layers.md
       - Cheatsheet: cheatsheet.md
       - Observability stats: observability/stats.md
-      - Perf regression check: perf/regression-check.md

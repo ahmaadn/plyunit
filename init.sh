@@ -9,6 +9,11 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
+echo "==> Configuring git hooks (.githooks)"
+if git rev-parse --git-dir >/dev/null 2>&1; then
+    git config core.hooksPath .githooks
+fi
+
 echo "==> Syncing workspace (uv sync)"
 # Root project pulls in plyunit[all] (incl. plyunit-native) + dev group.
 # plyunit-native compiles plyunit._native (with batch/fb/particle/transform

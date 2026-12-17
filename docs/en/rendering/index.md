@@ -1,72 +1,54 @@
 # plyunit rendering guide
 
-Rendering guide for games built on **plyunit**. Start here, then follow the
-relevant topics.
+Overview of the `plyunit` rendering pipeline and which API to use for each workload.
 
-**All engine documents:** [../index.md](../index.md)
+All engine documents: [../index.md](../index.md).
 
 ## Read first
 
 | Document | Contents |
 | --- | --- |
-| [**ubr.md**](ubr.md) | **UBR (current):** FrameBuffer SoA → sort → `ubr_submit_frame` |
-| [best-practices.md](best-practices.md) | Decision tree, do/don't, performance checklist |
-| [queued-submit.md](queued-submit.md) | `render_sprite`, `render_batch`, `render_sprites`, baked shapes, dynamic Canvas geometry, text, sorting |
-| [layers-sort-cull.md](layers-sort-cull.md) | Layers, z, y-sort, frustum cull, SpatialIndex |
+| [ubr.md](ubr.md) | Unified Buffer Renderer (UBR) native C pipeline |
+| [best-practices.md](best-practices.md) | Decision tree and performance |
+| [queued-submit.md](queued-submit.md) | `render_sprite`, `render_batch`, `render_sprites`, shapes, text, and sorting |
+| [layers-sort-cull.md](layers-sort-cull.md) | Passes, layers, `z_index`, Y-sort, and frustum culling |
 
-## Related documents (docs root)
+## Related guides
 
 | Document | Contents |
 | --- | --- |
-| [../node-rendering-guide.md](../node-rendering-guide.md) | NodeUnit + SpriteRenderer patterns |
-| [../batch-render.md](../batch-render.md) | Sprite batching, native C, bunny FPS targets |
-| [../frame-execution-order.md](../frame-execution-order.md) | Sync → spatial → physics → render |
-| [../architecture-plan-alignment.md](../architecture-plan-alignment.md) | PLAN ↔ implementation map |
+| [../node-rendering-guide.md](../node-rendering-guide.md) | `NodeUnit` and `SpriteRenderer` patterns |
+| [../batch-render.md](../batch-render.md) | Flat sprite batching and benchmark usage |
+| [../immediate-rendering.md](../immediate-rendering.md) | `Canvas2D` scopes, texture baking, and custom drawing |
+| [../frame-execution-order.md](../frame-execution-order.md) | Fixed step and render frame order |
 
-## One-slide mental model
+## Pipeline flow
 
-```
-Game logic (App.fixed_update / node.update)
-    │
-    ▼
-TransformStore.sync()  (+ optional incremental SpatialIndex updates)
-    │
-    ▼
-Scene DFS NodeUnit/component render_submit(renderer, context)
-    │  SpriteRenderer / render_sprite / render_batch / render_shaped_text
-    ▼
-FrameBuffer SoA  →  sort (tex_id / depth)  →  runs
-    │
-    ├─ sprites / shaped glyphs → ubr_submit_frame (expand + VBO + draw in C)
-    └─ render_custom          → queued Canvas drawing (not sprite-batched)
+```text
+Game logic (App.fixed_update / NodeUnit.update)
+  -> TransformStore.sync() (+ optional SpatialIndex update)
+  -> SceneManager.render(renderer)
+       NodeUnit / Component render_submit(renderer, context)
+         -> FrameBuffer SoA (sprites and shaped glyphs)
+         -> Custom render queue (render_custom callbacks)
+  -> renderer.flush_all(camera)
+       -> Sort runs by pass, layer, and texture or depth/Y-sort
+       -> ubr_submit_frame(...) in C (expand, VBO upload, draw)
+       -> execute render_custom Canvas2D callbacks
 ```
 
-Install: `./init.sh` or `uv sync --package plyunit` — see [ubr.md](ubr.md).
+## Choosing a render API
 
-
-## Pick a path (quick)
-
-| Situation | API |
+| Use case | Recommended API |
 | --- | --- |
-| 1 sprite / actor | `SpriteRenderer` on `NodeUnit` |
-| Hundreds–thousands of sprites, same texture | `renderer.render_batch(..., pass_name=...)` |
-| N sprites, N textures (e.g. `canvas.create_texture`) | `renderer.render_sprites(textures=..., positions=..., pass_name=...)` |
-| Hot path (particle / bunny-class) | `render_batch(..., pos_xy=float32_array, pass_name=...)` → UBR |
-| Dynamic geometry / debug | `render_custom(draw_func=lambda canvas: canvas.draw_*(), pass_name=...)` |
-| Reusable shape sprites | Cache `canvas.create_texture` textures in `Assets`, then `render_sprite` / `render_sprites` |
-| UI | Sprite submissions (`screen_space=True`) and `Text.render(..., color=..., pass_name=...)` |
-| Custom Canvas | `render_custom` / `Canvas2D` scopes |
+| One sprite per actor | `SpriteRenderer` component on `NodeUnit` |
+| Hundreds or thousands of sprites sharing one texture | `renderer.render_batch(..., pass_name=...)` |
+| Many sprites with different textures | `renderer.render_sprites(textures=..., positions=..., pass_name=...)` |
+| High-throughput flat simulation | `renderer.render_batch(..., pos_xy=float32_array, pass_name=...)` |
+| Dynamic geometry or debug lines | `renderer.render_custom(draw_func=..., pass_name=...)` |
+| Reusable shapes | Bake once with `canvas.create_texture(...)`, store in `Assets`, submit as sprites |
+| Screen-space UI | `render_*` with `screen_space=True` and `Text.render(..., pass_name=...)` |
 
-`SceneUnit` only dispatches its tree; it has no `render_submit` hook.
-`App.update(dt)` owns reset, drawing, scene submission, and flush each frame.
-Use `Canvas2D` and resource handles (`Texture2D`, `RenderTexture`, `Shader`,
-`Font`, `Image`, `StreamingTexture`) from `plyunit` / `plyunit.handler`.
-`Canvas2D` is a concrete class (`Canvas2D()`) in `plyunit.rendering.canvas`.
+`App.update(dt)` owns `renderer.reset_frame()`, `window.begin_drawing()`, `scene_manager.render(renderer)`, `renderer.flush_all(camera=...)`, and `window.end_drawing()`.
 
-The former rectangle/circle/line/triangle submit methods and their plural
-variants are removed with no compatibility path. Bake reusable shapes once
-in load hooks after bootstrap; use queued Canvas callbacks for changing
-geometry. Render-target, font-atlas, and streaming attachments are borrowed,
-so never transfer them into `Assets` or free them separately.
-
-Details: [ubr.md](ubr.md), [best-practices.md](best-practices.md). Native C extension: `plyunit-native` (included with `plyunit`).
+Bake reusable textures in `on_load` or `on_ready` after `pu.init()` has opened the graphics context. Borrowed attachments from `RenderTexture`, font atlases, and `StreamingTexture` are owned by their parent objects and should never be stored in `Assets` or freed separately.

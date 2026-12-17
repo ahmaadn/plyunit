@@ -1,6 +1,6 @@
 # Scope Canvas2D, Baking Texture, dan Gambar Langsung
 
-`Canvas2D` menyediakan primitif gambar immediate-mode beserta mode state GPU berbasis `ContextDecorator` (`blend_mode`, `texture_mode`, `scissor_mode`, `shader_mode`, `stencil_mode`) serta pembuatan texture offscreen tanpa boilerplate (`create_texture`). Renderer saat ini tidak memiliki `RenderPipeline.IMMEDIATE`, `set_immediate`, maupun penjadwal callback immediate.
+`Canvas2D` menyediakan fungsi gambar immediate-mode beserta mode state GPU berbasis `ContextDecorator` (`blend_mode`, `texture_mode`, `scissor_mode`, `shader_mode`, `stencil_mode`) serta pembuatan texture offscreen (`create_texture`).
 
 Gunakan `render_sprite`, `render_batch`, `render_sprites`, dan shaped text untuk konten yang dipakai ulang. Gunakan `render_custom` untuk geometri dinamis dan pekerjaan Canvas; mode scope `Canvas2D` menambahkan manajemen state yang aman terhadap error (`ExitStack` + `ContextDecorator`) saat callback memerlukannya.
 

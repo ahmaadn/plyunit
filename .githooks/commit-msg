@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+commit_msg_file="$1"
+first_line="$(head -n 1 "$commit_msg_file" | tr -d '\r')"
+
+# Allow merge, revert, and fixup/squash commits
+if [[ "$first_line" =~ ^(Merge|Revert|fixup!|squash!)\  ]]; then
+    exit 0
+fi
+
+pattern='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-zA-Z0-9_.,/-]+\))?!?: .+$'
+
+if [[ ! "$first_line" =~ $pattern ]]; then
+    echo "commit-msg: invalid commit message header:" >&2
+    echo "  \"$first_line\"" >&2
+    echo "" >&2
+    echo "Expected Conventional Commits format:" >&2
+    echo "  <type>[optional (<scope>)]: <description>" >&2
+    echo "" >&2
+    echo "Allowed types: feat, fix, docs, style, refactor, perf, test, build, ci, chore, revert" >&2
+    echo "Examples:" >&2
+    echo "  feat(window): add borderless fullscreen mode" >&2
+    echo "  fix(engine,examples): fix facade export" >&2
+    echo "  chore: setup formatter and git hooks" >&2
+    exit 1
+fi

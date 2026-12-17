@@ -1,6 +1,6 @@
 # Canvas2D Scopes, Texture Baking, and Direct Drawing
 
-`Canvas2D` provides immediate-mode drawing primitives alongside `ContextDecorator`-based GPU state modes (`blend_mode`, `texture_mode`, `scissor_mode`, `shader_mode`, `stencil_mode`) and zero-boilerplate offscreen texture baking (`create_texture`). The current renderer has no `RenderPipeline.IMMEDIATE`, `set_immediate`, or immediate callback scheduler.
+`Canvas2D` provides immediate-mode drawing primitives alongside `ContextDecorator`-based GPU state modes (`blend_mode`, `texture_mode`, `scissor_mode`, `shader_mode`, `stencil_mode`) and offscreen texture baking (`create_texture`).
 
 Use `render_sprite`, `render_batch`, `render_sprites`, and shaped text for reusable content. Use `render_custom` for dynamic geometry and Canvas work; `Canvas2D` mode scopes add exception-safe state management (`ExitStack` + `ContextDecorator`) when a callback needs it.
 
@@ -32,7 +32,7 @@ def render_submit(self, renderer: pu.Renderer, context: pu.RenderContext | None 
     )
 ```
 
-Custom callbacks can break surrounding sprite runs. Prefer cached `canvas.create_texture` textures and `render_sprite` / `render_batch` for reusable shapes. Former `Renderer` primitive submit methods are removed; dynamic/debug geometry belongs in a custom callback. Call only `Canvas2D` methods inside the callback, never renderer submit/flush methods.
+Custom callbacks can break surrounding sprite runs. Prefer cached `canvas.create_texture` textures and `render_sprite` / `render_batch` for reusable shapes, and reserve `render_custom` for dynamic or debug geometry. Call only `Canvas2D` methods inside the callback, never renderer submit/flush methods.
 
 ## Baking reusable textures (`create_texture`) & caching
 
