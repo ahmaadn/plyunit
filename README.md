@@ -1,209 +1,79 @@
 # plyunit
 
-Lightweight 2D game engine units for Python (raylib + optional switchable pymunk physics & ImGui).
+A 2D game engine for Python (`>=3.13`) built on `raylib` and a native C sprite-batching extension (`plyunit-native`), with optional switchable `pymunk` physics and `ImGui` support.
 
-**Not published to PyPI (yet).** Install from source: clone the repository
-and run the bootstrap script.
+**Status:** Active development (`v0.1.0`, pre-PyPI — install from source).  
+**License:** [GPL-3.0](LICENSE) (copyleft — requires compatible open-source licensing for distributed games/forks).
 
-## Install & run
+## Why plyunit
+
+- **C-backed 2D rendering, not a pure-Python loop:** Bulk sprite batching, framebuffers, particles, and transforms run in `plyunit._native` (C extension) on top of `raylib`. Regression targets in [`benchmarks/bunny_benchmark.py`](benchmarks/bunny_benchmark.py) are 8,000 sprites at >=60 FPS and 10,000 sprites at >=30 FPS.
+- **Explicit frame & scene control:** You structure games with `App`, `SceneUnit`, `NodeUnit`, and `Component`, and own the render/step loop directly inside `fixed_update(dt, step)` and `update(dt)`.
+- **Optional dependencies stay lazy:** `import plyunit` does not load `pymunk` or `imgui` unless you use them; physics sits behind an `IPhysics` port so backends can be swapped.
+- **What it does not do:** There is no visual scene editor, no PyPI wheel yet, and no pure-Python draw fallback (`Renderer` fails fast if `plyunit._native` is not compiled).
+
+## Quick start (from source)
 
 Prerequisites:
-
 - [uv](https://docs.astral.sh/uv/)
-- Python **≥ 3.13**
-- A C compiler for the native sprite-batching extension — MSVC Build Tools
-  **or** MinGW-w64 (`gcc` on `PATH`, e.g. MSYS2)
+- Python `>=3.13`
+- A C compiler for `plyunit-native`: MSVC Build Tools or MinGW-w64 (`gcc` on `PATH`)
 
 ```bash
 git clone https://github.com/ahmaadn/plyunit.git
 cd plyunit
-./init.sh               # uv sync + build native C extension + verify
-./init.sh --shapes      # ... then run an example
-./verify.sh             # re-check the install at any time
+./init.sh          # sync workspace, compile plyunit._native, configure git hooks, verify
+./init.sh --shapes # ...and run the shapes example
 ```
 
-What `init.sh` does:
-
-1. `uv sync` — installs all workspace deps (`plyunit[all]` + dev group).
-   `plyunit-native` compiles `plyunit._native` (exposing `batch`, `fb`,
-   `particle`, and `transform` submodules; auto-picks MinGW gcc when MSVC is
-   absent) and copies the built `.pyd`/`.so` into `packages/plyunit/src/plyunit/`
-   so the editable install can import it.
-2. Verifies the env via `scripts/verify_install.py` — fails loudly with fix
-   hints if the C extension is missing.
-
-Without bash (e.g. plain PowerShell), the equivalent commands:
+Without bash (PowerShell / `just` / `make`):
 
 ```powershell
 uv sync
-uv run python scripts/verify_install.py
-uv run python examples/cli.py --shapes
+uv run --no-sync python scripts/verify_install.py
+uv run --no-sync python examples/cli.py --shapes
 ```
 
-If the extension is missing after a sync (e.g. a compiler was installed
-afterwards), force a rebuild:
+If a C compiler was installed after your first `uv sync`, force a native rebuild:
 
 ```bash
 uv sync --reinstall-package plyunit-native
 ```
 
-## Create a new project
+## Monorepo packages
 
-Scaffold a project inside the workspace at `projects/<name>`:
+| Package | Role | README |
+| --- | --- | --- |
+| `plyunit` | Core 2D engine, unit/component tree, rendering, services | [packages/plyunit/README.md](packages/plyunit/README.md) |
+| `plyunit-native` | Unified C extension (`plyunit._native`: `batch`, `fb`, `particle`, `transform`) | [packages/plyunit-native/README.md](packages/plyunit-native/README.md) |
+
+## Create a game project
+
+Scaffold a workspace-linked project under `projects/<name>` (gitignored):
 
 ```bash
 ./new_project.sh my_game
 uv run python projects/my_game/main.py
 ```
 
-Standard structure (a virtual uv workspace member; deps `plyunit`
-resolved from the workspace — engine changes are picked up immediately):
+Pass `--isolated` to embed a standalone copy of `plyunit` (and its compiled `.pyd`/`.so`) inside `projects/my_game/scripts/plyunit/` instead of tracking workspace engine edits.
 
-```
-projects/my_game/
-  main.py                 # entrypoint — run with uv from repo root
-  scripts/                # all Python scripts here (scenes, units, components)
-  data/                   # assets
-  pyproject.toml          # deps: plyunit (workspace)
-```
-
-Isolated plyunit setup — embed a copy of the engine (source + built C
-extension) so the project runs against its own plyunit, insulated from
-workspace engine changes:
+## Examples, tests & benchmarks
 
 ```bash
-./new_project.sh my_game --isolated
+uv run --no-sync python examples/cli.py --list  # list built-in examples
+uv run --no-sync pytest                     # full headless test suite
+uv run --no-sync ruff check .               # lint
+uv run --no-sync pyrefly check              # typecheck
+uv run --no-sync python -m benchmarks.bunny_benchmark --bunnies 8000 --target-bunnies 8000 --target-fps 60 --fps-mode capped --duration-seconds 10
 ```
 
-```
-projects/my_game/
-  main.py                 # entrypoint — prefers scripts/plyunit at runtime
-  scripts/                # all Python scripts here
-  scripts/plyunit/        # isolated plyunit engine copy (+ .pyd/.so)
-  data/                   # assets
-  pyproject.toml
-```
+Common shortcuts are also defined in [justfile](justfile) and [Makefile](Makefile).
 
 ## Documentation
 
-Bilingual documentation lives in `docs/` (separated per language):
-
-- `docs/id/` — Indonesian documentation
-- `docs/en/` — English documentation
-
-Run the documentation site (MkDocs + Material, with a language switcher):
+Bilingual documentation (English and Indonesian) lives in [docs/en/](docs/en/) and [docs/id/](docs/id/):
 
 ```bash
-uv run --group docs mkdocs serve   # http://localhost:8000
-uv run --group docs mkdocs build   # static output to site/
-```
-
-## Structure in use
-
-- Root project: plyunit-workspace
-- Workspace members: `packages/plyunit` (engine), `packages/plyunit-native`
-  (C extension), `projects/*` (your games/projects)
-
-## Initial setup
-
-```bash
-uv sync
-```
-
-(Or run `./init.sh`, which also builds and verifies the native extension —
-see [Install & run](#install--run).)
-
-Also install the dev dependency group when needed:
-
-```bash
-uv sync --group dev
-```
-
-## Dependency management at the root
-
-Add a runtime dependency:
-
-```bash
-uv add <package-name>
-```
-
-Add a dev dependency:
-
-```bash
-uv add --group dev <package-name>
-```
-
-Remove a dependency:
-
-```bash
-uv remove <package-name>
-```
-
-Upgrade a specific dependency and update the lockfile:
-
-```bash
-uv lock --upgrade-package <package-name>
-uv sync
-```
-
-## Workspace package management
-
-Synchronize all packages in the workspace:
-
-```bash
-uv sync --all-packages
-```
-
-Synchronize a single package only:
-
-```bash
-uv sync --package plyunit
-```
-
-Note: `uv sync --package <name>` aligns the environment for the target package only. To return to full workspace mode, run `uv sync --all-packages`.
-
-Add a dependency to a specific workspace package:
-
-```bash
-uv add --package plyunit <package-name>
-```
-
-Remove a dependency from a specific workspace package:
-
-```bash
-uv remove --package plyunit <package-name>
-```
-
-## Running tests
-
-Root project tests:
-
-```bash
-uv run pytest
-```
-
-Tests for the plyunit package:
-
-```bash
-uv run --package plyunit pytest
-```
-
-## Examples (CLI)
-
-`examples/` lives at the monorepo root. Run via flags:
-
-```bash
-uv run plyunit-example --list
-uv run plyunit-example --shapes
-uv run plyunit-example --physics
-uv run python examples/cli.py --tilemap
-```
-
-## Benchmarks
-
-`benchmarks/` is also at the monorepo root:
-
-```bash
-uv run python benchmarks/bunny_benchmark.py --help
-uv run python benchmarks/bunny_benchmark.py --bunnies 5000 --target-bunnies 5000 --target-fps 60 --fps-mode capped --duration-seconds 10
+uv run --no-sync --group docs mkdocs serve   # http://localhost:8000
 ```
