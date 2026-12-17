@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Any, Self
 from plyunit.services.tilemap._utils import ENCODER_REGISTRY
 from scripts import constants as const
 from scripts.core.exclude import normalize_patterns
+from scripts.state.document import CameraState
 
 if TYPE_CHECKING:
     from plyunit.core.types import ColorType
@@ -144,31 +145,6 @@ class ProjectConfig:
             out.exclude_override = bool(data.get("exclude_override"))
         out.extra = {k: v for k, v in data.items() if k not in _PROJECT_KNOWN}
 
-        return out
-
-
-@dataclass(slots=True)
-class CameraState:
-    """Editor camera position and zoom, restored per project."""
-
-    x: float = 0.0
-    y: float = 0.0
-    zoom: float = 2.0
-
-    def to_dict(self) -> dict[str, Any]:
-        """Serialize to the on-disk representation."""
-        return {"x": self.x, "y": self.y, "zoom": self.zoom}
-
-    @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> Self:
-        """Build from a dict, tolerating missing or mistyped fields."""
-        out = cls()
-        with contextlib.suppress(TypeError, ValueError):
-            out.x = float(data.get("x", out.x))
-            out.y = float(data.get("y", out.y))
-            out.zoom = float(data.get("zoom", out.zoom))
-        if not (0.01 <= out.zoom <= 64.0):
-            out.zoom = 2.0
         return out
 
 

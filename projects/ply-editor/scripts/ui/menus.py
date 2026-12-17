@@ -10,7 +10,9 @@ from __future__ import annotations
 
 from imgui_bundle import imgui
 
+import plyunit
 from scripts.app import events
+from scripts.app.context import Context
 from scripts.ui import icons, widgets
 from scripts.ui.layout import DockLayout
 from scripts.ui.panel import Panel
@@ -28,12 +30,17 @@ class MainMenuBar(Panel):
         layout: The dock layout (sidebar toggles and widths).
     """
 
-    def __init__(self, layout: DockLayout) -> None:
+    def __init__(
+        self, ctx: Context, bus: plyunit.EventBus, layout: DockLayout
+    ) -> None:
         """Store the dock layout used by the View menu.
 
         Args:
+            ctx: Shared app context.
+            bus: Editor event bus.
             layout: Sidebar visibility and widths.
         """
+        super().__init__(ctx, bus)
         self._layout = layout
 
     def draw(self) -> None:

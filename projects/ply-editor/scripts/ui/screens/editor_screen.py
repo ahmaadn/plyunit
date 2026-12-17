@@ -9,7 +9,11 @@ added later.
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
+import plyunit
 from scripts.app import events
+from scripts.app.context import Context
 from scripts.ui import icons, widgets
 from scripts.ui.layout import TAB_BAR_HEIGHT, DockLayout, Rect
 from scripts.ui.menus import MainMenuBar
@@ -18,6 +22,9 @@ from scripts.ui.panels.asset_properties import AssetProperties
 from scripts.ui.panels.explorer import ExplorerPanel
 from scripts.ui.panels.status_bar import StatusBar
 from scripts.ui.panels.tabs import TabBar
+
+if TYPE_CHECKING:
+    from scripts.services.file_tree import FileTree
 
 __all__ = ("EditorScreen",)
 
@@ -33,23 +40,24 @@ class EditorScreen(Panel):
     are built in :meth:`__init__`.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, ctx: Context, bus: plyunit.EventBus) -> None:
         """Build the dock layout and the chrome panels it hosts."""
+        super().__init__(ctx, bus)
         self.layout = DockLayout()
-        self.menus = MainMenuBar(self.layout)
-        self.explorer = ExplorerPanel()
-        self.status = StatusBar(self.layout)
-        self.tab_bar = TabBar()
+        self.menus = MainMenuBar(ctx, bus, self.layout)
+        self.explorer = ExplorerPanel(ctx, bus)
+        self.status = StatusBar(ctx, bus, self.layout)
+        self.tab_bar = TabBar(ctx, bus)
 
-        self.asset_property = AssetProperties()
+        self.asset_property = AssetProperties(ctx, bus)
 
-    def sync(self):
+    def sync(self, file_tree: FileTree) -> None:
         """Rebind sub-panels to current engine services.
 
         Must be called after a project scan produces a file tree so the
         explorer panel picks it up.
         """
-        self.explorer.sync_project(self.one("@FileTree"))
+        self.explorer.sync_project(file_tree)
 
     def draw(self) -> None:
         """Draw the whole screen: menus, sidebars, tab bar, and status bar."""

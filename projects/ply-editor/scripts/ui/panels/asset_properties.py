@@ -26,8 +26,10 @@ from typing import TYPE_CHECKING, Any, Final
 from imgui_bundle import imgui
 from raylib.enums import TextureFilter, TextureWrap
 
+import plyunit
 from plyunit.services.assets import TextureProperty
 from scripts.app import events
+from scripts.app.context import Context
 from scripts.state.ui import StatusType
 from scripts.ui import icons, theme, widgets
 from scripts.ui.panel import Panel
@@ -114,7 +116,8 @@ class AssetProperties(Panel):
         status: Pesan hasil aksi terakhir; kosong bila tidak ada.
     """
 
-    def __init__(self) -> None:
+    def __init__(self, ctx: Context, bus: plyunit.EventBus) -> None:
+        super().__init__(ctx, bus)
         self.status: str = ""
         self._bound_doc: ImageDocument | None = None
         self._rename = widgets.InlineRename("region_rename")

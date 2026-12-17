@@ -13,7 +13,7 @@ from scripts import constants as const
 
 if TYPE_CHECKING:
     from plyunit import Texture2D
-    from scripts.core.scan import ScanEntry, ScanResult
+    from scripts.services.scan import ScanEntry, ScanResult
 
 
 __all__ = ("Assets",)

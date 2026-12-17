@@ -6,15 +6,16 @@ from typing import TYPE_CHECKING
 
 from imgui_bundle import imgui
 
+import plyunit
 from scripts.app import events
-from scripts.core.file_kind import FileKind
+from scripts.app.context import Context
+from scripts.services.file_tree import FileKind
 from scripts.ui import icons, widgets
 from scripts.ui.panel import Panel
 from scripts.ui.text_utils import set_tooltip
 
 if TYPE_CHECKING:
-    from scripts.core.file_tree import DirEntry, FileEntry
-    from scripts.services.file_tree import FileTree
+    from scripts.services.file_tree import DirEntry, FileEntry, FileTree
 
 __all__ = ("ExplorerPanel",)
 
@@ -35,14 +36,9 @@ class ExplorerPanel(Panel):
         active_path: Absolute path of the open document, highlighted.
     """
 
-    def __init__(self) -> None:
-        """Create the panel.
-
-        The shared app context and event bus are auto-attached by
-        :meth:`Panel.__new__`; the file-tree service is handed to
-        :meth:`sync_project` once the project scan has produced one.
-        """
-        super().__init__()
+    def __init__(self, ctx: Context, bus: plyunit.EventBus) -> None:
+        """Create the panel."""
+        super().__init__(ctx, bus)
 
         self._synced_root: Path | None = None
         self.relevant_only: bool = False

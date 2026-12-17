@@ -71,14 +71,20 @@ class TabBar(Panel):
             | imgui.TabBarFlags_.no_close_with_middle_mouse_button
         )
 
+        forced_tab = self.ctx.workspace.consume_forced_tab()
         with widgets.tab_bar("##map_tabs", flags) as opened:
             if not opened:
                 return actions
             suffixes = self.ctx.workspace.unique_suffixes()
             for index, tab in enumerate(list(self.ctx.workspace.tabs)):
-                self._draw_tab(index, tab, suffixes.get(index, ""), actions)
+                self._draw_tab(
+                    index,
+                    tab,
+                    suffixes.get(index, ""),
+                    actions,
+                    force_select=(forced_tab == index),
+                )
 
-        self.ctx.workspace._force_select_tab = None
         return actions
 
     def _draw_tab(
@@ -87,10 +93,12 @@ class TabBar(Panel):
         doc: Document,
         suffix: str,
         actions: list[TabAction],
+        *,
+        force_select: bool = False,
     ) -> None:
         """Draw a single tab and its context menu."""
         item_flags = int(imgui.TabItemFlags_.none)
-        if self.ctx.workspace._force_select_tab == index:
+        if force_select:
             item_flags |= int(imgui.TabItemFlags_.set_selected)
         if doc.dirty:
             # ImGui's built-in dot marker clearly shows the unsaved status.

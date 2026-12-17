@@ -10,8 +10,6 @@ import plyunit
 from scripts import constants as const
 from scripts.app import events
 from scripts.app.context import Context
-from scripts.app.keymap import poll_shortcuts
-from scripts.core.exclude import resolve_excludes
 from scripts.services.assets import Assets
 from scripts.services.camera import CameraCanvas2D
 from scripts.services.dialogs import ask_project_folder
@@ -19,14 +17,11 @@ from scripts.services.file_tree import FileTree
 from scripts.services.main_content import MainContent
 from scripts.services.scan_worker import ScanWorker
 from scripts.state.ui import StatusType
-from scripts.ui.shell import EditorShell
+from scripts.ui.screens.editor_screen import EditorScreen
+from scripts.ui.screens.start_screen import StartScreen
 from scripts.ui.theme import apply_theme
 
 logger = logging.getLogger(__name__)
-
-
-class ProjectError(RuntimeError):
-    """Failure while opening or preparing a project."""
 
 
 class EditorApp(plyunit.App):
@@ -105,7 +100,10 @@ class EditorApp(plyunit.App):
         self.bus.subscribe(events.APP_TOGGLE_THEME, self.on_toggle_theme)
 
         # 5. UI layer: attaches the draw callback and builds panels.
-        self.shell = EditorShell()
+        self.start_screen = StartScreen(self.ctx, self.bus)
+        self.editor_screen = EditorScreen(self.ctx, self.bus)
+        self._sync_project = False
+        self._ui.add_draw(self._draw_ui)
 
         self.main_content = MainContent()
 
@@ -135,18 +133,41 @@ class EditorApp(plyunit.App):
 
         # Main-thread editor work: apply finished background scans
         # before the UI draws, so this frame already sees fresh state.
-        self.scanner.poll()
+        scan_result = self.scanner.poll()
+        if scan_result is not None:
+            self.assets.load_from_scan(scan_result)
+            self.file_tree.build(
+                self.ctx.project_root,
+                scan_result,
+                resolve_asset_id=self.assets.get_asset_id_by_path,
+            )
+            verb = (
+                "dipindai ulang"
+                if self.scanner.last_reason == "refresh"
+                else "ditemukan"
+            )
+            self.ctx.ui.set_status(
+                f"aset {verb}." + (" (dibatalkan)" if scan_result.cancelled else ""),
+                status=StatusType.INFO,
+            )
 
         if self.ctx.project_active:
-            self.shell.update(dt)
+            if not self.ctx.workspace.scanning and not self._sync_project:
+                self.editor_screen.sync(self.file_tree)
+                self._sync_project = True
 
-            outside_viewport = not self.shell.editor_screen.layout.viewport.contains(
+            outside_viewport = not self.editor_screen.layout.viewport.contains(
                 float(pr.get_mouse_x()), float(pr.get_mouse_y())
             )
             wants_mouse = self.ui.want_capture_mouse() or outside_viewport
             wants_keyboard = self.ui.want_capture_keyboard()
 
-            poll_shortcuts(self.bus, ui=self.ui, input_service=self.input)
+            if (
+                not wants_keyboard
+                and self.input.is_down("ctrl")
+                and self.input.is_pressed(events.APP_SAVE)
+            ):
+                self.bus.publish(events.APP_SAVE)
             self.main_content.update(
                 dt, imgui_wants_mouse=wants_mouse, imgui_wants_keyboard=wants_keyboard
             )
@@ -158,6 +179,16 @@ class EditorApp(plyunit.App):
         self.window.end_drawing()
         self.mouse.update(dt)
         self.input.update(dt)
+
+    def _draw_ui(self) -> None:
+        """Draw one full editor chrome frame."""
+        if not self.ctx.project_active and self.ctx.global_.last_project is None:
+            self.start_screen.draw()
+            self._sync_project = False
+            return
+
+        if self._sync_project and self.ctx.project_active:
+            self.editor_screen.draw()
 
     @property
     def ui(self) -> plyunit.ImGui:
@@ -216,20 +247,7 @@ class EditorApp(plyunit.App):
         if not self.ctx.project_active:
             return
 
-        # store camera
-        doc = self.ctx.workspace.active
-        if doc is not None:
-            self.ctx.editor.camera.x = doc.camera.x
-            self.ctx.editor.camera.y = doc.camera.y
-            self.ctx.editor.camera.zoom = doc.camera.zoom
-
-            if doc.path:
-                self.ctx.editor.last_open = str(doc.path)
-
-        self.ctx.save_global_config()
-        self.ctx.save_project_config()
-        self.ctx.save_editor_config()
-        logger.info(f"Project save done in : {self.ctx.project_dir}")
+        self.ctx.save()
         self.ctx.ui.set_status("Berhasil disimpan")
 
     def on_save_as(self) -> None:
@@ -260,59 +278,8 @@ class EditorApp(plyunit.App):
     def open_project(self, path: Path) -> None:
         """Open ``path`` as the project and start the background scan."""
         self.scanner.cancel()
-        # self.project.open(path, global_excludes=self.ctx.global_.exclude_folders)
-        root = Path(path).expanduser()
-        try:
-            root = root.resolve()
-        except OSError as exc:
-            raise ProjectError(f"Project path is unreadable: {path}") from exc
-
-        if not root.exists():
-            raise ProjectError(f"Project folder does not exist: {root}")
-        if not root.is_dir():
-            raise ProjectError(f"Project path is not a folder: {root}")
-
-        last_root = self.ctx.project_root
-        try:
-            # config, editor, created = load_project_scaffold(root, self.ctx)
-            if not root.is_dir():
-                raise NotADirectoryError(f"Not a directory: {root}")
-
-            self.ctx.set_project_root(root)
-
-            project_dir = root / const.PROJECT_DIR_NAME
-            created = not project_dir.is_dir()
-            project_dir.mkdir(parents=True, exist_ok=True)
-
-            config_path = project_dir / const.PROJECT_CONFIG_NAME
-            self.ctx.load_project_config(config_path, fallback_name=root.name)
-
-            editor_path = project_dir / const.EDITOR_CONFIG_NAME
-            self.ctx.load_editor_config(editor_path)
-
-            if created:
-                self.ctx.save_project_config()
-                self.ctx.save_editor_config()
-                logger.info("Scaffold project dibuat di %s", project_dir)
-
-        except OSError as exc:
-            self.ctx.project_root = last_root
-            raise ProjectError(
-                f"Failed to prepare {const.PROJECT_DIR_NAME}/ in {root}: {exc}"
-            ) from exc
-
-        if not self.ctx.project.name:
-            self.ctx.project.name = root.name
-            self.ctx.save_project_config()
-
-        excludes = resolve_excludes(
-            self.ctx.global_.exclude_folders or [],
-            self.ctx.project.exclude_folders,
-            override=self.ctx.project.exclude_override,
-        )
-
-        self.ctx.excludes = excludes
-        self.ctx.project_active = True
+        self.ctx.open_project(path)
+        root = self.ctx.project_root
 
         assets = self.one("@Assets")
         self.main_content.image_canvas.clear_preview()
@@ -325,15 +292,11 @@ class EditorApp(plyunit.App):
             file_tree.reset()
 
         logger.info(f"Project dibuka: {root}")
-
-        self.ctx.global_.touch_project(self.ctx.project_root, self.ctx.project.name)
         self.scanner.start(self.ctx.project_root, self.ctx.excludes)
 
     def on_close_project(self) -> None:
         """Save the open project, then drop it from the session."""
-        self.on_save()
-        self.ctx.project_active = False
-        self.ctx.global_.last_project = None
+        self.ctx.close_project()
 
         self.scanner.cancel()
         self.main_content.image_canvas.clear_preview()

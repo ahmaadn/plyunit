@@ -2,52 +2,11 @@ from __future__ import annotations
 
 import contextlib
 import logging
-from collections.abc import Callable
-from typing import Any
 
 logger = logging.getLogger(__name__)
 
 
-__all__ = ("ask_open_file", "ask_project_folder", "ask_save_file")
-
-
-def ask_open_file(
-    title: str = "Open File",
-    filetypes: tuple[tuple[str, str], ...] = (("All files", "*.*"),),
-) -> str | None:
-    """Ask the user for an existing file.
-
-    Args:
-        title: Dialog window title.
-        filetypes: ``(label, pattern)`` pairs for the filter dropdown.
-
-    Returns:
-        The chosen path, or ``None`` when cancelled/unavailable.
-    """
-    return _run_dialog("askopenfilename", title, filetypes=filetypes)
-
-
-def ask_save_file(
-    title: str = "Save File",
-    default_name: str = "",
-    filetypes: tuple[tuple[str, str], ...] = (("All files", "*.*"),),
-) -> str | None:
-    """Ask the user for a save destination.
-
-    Args:
-        title: Dialog window title.
-        default_name: Pre-filled file name.
-        filetypes: ``(label, pattern)`` pairs for the filter dropdown.
-
-    Returns:
-        The chosen path, or ``None`` when cancelled/unavailable.
-    """
-    return _run_dialog(
-        "asksaveasfilename",
-        title,
-        filetypes=filetypes,
-        initialfile=default_name,
-    )
+__all__ = ("ask_project_folder",)
 
 
 def ask_project_folder(title: str = "Open Project") -> str | None:
@@ -55,20 +14,6 @@ def ask_project_folder(title: str = "Open Project") -> str | None:
 
     Args:
         title: Dialog window title.
-
-    Returns:
-        The chosen path, or ``None`` when cancelled/unavailable.
-    """
-    return _run_dialog("askdirectory", title)
-
-
-def _run_dialog(action: str, title: str, **kwargs: Any) -> str | None:
-    """Create a hidden Tk root, run one dialog, and always tear it down.
-
-    Args:
-        action: ``tkinter.filedialog`` function name.
-        title: Dialog window title.
-        **kwargs: Forwarded to the dialog function.
 
     Returns:
         The chosen path, or ``None`` when cancelled/unavailable.
@@ -85,9 +30,8 @@ def _run_dialog(action: str, title: str, **kwargs: Any) -> str | None:
         root = tk.Tk()
         root.withdraw()
         root.attributes("-topmost", True)
-        run: Callable[..., str] = getattr(filedialog, action)
-        chosen = run(title=title, **kwargs)
-        return str(chosen) or None
+        chosen = filedialog.askdirectory(title=title)
+        return chosen or None
     except Exception:
         logger.exception("File dialog '%s' failed", title)
         return None

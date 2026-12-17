@@ -20,28 +20,93 @@ from __future__ import annotations
 import logging
 import os
 from collections.abc import Callable, Iterator
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from scripts import constants as const
-from scripts.core.scan import (
-    JSON_KIND_ANIMATION,
-    JSON_KIND_IMAGE_CONFIG,
-    JSON_KIND_MAP,
-    JSON_KIND_OTHER,
-    JSONKind,
-    ScanEntry,
-    ScanResult,
-)
 
 if TYPE_CHECKING:
     from scripts.core.exclude import ExcludeRules
 
 __all__ = (
+    "JSON_KIND_ANIMATION",
+    "JSON_KIND_IMAGE_CONFIG",
+    "JSON_KIND_MAP",
+    "JSON_KIND_OTHER",
+    "JSONKind",
+    "ScanEntry",
+    "ScanResult",
     "classify_json",
     "iter_files",
     "scan_project",
 )
+
+
+JSONKind = str
+"""Return type of :func:`classify_json`: one of the kind names below."""
+
+JSON_KIND_MAP = "map"
+JSON_KIND_ANIMATION = "animation"
+JSON_KIND_IMAGE_CONFIG = "image_config"
+JSON_KIND_OTHER = "other"
+
+
+@dataclass(slots=True)
+class ScanEntry:
+    """One file found by a scan."""
+
+    path: Path
+    relative: str
+    suffix: str
+
+    @property
+    def is_image(self) -> bool:
+        """True when the file is an image."""
+        return self.suffix in const.IMAGE_EXTENSIONS
+
+    @property
+    def is_json(self) -> bool:
+        """True when the file is a JSON candidate (map or sidecar)."""
+        return self.suffix == const.MAP_SUFFIX
+
+    @property
+    def is_font(self) -> bool:
+        """True when the file is a font."""
+        return self.suffix in const.FONT_EXTENSIONS
+
+    @property
+    def is_audio(self) -> bool:
+        """True when the file is audio."""
+        return self.suffix in const.AUDIO_EXTENSIONS
+
+
+@dataclass(slots=True)
+class ScanResult:
+    """Result of one project scan."""
+
+    audio: list[ScanEntry] = field(default_factory=list)
+    animations: list[ScanEntry] = field(default_factory=list)
+    fonts: list[ScanEntry] = field(default_factory=list)
+    images: list[ScanEntry] = field(default_factory=list)
+    image_configs: list[ScanEntry] = field(default_factory=list)
+    json_files: list[ScanEntry] = field(default_factory=list)
+    maps: list[ScanEntry] = field(default_factory=list)
+    other: list[ScanEntry] = field(default_factory=list)
+    directories: list[str] = field(default_factory=list)
+    pruned: list[str] = field(default_factory=list)
+    cancelled: bool = False
+
+    @property
+    def file_count(self) -> int:
+        """Total number of files found."""
+        return (
+            len(self.images)
+            + len(self.json_files)
+            + len(self.other)
+            + len(self.fonts)
+            + len(self.audio)
+        )
 
 
 logger = logging.getLogger(__name__)
@@ -131,7 +196,7 @@ def iter_files(
         try:
             with os.scandir(current) as it:
                 entries = list(it)
-        except (OSError, PermissionError):
+        except OSError:
             logger.debug("Folder dilewati (tidak terbaca): %s", current, exc_info=True)
             continue
 

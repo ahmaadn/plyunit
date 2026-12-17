@@ -14,7 +14,9 @@ from contextlib import nullcontext
 
 from imgui_bundle import imgui
 
+import plyunit
 from scripts.app import events
+from scripts.app.context import Context
 from scripts.ui import icons, theme, widgets
 from scripts.ui.panel import Panel
 
@@ -59,8 +61,9 @@ class StartScreen(Panel):
         APP_OPEN_FOLDER_PROJECT
     """
 
-    def __init__(self) -> None:
+    def __init__(self, ctx: Context, bus: plyunit.EventBus) -> None:
         """Accept the standard panel wiring; no extra state."""
+        super().__init__(ctx, bus)
         self.error: str = ""
         self._pending_removal: str | None = None
 

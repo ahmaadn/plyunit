@@ -17,22 +17,95 @@ separated them via
 from __future__ import annotations
 
 import logging
-from collections.abc import Sequence
+from collections.abc import Callable, Iterator, Sequence
+from dataclasses import dataclass, field
+from enum import Enum
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 import plyunit
-from scripts.core.file_kind import FileKind
-from scripts.core.file_tree import DirEntry, FileEntry
 
 if TYPE_CHECKING:
-    from scripts.core.scan import ScanEntry, ScanResult
+    from scripts.services.scan import ScanEntry, ScanResult
 
 
-__all__ = ("FileTree",)
+__all__ = ("DirEntry", "FileEntry", "FileKind", "FileTree")
 
 
 logger = logging.getLogger(__name__)
+
+
+class FileKind(Enum):
+    """The role of a file inside the editor."""
+
+    IMAGE = "image"
+    MAP = "map"
+    ANIMATION = "animation"
+    SIDECAR = "sidecar"
+    OTHER = "other"
+    FONT = "font"
+    AUDIO = "audio"
+
+    @property
+    def is_openable(self) -> bool:
+        """True when clicking this file opens a document tab."""
+        return self not in (
+            FileKind.OTHER,
+            FileKind.ANIMATION,
+            FileKind.AUDIO,
+            FileKind.FONT,
+        )
+
+    @property
+    def is_relevant(self) -> bool:
+        """True when the file shows in "editor files only" mode."""
+        return self is not FileKind.OTHER
+
+
+@dataclass(slots=True)
+class FileEntry:
+    """One file in the explorer tree."""
+
+    name: str
+    path: Path
+    relative: str
+    suffix: str
+    kind: FileKind = FileKind.OTHER
+    asset_id: str | None = None
+
+    @property
+    def is_openable(self) -> bool:
+        """True when the file can be opened as a tab."""
+        if self.kind is FileKind.SIDECAR:
+            return self.asset_id is not None
+        return self.kind.is_openable
+
+
+@dataclass(slots=True)
+class DirEntry:
+    """One folder in the explorer tree."""
+
+    name: str
+    relative: str
+    children: dict[str, DirEntry] = field(default_factory=dict)
+    files: list[FileEntry] = field(default_factory=list)
+    is_open: bool = field(default=False, init=False)
+
+    def iter_files(self) -> Iterator[FileEntry]:
+        """Yield every file in this node and its descendants."""
+        yield from self.files
+        for child in self.children.values():
+            yield from child.iter_files()
+
+    def total_files(self, *, relevant_only: bool = False) -> int:
+        """Count files in this node and its descendants."""
+        if not relevant_only:
+            return sum(1 for _ in self.iter_files())
+        return sum(1 for f in self.iter_files() if f.kind.is_relevant)
+
+    def has_relevant(self) -> bool:
+        """True when at least one relevant file exists below this node."""
+        return any(f.kind.is_relevant for f in self.iter_files())
 
 
 class FileTree(plyunit.ServiceUnit):
@@ -49,12 +122,6 @@ class FileTree(plyunit.ServiceUnit):
         self.root = DirEntry(name=root_path.name, relative="")
         self._by_relative: dict[str, FileEntry] = {}
 
-    def on_attach(self, app) -> None:
-        """Resolve the asset index service."""
-        from scripts.services.assets import Assets
-
-        self.assets = cast(Assets, self.one("@Assets"))
-
     def reset(self) -> None:
         """Drop the current tree.
 
@@ -67,20 +134,14 @@ class FileTree(plyunit.ServiceUnit):
         self.root = DirEntry(name="", relative="")
         self._by_relative.clear()
 
-    def build(self, root_path: Path, result: ScanResult) -> int:
-        """Rebuild the tree from a :class:`ScanResult`.
-
-        Empty folders recorded in ``result.directories`` are still
-        created so the project structure looks complete, as in VS Code
-        — not just folders that happen to contain files.
-
-        Args:
-            root_path: Project root folder.
-            result: The project scan result.
-
-        Returns:
-            The number of files in the tree.
-        """
+    def build(
+        self,
+        root_path: Path,
+        result: ScanResult,
+        *,
+        resolve_asset_id: Callable[[ScanEntry], str | None] | None = None,
+    ) -> int:
+        """Rebuild the tree from a :class:`ScanResult`."""
         self.root_path = root_path
         self.root = DirEntry(name=self.root_path.name, relative="")
         self._by_relative.clear()
@@ -90,19 +151,19 @@ class FileTree(plyunit.ServiceUnit):
             self._ensure_dir(relative)
 
         for entry in result.images:
-            self._add_file(entry, FileKind.IMAGE)
+            self._add_file(entry, FileKind.IMAGE, resolve_asset_id)
         for entry in result.image_configs:
-            self._add_file(entry, FileKind.SIDECAR)
+            self._add_file(entry, FileKind.SIDECAR, resolve_asset_id)
         for entry in result.animations:
-            self._add_file(entry, FileKind.ANIMATION)
+            self._add_file(entry, FileKind.ANIMATION, resolve_asset_id)
         for entry in result.fonts:
-            self._add_file(entry, FileKind.FONT)
+            self._add_file(entry, FileKind.FONT, resolve_asset_id)
         for entry in result.audio:
-            self._add_file(entry, FileKind.AUDIO)
+            self._add_file(entry, FileKind.AUDIO, resolve_asset_id)
         for entry in result.maps:
-            self._add_file(entry, FileKind.MAP)
+            self._add_file(entry, FileKind.MAP, resolve_asset_id)
         for entry in result.other:
-            self._add_file(entry, FileKind.OTHER)
+            self._add_file(entry, FileKind.OTHER, resolve_asset_id)
 
         self._sort(self.root)
         logger.info("File tree: %d file di %s", len(self._by_relative), self.root_path)
@@ -122,16 +183,19 @@ class FileTree(plyunit.ServiceUnit):
             node = child
         return node
 
-    def _add_file(self, entry: ScanEntry, kind: FileKind) -> None:
+    def _add_file(
+        self,
+        entry: ScanEntry,
+        kind: FileKind,
+        resolve_asset_id: Callable[[ScanEntry], str | None] | None,
+    ) -> None:
         """Insert one scan entry into the tree under its parent folder."""
         parent_rel, _, name = entry.relative.rpartition("/")
         node = self._ensure_dir(parent_rel) if parent_rel else self.root
 
         asset_id = None
-        if kind in (FileKind.IMAGE, FileKind.SIDECAR):
-            result = self.assets.get_asset_id_by_path(entry)
-            if result is not None:
-                asset_id = result
+        if resolve_asset_id is not None and kind in (FileKind.IMAGE, FileKind.SIDECAR):
+            asset_id = resolve_asset_id(entry)
 
         file_entry = FileEntry(
             name=name or entry.relative,

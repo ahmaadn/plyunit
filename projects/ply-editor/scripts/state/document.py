@@ -21,12 +21,14 @@ respective classes and are reached through explicit branching on
 
 from __future__ import annotations
 
+import contextlib
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
+from typing import Any, Self
 
-__all__ = ("Document", "DocumentKind")
+__all__ = ("CameraState", "Document", "DocumentKind")
 
 
 class DocumentKind(Enum):
@@ -47,6 +49,22 @@ class CameraState:
     x: float = 0.0
     y: float = 0.0
     zoom: float = 2.0
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize to the on-disk representation."""
+        return {"x": self.x, "y": self.y, "zoom": self.zoom}
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> Self:
+        """Build from a dict, tolerating missing or mistyped fields."""
+        out = cls()
+        with contextlib.suppress(TypeError, ValueError):
+            out.x = float(data.get("x", out.x))
+            out.y = float(data.get("y", out.y))
+            out.zoom = float(data.get("zoom", out.zoom))
+        if not (0.01 <= out.zoom <= 64.0):
+            out.zoom = 2.0
+        return out
 
 
 @dataclass(slots=True, kw_only=True)

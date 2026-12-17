@@ -14,15 +14,6 @@ __all__ = ("Document", "WorkspaceState")
 logger = logging.getLogger(__name__)
 
 
-@dataclass(slots=True)
-class CameraState:
-    """Per-tab camera position so switching tabs does not lose the viewport."""
-
-    x: float = 0.0
-    y: float = 0.0
-    zoom: float = 2.0
-
-
 @dataclass
 class WorkspaceState:
     """Session state: what is open and what is happening.
@@ -222,3 +213,9 @@ class WorkspaceState:
             index: Tab index to force-select.
         """
         self._force_select_tab = index
+
+    def consume_forced_tab(self) -> int | None:
+        """Return and clear any pending external tab-selection request."""
+        idx = self._force_select_tab
+        self._force_select_tab = None
+        return idx

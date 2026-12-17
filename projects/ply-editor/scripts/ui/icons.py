@@ -4,7 +4,7 @@ from types import MappingProxyType
 
 from imgui_bundle import icons_fontawesome_6 as fa, imgui
 
-from scripts.core.file_kind import FileKind
+from scripts.services.file_tree import FileKind
 from scripts.state.document import DocumentKind
 from scripts.ui.text_utils import text_width
 

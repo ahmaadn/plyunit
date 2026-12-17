@@ -90,6 +90,7 @@ class RegionOverlay(plyunit.ServiceUnit):
 
         self.input = app.input
         self.mouse = app.mouse
+        self._layout = app.editor_screen.layout
 
     @property
     def document(self) -> ImageDocument:
@@ -259,8 +260,7 @@ class ImageCanvas(plyunit.ServiceUnit):
 
         self.input = app.input
         self.mouse = app.mouse
-
-        app.bus.subscribe(events.ASSET_OPEN_REQUESTED, self.on_open_asset_request)
+        self._layout = app.editor_screen.layout
 
     def set_active(self):
         self._event_active = True
@@ -277,7 +277,6 @@ class ImageCanvas(plyunit.ServiceUnit):
         bus.subscribe(
             events.ASSET_TEXTURE_APPLY_REQUESTED, self.on_texture_apply_request
         )
-        bus.subscribe(events.APP_SAVE, self.on_save)
 
     def disable(self):
         self._event_active = False
@@ -294,7 +293,6 @@ class ImageCanvas(plyunit.ServiceUnit):
         bus.unsubscribe(
             events.ASSET_TEXTURE_APPLY_REQUESTED, self.on_texture_apply_request
         )
-        bus.unsubscribe(events.APP_SAVE, self.on_save)
 
     def update(self, dt: float) -> None:
         """Handle zoom, pan, and region picking for the active image.
@@ -326,13 +324,6 @@ class ImageCanvas(plyunit.ServiceUnit):
         """The active workspace document, expected to be an image."""
         # pyrefly: ignore [bad-return]
         return self.ctx.workspace.active
-
-    def _active_texture(self) -> Texture2D:
-        """Return the active preview texture when present, else the cached asset."""
-        doc = self.document
-        if self._preview_texture is not None and self._preview_asset_id == doc.asset_id:
-            return self._preview_texture
-        return self.assets.get_asset(doc.asset_id)
 
     def _active_texture(self) -> Texture2D:
         """Return the active preview texture when present, else the cached asset."""
@@ -605,51 +596,6 @@ class ImageCanvas(plyunit.ServiceUnit):
             _color(const.CANVAS_REGION_NAME_TEXT),
         )
 
-    def on_open_asset_request(self, asset_id: str) -> bool:
-        """Open an image asset in a tab, or focus it if already open.
-
-        Args:
-            asset_id: Identifier of the scanned asset.
-
-        Returns:
-            ``True`` when a tab is focused or created; ``False`` when the
-            asset id is unknown.
-        """
-        logger.info(f"Asset request to open :{asset_id}")
-
-        assets = self.one("@Assets")
-        asset_data = assets.get_config_for(asset_id)
-
-        if asset_data is None:
-            self.ctx.ui.set_status(f"Asset not found : {asset_id}", StatusType.ERROR)
-            return False
-
-        main_content = self.one("@MainContent")
-
-        # A sidecar may not exist yet, so tab matching uses the asset id.
-        for index, doc in enumerate(self.ctx.workspace.tabs):
-            if doc.kind is not DocumentKind.IMAGE:
-                continue
-
-            if isinstance(doc, ImageDocument) and doc.asset_id == asset_id:
-                main_content.activate_tab(index)
-                self.ctx.workspace.select_tab_externally(index)
-                return True
-
-        doc = ImageDocument.from_asset_id(asset_id, assets)
-        main_content.store_active_camera()
-        self.ctx.workspace.add(doc)
-        main_content._bind_active_tab()
-        self.ctx.workspace.select_tab_externally(self.ctx.workspace.active_index)
-        self.fit_asset()
-        self.reset()
-        self.ctx.ui.set_status(
-            f"Asset Opened : {doc.title}, tabs: {self.ctx.workspace.active_index}"
-        )
-        if not self._event_active:
-            self.set_active()
-        return True
-
     def on_grid_change_request(self, data: dict):
         grid = replace(self.document.grid, **data)
         self.document.set_grid(grid)
@@ -751,18 +697,11 @@ class ImageCanvas(plyunit.ServiceUnit):
 
         (_x, _y, width, height) = doc._texture_data.source_rect
         rect = (0.0, 0.0, float(width), float(height))
-        shell = self.one("@EditorShell")
-        viewport = shell.editor_screen.layout.viewport
+        viewport = self._layout.viewport
         self.one("@Camera2D").fit_to_rect(rect, (viewport.width, viewport.height))
 
     def on_region_selected(self, index: int):
         self.document.selected_region = index
-
-    def on_save(self):
-        """
-        Save document only
-        """
-        self.document.save()
         if (
             self.document.error_message is not None
             and self.document.error_message.strip()
@@ -785,14 +724,55 @@ class MainContent(plyunit.ServiceUnit):
         self.image_canvas = ImageCanvas()
 
     def on_attach(self, app: EditorApp) -> None:
-        """Bind the app context and subscribe to tab-bar actions.
-
-        Args:
-            app: The running editor application.
-        """
+        """Bind the app context and subscribe to tab and document events."""
         self.ctx = app.ctx
+        self.assets = app.assets
 
         app.bus.subscribe(events.TAB_ACTION_REQUEST, self.on_handle_tab_actions)
+        app.bus.subscribe(events.ASSET_OPEN_REQUESTED, self.on_open_asset_request)
+        app.bus.subscribe(events.APP_SAVE, self.on_save)
+
+    def on_open_asset_request(self, asset_id: str) -> bool:
+        """Open an image asset in a tab, or focus it if already open."""
+        logger.info("Asset request to open :%s", asset_id)
+        asset_data = self.assets.get_config_for(asset_id)
+        if asset_data is None:
+            self.ctx.ui.set_status(f"Asset not found : {asset_id}", StatusType.ERROR)
+            return False
+
+        for index, doc in enumerate(self.ctx.workspace.tabs):
+            if (
+                doc.kind is DocumentKind.IMAGE
+                and isinstance(doc, ImageDocument)
+                and doc.asset_id == asset_id
+            ):
+                self.activate_tab(index)
+                self.ctx.workspace.select_tab_externally(index)
+                return True
+
+        doc = ImageDocument.from_asset_id(asset_id, self.assets)
+        self.store_active_camera()
+        self.ctx.workspace.add(doc)
+        self._bind_active_tab()
+        self.ctx.workspace.select_tab_externally(self.ctx.workspace.active_index)
+        self.image_canvas.fit_asset()
+        self.image_canvas.reset()
+        self.ctx.ui.set_status(
+            f"Asset Opened : {doc.title}, tabs: {self.ctx.workspace.active_index}"
+        )
+        if not self.image_canvas._event_active:
+            self.image_canvas.set_active()
+        return True
+
+    def on_save(self) -> None:
+        """Save the active document, if any."""
+        doc = self.ctx.workspace.active
+        if doc is None:
+            return
+        doc.save()
+        if isinstance(doc, ImageDocument) and doc.error_message:
+            self.ctx.ui.set_status(doc.error_message, StatusType.ERROR)
+            doc.error_message = None
 
     def update(
         self,
@@ -944,5 +924,3 @@ class MainContent(plyunit.ServiceUnit):
         doc.camera.x = float(camera.pos[0])
         doc.camera.y = float(camera.pos[1])
         doc.camera.zoom = float(camera.zoom)
-
-    def on_save(self): ...

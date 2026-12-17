@@ -14,19 +14,17 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from enum import IntEnum, auto
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 import plyunit
 from scripts import constants as const
-from scripts.services.scan import scan_project
+from scripts.services.scan import ScanResult, scan_project
 from scripts.state.ui import StatusType
 
 if TYPE_CHECKING:
     from app import EditorApp
 
     from scripts.core.exclude import ExcludeRules
-    from scripts.core.scan import ScanResult
-    from scripts.services.assets import Assets
 
 logger = logging.getLogger(__name__)
 
@@ -251,6 +249,11 @@ class ScanWorker(plyunit.ServiceUnit):
         self.active_job: ScanJob | None = None
         self._scan_reason: str | None = None
 
+    @property
+    def last_reason(self) -> str | None:
+        """Reason recorded for the most recent scan (``'open'`` or ``'refresh'``)."""
+        return self._scan_reason
+
     def start(self, root: Path, rules: ExcludeRules, *, reason: str = "open") -> None:
         """Start a new scan, replacing any running one.
 
@@ -272,17 +275,11 @@ class ScanWorker(plyunit.ServiceUnit):
             self.active_job.shutdown()
             self._finish()
 
-    def poll(self) -> None:
-        """Apply finished scan results; call once per frame.
-
-        When the active job produced a result, this loads assets and
-        rebuilds the file tree — the single source of truth the
-        explorer reads every frame, so no UI object is touched here —
-        and sets the status message.
-        """
+    def poll(self) -> ScanResult | None:
+        """Return a finished scan result once ready; call once per frame."""
         job = self.active_job
         if job is None:
-            return
+            return None
 
         result = job.take_result()
         if result is None:
@@ -291,28 +288,10 @@ class ScanWorker(plyunit.ServiceUnit):
                     "Pemindaian project gagal; lihat log.", status=StatusType.ERROR
                 )
                 self._finish()
-            return
+            return None
 
-        context = self.one_or_none("@Context")
-        if context is None:
-            self._finish()
-            return
-
-        assets = cast("Assets", self.one("@Assets"))
-        assets.load_from_scan(result)
-
-        # The explorer tree is built from the same scan result, so
-        # there is no second disk traversal and the exclude rules are
-        # already applied.
-        tree = self.one("@FileTree")
-        tree.build(context.project_root, result)
-
-        verb = "dipindai ulang" if self._scan_reason == "refresh" else "ditemukan"
-        self.ctx.ui.set_status(
-            f"aset {verb}." + (" (dibatalkan)" if result.cancelled else ""),
-            status=StatusType.INFO,
-        )
         self._finish()
+        return result
 
     def _finish(self) -> None:
         """Clear the finished job and end the scanning state."""

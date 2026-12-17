@@ -4,11 +4,13 @@ from typing import TYPE_CHECKING, Final
 
 from imgui_bundle import imgui
 
+import plyunit
 from scripts.state.ui import StatusType
 from scripts.ui import icons, widgets
 from scripts.ui.panel import Panel
 
 if TYPE_CHECKING:
+    from scripts.app.context import Context
     from scripts.ui.layout import DockLayout
 
 
@@ -26,7 +28,10 @@ _STATUS_ICONS: Final[dict[StatusType, str | None]] = {
 class StatusBar(Panel):
     """Draws the status message strip at the bottom of the window."""
 
-    def __init__(self, layout: DockLayout) -> None:
+    def __init__(
+        self, ctx: Context, bus: plyunit.EventBus, layout: DockLayout
+    ) -> None:
+        super().__init__(ctx, bus)
         self._layout = layout
 
     def draw(self) -> None:
