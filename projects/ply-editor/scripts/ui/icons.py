@@ -64,6 +64,21 @@ SUN = fa.ICON_FA_SUN
 MOON = fa.ICON_FA_MOON
 UNDO = fa.ICON_FA_ROTATE_LEFT
 
+# Animation & Canvas
+# ---------------------------------------------
+PLAY = fa.ICON_FA_PLAY
+PAUSE = fa.ICON_FA_PAUSE
+STOP = fa.ICON_FA_STOP
+STEP_BACKWARD = fa.ICON_FA_BACKWARD_STEP
+STEP_FORWARD = fa.ICON_FA_FORWARD_STEP
+LOOP = fa.ICON_FA_REPEAT
+ONION_SKIN = fa.ICON_FA_LAYER_GROUP
+CROSSHAIR = fa.ICON_FA_CROSSHAIRS
+CHECKERBOARD = fa.ICON_FA_BORDER_ALL
+DUPLICATE = fa.ICON_FA_CLONE
+SPEED = fa.ICON_FA_GAUGE_HIGH
+CLOCK = fa.ICON_FA_CLOCK
+
 ICON_PACKS = {
     "file": FILE,
     "file-code": FILE_CODE,
@@ -96,6 +111,18 @@ ICON_PACKS = {
     "sun": SUN,
     "moon": MOON,
     "undo": UNDO,
+    "play": PLAY,
+    "pause": PAUSE,
+    "stop": STOP,
+    "step-backward": STEP_BACKWARD,
+    "step-forward": STEP_FORWARD,
+    "loop": LOOP,
+    "onion-skin": ONION_SKIN,
+    "crosshair": CROSSHAIR,
+    "checkerboard": CHECKERBOARD,
+    "duplicate": DUPLICATE,
+    "speed": SPEED,
+    "clock": CLOCK,
 }
 
 DEFAULT_FILE_ICON = FILE_UNKNOWN
@@ -118,6 +145,7 @@ FILE_KIND_ICONS: Mapping[FileKind, str] = MappingProxyType({
 DOCUMENT_KIND_ICONS: Mapping[DocumentKind, str] = MappingProxyType({
     DocumentKind.MAP: MAP,
     DocumentKind.IMAGE: IMAGE,
+    DocumentKind.ANIMATION: FILM,
 })
 """Icon per open-tab document type. Must cover every :class:`DocumentKind`."""
 

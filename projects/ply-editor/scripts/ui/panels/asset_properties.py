@@ -185,12 +185,16 @@ class AssetProperties(Panel):
             return
 
         self._draw_header(doc)
+        imgui.separator()
         self._draw_type_switch(doc)
 
         if doc.is_spritesheet:
+            imgui.separator()
             self._draw_grid(doc)
+            imgui.separator()
             self._draw_region_list(doc)
 
+        imgui.separator()
         self._draw_texture_properties(doc)
 
         if widgets.status_banner(self.status):
@@ -199,15 +203,16 @@ class AssetProperties(Panel):
 
     def _draw_header(self, doc: ImageDocument) -> None:
         """File name and Asset ID / Name form."""
-        assets = self.ctx.one("@Assets")
-
         imgui.text(doc.image_path.name)
         if doc.is_spritesheet:
             imgui.text_disabled(f"Spritesheet - {len(doc.regions)} region(s)")
         else:
             imgui.text_disabled("Standalone image")
 
-        imgui.separator_text("Asset")
+        if not imgui.collapsing_header("Asset", int(imgui.TreeNodeFlags_.default_open)):
+            return
+
+        assets = self.ctx.one("@Assets")
 
         new_id = self._id_text.strip()
         id_error = ""
@@ -262,8 +267,8 @@ class AssetProperties(Panel):
 
     def _draw_type_switch(self, doc: ImageDocument) -> None:
         """Pilihan tipe aset: image standalone atau spritesheet."""
-        widgets.vspace(4.0)
-        imgui.separator_text("Type")
+        if not imgui.collapsing_header("Type", int(imgui.TreeNodeFlags_.default_open)):
+            return
         is_sheet = doc.is_spritesheet
 
         if imgui.radio_button("Standalone image", not is_sheet) and is_sheet:
@@ -295,9 +300,10 @@ class AssetProperties(Panel):
 
     def _draw_grid(self, doc: ImageDocument) -> None:
         """Grid settings. Changes are merged and published once per frame."""
+        if not imgui.collapsing_header("Grid", int(imgui.TreeNodeFlags_.default_open)):
+            return
+
         grid = doc.grid
-        widgets.vspace(4.0)
-        imgui.separator_text("Grid")
         widgets.disabled_text(
             "A selection aid only: it never creates or moves regions. "
             "All values are in pixels.",
@@ -338,8 +344,10 @@ class AssetProperties(Panel):
         draft = self._texture_draft
         draft_edited = False
 
-        widgets.vspace(4.0)
-        imgui.separator_text("Texture")
+        if not imgui.collapsing_header(
+            "Texture", int(imgui.TreeNodeFlags_.default_open)
+        ):
+            return
 
         with widgets.form_table("##texture_form", label_em=LABEL_COLUMN_EM) as opened:
             if opened:
@@ -474,8 +482,11 @@ class AssetProperties(Panel):
     def _draw_region_list(self, doc: ImageDocument) -> None:
         """Scrollable region list with select, rename and delete."""
         regions = doc.regions
-        widgets.vspace(4.0)
-        imgui.separator_text(f"Regions ({len(regions)})")
+        if not imgui.collapsing_header(
+            f"Regions ({len(regions)})###asset_regions_header",
+            int(imgui.TreeNodeFlags_.default_open),
+        ):
+            return
 
         if not regions:
             widgets.disabled_text(

@@ -281,6 +281,9 @@ class ExplorerPanel(Panel):
         if entry.kind is FileKind.MAP:
             # self.bus.publish(MAP_OPEN_REQUESTED, entry.path)
             return
+        if entry.kind is FileKind.ANIMATION:
+            self.bus.publish(events.ANIMATION_OPEN_REQUESTED, entry.path)
+            return
         # Images and sidecars lead to the same asset document.
 
         if (
@@ -309,6 +312,8 @@ class ExplorerPanel(Panel):
             if widgets.menu_item("New Map in Here...", icon_slot=False):
                 # self.bus.publish(MAP_NEW_REQUESTED, entry.path.parent)
                 ...
+            if widgets.menu_item("New Animation in Here...", icon_slot=False):
+                self.bus.publish(events.APP_NEW_ANIMATION, entry.path.parent)
             if entry.kind is FileKind.MAP:
                 imgui.separator()
                 if widgets.menu_item("Delete Map", icon_slot=False):
@@ -329,6 +334,10 @@ class ExplorerPanel(Panel):
             # self.bus.publish(MAP_NEW_REQUESTED, root / node.relative)
             if widgets.menu_item("New Map in Here...", icon_slot=False):
                 ...
+            if widgets.menu_item("New Animation in Here...", icon_slot=False):
+                root = self._file_tree.root_path
+                target_dir = root / node.relative if node.relative else root
+                self.bus.publish(events.APP_NEW_ANIMATION, target_dir)
             # self.bus.publish(FILE_REVEAL_REQUESTED, root / node.relative)
             if widgets.menu_item("Reveal in File Explorer", icon_slot=False):
                 ...
@@ -344,6 +353,8 @@ class ExplorerPanel(Panel):
             if widgets.menu_item("New Map...", icon_slot=False):
                 # self.bus.publish(MAP_NEW_REQUESTED, root)
                 ...
+            if widgets.menu_item("New Animation...", icon_slot=False):
+                self.bus.publish(events.APP_NEW_ANIMATION, self._file_tree.root_path)
             if widgets.menu_item("Refresh", shortcut="F5", icon_slot=False):
                 # self.bus.publish(APP_REFRESH_ASSETS)
                 ...

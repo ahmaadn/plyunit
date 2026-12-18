@@ -67,6 +67,18 @@ _DEFAULT_PALETTES: Final[dict[str, dict[str, const.ColorFloat]]] = {
         "canvas_selection": (1.00, 220 / 255, 80 / 255, 180 / 255),
         "canvas_region_name_bg": (18 / 255, 18 / 255, 22 / 255, 200 / 255),
         "canvas_region_name_text": (1.00, 1.00, 1.00, 230 / 255),
+        "canvas_checker_a": (0.11, 0.12, 0.14, 1.00),
+        "canvas_checker_b": (0.14, 0.15, 0.18, 1.00),
+        "canvas_origin": (0.96, 0.42, 0.42, 0.65),
+        "canvas_onion_prev": (0.30, 0.65, 0.95, 0.35),
+        "canvas_onion_next": (0.35, 0.85, 0.55, 0.35),
+        "timeline_bg": (0.09, 0.10, 0.12, 1.00),
+        "timeline_ruler": (0.26, 0.29, 0.35, 1.00),
+        "timeline_playhead": (0.96, 0.35, 0.35, 1.00),
+        "timeline_frame": (0.18, 0.21, 0.26, 1.00),
+        "timeline_frame_selected": (0.28, 0.56, 0.92, 0.35),
+        "timeline_frame_missing": (0.96, 0.42, 0.42, 0.30),
+        "status_playing": (0.25, 0.78, 0.48, 1.00),
     },
     "light": {
         "bg": (0.88, 0.90, 0.93, 1.00),
@@ -85,6 +97,18 @@ _DEFAULT_PALETTES: Final[dict[str, dict[str, const.ColorFloat]]] = {
         "canvas_selection": (217 / 255, 119 / 255, 6 / 255, 220 / 255),
         "canvas_region_name_bg": (28 / 255, 36 / 255, 46 / 255, 220 / 255),
         "canvas_region_name_text": (1.00, 1.00, 1.00, 245 / 255),
+        "canvas_checker_a": (0.84, 0.86, 0.89, 1.00),
+        "canvas_checker_b": (0.91, 0.93, 0.95, 1.00),
+        "canvas_origin": (0.80, 0.16, 0.16, 0.65),
+        "canvas_onion_prev": (0.15, 0.45, 0.85, 0.35),
+        "canvas_onion_next": (0.10, 0.65, 0.35, 0.35),
+        "timeline_bg": (0.90, 0.92, 0.94, 1.00),
+        "timeline_ruler": (0.68, 0.72, 0.78, 1.00),
+        "timeline_playhead": (0.85, 0.18, 0.18, 1.00),
+        "timeline_frame": (0.97, 0.98, 0.99, 1.00),
+        "timeline_frame_selected": (0.18, 0.45, 0.82, 0.25),
+        "timeline_frame_missing": (0.80, 0.16, 0.16, 0.25),
+        "status_playing": (0.12, 0.58, 0.32, 1.00),
     },
 }
 
@@ -297,6 +321,11 @@ class UIConfig:
         """Return the active ``dark`` or ``light`` color palette."""
         key = theme_name if theme_name in SUPPORTED_THEMES else "dark"
         return self.themes.get(key, _DEFAULT_PALETTES["dark"])
+
+    def color_float(self, theme_name: str, token: str) -> const.ColorFloat:
+        """Return a palette color as normalized 0..1 RGBA."""
+        pal = self.palette(theme_name)
+        return pal.get(token, _DEFAULT_PALETTES["dark"][token])
 
     def color_u8(self, theme_name: str, token: str) -> const.ColorU8:
         """Return a palette color as 0..255 RGBA."""

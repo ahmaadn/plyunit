@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import replace
+from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 import pyray as pr
@@ -10,7 +11,10 @@ import plyunit
 from plyunit.utils.math import contains
 from scripts import constants as const
 from scripts.app import events
+from scripts.services.animation_canvas import AnimationCanvas
+from scripts.services.dialogs import ask_save_json
 from scripts.state.document import DocumentKind
+from scripts.state.documents.animation_document import AnimationDocument
 from scripts.state.documents.asset_document import ImageDocument
 from scripts.state.ui import StatusType
 
@@ -263,6 +267,8 @@ class ImageCanvas(plyunit.ServiceUnit):
         self._layout = app.editor_screen.layout
 
     def set_active(self):
+        if self._event_active:
+            return
         self._event_active = True
         logger.info("Image Canvas Event Active")
         bus = self.one("@EventBus")
@@ -279,6 +285,8 @@ class ImageCanvas(plyunit.ServiceUnit):
         )
 
     def disable(self):
+        if not self._event_active:
+            return
         self._event_active = False
         self.clear_preview()
         logger.info("Image Canvas Event Disable")
@@ -719,18 +727,25 @@ class MainContent(plyunit.ServiceUnit):
     """
 
     def __init__(self) -> None:
-        """Create the service and its image canvas."""
+        """Create the service and its image and animation canvases."""
         super().__init__("MainContent", tags={"service", "main_content"})
 
         self.image_canvas = ImageCanvas()
+        self.animation_canvas = AnimationCanvas()
+        self._close_prompt_index: int | None = None
 
     def on_attach(self, app: EditorApp) -> None:
         """Bind the app context and subscribe to tab and document events."""
         self.ctx = app.ctx
         self.assets = app.assets
+        self.bus = app.bus
 
         app.bus.subscribe(events.TAB_ACTION_REQUEST, self.on_handle_tab_actions)
         app.bus.subscribe(events.ASSET_OPEN_REQUESTED, self.on_open_asset_request)
+        app.bus.subscribe(
+            events.ANIMATION_OPEN_REQUESTED, self.on_open_animation_request
+        )
+        app.bus.subscribe(events.APP_NEW_ANIMATION, self.on_new_animation)
         app.bus.subscribe(events.APP_SAVE, self.on_save)
 
     def on_open_asset_request(self, asset_id: str) -> bool:
@@ -764,17 +779,80 @@ class MainContent(plyunit.ServiceUnit):
         )
         if not self.image_canvas._event_active:
             self.image_canvas.set_active()
+        self.animation_canvas.disable()
         return True
+
+    def on_open_animation_request(self, path: str | Path) -> bool:
+        """Open an ``animations.json`` document in a tab, or focus if open."""
+        target = Path(path).resolve()
+        for index, doc in enumerate(self.ctx.workspace.tabs):
+            if (
+                doc.kind is DocumentKind.ANIMATION
+                and isinstance(doc, AnimationDocument)
+                and doc.file_path is not None
+                and doc.file_path.resolve() == target
+            ):
+                self.activate_tab(index)
+                self.ctx.workspace.select_tab_externally(index)
+                return True
+
+        try:
+            doc = AnimationDocument.load_from_file(target)
+        except Exception as exc:
+            logger.exception("Failed to open animation file %s", target)
+            self.ctx.ui.set_status(f"Failed to open animation: {exc}", StatusType.ERROR)
+            return False
+
+        self.store_active_camera()
+        self.ctx.workspace.add(doc)
+        self._bind_active_tab()
+        self.ctx.workspace.select_tab_externally(self.ctx.workspace.active_index)
+        self.image_canvas.disable()
+        self.animation_canvas.set_active()
+        self.animation_canvas.fit_animation()
+        self.ctx.ui.set_status(f"Opened {doc.title}", status=StatusType.INFO)
+        return True
+
+    def on_new_animation(self, initial_dir: Path | None = None) -> bool:
+        """Prompt for a destination path and create a new animation file."""
+        start_dir = initial_dir if initial_dir is not None else self.ctx.project_root
+        chosen = ask_save_json(
+            title="New Animation File",
+            initial_dir=start_dir,
+            default_name="animations.json",
+        )
+        if chosen is None:
+            return False
+
+        doc = AnimationDocument.new_empty(chosen)
+        try:
+            doc.save(chosen)
+        except OSError as exc:
+            logger.exception("Failed to create animation file %s", chosen)
+            self.ctx.ui.set_status(
+                f"Failed to create animation: {exc}", StatusType.ERROR
+            )
+            return False
+
+        self.bus.publish(events.APP_REFRESH_ASSETS)
+        return self.on_open_animation_request(chosen)
 
     def on_save(self) -> None:
         """Save the active document, if any."""
         doc = self.ctx.workspace.active
         if doc is None:
             return
-        doc.save()
+        try:
+            saved_path = doc.save()
+        except Exception as exc:
+            logger.exception("Failed to save document %s", doc.title)
+            self.ctx.ui.set_status(f"Save failed: {exc}", StatusType.ERROR)
+            return
         if isinstance(doc, ImageDocument) and doc.error_message:
             self.ctx.ui.set_status(doc.error_message, StatusType.ERROR)
             doc.error_message = None
+        else:
+            self.ctx.ui.set_status(f"Saved {saved_path.name}", status=StatusType.INFO)
 
     def update(
         self,
@@ -799,6 +877,10 @@ class MainContent(plyunit.ServiceUnit):
             self.image_canvas.imgui_wants_mouse = imgui_wants_mouse
             self.image_canvas.imgui_wants_keyboard = imgui_wants_keyboard
             self.image_canvas.update(dt)
+        elif doc.kind == DocumentKind.ANIMATION:
+            self.animation_canvas.imgui_wants_mouse = imgui_wants_mouse
+            self.animation_canvas.imgui_wants_keyboard = imgui_wants_keyboard
+            self.animation_canvas.update(dt)
 
     def render_submit(self, renderer: plyunit.Renderer) -> None:
         """Submit the active document's canvas to the renderer.
@@ -810,8 +892,10 @@ class MainContent(plyunit.ServiceUnit):
         if not doc or doc is None:
             return
 
-        if doc is not None and doc.kind == DocumentKind.IMAGE:
+        if doc.kind == DocumentKind.IMAGE:
             self.image_canvas.render_submit(renderer)
+        elif doc.kind == DocumentKind.ANIMATION:
+            self.animation_canvas.render_submit(renderer)
 
     def activate_tab(self, index: int) -> None:
         """Switch to another tab."""
@@ -837,9 +921,13 @@ class MainContent(plyunit.ServiceUnit):
 
         if is_prev_kind == DocumentKind.IMAGE:
             self.image_canvas.disable()
+        elif is_prev_kind == DocumentKind.ANIMATION:
+            self.animation_canvas.disable()
 
         if is_active_kind == DocumentKind.IMAGE:
             self.image_canvas.set_active()
+        elif is_active_kind == DocumentKind.ANIMATION:
+            self.animation_canvas.set_active()
 
     def close_tab(self, index: int, *, force: bool = False) -> bool:
         """Close one tab, deferring dirty tabs unless forced.
@@ -858,14 +946,25 @@ class MainContent(plyunit.ServiceUnit):
         tab = self.ctx.workspace.tabs[index]
         if tab.dirty and not force:
             self._close_prompt_index = index
+            self.bus.publish(events.TAB_CLOSE_CONFIRM_REQUESTED, index)
             return False
 
         self.ctx.workspace.close(index)
         self._close_prompt_index = None
         if isinstance(tab, ImageDocument):
             self.image_canvas.clear_preview()
-        if not self.ctx.workspace.is_empty:
+        if self.ctx.workspace.is_empty:
+            self.image_canvas.disable()
+            self.animation_canvas.disable()
+        else:
             self._bind_active_tab()
+            active = self.ctx.workspace.active
+            if active is not None and active.kind == DocumentKind.IMAGE:
+                self.animation_canvas.disable()
+                self.image_canvas.set_active()
+            elif active is not None and active.kind == DocumentKind.ANIMATION:
+                self.image_canvas.disable()
+                self.animation_canvas.set_active()
 
         return True
 
@@ -891,6 +990,8 @@ class MainContent(plyunit.ServiceUnit):
 
         if isinstance(doc, ImageDocument):
             self.image_canvas.reset()
+        elif isinstance(doc, AnimationDocument):
+            self.animation_canvas.reset()
 
     def on_handle_tab_actions(self, actions: list) -> None:
         """Apply actions from the tab bar after the ImGui frame is drawn."""
@@ -900,7 +1001,7 @@ class MainContent(plyunit.ServiceUnit):
             if action.kind is TabActionKind.ACTIVATE:
                 self.activate_tab(action.index)
             elif action.kind is TabActionKind.CLOSE:
-                self.close_tab(action.index)
+                self.close_tab(action.index, force=action.force)
             elif action.kind is TabActionKind.CLOSE_OTHERS:
                 # self._close_others(action.index)
                 ...

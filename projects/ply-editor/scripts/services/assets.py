@@ -433,5 +433,21 @@ class Assets(plyunit.Assets):
                 return asset_id
         return None
 
-    def is_asset_id_exists(self, asset_id: str):
+    def is_asset_id_exists(self, asset_id: str) -> bool:
         return asset_id in self._textures
+
+    def list_texture_ids(self) -> list[str]:
+        """Return all usable texture IDs (standalone images and spritesheet regions)."""
+        result: list[str] = []
+        for asset_id in self._textures:
+            if asset_id in self._sheet_regions:
+                # Skip root spritesheet container when it has named regions;
+                # individual regions are listed below.
+                continue
+            result.append(asset_id)
+        result.sort()
+        return result
+
+    def get_texture_sheet_id(self, asset_id: str) -> str | None:
+        """Return the owning spritesheet ID for ``asset_id``, or ``None``."""
+        return self._region_sheets.get(asset_id)

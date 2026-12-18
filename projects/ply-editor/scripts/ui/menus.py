@@ -54,6 +54,8 @@ class MainMenuBar(Panel):
                     imgui.separator()
                     if widgets.menu_item("New Map", shortcut="Ctrl+N"):
                         self.bus.publish(events.APP_NEW_MAP)
+                    if widgets.menu_item("New Animation...", icon=icons.FILM):
+                        self.bus.publish(events.APP_NEW_ANIMATION)
                     if widgets.menu_item("Save", icon=icons.SAVE, shortcut="Ctrl+S"):
                         self.bus.publish(events.APP_SAVE)
                     imgui.separator()

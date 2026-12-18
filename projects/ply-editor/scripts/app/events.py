@@ -8,6 +8,7 @@ name is a plain string constant that doubles as the bus topic.
 from typing import Final
 
 APP_NEW_MAP: Final = "app.new_map"
+APP_NEW_ANIMATION: Final = "app.new_animation"
 APP_OPEN_MAP: Final = "app.open_map"
 APP_SAVE: Final = "app.save"
 APP_SAVE_AS: Final = "app.save_as"
@@ -36,6 +37,10 @@ ASSET_OPEN_REQUESTED = "asset.open_requested"
 TAB_ACTION_REQUEST = "tab_bar.action_requested"
 """A tab-bar action was requested."""
 
+# payload parameter (``index=<int>``).
+TAB_CLOSE_CONFIRM_REQUESTED: Final = "tab_bar.close_confirm_requested"
+"""Request confirmation before closing a dirty tab."""
+
 
 ASSET_CHANGED = "asset_property.change"
 REGION_SELECTED = "asset_property.region_selected"
@@ -45,3 +50,11 @@ ASSET_GRID_CHANGE_REQUESTED = "asset_property.grid_change_requested"
 ASSET_TEXTURE_PREVIEW_REQUESTED = "asset_property.texture_preview_requested"
 ASSET_TEXTURE_PREVIEW_CLEARED = "asset_property.texture_preview_cleared"
 ASSET_TEXTURE_APPLY_REQUESTED = "asset_property.texture_apply_requested"
+
+# Animation editor events
+ANIMATION_OPEN_REQUESTED: Final = "animation.open_requested"
+ANIMATION_FIT_REQUESTED: Final = "animation.fit_requested"
+ANIMATION_ZOOM_ACTUAL_REQUESTED: Final = "animation.zoom_actual_requested"
+ANIMATION_PLAY_TOGGLE: Final = "animation.play_toggle"
+ANIMATION_STOP: Final = "animation.stop"
+ANIMATION_STEP_FRAME: Final = "animation.step_frame"

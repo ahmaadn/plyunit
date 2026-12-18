@@ -34,10 +34,13 @@ logger = logging.getLogger(__name__)
 
 
 __all__ = (
+    "DEFAULT_BOTTOM_HEIGHT",
     "DEFAULT_LEFT_WIDTH",
     "DEFAULT_RIGHT_WIDTH",
+    "MAX_BOTTOM_FRACTION",
     "MAX_SIDEBAR_FRACTION",
     "MAX_SIDEBAR_WIDTH",
+    "MIN_BOTTOM_HEIGHT",
     "MIN_SECTION_FRACTION",
     "MIN_SIDEBAR_WIDTH",
     "STATUS_BAR_HEIGHT",
@@ -54,7 +57,11 @@ MAX_SIDEBAR_WIDTH = 640.0
 MAX_SIDEBAR_FRACTION = 0.4
 DEFAULT_LEFT_WIDTH = 300.0
 DEFAULT_RIGHT_WIDTH = 340.0
+DEFAULT_BOTTOM_HEIGHT = 230.0
+MIN_BOTTOM_HEIGHT = 140.0
+MAX_BOTTOM_FRACTION = 0.55
 SPLITTER_THICKNESS = 6.0
+SPLITTER_HIGHLIGHT_THICKNESS = 2.0
 STATUS_BAR_HEIGHT = 30.0
 TAB_BAR_HEIGHT = 34.0
 
@@ -105,12 +112,15 @@ class DockLayout:
         """Initialize the layout with the given sidebar widths."""
         self.left_width = left_width
         self.right_width = right_width
+        self.bottom_height = DEFAULT_BOTTOM_HEIGHT
         self.status_bar_height = STATUS_BAR_HEIGHT
         self.tab_bar_height = TAB_BAR_HEIGHT
         self.show_left = True
         self.show_right = True
         self.show_tabs = True
+        self.show_bottom = False
         self.viewport = Rect(0.0, 0.0, 0.0, 0.0)
+        self.bottom_rect = Rect(0.0, 0.0, 0.0, 0.0)
 
     def apply_spacing(self, spacing: UISpacingConfig) -> None:
         """Update layout chrome heights from user spacing settings."""
@@ -139,6 +149,18 @@ class DockLayout:
         max_each = self.max_sidebar_width(total_width)
         self.left_width = min(max(self.left_width, MIN_SIDEBAR_WIDTH), max_each)
         self.right_width = min(max(self.right_width, MIN_SIDEBAR_WIDTH), max_each)
+
+    def clamp_bottom_height(self, avail_height: float) -> float:
+        """Clamp ``bottom_height`` within usable bounds for ``avail_height``."""
+        if avail_height <= 0.0:
+            self.bottom_rect = Rect(0.0, 0.0, 0.0, 0.0)
+            return 0.0
+        max_bottom = max(MIN_BOTTOM_HEIGHT, avail_height * MAX_BOTTOM_FRACTION)
+        clamped = min(
+            max(self.bottom_height, MIN_BOTTOM_HEIGHT), max_bottom, avail_height
+        )
+        self.bottom_height = clamped
+        return clamped
 
     def reset_widths(self) -> None:
         """Restore both sidebars to their default widths."""
@@ -178,12 +200,19 @@ class DockLayout:
 
         # The canvas only accepts the mouse below the tab bar (when present).
         tabs = self.tab_bar_height if (self.show_tabs and has_tabs) else 0.0
-        self.viewport = Rect(
-            center.x,
-            center.y + tabs,
-            center.width,
-            max(0.0, center.height - tabs),
-        )
+        avail_center_h = max(0.0, center.height - tabs)
+        if self.show_bottom and has_tabs and avail_center_h > 0.0:
+            bottom_h = self.clamp_bottom_height(avail_center_h)
+            top_h = max(0.0, avail_center_h - bottom_h)
+            self.viewport = Rect(center.x, center.y + tabs, center.width, top_h)
+            self.bottom_rect = Rect(
+                center.x, center.y + tabs + top_h, center.width, bottom_h
+            )
+        else:
+            self.viewport = Rect(
+                center.x, center.y + tabs, center.width, avail_center_h
+            )
+            self.bottom_rect = Rect(0.0, 0.0, 0.0, 0.0)
         return left, center, right
 
     def status_bar_rect(self) -> Rect:
@@ -315,11 +344,77 @@ class DockLayout:
             self.reset_widths()
 
         if hovered or active:
-            color = imgui.get_color_u32(imgui.Col_.separator_active)
+            color = imgui.get_color_u32(
+                imgui.Col_.separator_active if active else imgui.Col_.separator_hovered
+            )
+            cx = handle.x + handle.width * 0.5
+            half = SPLITTER_HIGHLIGHT_THICKNESS * 0.5
             draw_list = imgui.get_window_draw_list()
             draw_list.add_rect_filled(
-                imgui.ImVec2(handle.x, handle.y),
-                imgui.ImVec2(handle.x + handle.width, handle.y + handle.height),
+                imgui.ImVec2(cx - half, handle.y),
+                imgui.ImVec2(cx + half, handle.y + handle.height),
+                color,
+            )
+
+        imgui.end()
+
+    def draw_bottom_splitter(
+        self, name: str, bottom_rect: Rect, *, avail_height: float
+    ) -> None:
+        """Draw a draggable horizontal handle at the top edge of ``bottom_rect``."""
+        if bottom_rect.width <= 0.0 or bottom_rect.height <= 0.0:
+            return
+        handle = Rect(
+            bottom_rect.x,
+            bottom_rect.y - SPLITTER_THICKNESS * 0.5,
+            bottom_rect.width,
+            SPLITTER_THICKNESS,
+        )
+        imgui.set_next_window_pos(imgui.ImVec2(handle.x, handle.y))
+        flags: imgui.WindowFlags_ = (
+            imgui.WindowFlags_.no_title_bar
+            | imgui.WindowFlags_.no_resize
+            | imgui.WindowFlags_.no_move
+            | imgui.WindowFlags_.no_scrollbar
+            | imgui.WindowFlags_.no_saved_settings
+            | imgui.WindowFlags_.no_bring_to_front_on_focus
+        )
+        imgui.set_next_window_size(imgui.ImVec2(handle.width, handle.height))
+        with theme.style_var(
+            window_padding=imgui.ImVec2(0.0, 0.0),
+            window_min_size=imgui.ImVec2(0.0, 0.0),
+            window_border_size=0.0,
+        ):
+            imgui.begin(f"##splitter_{name}", None, int(flags))
+
+        imgui.invisible_button(
+            f"##grip_{name}", imgui.ImVec2(handle.width, handle.height)
+        )
+        hovered = imgui.is_item_hovered()
+        active = imgui.is_item_active()
+
+        if hovered or active:
+            imgui.set_mouse_cursor(imgui.MouseCursor_.resize_ns)
+        if active:
+            delta = imgui.get_io().mouse_delta.y
+            if delta:
+                self.bottom_height -= delta
+                self.clamp_bottom_height(avail_height)
+
+        if imgui.is_item_hovered() and imgui.is_mouse_double_clicked(0):
+            self.bottom_height = DEFAULT_BOTTOM_HEIGHT
+            self.clamp_bottom_height(avail_height)
+
+        if hovered or active:
+            color = imgui.get_color_u32(
+                imgui.Col_.separator_active if active else imgui.Col_.separator_hovered
+            )
+            cy = handle.y + handle.height * 0.5
+            half = SPLITTER_HIGHLIGHT_THICKNESS * 0.5
+            draw_list = imgui.get_window_draw_list()
+            draw_list.add_rect_filled(
+                imgui.ImVec2(handle.x, cy - half),
+                imgui.ImVec2(handle.x + handle.width, cy + half),
                 color,
             )
 
@@ -363,10 +458,19 @@ def draw_horizontal_splitter(
     if hovered and imgui.is_mouse_double_clicked(0):
         ratio = 0.5
 
+    highlight = hovered or active
     color = imgui.get_color_u32(
-        imgui.Col_.separator_active if (hovered or active) else imgui.Col_.separator
+        imgui.Col_.separator_active
+        if active
+        else (imgui.Col_.separator_hovered if hovered else imgui.Col_.separator)
     )
     rect_min = imgui.get_item_rect_min()
     rect_max = imgui.get_item_rect_max()
-    imgui.get_window_draw_list().add_rect_filled(rect_min, rect_max, color)
+    cy = (rect_min.y + rect_max.y) * 0.5
+    half = (SPLITTER_HIGHLIGHT_THICKNESS if highlight else 1.0) * 0.5
+    imgui.get_window_draw_list().add_rect_filled(
+        imgui.ImVec2(rect_min.x, cy - half),
+        imgui.ImVec2(rect_max.x, cy + half),
+        color,
+    )
     return clamp_split(ratio)

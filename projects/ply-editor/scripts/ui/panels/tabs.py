@@ -42,10 +42,12 @@ class TabAction:
     Attributes:
         kind: Action type.
         index: Target tab index; ``-1`` for global actions.
+        force: When ``True``, bypass dirty-document confirmation on close.
     """
 
     kind: TabActionKind
     index: int = -1
+    force: bool = False
 
 
 class TabBar(Panel):

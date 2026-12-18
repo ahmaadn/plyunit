@@ -40,6 +40,7 @@ class DocumentKind(Enum):
 
     MAP = "map"
     IMAGE = "image"
+    ANIMATION = "animation"
 
 
 @dataclass(slots=True)

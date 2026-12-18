@@ -16,14 +16,18 @@ from imgui_bundle import imgui
 import plyunit
 from scripts.app import events
 from scripts.app.context import Context
-from scripts.ui import icons, widgets
+from scripts.state.document import DocumentKind
+from scripts.state.documents.animation_document import AnimationDocument
+from scripts.ui import icons, theme, widgets
 from scripts.ui.layout import DockLayout, Rect
 from scripts.ui.menus import MainMenuBar
 from scripts.ui.panel import Panel
+from scripts.ui.panels.animation_properties import AnimationProperties
+from scripts.ui.panels.animation_timeline import AnimationTimeline
 from scripts.ui.panels.asset_properties import AssetProperties
 from scripts.ui.panels.explorer import ExplorerPanel
 from scripts.ui.panels.status_bar import StatusBar
-from scripts.ui.panels.tabs import TabBar
+from scripts.ui.panels.tabs import TabAction, TabActionKind, TabBar
 
 if TYPE_CHECKING:
     from scripts.services.file_tree import FileTree
@@ -52,6 +56,13 @@ class EditorScreen(Panel):
         self.tab_bar = TabBar(ctx, bus)
 
         self.asset_property = AssetProperties(ctx, bus)
+        self.animation_properties = AnimationProperties(ctx, bus)
+        self.animation_timeline = AnimationTimeline(ctx, bus)
+        self._close_confirm = widgets.ConfirmModal("tab_close_confirm_modal")
+        self.bus.subscribe(
+            events.TAB_CLOSE_CONFIRM_REQUESTED,
+            self._on_tab_close_confirm_requested,
+        )
 
     def sync(self, file_tree: FileTree) -> None:
         """Rebind sub-panels to current engine services.
@@ -59,12 +70,16 @@ class EditorScreen(Panel):
         Must be called after a project scan produces a file tree so the
         explorer panel picks it up.
         """
+        self._close_confirm.reset()
         self.explorer.sync_project(file_tree)
 
     def draw(self) -> None:
         """Draw the whole screen: menus, sidebars, tab bar, and status bar."""
         self.menus.draw()
         has_tabs = not self.ctx.workspace.is_empty
+        active_doc = self.ctx.workspace.active
+        is_anim = active_doc is not None and active_doc.kind is DocumentKind.ANIMATION
+        self.layout.show_bottom = is_anim
         left, center, right = self.layout.compute(has_tabs=has_tabs)
 
         if self.layout.show_left:
@@ -75,6 +90,13 @@ class EditorScreen(Panel):
 
         self._draw_viewport_overlay()
 
+        if is_anim and self.layout.bottom_rect.height > 0.0:
+            with self.layout.fixed_window(
+                "##bottom_timeline", self.layout.bottom_rect
+            ) as bottom_open:
+                if bottom_open:
+                    self.animation_timeline.draw()
+
         if self.layout.show_right:
             self.draw_right_sidebar(right)
 
@@ -83,8 +105,50 @@ class EditorScreen(Panel):
             self.layout.draw_splitter("left", left, is_left=True)
         if self.layout.show_right:
             self.layout.draw_splitter("right", right, is_left=False)
+        if is_anim and self.layout.bottom_rect.height > 0.0:
+            tabs_h = (
+                self.layout.tab_bar_height
+                if (self.layout.show_tabs and has_tabs)
+                else 0.0
+            )
+            self.layout.draw_bottom_splitter(
+                "bottom",
+                self.layout.bottom_rect,
+                avail_height=max(0.0, center.height - tabs_h),
+            )
+
+        if isinstance(active_doc, AnimationDocument):
+            self._handle_animation_shortcuts(active_doc)
 
         self.status.draw()
+        self._close_confirm.draw()
+
+    def _on_tab_close_confirm_requested(self, index: int) -> None:
+        """Prompt for confirmation before closing a tab with unsaved changes."""
+        tabs = self.ctx.workspace.tabs
+        if not (0 <= index < len(tabs)):
+            return
+        doc = tabs[index]
+
+        def _confirm_close() -> None:
+            current_tabs = self.ctx.workspace.tabs
+            target_index = next(
+                (i for i, tab in enumerate(current_tabs) if tab is doc),
+                None,
+            )
+            if target_index is None:
+                return
+            self.bus.publish(
+                events.TAB_ACTION_REQUEST,
+                [TabAction(TabActionKind.CLOSE, target_index, force=True)],
+            )
+
+        self._close_confirm.open(
+            "Unsaved Changes",
+            f"'{doc.title}' has unsaved changes. Close without saving?",
+            "Close Anyway",
+            _confirm_close,
+        )
 
     def _draw_tab_bar(self, rect) -> None:
         """Draw the document tab bar above the canvas (reserved seam).
@@ -182,6 +246,72 @@ class EditorScreen(Panel):
             | imgui.WindowFlags_.no_focus_on_appearing
             | imgui.WindowFlags_.no_nav
         )
+        doc = self.ctx.workspace.active
+        if isinstance(doc, AnimationDocument):
+            if imgui.begin("##viewport_toolbar", None, flags)[0]:
+                if widgets.button("Fit", tooltip="Fit animation in viewport (F)"):
+                    self.bus.publish(events.ANIMATION_FIT_REQUESTED)
+                imgui.same_line()
+                if widgets.button("1:1", tooltip="Zoom to 100%"):
+                    self.bus.publish(events.ANIMATION_ZOOM_ACTUAL_REQUESTED)
+                imgui.same_line()
+                if widgets.toggle_icon_button(
+                    doc.show_checkerboard,
+                    icon_active=icons.CHECKERBOARD,
+                    icon_inactive=icons.CHECKERBOARD,
+                    id_suffix="vp_checker",
+                    tooltip_active="Checkerboard: ON",
+                    tooltip_inactive="Checkerboard: OFF",
+                ):
+                    doc.show_checkerboard = not doc.show_checkerboard
+                imgui.same_line()
+                if widgets.toggle_icon_button(
+                    doc.show_origin,
+                    icon_active=icons.CROSSHAIR,
+                    icon_inactive=icons.CROSSHAIR,
+                    id_suffix="vp_origin",
+                    tooltip_active="Origin (0,0) & Bounds: ON",
+                    tooltip_inactive="Origin (0,0) & Bounds: OFF",
+                ):
+                    doc.show_origin = not doc.show_origin
+                imgui.same_line()
+                if widgets.toggle_icon_button(
+                    doc.onion_skin,
+                    icon_active=icons.ONION_SKIN,
+                    icon_inactive=icons.ONION_SKIN,
+                    id_suffix="vp_onion",
+                    tooltip_active="Onion Skin: ON",
+                    tooltip_inactive="Onion Skin: OFF",
+                ):
+                    doc.onion_skin = not doc.onion_skin
+
+                clip = doc.active_clip
+                if clip is not None and clip.paused:
+                    imgui.same_line()
+                    with theme.error_text():
+                        imgui.text_unformatted("Paused by clip")
+                elif doc.is_playing:
+                    imgui.same_line()
+                    col = self.ctx.global_.ui.color_float(
+                        self.ctx.global_.theme, "status_playing"
+                    )
+                    with theme.style_color(text=imgui.ImVec4(*col)):
+                        imgui.text_unformatted("Playing")
+
+                imgui.same_line()
+                imgui.text_disabled(icons.INFO)
+                if imgui.is_item_hovered():
+                    imgui.set_tooltip(
+                        "Scroll: zoom\n"
+                        "Middle mouse or Alt + drag: pan\n"
+                        "Space: Play / Pause\n"
+                        "Left / Right: Step frame\n"
+                        "F: Fit in viewport\n"
+                        "Ctrl+Z / Ctrl+Y: Undo / Redo"
+                    )
+            imgui.end()
+            return
+
         if imgui.begin("##viewport_toolbar", None, flags)[0]:
             if widgets.button("Fit", tooltip="Fit image in viewport"):
                 self.bus.publish(events.ASSET_FIT_REQUESTED)
@@ -194,12 +324,52 @@ class EditorScreen(Panel):
                 imgui.set_tooltip("Scroll: zoom\nMiddle mouse or Space + drag: pan")
         imgui.end()
 
+    def _handle_animation_shortcuts(self, doc: AnimationDocument) -> None:
+        """Handle keyboard shortcuts for the active animation document."""
+        io = imgui.get_io()
+        if (
+            io.want_text_input
+            or imgui.is_any_item_active()
+            or imgui.is_popup_open("", int(imgui.PopupFlags_.any_popup_id))
+        ):
+            return
+
+        if io.key_ctrl:
+            if imgui.is_key_pressed(imgui.Key.z, repeat=False):
+                if io.key_shift:
+                    doc.redo()
+                else:
+                    doc.undo()
+                return
+            if imgui.is_key_pressed(imgui.Key.y, repeat=False):
+                doc.redo()
+                return
+
+        if imgui.is_key_pressed(imgui.Key.space, repeat=False):
+            self.bus.publish(events.ANIMATION_PLAY_TOGGLE)
+        elif imgui.is_key_pressed(imgui.Key.left_arrow, repeat=True):
+            self.bus.publish(events.ANIMATION_STEP_FRAME, -1)
+        elif imgui.is_key_pressed(imgui.Key.right_arrow, repeat=True):
+            self.bus.publish(events.ANIMATION_STEP_FRAME, 1)
+        elif imgui.is_key_pressed(imgui.Key.f, repeat=False):
+            self.bus.publish(events.ANIMATION_FIT_REQUESTED)
+        elif (
+            imgui.is_key_pressed(imgui.Key.delete, repeat=False)
+            and doc.selected_frame_index >= 0
+        ):
+            doc.delete_frame(doc.selected_frame_index)
+
     def draw_right_sidebar(self, rect: Rect) -> None:
-        """Draw the right sidebar (reserved seam).
+        """Draw the right sidebar for the active document kind.
 
         Args:
             rect: The right sidebar rect computed by the shell's layout.
         """
         with self.layout.fixed_window("##sidebar_right", rect) as opened:
-            if opened:
+            if not opened:
+                return
+            doc = self.ctx.workspace.active
+            if doc is not None and doc.kind is DocumentKind.ANIMATION:
+                self.animation_properties.draw()
+            else:
                 self.asset_property.draw()

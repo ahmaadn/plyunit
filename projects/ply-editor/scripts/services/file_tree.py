@@ -51,7 +51,6 @@ class FileKind(Enum):
         """True when clicking this file opens a document tab."""
         return self not in (
             FileKind.OTHER,
-            FileKind.ANIMATION,
             FileKind.AUDIO,
             FileKind.FONT,
         )
