@@ -5,7 +5,7 @@ from __future__ import annotations
 from collections.abc import Generator
 from contextlib import contextmanager
 
-from scripts.ui import theme
+from scripts.ui.framework import theme
 
 __all__ = ("Widget",)
 
@@ -26,4 +26,3 @@ class Widget:
         """Push ``self.id`` onto the ImGui ID stack for this component."""
         with theme.id_scope(self.id):
             yield
-

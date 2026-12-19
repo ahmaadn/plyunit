@@ -7,10 +7,15 @@ from typing import TYPE_CHECKING, Final
 
 from imgui_bundle import imgui
 
-import plyunit
-from scripts.app import events
-from scripts.app.context import Context
-from scripts.state.documents.animation_document import (
+from scripts.core import events
+from scripts.core.commands.animation_commands import (
+    AddFramesCommand,
+    DeleteFrameCommand,
+    DuplicateFrameCommand,
+    MoveFrameCommand,
+    SetClipPropertyCommand,
+)
+from scripts.core.models.animation_document import (
     AnimationClipEntry,
     AnimationDocument,
     clip_total_duration,
@@ -18,12 +23,16 @@ from scripts.state.documents.animation_document import (
     effective_source_rect,
     proportional_block_width,
 )
-from scripts.ui import icons, theme, widgets
+from scripts.ui import widgets
+from scripts.ui.framework import icons, imgui_ctx, theme
 from scripts.ui.modals.asset_picker import AssetPickerModal, compute_texture_uvs
-from scripts.ui.panel import Panel
+from scripts.ui.panels.base import Panel
 
 if TYPE_CHECKING:
-    from scripts.services.assets import Assets
+    import plyunit
+    from scripts.services.asset_service import AssetService
+    from scripts.services.history_service import HistoryService
+    from scripts.services.project_service import ProjectService
 
 __all__ = (
     "TIMELINE_DEFAULT_PX_PER_SEC",
@@ -75,7 +84,6 @@ def compute_timeline_blocks(
     min_width: float = TIMELINE_MIN_BLOCK_WIDTH,
     gap: float = BLOCK_GAP,
 ) -> list[TimelineBlockSpan]:
-    """Compute proportional-width block spans for every frame in ``clip``."""
     spans: list[TimelineBlockSpan] = []
     cursor_x = 0.0
     cursor_t = 0.0
@@ -99,7 +107,6 @@ def compute_timeline_blocks(
 
 
 def time_to_timeline_x(spans: list[TimelineBlockSpan], t: float) -> float:
-    """Map time ``t`` (seconds) to content-space X along ``spans``."""
     if not spans:
         return 0.0
     if t <= 0.0:
@@ -112,7 +119,6 @@ def time_to_timeline_x(spans: list[TimelineBlockSpan], t: float) -> float:
 
 
 def timeline_x_to_time(spans: list[TimelineBlockSpan], x: float) -> float:
-    """Map content-space X back to time in seconds along ``spans``."""
     if not spans:
         return 0.0
     if x <= spans[0].x:
@@ -129,7 +135,6 @@ def timeline_x_to_time(spans: list[TimelineBlockSpan], x: float) -> float:
 
 
 def pick_ruler_tick_step(px_per_sec_scaled: float) -> float:
-    """Choose a clean time tick interval (seconds) for the current zoom."""
     for step in (0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 5.0):
         if step * px_per_sec_scaled >= 56.0:
             return step
@@ -141,31 +146,44 @@ class AnimationTimeline(Panel):
 
     def __init__(
         self,
-        ctx: Context,
+        ctx: ProjectService,
         bus: plyunit.EventBus,
         *,
-        assets: Assets | None = None,
+        assets: AssetService | None = None,
+        history: HistoryService | None = None,
     ) -> None:
         super().__init__(ctx, bus)
         self._assets = assets
+        self._history = history
         self._picker = AssetPickerModal("##timeline_asset_picker", assets=assets)
         self._scrubbing: bool = False
 
+    def bind_services(
+        self, *, assets: AssetService | None, history: HistoryService | None
+    ) -> None:
+        """Explicitly inject service references outside the draw loop."""
+        self._assets = assets
+        self._history = history
+        self._picker.bind_assets(assets)
+
     def open_add_frames_picker(self) -> None:
-        """Open the multi-select asset picker to append frames to the active clip."""
         doc = self.ctx.workspace.active
         if not isinstance(doc, AnimationDocument) or doc.active_clip is None:
             return
 
         def _on_pick(selected_ids: list[str]) -> None:
             active = self.ctx.workspace.active
-            if isinstance(active, AnimationDocument):
-                active.add_frames(selected_ids)
+            if isinstance(active, AnimationDocument) and selected_ids:
+                if self._history is not None and active.active_clip_name is not None:
+                    self._history.execute(
+                        AddFramesCommand(active, active.active_clip_name, selected_ids)
+                    )
+                else:
+                    active.add_frames(selected_ids)
 
         self._picker.open("multi", _on_pick)
 
     def draw(self) -> None:
-        """Draw transport controls, time ruler, and frame blocks."""
         doc = self.ctx.workspace.active
         if not isinstance(doc, AnimationDocument):
             return
@@ -196,7 +214,6 @@ class AnimationTimeline(Panel):
             else 0
         )
 
-        # Play / Pause
         is_running = doc.is_playing and not clip.paused
         play_icon = icons.PAUSE if is_running else icons.PLAY
         play_tip = "Pause (Space)" if is_running else "Play (Space)"
@@ -234,9 +251,16 @@ class AnimationTimeline(Panel):
             tooltip_active="Loop: ON (click to disable)",
             tooltip_inactive="Loop: OFF (click to enable)",
         ):
-            doc.push_undo()
-            clip.loop = not clip.loop
-            doc.mark_dirty()
+            if self._history is not None:
+                self._history.execute(
+                    SetClipPropertyCommand(
+                        doc, clip.name, "loop", clip.loop, not clip.loop
+                    )
+                )
+            else:
+                doc.push_undo()
+                clip.loop = not clip.loop
+                doc.mark_dirty()
 
         imgui.same_line()
         if widgets.toggle_icon_button(
@@ -252,18 +276,22 @@ class AnimationTimeline(Panel):
         imgui.same_line()
         if widgets.button("...", tooltip="Onion skin frame counts"):
             imgui.open_popup("##onion_skin_cfg")
-        if imgui.begin_popup("##onion_skin_cfg"):
-            imgui.text_unformatted("Onion Skin Frames")
-            imgui.separator()
-            imgui.set_next_item_width(90.0)
-            c_prev, v_prev = imgui.input_int("Prev##onion_prev", doc.onion_prev_count)
-            if c_prev:
-                doc.onion_prev_count = max(0, min(5, v_prev))
-            imgui.set_next_item_width(90.0)
-            c_next, v_next = imgui.input_int("Next##onion_next", doc.onion_next_count)
-            if c_next:
-                doc.onion_next_count = max(0, min(5, v_next))
-            imgui.end_popup()
+        with imgui_ctx.popup("##onion_skin_cfg") as popup_open:
+            if popup_open:
+                imgui.text_unformatted("Onion Skin Frames")
+                imgui.separator()
+                imgui.set_next_item_width(90.0)
+                c_prev, v_prev = imgui.input_int(
+                    "Prev##onion_prev", doc.onion_prev_count
+                )
+                if c_prev:
+                    doc.onion_prev_count = max(0, min(5, v_prev))
+                imgui.set_next_item_width(90.0)
+                c_next, v_next = imgui.input_int(
+                    "Next##onion_next", doc.onion_next_count
+                )
+                if c_next:
+                    doc.onion_next_count = max(0, min(5, v_next))
 
         imgui.same_line()
         imgui.text_unformatted(f"Frame {cur_idx}/{frame_count}")
@@ -288,14 +316,24 @@ class AnimationTimeline(Panel):
             "##tl_speed", clip.speed, 0.05, 0.05, 10.0, "%.2fx"
         )
         if imgui.is_item_activated():
-            doc.push_undo()
+            if self._history is not None:
+                self._history.begin_gesture()
+            else:
+                doc.push_undo()
         if speed_changed:
-            clip.speed = max(0.05, float(next_speed))
-            doc.mark_dirty()
+            clamped = max(0.05, float(next_speed))
+            if self._history is not None:
+                self._history.execute(
+                    SetClipPropertyCommand(doc, clip.name, "speed", clip.speed, clamped)
+                )
+            else:
+                clip.speed = clamped
+                doc.mark_dirty()
+        if imgui.is_item_deactivated() and self._history is not None:
+            self._history.end_gesture()
         if imgui.is_item_hovered():
             imgui.set_tooltip("Clip playback speed multiplier")
 
-        # Right-side actions: Add Frames, Duplicate, Delete, Timeline Zoom
         add_label = f"{icons.ADD} Add Frames..."
         add_w = widgets.button_width(add_label)
         dup_w = widgets.icon_button_width(icons.DUPLICATE)
@@ -319,7 +357,12 @@ class AnimationTimeline(Panel):
                 id_suffix="tl_dup",
                 tooltip="Duplicate selected frame",
             ):
-                doc.duplicate_frame(doc.selected_frame_index)
+                if self._history is not None:
+                    self._history.execute(
+                        DuplicateFrameCommand(doc, clip.name, doc.selected_frame_index)
+                    )
+                else:
+                    doc.duplicate_frame(doc.selected_frame_index)
 
         imgui.same_line()
         with theme.disabled(not has_sel):
@@ -328,7 +371,12 @@ class AnimationTimeline(Panel):
                 id_suffix="tl_del",
                 tooltip="Delete selected frame (Delete)",
             ):
-                doc.delete_frame(doc.selected_frame_index)
+                if self._history is not None:
+                    self._history.execute(
+                        DeleteFrameCommand(doc, clip.name, doc.selected_frame_index)
+                    )
+                else:
+                    doc.delete_frame(doc.selected_frame_index)
 
         imgui.same_line()
         imgui.set_next_item_width(zoom_w)
@@ -351,109 +399,106 @@ class AnimationTimeline(Panel):
         avail = imgui.get_content_region_avail()
         scroll_h = max(TIMELINE_RULER_HEIGHT + TIMELINE_TRACK_HEIGHT + 16.0, avail.y)
 
-        with theme.style_color(child_bg=self._theme_color("timeline_bg")):
-            imgui.begin_child(
+        with (
+            theme.style_color(child_bg=self._theme_color("timeline_bg")),
+            imgui_ctx.child(
                 "##tl_scroll",
                 imgui.ImVec2(0.0, scroll_h),
-                imgui.ChildFlags_.borders,
+                int(imgui.ChildFlags_.borders),
                 int(imgui.WindowFlags_.horizontal_scrollbar),
+            ),
+        ):
+            origin = imgui.get_cursor_screen_pos()
+            draw_w = max(imgui.get_content_region_avail().x, total_content_w)
+
+            imgui.invisible_button(
+                "##tl_ruler_hit", imgui.ImVec2(draw_w, TIMELINE_RULER_HEIGHT)
             )
+            ruler_hovered = imgui.is_item_hovered()
+            ruler_active = imgui.is_item_active()
+            if ruler_active or (ruler_hovered and imgui.is_mouse_clicked(0)):
+                self._scrubbing = True
+            if not imgui.is_mouse_down(0):
+                self._scrubbing = False
+            if self._scrubbing and spans:
+                mouse_x = imgui.get_io().mouse_pos.x - origin.x
+                doc.is_playing = False
+                doc.set_playhead_time(timeline_x_to_time(spans, mouse_x))
 
-        origin = imgui.get_cursor_screen_pos()
-        draw_w = max(imgui.get_content_region_avail().x, total_content_w)
-
-        # 1. Ruler hit area & drawing
-        imgui.invisible_button(
-            "##tl_ruler_hit", imgui.ImVec2(draw_w, TIMELINE_RULER_HEIGHT)
-        )
-        ruler_hovered = imgui.is_item_hovered()
-        ruler_active = imgui.is_item_active()
-        if ruler_active or (ruler_hovered and imgui.is_mouse_clicked(0)):
-            self._scrubbing = True
-        if not imgui.is_mouse_down(0):
-            self._scrubbing = False
-        if self._scrubbing and spans:
-            mouse_x = imgui.get_io().mouse_pos.x - origin.x
-            doc.is_playing = False
-            doc.set_playhead_time(timeline_x_to_time(spans, mouse_x))
-
-        draw_list = imgui.get_window_draw_list()
-        ruler_col = imgui.get_color_u32(self._theme_color("timeline_ruler"))
-        text_col = imgui.get_color_u32(imgui.Col_.text_disabled)
-        draw_list.add_line(
-            imgui.ImVec2(origin.x, origin.y + TIMELINE_RULER_HEIGHT - 1.0),
-            imgui.ImVec2(origin.x + draw_w, origin.y + TIMELINE_RULER_HEIGHT - 1.0),
-            ruler_col,
-            1.0,
-        )
-
-        if spans:
-            step = pick_ruler_tick_step(TIMELINE_DEFAULT_PX_PER_SEC * doc.timeline_zoom)
-            total_t = spans[-1].end_time
-            t = 0.0
-            while t <= total_t + 1e-5:
-                tx = origin.x + time_to_timeline_x(spans, t)
-                draw_list.add_line(
-                    imgui.ImVec2(tx, origin.y + TIMELINE_RULER_HEIGHT - 8.0),
-                    imgui.ImVec2(tx, origin.y + TIMELINE_RULER_HEIGHT - 1.0),
-                    ruler_col,
-                    1.0,
-                )
-                draw_list.add_text(
-                    imgui.ImVec2(tx + 3.0, origin.y + 2.0),
-                    text_col,
-                    f"{t:.2f}s",
-                )
-                t += step
-
-        # 2. Frame blocks strip
-        track_top = origin.y + TIMELINE_RULER_HEIGHT + 4.0
-        track_h = max(68.0, imgui.get_content_region_avail().y - 8.0)
-        assets: Assets | None = (
-            self._assets
-            if self._assets is not None
-            else plyunit.units.one_or_none("@Assets")  # pyrefly: ignore [bad-assignment]
-        )
-
-        if not spans:
-            imgui.set_cursor_screen_pos(imgui.ImVec2(origin.x + 12.0, track_top + 16.0))
-            widgets.disabled_text(
-                "No frames in this clip. Click '+ Add Frames...' to add sprites."
-            )
-        else:
-            for span in spans:
-                self._draw_frame_block(
-                    doc,
-                    clip,
-                    span,
-                    assets=assets,
-                    origin_x=origin.x,
-                    top_y=track_top,
-                    height=track_h,
-                )
-
-        # 3. Playhead scrubber line & head
-        if spans:
-            ph_x = origin.x + time_to_timeline_x(spans, doc.playhead_time)
-            ph_col = imgui.get_color_u32(self._theme_color("timeline_playhead"))
-            draw_list.add_triangle_filled(
-                imgui.ImVec2(ph_x - 6.0, origin.y + 2.0),
-                imgui.ImVec2(ph_x + 6.0, origin.y + 2.0),
-                imgui.ImVec2(ph_x, origin.y + 12.0),
-                ph_col,
-            )
+            draw_list = imgui.get_window_draw_list()
+            ruler_col = imgui.get_color_u32(self._theme_color("timeline_ruler"))
+            text_col = imgui.get_color_u32(imgui.Col_.text_disabled)
             draw_list.add_line(
-                imgui.ImVec2(ph_x, origin.y + 10.0),
-                imgui.ImVec2(ph_x, track_top + track_h),
-                ph_col,
-                2.0,
+                imgui.ImVec2(origin.x, origin.y + TIMELINE_RULER_HEIGHT - 1.0),
+                imgui.ImVec2(origin.x + draw_w, origin.y + TIMELINE_RULER_HEIGHT - 1.0),
+                ruler_col,
+                1.0,
             )
 
-        imgui.set_cursor_screen_pos(
-            imgui.ImVec2(origin.x + total_content_w, track_top + track_h)
-        )
-        imgui.dummy(imgui.ImVec2(1.0, 1.0))
-        imgui.end_child()
+            if spans:
+                step = pick_ruler_tick_step(
+                    TIMELINE_DEFAULT_PX_PER_SEC * doc.timeline_zoom
+                )
+                total_t = spans[-1].end_time
+                t = 0.0
+                while t <= total_t + 1e-5:
+                    tx = origin.x + time_to_timeline_x(spans, t)
+                    draw_list.add_line(
+                        imgui.ImVec2(tx, origin.y + TIMELINE_RULER_HEIGHT - 8.0),
+                        imgui.ImVec2(tx, origin.y + TIMELINE_RULER_HEIGHT - 1.0),
+                        ruler_col,
+                        1.0,
+                    )
+                    draw_list.add_text(
+                        imgui.ImVec2(tx + 3.0, origin.y + 2.0),
+                        text_col,
+                        f"{t:.2f}s",
+                    )
+                    t += step
+
+            track_top = origin.y + TIMELINE_RULER_HEIGHT + 4.0
+            track_h = max(68.0, imgui.get_content_region_avail().y - 8.0)
+            assets = self._assets
+
+            if not spans:
+                imgui.set_cursor_screen_pos(
+                    imgui.ImVec2(origin.x + 12.0, track_top + 16.0)
+                )
+                widgets.disabled_text(
+                    "No frames in this clip. Click '+ Add Frames...' to add sprites."
+                )
+            else:
+                for span in spans:
+                    self._draw_frame_block(
+                        doc,
+                        clip,
+                        span,
+                        assets=assets,
+                        origin_x=origin.x,
+                        top_y=track_top,
+                        height=track_h,
+                    )
+
+            if spans:
+                ph_x = origin.x + time_to_timeline_x(spans, doc.playhead_time)
+                ph_col = imgui.get_color_u32(self._theme_color("timeline_playhead"))
+                draw_list.add_triangle_filled(
+                    imgui.ImVec2(ph_x - 6.0, origin.y + 2.0),
+                    imgui.ImVec2(ph_x + 6.0, origin.y + 2.0),
+                    imgui.ImVec2(ph_x, origin.y + 12.0),
+                    ph_col,
+                )
+                draw_list.add_line(
+                    imgui.ImVec2(ph_x, origin.y + 10.0),
+                    imgui.ImVec2(ph_x, track_top + track_h),
+                    ph_col,
+                    2.0,
+                )
+
+            imgui.set_cursor_screen_pos(
+                imgui.ImVec2(origin.x + total_content_w, track_top + track_h)
+            )
+            imgui.dummy(imgui.ImVec2(1.0, 1.0))
 
     def _draw_frame_block(
         self,
@@ -461,7 +506,7 @@ class AnimationTimeline(Panel):
         clip: AnimationClipEntry,
         span: TimelineBlockSpan,
         *,
-        assets: Assets | None,
+        assets: AssetService | None,
         origin_x: float,
         top_y: float,
         height: float,
@@ -521,7 +566,6 @@ class AnimationTimeline(Panel):
                     + (" (inherited)" if frame.duration is None else "")
                 )
 
-            # Thumbnail
             if not is_missing and assets is not None:
                 try:
                     tex = assets.get_asset(frame.asset_id)
@@ -542,7 +586,6 @@ class AnimationTimeline(Panel):
                 except KeyError:
                     pass
 
-            # Header index + duration
             text_col = imgui.get_color_u32(imgui.Col_.text)
             muted_col = imgui.get_color_u32(imgui.Col_.text_disabled)
             draw_list.add_text(
@@ -564,17 +607,26 @@ class AnimationTimeline(Panel):
                     dur_label,
                 )
 
-            # Reorder buttons on selected or hovered frame
             if is_selected or hovered:
                 btn_y = y0 + 2.0
                 if span.index > 0:
                     imgui.set_cursor_screen_pos(imgui.ImVec2(x1 - 36.0, btn_y))
                     if imgui.small_button("<"):
-                        doc.move_frame(span.index, -1)
+                        if self._history is not None:
+                            self._history.execute(
+                                MoveFrameCommand(doc, clip.name, span.index, -1)
+                            )
+                        else:
+                            doc.move_frame(span.index, -1)
                 if span.index < len(clip.frames) - 1:
                     imgui.set_cursor_screen_pos(imgui.ImVec2(x1 - 18.0, btn_y))
                     if imgui.small_button(">"):
-                        doc.move_frame(span.index, 1)
+                        if self._history is not None:
+                            self._history.execute(
+                                MoveFrameCommand(doc, clip.name, span.index, 1)
+                            )
+                        else:
+                            doc.move_frame(span.index, 1)
 
     def _theme_color(self, token: str) -> imgui.ImVec4:
         rgba = self.ctx.global_.ui.color_float(self.ctx.global_.theme, token)

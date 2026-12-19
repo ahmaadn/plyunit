@@ -89,6 +89,7 @@ def _resolve_assets(self) -> Assets:
         raise RuntimeError("Assets not found")  # redundant fallback
     return assets
 
+
 assets = self._resolve_assets()
 ```
 

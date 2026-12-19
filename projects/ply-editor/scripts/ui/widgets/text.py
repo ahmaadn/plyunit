@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from imgui_bundle import imgui
 
-from scripts.ui import theme
+from scripts.ui.framework import theme
 
 __all__ = ("disabled_text", "error_text", "status_banner")
 

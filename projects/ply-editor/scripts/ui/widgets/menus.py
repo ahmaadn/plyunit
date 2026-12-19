@@ -7,7 +7,7 @@ from contextlib import contextmanager
 
 from imgui_bundle import imgui
 
-from scripts.ui import icons
+from scripts.ui.framework import icons
 
 __all__ = ("context_menu", "main_menu_bar", "menu", "menu_item", "menu_toggle")
 

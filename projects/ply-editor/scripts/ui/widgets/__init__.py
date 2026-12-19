@@ -2,9 +2,8 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
-
-from plyunit._lazy import create_lazy_loader
+import importlib
+from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from .base import Widget as Widget
@@ -85,41 +84,49 @@ __all__ = (
     "vspace",
 )
 
-__getattr__, __dir__ = create_lazy_loader(
-    package_name=__name__,
-    lazy_modules={
-        "Widget": f"{__name__}.base",
-        "align_right": f"{__name__}.buttons",
-        "button": f"{__name__}.buttons",
-        "button_width": f"{__name__}.buttons",
-        "icon_button": f"{__name__}.buttons",
-        "icon_button_width": f"{__name__}.buttons",
-        "theme_toggle": f"{__name__}.buttons",
-        "theme_toggle_width": f"{__name__}.buttons",
-        "toggle_icon_button": f"{__name__}.buttons",
-        "bordered_child": f"{__name__}.containers",
-        "form_error_row": f"{__name__}.containers",
-        "form_row": f"{__name__}.containers",
-        "form_table": f"{__name__}.containers",
-        "tab_bar": f"{__name__}.containers",
-        "tab_item": f"{__name__}.containers",
-        "table": f"{__name__}.containers",
-        "viewport_window": f"{__name__}.containers",
-        "vspace": f"{__name__}.containers",
-        "InlineRename": f"{__name__}.inputs",
-        "search_input": f"{__name__}.inputs",
-        "context_menu": f"{__name__}.menus",
-        "main_menu_bar": f"{__name__}.menus",
-        "menu": f"{__name__}.menus",
-        "menu_item": f"{__name__}.menus",
-        "menu_toggle": f"{__name__}.menus",
-        "ConfirmModal": f"{__name__}.modals",
-        "disabled_text": f"{__name__}.text",
-        "error_text": f"{__name__}.text",
-        "status_banner": f"{__name__}.text",
-        "draw_rounded_item_bg": f"{__name__}.tree",
-        "rounded_tree_node": f"{__name__}.tree",
-    },
-    global_dict=globals(),
-    all_exports=__all__,
-)
+_LAZY_EXPORTS: dict[str, str] = {
+    "Widget": f"{__name__}.base",
+    "align_right": f"{__name__}.buttons",
+    "button": f"{__name__}.buttons",
+    "button_width": f"{__name__}.buttons",
+    "icon_button": f"{__name__}.buttons",
+    "icon_button_width": f"{__name__}.buttons",
+    "theme_toggle": f"{__name__}.buttons",
+    "theme_toggle_width": f"{__name__}.buttons",
+    "toggle_icon_button": f"{__name__}.buttons",
+    "bordered_child": f"{__name__}.containers",
+    "form_error_row": f"{__name__}.containers",
+    "form_row": f"{__name__}.containers",
+    "form_table": f"{__name__}.containers",
+    "tab_bar": f"{__name__}.containers",
+    "tab_item": f"{__name__}.containers",
+    "table": f"{__name__}.containers",
+    "viewport_window": f"{__name__}.containers",
+    "vspace": f"{__name__}.containers",
+    "InlineRename": f"{__name__}.inputs",
+    "search_input": f"{__name__}.inputs",
+    "context_menu": f"{__name__}.menus",
+    "main_menu_bar": f"{__name__}.menus",
+    "menu": f"{__name__}.menus",
+    "menu_item": f"{__name__}.menus",
+    "menu_toggle": f"{__name__}.menus",
+    "ConfirmModal": f"{__name__}.modals",
+    "disabled_text": f"{__name__}.text",
+    "error_text": f"{__name__}.text",
+    "status_banner": f"{__name__}.text",
+    "draw_rounded_item_bg": f"{__name__}.tree",
+    "rounded_tree_node": f"{__name__}.tree",
+}
+
+
+def __getattr__(name: str) -> Any:
+    module_name = _LAZY_EXPORTS.get(name)
+    if module_name is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    value = getattr(importlib.import_module(module_name), name)
+    globals()[name] = value
+    return value
+
+
+def __dir__() -> list[str]:
+    return sorted((*globals(), *__all__))

@@ -1,45 +1,43 @@
-"""Panel: properti aset gambar dan spritesheet.
-
-Panel ini menempati sidebar kanan saat tab yang aktif berisi dokumen aset. Isinya
-mengikuti tipe aset:
-
-* **image** - Asset ID, nama tampilan, toolbar tampilan, dan tombol untuk
-  menjadikannya spritesheet.
-* **spritesheet** - tambahan pengaturan grid (ukuran, offset, spacing, margin,
-  snap) beserta daftar region (pilih, rename, hapus).
-
-Grid di sini murni alat bantu seleksi: mengubahnya tidak pernah membuat atau
-menggeser region yang sudah ada. Region dibuat dengan mengklik petak di kanvas.
-
-Aksi yang berisiko (ganti Asset ID, kembali ke image, hapus region) selalu
-meminta konfirmasi lewat satu modal yang sama.
-"""
+"""Right sidebar inspector for image and spritesheet documents."""
 
 from __future__ import annotations
 
 import logging
 from collections.abc import Sequence
-from dataclasses import replace
 from functools import partial
 from typing import TYPE_CHECKING, Any, Final
 
 from imgui_bundle import imgui
-from raylib.enums import TextureFilter, TextureWrap
 
-import plyunit
-from plyunit.services.assets import TextureProperty
-from scripts.app import events
-from scripts.app.context import Context
-from scripts.state.ui import StatusType
-from scripts.ui import icons, theme, widgets
-from scripts.ui.panel import Panel
-from scripts.ui.text_utils import set_tooltip
+from scripts.core import events
+from scripts.core.commands.asset_commands import (
+    SetAssetDisplayNameCommand,
+    SetAssetIdCommand,
+    SetAssetTypeCommand,
+)
+from scripts.core.commands.region_commands import (
+    RemoveRegionCommand,
+    RenameRegionCommand,
+)
+from scripts.core.models.asset_document import GridParams, ImageDocument
+from scripts.core.models.texture_params import (
+    TEXTURE_FILTER_OPTIONS,
+    TEXTURE_WRAP_OPTIONS,
+    TextureParams,
+)
+from scripts.core.models.ui import StatusType
+from scripts.ui import widgets
+from scripts.ui.framework import icons, theme
+from scripts.ui.framework.text_utils import set_tooltip
+from scripts.ui.panels.base import Panel
 
 if TYPE_CHECKING:
-    from scripts.state.documents.asset_document import ImageDocument
+    import plyunit
+    from scripts.services.asset_service import AssetService
+    from scripts.services.history_service import HistoryService
+    from scripts.services.project_service import ProjectService
 
 __all__ = ("AssetProperties",)
-
 
 logger = logging.getLogger(__name__)
 
@@ -48,7 +46,6 @@ REGION_LIST_MAX_HEIGHT: Final[float] = 240.0
 CONFIRM_BUTTON_WIDTH: Final[float] = 110.0
 CONFIRM_WRAP_EM: Final[float] = 24.0
 
-# (label, field X, field Y, nilai minimum)
 GRID_FIELDS: Final[tuple[tuple[str, str, str, int], ...]] = (
     ("Cell size", "cell_width", "cell_height", 1),
     ("Offset", "offset_x", "offset_y", 0),
@@ -56,68 +53,40 @@ GRID_FIELDS: Final[tuple[tuple[str, str, str, int], ...]] = (
     ("Margin", "margin_x", "margin_y", 0),
 )
 
-TEXTURE_FILTER_OPTIONS: Final[tuple[tuple[str, TextureFilter], ...]] = (
-    ("Point", TextureFilter.TEXTURE_FILTER_POINT),
-    ("Bilinear", TextureFilter.TEXTURE_FILTER_BILINEAR),
-    ("Trilinear", TextureFilter.TEXTURE_FILTER_TRILINEAR),
-    ("Anisotropic 4x", TextureFilter.TEXTURE_FILTER_ANISOTROPIC_4X),
-    ("Anisotropic 8x", TextureFilter.TEXTURE_FILTER_ANISOTROPIC_8X),
-    ("Anisotropic 16x", TextureFilter.TEXTURE_FILTER_ANISOTROPIC_16X),
-)
 TEXTURE_FILTER_LABELS: Final[list[str]] = [label for label, _ in TEXTURE_FILTER_OPTIONS]
-
-TEXTURE_WRAP_OPTIONS: Final[tuple[tuple[str, TextureWrap], ...]] = (
-    ("Repeat", TextureWrap.TEXTURE_WRAP_REPEAT),
-    ("Clamp", TextureWrap.TEXTURE_WRAP_CLAMP),
-    ("Mirror Repeat", TextureWrap.TEXTURE_WRAP_MIRROR_REPEAT),
-    ("Mirror Clamp", TextureWrap.TEXTURE_WRAP_MIRROR_CLAMP),
-)
 TEXTURE_WRAP_LABELS: Final[list[str]] = [label for label, _ in TEXTURE_WRAP_OPTIONS]
 
 
 def _enum_option_index(value: int, options: tuple[tuple[str, Any], ...]) -> int:
-    """Return the combo index matching ``value``, defaulting to ``0``."""
     for index, (_, member) in enumerate(options):
         if int(member) == value:
             return index
     return 0
 
 
-def _texture_props_equal(a: TextureProperty, b: TextureProperty) -> bool:
-    """Compare two ``TextureProperty`` instances by normalized field values."""
-    return (
-        int(a.filter) == int(b.filter)
-        and int(a.wrap) == int(b.wrap)
-        and a.mipmap == b.mipmap
-        and a.srgb == b.srgb
-        and a.premultiply_alpha == b.premultiply_alpha
-        and tuple(a.color_key) == tuple(b.color_key)
-    )
-
-
 def _color_to_floats(color: tuple[int, int, int, int]) -> list[float]:
-    """Convert a 0..255 RGBA tuple into normalized ``[0.0, 1.0]`` floats."""
     return [max(0.0, min(1.0, channel / 255.0)) for channel in color]
 
 
 def _floats_to_color(values: Sequence[float]) -> tuple[int, int, int, int]:
-    """Convert normalized ``[0.0, 1.0]`` floats back into a 0..255 RGBA tuple."""
     r, g, b, a = (max(0, min(255, round(channel * 255.0))) for channel in values[:4])
     return (r, g, b, a)
 
 
 class AssetProperties(Panel):
-    """Properti dokumen aset yang sedang dibuka.
+    """Properties panel for the active image or spritesheet document."""
 
-    State sementara (teks input, rename, konfirmasi, status) di-reset otomatis
-    setiap kali dokumen aktif berganti, sehingga tidak bocor antar tab.
-
-    Attributes:
-        status: Pesan hasil aksi terakhir; kosong bila tidak ada.
-    """
-
-    def __init__(self, ctx: Context, bus: plyunit.EventBus) -> None:
+    def __init__(
+        self,
+        ctx: ProjectService,
+        bus: plyunit.EventBus,
+        *,
+        assets: AssetService | None = None,
+        history: HistoryService | None = None,
+    ) -> None:
         super().__init__(ctx, bus)
+        self._assets = assets
+        self._history = history
         self.status: str = ""
         self._bound_doc: ImageDocument | None = None
         self._rename = widgets.InlineRename("region_rename")
@@ -128,20 +97,25 @@ class AssetProperties(Panel):
         )
         self._reset_state(None)
 
-    @property
-    def document(self) -> ImageDocument:
-        # pyrefly: ignore[bad-return]
-        return self.ctx.workspace.active
+    def bind_services(
+        self, *, assets: AssetService | None, history: HistoryService | None
+    ) -> None:
+        """Explicitly inject service references outside the draw loop."""
+        self._assets = assets
+        self._history = history
 
-    # ------------------------------------------------------------------ #
-    # State
-    # ------------------------------------------------------------------ #
+    @property
+    def document(self) -> ImageDocument | None:
+        doc = self.ctx.workspace.active
+        return doc if isinstance(doc, ImageDocument) else None
+
     def _reset_state(self, doc: ImageDocument | None) -> None:
-        """Bersihkan semua state sementara dan ikat panel ke ``doc``."""
         self.status = ""
         self._bound_doc = doc
 
         self._id_text: str = doc.asset_id if doc is not None else ""
+        self._id_editing: bool = False
+        self._last_asset_id: str = doc.asset_id if doc is not None else ""
         self._name_text: str = doc.title if doc is not None else ""
         self._name_editing: bool = False
 
@@ -151,21 +125,15 @@ class AssetProperties(Panel):
         self._last_selected: int = -2
         self._scroll_pending: bool = False
 
-        self._texture_applied: TextureProperty = (
-            replace(doc.texture_property) if doc is not None else TextureProperty()
+        self._texture_applied: TextureParams = (
+            doc.texture_property.copy() if doc is not None else TextureParams()
         )
-        self._texture_draft: TextureProperty = replace(self._texture_applied)
-
-    def _notify(self) -> None:
-        self.bus.publish(events.ASSET_CHANGED)
+        self._texture_draft: TextureParams = self._texture_applied.copy()
 
     def _select_region(self, index: int) -> None:
-        """Ubah region terpilih lalu beri tahu pemilik panel (mis. kanvas)."""
         self.bus.publish(events.REGION_SELECTED, index)
 
     def draw(self) -> None:
-        """Gambar seluruh panel properti."""
-        # pyrefly: ignore[bad-assignment]
         doc = self.document
         if doc is not self._bound_doc:
             self._reset_state(doc)
@@ -202,7 +170,6 @@ class AssetProperties(Panel):
         self._confirm.draw()
 
     def _draw_header(self, doc: ImageDocument) -> None:
-        """File name and Asset ID / Name form."""
         imgui.text(doc.image_path.name)
         if doc.is_spritesheet:
             imgui.text_disabled(f"Spritesheet - {len(doc.regions)} region(s)")
@@ -212,24 +179,26 @@ class AssetProperties(Panel):
         if not imgui.collapsing_header("Asset", int(imgui.TreeNodeFlags_.default_open)):
             return
 
-        assets = self.ctx.one("@Assets")
-
+        assets = self._assets
+        if doc.asset_id != self._last_asset_id:
+            if not self._id_editing:
+                self._id_text = doc.asset_id
+            self._last_asset_id = doc.asset_id
         new_id = self._id_text.strip()
         id_error = ""
         if new_id != doc.asset_id:
             if not new_id:
                 id_error = "Asset ID cannot be empty."
-            elif assets.is_asset_id_exists(new_id):
+            elif assets is not None and assets.is_asset_id_exists(new_id):
                 id_error = "This Asset ID is already in use."
-        can_apply = new_id != doc.asset_id and not id_error
+        can_apply = new_id != doc.asset_id and not id_error and assets is not None
         apply_clicked = False
 
         with widgets.form_table("##asset_form", label_em=LABEL_COLUMN_EM) as opened:
             if opened:
-                # Asset ID. Teks disimpan di panel agar tidak hilang saat tombol
-                # Apply diklik (input kehilangan fokus sebelum klik terdaftar).
                 with widgets.form_row("Asset ID"):
                     _, self._id_text = imgui.input_text("##asset_id", self._id_text)
+                    self._id_editing = imgui.is_item_active()
 
                 if id_error:
                     widgets.form_error_row(id_error)
@@ -243,7 +212,6 @@ class AssetProperties(Panel):
                     ):
                         apply_clicked = imgui.button("Apply Asset ID")
 
-                # Display name. Diterapkan saat Enter atau saat fokus berpindah.
                 with widgets.form_row("Name"):
                     if not self._name_editing:
                         self._name_text = doc.title
@@ -251,10 +219,17 @@ class AssetProperties(Panel):
                         "##display_name", self._name_text
                     )
                     self._name_editing = imgui.is_item_active()
-                    if imgui.is_item_deactivated_after_edit() and doc.set_display_name(
-                        self._name_text.strip()
-                    ):
-                        self._notify()
+                    if imgui.is_item_deactivated_after_edit():
+                        cleaned = self._name_text.strip()
+                        if cleaned and cleaned != doc.asset_name:
+                            if self._history is not None:
+                                self._history.execute(
+                                    SetAssetDisplayNameCommand(
+                                        doc, doc.asset_name, cleaned
+                                    )
+                                )
+                            else:
+                                doc.set_display_name(cleaned)
 
         if apply_clicked:
             self._confirm.open(
@@ -266,7 +241,6 @@ class AssetProperties(Panel):
             )
 
     def _draw_type_switch(self, doc: ImageDocument) -> None:
-        """Pilihan tipe aset: image standalone atau spritesheet."""
         if not imgui.collapsing_header("Type", int(imgui.TreeNodeFlags_.default_open)):
             return
         is_sheet = doc.is_spritesheet
@@ -285,21 +259,19 @@ class AssetProperties(Panel):
                 self._convert_to_image(doc)
 
         imgui.same_line()
-        if (
-            imgui.radio_button("Spritesheet", is_sheet)
-            and not is_sheet
-            and doc.set_asset_type("spritesheet")
-        ):
+        if imgui.radio_button("Spritesheet", is_sheet) and not is_sheet:
+            if self._history is not None:
+                self._history.execute(SetAssetTypeCommand(doc, "image", "spritesheet"))
+            else:
+                doc.set_asset_type("spritesheet")
             restored = len(doc.regions)
             self.status = (
                 f"Restored {restored} region(s) from backup."
                 if restored
                 else "Click a grid cell on the canvas to create a region."
             )
-            self._notify()
 
     def _draw_grid(self, doc: ImageDocument) -> None:
-        """Grid settings. Changes are merged and published once per frame."""
         if not imgui.collapsing_header("Grid", int(imgui.TreeNodeFlags_.default_open)):
             return
 
@@ -310,7 +282,17 @@ class AssetProperties(Panel):
             wrapped=True,
         )
 
-        updates: dict[str, int | bool] = {}
+        cell_width = grid.cell_width
+        cell_height = grid.cell_height
+        offset_x = grid.offset_x
+        offset_y = grid.offset_y
+        spacing_x = grid.spacing_x
+        spacing_y = grid.spacing_y
+        margin_x = grid.margin_x
+        margin_y = grid.margin_y
+        snap = grid.snap
+        changed_any = False
+
         with widgets.form_table("##grid_form", label_em=LABEL_COLUMN_EM) as opened:
             if opened:
                 for label, name_x, name_y, minimum in GRID_FIELDS:
@@ -320,26 +302,48 @@ class AssetProperties(Panel):
                             [getattr(grid, name_x), getattr(grid, name_y)],
                         )
                         if changed:
-                            updates[name_x] = max(minimum, values[0])
-                            updates[name_y] = max(minimum, values[1])
+                            vx = max(minimum, values[0])
+                            vy = max(minimum, values[1])
+                            if name_x == "cell_width":
+                                cell_width, cell_height = vx, vy
+                            elif name_x == "offset_x":
+                                offset_x, offset_y = vx, vy
+                            elif name_x == "spacing_x":
+                                spacing_x, spacing_y = vx, vy
+                            elif name_x == "margin_x":
+                                margin_x, margin_y = vx, vy
+                            changed_any = True
 
                 with widgets.form_row("Snap", stretch_width=False):
-                    changed, snap = imgui.checkbox("Snap to grid", grid.snap)
+                    changed, next_snap = imgui.checkbox("Snap to grid", grid.snap)
                     if changed:
-                        updates["snap"] = snap
+                        snap = next_snap
+                        changed_any = True
                     set_tooltip(
                         "On: resizing a region snaps to grid cells.\n"
                         "Off: free, per pixel."
                     )
 
-        if updates:
-            self.bus.publish(events.ASSET_GRID_CHANGE_REQUESTED, updates)
+        if changed_any:
+            updated = GridParams(
+                cell_width=cell_width,
+                cell_height=cell_height,
+                offset_x=offset_x,
+                offset_y=offset_y,
+                spacing_x=spacing_x,
+                spacing_y=spacing_y,
+                margin_x=margin_x,
+                margin_y=margin_y,
+                snap=snap,
+                width=grid.width,
+                height=grid.height,
+            )
+            self.bus.publish(events.ASSET_GRID_CHANGE_REQUESTED, updated)
 
     def _draw_texture_properties(self, doc: ImageDocument) -> None:
-        """Live-preview TextureProperty controls; committed only on Apply."""
-        if not _texture_props_equal(doc.texture_property, self._texture_applied):
-            self._texture_applied = replace(doc.texture_property)
-            self._texture_draft = replace(doc.texture_property)
+        if not doc.texture_property.matches(self._texture_applied):
+            self._texture_applied = doc.texture_property.copy()
+            self._texture_draft = doc.texture_property.copy()
 
         draft = self._texture_draft
         draft_edited = False
@@ -426,10 +430,8 @@ class AssetProperties(Panel):
                         "transparency (live preview; saved on Apply)."
                     )
 
-        has_changes = not _texture_props_equal(
-            self._texture_draft, doc.texture_property
-        )
-        is_default = _texture_props_equal(self._texture_draft, TextureProperty())
+        has_changes = not self._texture_draft.matches(doc.texture_property)
+        is_default = self._texture_draft.matches(TextureParams())
 
         if has_changes:
             widgets.disabled_text(
@@ -450,14 +452,14 @@ class AssetProperties(Panel):
                 ):
                     self.bus.publish(
                         events.ASSET_TEXTURE_APPLY_REQUESTED,
-                        replace(self._texture_draft),
+                        self._texture_draft.copy(),
                     )
             imgui.same_line()
             if widgets.button(
                 "Revert##revert_texture",
                 tooltip="Discard preview changes and restore the saved texture",
             ):
-                self._texture_draft = replace(doc.texture_property)
+                self._texture_draft = doc.texture_property.copy()
                 self.bus.publish(events.ASSET_TEXTURE_PREVIEW_CLEARED)
                 draft_edited = False
 
@@ -465,22 +467,21 @@ class AssetProperties(Panel):
         with theme.disabled(is_default):
             if widgets.button(
                 "Defaults##default_texture",
-                tooltip="Preview TextureProperty default values (click Apply to save)",
+                tooltip="Preview default texture values (click Apply to save)",
             ):
-                self._texture_draft = TextureProperty()
+                self._texture_draft = TextureParams()
                 draft_edited = True
 
         if draft_edited:
-            if _texture_props_equal(self._texture_draft, doc.texture_property):
+            if self._texture_draft.matches(doc.texture_property):
                 self.bus.publish(events.ASSET_TEXTURE_PREVIEW_CLEARED)
             else:
                 self.bus.publish(
                     events.ASSET_TEXTURE_PREVIEW_REQUESTED,
-                    replace(self._texture_draft),
+                    self._texture_draft.copy(),
                 )
 
     def _draw_region_list(self, doc: ImageDocument) -> None:
-        """Scrollable region list with select, rename and delete."""
         regions = doc.regions
         if not imgui.collapsing_header(
             f"Regions ({len(regions)})###asset_regions_header",
@@ -500,7 +501,6 @@ class AssetProperties(Panel):
         ):
             self._rename.cancel()
 
-        # Gulir ke region terpilih bila pilihan berubah (mis. dari kanvas).
         if doc.selected_region != self._last_selected:
             self._scroll_pending = True
             self._last_selected = doc.selected_region
@@ -531,7 +531,6 @@ class AssetProperties(Panel):
                         self._draw_region_row(doc, index)
 
     def _draw_region_row(self, doc: ImageDocument, index: int) -> None:
-        """One region row: normal mode, or inline rename mode."""
         region = doc.regions[index]
         start_rename = False
 
@@ -554,8 +553,6 @@ class AssetProperties(Panel):
             else:
                 x, y, w, h = region.source_rect
                 is_selected = doc.selected_region == index
-                # allow_overlap: tombol di kolom lain tetap bisa diklik walau
-                # selectable membentang di seluruh baris.
                 clicked, _ = imgui.selectable(
                     f"{region.texture_id}##sel",
                     is_selected,
@@ -591,62 +588,93 @@ class AssetProperties(Panel):
         if start_rename:
             self._rename.start(index, region.texture_id)
 
-    # ------------------------------------------------------------------ #
-    # Actions
-    # ------------------------------------------------------------------ #
     def _change_asset_id(self, doc: ImageDocument, new_id: str) -> None:
-        """Minta perubahan Asset ID; laporkan hasilnya lewat status bar."""
+        if self._assets is None:
+            self.ctx.ui.set_status("Asset service unavailable", StatusType.ERROR)
+            return
         old_id = doc.asset_id
         try:
-            self.ctx.one("@Assets").request_change_id(old_id, new_id)
-        except Exception:
+            if self._history is not None:
+                self._history.execute(
+                    SetAssetIdCommand(
+                        doc=doc,
+                        old_id=old_id,
+                        new_id=new_id,
+                        rename_fn=self._assets.request_change_id,
+                    )
+                )
+            else:
+                self._assets.request_change_id(old_id, new_id)
+                doc.asset_id = new_id
+                doc.mark_dirty()
+        except Exception as exc:
             logger.exception("Failed to change asset id %r -> %r", old_id, new_id)
-            self.ctx.ui.set_status("Failed to change Asset ID", StatusType.ERROR)
+            self.ctx.ui.set_status(
+                f"Failed to change Asset ID: {exc}", StatusType.ERROR
+            )
             return
 
         self._id_text = new_id
+        self._last_asset_id = new_id
         self.ctx.ui.set_status(f"Asset ID changed to '{new_id}'")
 
     def _convert_to_image(self, doc: ImageDocument) -> None:
-        """Ubah spritesheet menjadi image standalone; region disimpan cadangan."""
         had_regions = bool(doc.regions)
-        if not doc.set_asset_type("image"):
+        if not doc.is_spritesheet:
+            return
+        if self._history is not None:
+            self._history.execute(SetAssetTypeCommand(doc, "spritesheet", "image"))
+        elif not doc.set_asset_type("image"):
             return
 
         self._select_region(-1)
         self.status = "Converted to a standalone image." + (
             " Regions were kept as a backup." if had_regions else ""
         )
-        self._notify()
 
     def _apply_rename(self, doc: ImageDocument, index: int, new_name: str) -> None:
-        """Terapkan nama baru region dari komponen inline rename."""
-        if not new_name or new_name == doc.regions[index].texture_id:
+        old_name = doc.regions[index].texture_id
+        cleaned = new_name.strip()
+        if not cleaned or cleaned == old_name:
             return
-        if doc.rename_region(index, new_name):
-            self.status = f"Region renamed to '{new_name}'."
-            self._notify()
+        if any(
+            i != index and r.texture_id == cleaned for i, r in enumerate(doc.regions)
+        ):
+            self.status = (
+                f"Cannot rename to '{cleaned}': the name is invalid or already used."
+            )
+            return
+        if self._history is not None:
+            self._history.execute(RenameRegionCommand(doc, index, old_name, cleaned))
+            self.status = f"Region renamed to '{cleaned}'."
+        elif doc.rename_region(index, cleaned):
+            self.status = f"Region renamed to '{cleaned}'."
         else:
             self.status = (
-                f"Cannot rename to '{new_name}': the name is invalid or already used."
+                f"Cannot rename to '{cleaned}': the name is invalid or already used."
             )
 
     def _delete_region(self, doc: ImageDocument, index: int) -> None:
-        """Hapus region dan jaga agar index region terpilih tetap valid."""
-        removed = doc.remove_region(index)
-        if removed is None:
+        if not (0 <= index < len(doc.regions)):
             self.status = "Could not delete the region."
             return
-
-        selected = doc.selected_region
-        if selected == index:
-            self._select_region(-1)
-        elif selected > index:
-            self._select_region(selected - 1)
+        removed_name = doc.regions[index].texture_id
+        if self._history is not None:
+            self._history.execute(RemoveRegionCommand(doc, index))
+            self._select_region(doc.selected_region)
+        else:
+            removed = doc.remove_region(index)
+            if removed is None:
+                self.status = "Could not delete the region."
+                return
+            selected = doc.selected_region
+            if selected == index:
+                self._select_region(-1)
+            elif selected > index:
+                self._select_region(selected - 1)
 
         self._rename.cancel()
         self.status = (
-            f"Region '{removed.texture_id}' deleted. "
+            f"Region '{removed_name}' deleted. "
             "Map tiles that used it are marked as missing."
         )
-        self._notify()

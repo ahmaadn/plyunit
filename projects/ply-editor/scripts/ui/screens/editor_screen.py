@@ -1,11 +1,4 @@
-"""The center canvas area: where map editing happens.
-
-:class:`EditorScreen` owns the doc tab bar and the canvas viewport — a
-bare raylib area with no ImGui window covering it, so the render shows
-through and mouse hit-testing does not capture input. Everything here is
-a reserved seam; the map canvas, tile palette, and layer panel will be
-added later.
-"""
+"""Main editor screen hosting menus, sidebars, tab bar, viewport, and timeline."""
 
 from __future__ import annotations
 
@@ -13,51 +6,60 @@ from typing import TYPE_CHECKING
 
 from imgui_bundle import imgui
 
-import plyunit
-from scripts.app import events
-from scripts.app.context import Context
-from scripts.state.document import DocumentKind
-from scripts.state.documents.animation_document import AnimationDocument
-from scripts.ui import icons, theme, widgets
-from scripts.ui.layout import DockLayout, Rect
-from scripts.ui.menus import MainMenuBar
-from scripts.ui.panel import Panel
+from scripts.core import events
+from scripts.core.commands.animation_commands import DeleteFrameCommand
+from scripts.core.models.animation_document import AnimationDocument
+from scripts.core.models.document import DocumentKind
+from scripts.core.models.tab_actions import TabAction, TabActionKind
+from scripts.ui import widgets
+from scripts.ui.framework import icons, imgui_ctx, theme
+from scripts.ui.framework.layout import DockLayout, Rect
+from scripts.ui.menus.bar import MainMenuBar
 from scripts.ui.panels.animation_properties import AnimationProperties
 from scripts.ui.panels.animation_timeline import AnimationTimeline
 from scripts.ui.panels.asset_properties import AssetProperties
+from scripts.ui.panels.base import Panel
 from scripts.ui.panels.explorer import ExplorerPanel
 from scripts.ui.panels.status_bar import StatusBar
-from scripts.ui.panels.tabs import TabAction, TabActionKind, TabBar
+from scripts.ui.panels.tabs import TabBar
 
 if TYPE_CHECKING:
-    from scripts.services.file_tree import FileTree
+    import plyunit
+    from scripts.services.asset_service import AssetService
+    from scripts.services.file_tree_service import FileTree
+    from scripts.services.history_service import HistoryService
+    from scripts.services.project_service import ProjectService
 
 __all__ = ("EditorScreen",)
 
 
 class EditorScreen(Panel):
-    """The center canvas area of the editor.
+    """Composes the active editor chrome while keeping the visible UI identical."""
 
-    The shell computes the layout and hands this screen its center
-    :class:`~scripts.ui.layout.Rect`; the canvas area is left free of
-    ImGui windows so the raylib render behind it stays visible and does
-    not capture mouse input. The shared app context and event bus are
-    auto-attached by :meth:`Panel.__new__`; the layout and sub-panels
-    are built in :meth:`__init__`.
-    """
-
-    def __init__(self, ctx: Context, bus: plyunit.EventBus) -> None:
-        """Build the dock layout and the chrome panels it hosts."""
+    def __init__(
+        self,
+        ctx: ProjectService,
+        bus: plyunit.EventBus,
+        *,
+        assets: AssetService | None = None,
+        history: HistoryService | None = None,
+    ) -> None:
         super().__init__(ctx, bus)
+        self._assets = assets
+        self._history = history
         self.layout = DockLayout()
         self.menus = MainMenuBar(ctx, bus, self.layout)
         self.explorer = ExplorerPanel(ctx, bus)
         self.status = StatusBar(ctx, bus, self.layout)
         self.tab_bar = TabBar(ctx, bus)
 
-        self.asset_property = AssetProperties(ctx, bus)
-        self.animation_properties = AnimationProperties(ctx, bus)
-        self.animation_timeline = AnimationTimeline(ctx, bus)
+        self.asset_property = AssetProperties(ctx, bus, assets=assets, history=history)
+        self.animation_properties = AnimationProperties(
+            ctx, bus, assets=assets, history=history
+        )
+        self.animation_timeline = AnimationTimeline(
+            ctx, bus, assets=assets, history=history
+        )
         self._close_confirm = widgets.ConfirmModal("tab_close_confirm_modal")
         self.bus.subscribe(
             events.TAB_CLOSE_CONFIRM_REQUESTED,
@@ -65,16 +67,10 @@ class EditorScreen(Panel):
         )
 
     def sync(self, file_tree: FileTree) -> None:
-        """Rebind sub-panels to current engine services.
-
-        Must be called after a project scan produces a file tree so the
-        explorer panel picks it up.
-        """
         self._close_confirm.reset()
         self.explorer.sync_project(file_tree)
 
     def draw(self) -> None:
-        """Draw the whole screen: menus, sidebars, tab bar, and status bar."""
         self.menus.draw()
         has_tabs = not self.ctx.workspace.is_empty
         active_doc = self.ctx.workspace.active
@@ -100,7 +96,6 @@ class EditorScreen(Panel):
         if self.layout.show_right:
             self.draw_right_sidebar(right)
 
-        # Draw the sidebars' splitters last, above the panels.
         if self.layout.show_left:
             self.layout.draw_splitter("left", left, is_left=True)
         if self.layout.show_right:
@@ -117,6 +112,7 @@ class EditorScreen(Panel):
                 avail_height=max(0.0, center.height - tabs_h),
             )
 
+        self._handle_history_shortcuts(active_doc)
         if isinstance(active_doc, AnimationDocument):
             self._handle_animation_shortcuts(active_doc)
 
@@ -124,7 +120,6 @@ class EditorScreen(Panel):
         self._close_confirm.draw()
 
     def _on_tab_close_confirm_requested(self, index: int) -> None:
-        """Prompt for confirmation before closing a tab with unsaved changes."""
         tabs = self.ctx.workspace.tabs
         if not (0 <= index < len(tabs)):
             return
@@ -150,13 +145,7 @@ class EditorScreen(Panel):
             _confirm_close,
         )
 
-    def _draw_tab_bar(self, rect) -> None:
-        """Draw the document tab bar above the canvas (reserved seam).
-
-        Args:
-            rect: The center rect computed by the shell's layout.
-        """
-
+    def _draw_tab_bar(self, rect: Rect) -> None:
         strip = Rect(
             rect.x,
             rect.y,
@@ -170,17 +159,10 @@ class EditorScreen(Panel):
                 return
             actions = self.tab_bar.draw() if self.tab_bar is not None else []
 
-        # Apply actions after the window is closed so tab-list mutations do not
-        # happen mid-draw of the tab bar.
         if actions:
             self.bus.publish(events.TAB_ACTION_REQUEST, actions)
 
     def draw_left_sidebar(self, rect: Rect) -> None:
-        """Draw the left sidebar: Explorer, Assets, and Settings tabs.
-
-        Args:
-            rect: The left sidebar rect computed by the shell's layout.
-        """
         with self.layout.fixed_window("##sidebar_left", rect) as win_open:
             if not win_open:
                 return
@@ -206,7 +188,6 @@ class EditorScreen(Panel):
                         )
 
     def _draw_viewport_overlay(self) -> None:
-        """Draw a non-intrusive empty hint or floating zoom toolbar in the canvas."""
         vp = self.layout.viewport
         if vp.width <= 0.0 or vp.height <= 0.0:
             return
@@ -227,9 +208,12 @@ class EditorScreen(Panel):
                 | imgui.WindowFlags_.always_auto_resize
                 | imgui.WindowFlags_.no_saved_settings
             )
-            if imgui.begin("##viewport_empty_hint", None, flags)[0]:
-                imgui.text_disabled(msg)
-            imgui.end()
+            with imgui_ctx.window("##viewport_empty_hint", None, flags) as (
+                expanded,
+                _,
+            ):
+                if expanded:
+                    imgui.text_disabled(msg)
             return
 
         margin = 10.0
@@ -248,84 +232,109 @@ class EditorScreen(Panel):
         )
         doc = self.ctx.workspace.active
         if isinstance(doc, AnimationDocument):
-            if imgui.begin("##viewport_toolbar", None, flags)[0]:
-                if widgets.button("Fit", tooltip="Fit animation in viewport (F)"):
-                    self.bus.publish(events.ANIMATION_FIT_REQUESTED)
+            with imgui_ctx.window("##viewport_toolbar", None, flags) as (expanded, _):
+                if expanded:
+                    if widgets.button("Fit", tooltip="Fit animation in viewport (F)"):
+                        self.bus.publish(events.ANIMATION_FIT_REQUESTED)
+                    imgui.same_line()
+                    if widgets.button("1:1", tooltip="Zoom to 100%"):
+                        self.bus.publish(events.ANIMATION_ZOOM_ACTUAL_REQUESTED)
+                    imgui.same_line()
+                    if widgets.toggle_icon_button(
+                        doc.show_checkerboard,
+                        icon_active=icons.CHECKERBOARD,
+                        icon_inactive=icons.CHECKERBOARD,
+                        id_suffix="vp_checker",
+                        tooltip_active="Checkerboard: ON",
+                        tooltip_inactive="Checkerboard: OFF",
+                    ):
+                        doc.show_checkerboard = not doc.show_checkerboard
+                    imgui.same_line()
+                    if widgets.toggle_icon_button(
+                        doc.show_origin,
+                        icon_active=icons.CROSSHAIR,
+                        icon_inactive=icons.CROSSHAIR,
+                        id_suffix="vp_origin",
+                        tooltip_active="Origin (0,0) & Bounds: ON",
+                        tooltip_inactive="Origin (0,0) & Bounds: OFF",
+                    ):
+                        doc.show_origin = not doc.show_origin
+                    imgui.same_line()
+                    if widgets.toggle_icon_button(
+                        doc.onion_skin,
+                        icon_active=icons.ONION_SKIN,
+                        icon_inactive=icons.ONION_SKIN,
+                        id_suffix="vp_onion",
+                        tooltip_active="Onion Skin: ON",
+                        tooltip_inactive="Onion Skin: OFF",
+                    ):
+                        doc.onion_skin = not doc.onion_skin
+
+                    clip = doc.active_clip
+                    if clip is not None and clip.paused:
+                        imgui.same_line()
+                        with theme.error_text():
+                            imgui.text_unformatted("Paused by clip")
+                    elif doc.is_playing:
+                        imgui.same_line()
+                        col = self.ctx.global_.ui.color_float(
+                            self.ctx.global_.theme, "status_playing"
+                        )
+                        with theme.style_color(text=imgui.ImVec4(*col)):
+                            imgui.text_unformatted("Playing")
+
+                    imgui.same_line()
+                    imgui.text_disabled(icons.INFO)
+                    if imgui.is_item_hovered():
+                        imgui.set_tooltip(
+                            "Scroll: zoom\n"
+                            "Middle mouse or Alt + drag: pan\n"
+                            "Space: Play / Pause\n"
+                            "Left / Right: Step frame\n"
+                            "F: Fit in viewport\n"
+                            "Ctrl+Z / Ctrl+Y: Undo / Redo"
+                        )
+            return
+
+        with imgui_ctx.window("##viewport_toolbar", None, flags) as (expanded, _):
+            if expanded:
+                if widgets.button("Fit", tooltip="Fit image in viewport"):
+                    self.bus.publish(events.ASSET_FIT_REQUESTED)
                 imgui.same_line()
                 if widgets.button("1:1", tooltip="Zoom to 100%"):
-                    self.bus.publish(events.ANIMATION_ZOOM_ACTUAL_REQUESTED)
-                imgui.same_line()
-                if widgets.toggle_icon_button(
-                    doc.show_checkerboard,
-                    icon_active=icons.CHECKERBOARD,
-                    icon_inactive=icons.CHECKERBOARD,
-                    id_suffix="vp_checker",
-                    tooltip_active="Checkerboard: ON",
-                    tooltip_inactive="Checkerboard: OFF",
-                ):
-                    doc.show_checkerboard = not doc.show_checkerboard
-                imgui.same_line()
-                if widgets.toggle_icon_button(
-                    doc.show_origin,
-                    icon_active=icons.CROSSHAIR,
-                    icon_inactive=icons.CROSSHAIR,
-                    id_suffix="vp_origin",
-                    tooltip_active="Origin (0,0) & Bounds: ON",
-                    tooltip_inactive="Origin (0,0) & Bounds: OFF",
-                ):
-                    doc.show_origin = not doc.show_origin
-                imgui.same_line()
-                if widgets.toggle_icon_button(
-                    doc.onion_skin,
-                    icon_active=icons.ONION_SKIN,
-                    icon_inactive=icons.ONION_SKIN,
-                    id_suffix="vp_onion",
-                    tooltip_active="Onion Skin: ON",
-                    tooltip_inactive="Onion Skin: OFF",
-                ):
-                    doc.onion_skin = not doc.onion_skin
-
-                clip = doc.active_clip
-                if clip is not None and clip.paused:
-                    imgui.same_line()
-                    with theme.error_text():
-                        imgui.text_unformatted("Paused by clip")
-                elif doc.is_playing:
-                    imgui.same_line()
-                    col = self.ctx.global_.ui.color_float(
-                        self.ctx.global_.theme, "status_playing"
-                    )
-                    with theme.style_color(text=imgui.ImVec4(*col)):
-                        imgui.text_unformatted("Playing")
-
+                    self.bus.publish(events.ASSET_ZOOM_ACTUAL_REQUESTED)
                 imgui.same_line()
                 imgui.text_disabled(icons.INFO)
                 if imgui.is_item_hovered():
-                    imgui.set_tooltip(
-                        "Scroll: zoom\n"
-                        "Middle mouse or Alt + drag: pan\n"
-                        "Space: Play / Pause\n"
-                        "Left / Right: Step frame\n"
-                        "F: Fit in viewport\n"
-                        "Ctrl+Z / Ctrl+Y: Undo / Redo"
-                    )
-            imgui.end()
+                    imgui.set_tooltip("Scroll: zoom\nMiddle mouse or Space + drag: pan")
+
+    def _handle_history_shortcuts(self, active_doc: object) -> None:
+        io = imgui.get_io()
+        if (
+            not io.key_ctrl
+            or io.want_text_input
+            or imgui.is_any_item_active()
+            or imgui.is_popup_open("", int(imgui.PopupFlags_.any_popup_id))
+        ):
             return
 
-        if imgui.begin("##viewport_toolbar", None, flags)[0]:
-            if widgets.button("Fit", tooltip="Fit image in viewport"):
-                self.bus.publish(events.ASSET_FIT_REQUESTED)
-            imgui.same_line()
-            if widgets.button("1:1", tooltip="Zoom to 100%"):
-                self.bus.publish(events.ASSET_ZOOM_ACTUAL_REQUESTED)
-            imgui.same_line()
-            imgui.text_disabled(icons.INFO)
-            if imgui.is_item_hovered():
-                imgui.set_tooltip("Scroll: zoom\nMiddle mouse or Space + drag: pan")
-        imgui.end()
+        if imgui.is_key_pressed(imgui.Key.z, repeat=False):
+            if io.key_shift:
+                if self._history is not None:
+                    self._history.redo()
+                elif isinstance(active_doc, AnimationDocument):
+                    active_doc.redo()
+            elif self._history is not None:
+                self._history.undo()
+            elif isinstance(active_doc, AnimationDocument):
+                active_doc.undo()
+        elif imgui.is_key_pressed(imgui.Key.y, repeat=False):
+            if self._history is not None:
+                self._history.redo()
+            elif isinstance(active_doc, AnimationDocument):
+                active_doc.redo()
 
     def _handle_animation_shortcuts(self, doc: AnimationDocument) -> None:
-        """Handle keyboard shortcuts for the active animation document."""
         io = imgui.get_io()
         if (
             io.want_text_input
@@ -333,17 +342,6 @@ class EditorScreen(Panel):
             or imgui.is_popup_open("", int(imgui.PopupFlags_.any_popup_id))
         ):
             return
-
-        if io.key_ctrl:
-            if imgui.is_key_pressed(imgui.Key.z, repeat=False):
-                if io.key_shift:
-                    doc.redo()
-                else:
-                    doc.undo()
-                return
-            if imgui.is_key_pressed(imgui.Key.y, repeat=False):
-                doc.redo()
-                return
 
         if imgui.is_key_pressed(imgui.Key.space, repeat=False):
             self.bus.publish(events.ANIMATION_PLAY_TOGGLE)
@@ -357,14 +355,16 @@ class EditorScreen(Panel):
             imgui.is_key_pressed(imgui.Key.delete, repeat=False)
             and doc.selected_frame_index >= 0
         ):
-            doc.delete_frame(doc.selected_frame_index)
+            if self._history is not None and doc.active_clip_name is not None:
+                self._history.execute(
+                    DeleteFrameCommand(
+                        doc, doc.active_clip_name, doc.selected_frame_index
+                    )
+                )
+            else:
+                doc.delete_frame(doc.selected_frame_index)
 
     def draw_right_sidebar(self, rect: Rect) -> None:
-        """Draw the right sidebar for the active document kind.
-
-        Args:
-            rect: The right sidebar rect computed by the shell's layout.
-        """
         with self.layout.fixed_window("##sidebar_right", rect) as opened:
             if not opened:
                 return

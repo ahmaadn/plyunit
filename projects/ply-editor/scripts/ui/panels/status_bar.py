@@ -1,21 +1,22 @@
+"""Bottom status bar panel."""
+
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Final
 
 from imgui_bundle import imgui
 
-import plyunit
-from scripts.state.ui import StatusType
-from scripts.ui import icons, widgets
-from scripts.ui.panel import Panel
+from scripts.core.models.ui import StatusType
+from scripts.ui import widgets
+from scripts.ui.framework import icons
+from scripts.ui.panels.base import Panel
 
 if TYPE_CHECKING:
-    from scripts.app.context import Context
-    from scripts.ui.layout import DockLayout
-
+    import plyunit
+    from scripts.services.project_service import ProjectService
+    from scripts.ui.framework.layout import DockLayout
 
 __all__ = ("StatusBar",)
-
 
 _STATUS_ICONS: Final[dict[StatusType, str | None]] = {
     StatusType.ERROR: icons.ERROR,
@@ -28,12 +29,13 @@ _STATUS_ICONS: Final[dict[StatusType, str | None]] = {
 class StatusBar(Panel):
     """Draws the status message strip at the bottom of the window."""
 
-    def __init__(self, ctx: Context, bus: plyunit.EventBus, layout: DockLayout) -> None:
+    def __init__(
+        self, ctx: ProjectService, bus: plyunit.EventBus, layout: DockLayout
+    ) -> None:
         super().__init__(ctx, bus)
         self._layout = layout
 
     def draw(self) -> None:
-        """Draw the status strip."""
         rect = self._layout.status_bar_rect()
         with self._layout.fixed_window("##status", rect, padding=False) as opened:
             if not opened:

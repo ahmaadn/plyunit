@@ -7,10 +7,11 @@ from dataclasses import dataclass
 
 from imgui_bundle import imgui
 
-from scripts.ui import theme
+from scripts.ui.framework import imgui_ctx, theme
 from scripts.ui.widgets.base import Widget
 
 __all__ = ("ConfirmModal",)
+
 
 @dataclass(frozen=True)
 class _ConfirmPayload:
@@ -77,27 +78,26 @@ class ConfirmModal(Widget):
             imgui.set_next_window_pos(
                 center, int(imgui.Cond_.appearing), imgui.ImVec2(0.5, 0.5)
             )
-            opened, _ = imgui.begin_popup_modal(
+            with imgui_ctx.popup_modal(
                 request.title, None, int(imgui.WindowFlags_.always_auto_resize)
-            )
-            if not opened:
-                self._pending = None
-                return
+            ) as (opened, _visible):
+                if not opened:
+                    self._pending = None
+                    return
 
-            with theme.text_wrap(imgui.get_font_size() * self._wrap_em):
-                imgui.text_wrapped(request.message)
-            imgui.separator()
+                with theme.text_wrap(imgui.get_font_size() * self._wrap_em):
+                    imgui.text_wrapped(request.message)
+                imgui.separator()
 
-            size = imgui.ImVec2(self._button_width, 0.0)
-            confirmed = imgui.button(request.confirm_label, size)
-            imgui.same_line()
-            cancel_clicked = imgui.button(request.cancel_label, size)
-            cancelled = cancel_clicked or imgui.is_key_pressed(imgui.Key.escape)
+                size = imgui.ImVec2(self._button_width, 0.0)
+                confirmed = imgui.button(request.confirm_label, size)
+                imgui.same_line()
+                cancel_clicked = imgui.button(request.cancel_label, size)
+                cancelled = cancel_clicked or imgui.is_key_pressed(imgui.Key.escape)
 
-            if confirmed or cancelled:
-                self._pending = None
-                imgui.close_current_popup()
-            imgui.end_popup()
+                if confirmed or cancelled:
+                    self._pending = None
+                    imgui.close_current_popup()
 
         if confirmed:
             request.on_confirm()

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from imgui_bundle import imgui
 
-from scripts.ui import theme
+from scripts.ui.framework import theme
 
 __all__ = ("draw_rounded_item_bg", "rounded_tree_node")
 
@@ -58,4 +58,3 @@ def rounded_tree_node(
     draw_rounded_item_bg(draw_list, selected=selected, rounding=rounding)
     draw_list.channels_merge()
     return opened
-

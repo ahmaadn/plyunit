@@ -7,8 +7,8 @@ from contextlib import contextmanager, nullcontext
 
 from imgui_bundle import imgui
 
-from scripts.ui import theme
-from scripts.ui.text_utils import set_tooltip
+from scripts.ui.framework import theme
+from scripts.ui.framework.text_utils import set_tooltip
 from scripts.ui.widgets.text import error_text
 
 __all__ = (

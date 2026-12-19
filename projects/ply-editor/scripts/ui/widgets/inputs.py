@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from imgui_bundle import imgui
 
-from scripts.ui import icons, theme
+from scripts.ui.framework import icons, theme
 from scripts.ui.widgets.base import Widget
 from scripts.ui.widgets.buttons import icon_button, icon_button_width
 
@@ -92,4 +92,3 @@ class InlineRename(Widget):
         if cancelled or imgui.is_key_pressed(imgui.Key.escape):
             self.cancel()
         return False, ""
-
