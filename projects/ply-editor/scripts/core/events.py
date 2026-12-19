@@ -18,6 +18,18 @@ APP_OPEN_FOLDER_PROJECT: Final[str] = "app.open_folder_project"
 APP_REFRESH_ASSETS: Final[str] = "app.refresh.assets"
 APP_CLOSE_PROJECT: Final[str] = "app.close_project"
 APP_TOGGLE_THEME: Final[str] = "app.toggle_theme"
+APP_PLAY_TOGGLE: Final[str] = "app.play_toggle"
+APP_CONSOLE_TOGGLE: Final[str] = "app.console_toggle"
+
+# Edit intents
+EDIT_COPY: Final[str] = "edit.copy"
+EDIT_PASTE: Final[str] = "edit.paste"
+EDIT_DUPLICATE: Final[str] = "edit.duplicate"
+EDIT_DELETE: Final[str] = "edit.delete"
+
+# Scene viewport intents
+SCENE_FIT_REQUESTED: Final[str] = "scene.fit_requested"
+SCENE_ZOOM_ACTUAL_REQUESTED: Final[str] = "scene.zoom_actual_requested"
 
 # payload: (path=<str>)
 APP_OPEN_PROJECT_BY_PATH: Final[str] = "app.open_project_by_path"

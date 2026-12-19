@@ -1,4 +1,4 @@
-"""View menu items matching the existing active editor UI."""
+"""View menu items registered into the main menu bar."""
 
 from __future__ import annotations
 
@@ -7,21 +7,25 @@ from typing import TYPE_CHECKING
 from imgui_bundle import imgui
 
 from scripts.core import events
+from scripts.core.models.map_document import MapDocument
 from scripts.ui import widgets
 from scripts.ui.framework import icons
+from scripts.ui.menus.registry import MenuContext, register_menu
 
 if TYPE_CHECKING:
     import plyunit
     from scripts.services.project_service import ProjectService
     from scripts.ui.framework.layout import DockLayout
 
-__all__ = ("draw_view_menu",)
+__all__ = ("draw_view_menu", "render_view_menu")
 
 
 def draw_view_menu(
     project: ProjectService,
     bus: plyunit.EventBus,
     layout: DockLayout,
+    *,
+    show_console: bool = False,
 ) -> None:
     with widgets.menu("View") as view_open:
         if not view_open:
@@ -37,6 +41,18 @@ def draw_view_menu(
             if clicked:
                 setattr(layout, attr, value)
 
+        clicked, _value = widgets.menu_toggle("Console", show_console)
+        if clicked:
+            bus.publish(events.APP_CONSOLE_TOGGLE)
+
+        doc = project.workspace.active
+        if isinstance(doc, MapDocument):
+            clicked, grid_val = widgets.menu_toggle(
+                "Grid", doc.grid_visible, shortcut="G"
+            )
+            if clicked:
+                doc.grid_visible = grid_val
+
         imgui.separator()
         is_dark = project.global_.is_dark_theme
         theme_icon = icons.MOON if is_dark else icons.SUN
@@ -44,3 +60,8 @@ def draw_view_menu(
             bus.publish(events.APP_TOGGLE_THEME)
         if widgets.menu_item("Reset Sidebar Widths", icon=icons.REFRESH):
             layout.reset_widths()
+
+
+@register_menu("view", order=30)
+def render_view_menu(ctx: MenuContext) -> None:
+    draw_view_menu(ctx.project, ctx.bus, ctx.layout, show_console=ctx.show_console)

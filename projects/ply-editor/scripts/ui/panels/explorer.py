@@ -204,6 +204,7 @@ class ExplorerPanel(Panel):
 
     def _activate(self, entry: FileEntry) -> None:
         if entry.kind is FileKind.MAP:
+            self.bus.publish(events.MAP_OPEN_REQUESTED, entry.path)
             return
         if entry.kind is FileKind.ANIMATION:
             self.bus.publish(events.ANIMATION_OPEN_REQUESTED, entry.path)
@@ -224,7 +225,8 @@ class ExplorerPanel(Panel):
                 self.selected = entry.relative
                 self._activate(entry)
             widgets.menu_item("Reveal in File Explorer", icon_slot=False)
-            widgets.menu_item("New Map in Here...", icon_slot=False)
+            if widgets.menu_item("New Map in Here...", icon_slot=False):
+                self.bus.publish(events.APP_NEW_MAP, entry.path.parent)
             if widgets.menu_item("New Animation in Here...", icon_slot=False):
                 self.bus.publish(events.APP_NEW_ANIMATION, entry.path.parent)
             if entry.kind is FileKind.MAP:
@@ -237,10 +239,11 @@ class ExplorerPanel(Panel):
         ) as opened:
             if not opened:
                 return
-            widgets.menu_item("New Map in Here...", icon_slot=False)
+            root = self._file_tree.root_path
+            target_dir = root / node.relative if node.relative else root
+            if widgets.menu_item("New Map in Here...", icon_slot=False):
+                self.bus.publish(events.APP_NEW_MAP, target_dir)
             if widgets.menu_item("New Animation in Here...", icon_slot=False):
-                root = self._file_tree.root_path
-                target_dir = root / node.relative if node.relative else root
                 self.bus.publish(events.APP_NEW_ANIMATION, target_dir)
             widgets.menu_item("Reveal in File Explorer", icon_slot=False)
 
@@ -251,7 +254,9 @@ class ExplorerPanel(Panel):
         ) as opened:
             if not opened:
                 return
-            widgets.menu_item("New Map...", icon_slot=False)
+            if widgets.menu_item("New Map...", icon_slot=False):
+                self.bus.publish(events.APP_NEW_MAP, self._file_tree.root_path)
             if widgets.menu_item("New Animation...", icon_slot=False):
                 self.bus.publish(events.APP_NEW_ANIMATION, self._file_tree.root_path)
-            widgets.menu_item("Refresh", shortcut="F5", icon_slot=False)
+            if widgets.menu_item("Refresh", shortcut="F5", icon_slot=False):
+                self.bus.publish(events.APP_REFRESH_ASSETS)

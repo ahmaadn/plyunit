@@ -56,7 +56,12 @@ def classify_json(path: Path, *, probe_bytes: int = limits.MAP_PROBE_BYTES) -> J
     except OSError:
         return JSON_KIND_OTHER
 
-    if '"settings"' in head or '"tilesets"' in head or '"map_type"' in head:
+    if (
+        '"settings"' in head
+        or '"tilesets"' in head
+        or '"map_type"' in head
+        or ('"version"' in head and '"nodes"' in head)
+    ):
         return JSON_KIND_MAP
     if '"group"' in head or '"animations"' in head:
         return JSON_KIND_ANIMATION

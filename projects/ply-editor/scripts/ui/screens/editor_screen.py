@@ -1,8 +1,8 @@
-"""Main editor screen hosting menus, sidebars, tab bar, viewport, and timeline."""
+"""Main editor screen hosting menus, sidebars, tabs, viewport, and bottom panels."""
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from imgui_bundle import imgui
 
@@ -10,31 +10,70 @@ from scripts.core import events
 from scripts.core.commands.animation_commands import DeleteFrameCommand
 from scripts.core.models.animation_document import AnimationDocument
 from scripts.core.models.document import DocumentKind
+from scripts.core.models.map_document import MapDocument
 from scripts.core.models.tab_actions import TabAction, TabActionKind
 from scripts.ui import widgets
 from scripts.ui.framework import icons, imgui_ctx, theme
 from scripts.ui.framework.layout import DockLayout, Rect
+from scripts.ui.framework.registry import panel_types
 from scripts.ui.menus.bar import MainMenuBar
+from scripts.ui.panels import (
+    asset_browser as _asset_browser_mod,  # noqa: F401
+    console as _console_mod,  # noqa: F401
+    hierarchy as _hierarchy_mod,  # noqa: F401
+    inspector as _inspector_mod,  # noqa: F401
+    viewport as _viewport_mod,  # noqa: F401
+)
 from scripts.ui.panels.animation_properties import AnimationProperties
 from scripts.ui.panels.animation_timeline import AnimationTimeline
+from scripts.ui.panels.asset_browser import AssetBrowserPanel
 from scripts.ui.panels.asset_properties import AssetProperties
 from scripts.ui.panels.base import Panel
+from scripts.ui.panels.console import ConsolePanel
 from scripts.ui.panels.explorer import ExplorerPanel
+from scripts.ui.panels.hierarchy import HierarchyPanel
+from scripts.ui.panels.inspector import InspectorPanel
 from scripts.ui.panels.status_bar import StatusBar
 from scripts.ui.panels.tabs import TabBar
+from scripts.ui.panels.viewport import ViewportPanel
 
 if TYPE_CHECKING:
     import plyunit
     from scripts.services.asset_service import AssetService
+    from scripts.services.clipboard_service import ClipboardService
+    from scripts.services.editor_state_service import EditorStateService
     from scripts.services.file_tree_service import FileTree
     from scripts.services.history_service import HistoryService
+    from scripts.services.log_service import LogService
+    from scripts.services.play_service import PlayService
     from scripts.services.project_service import ProjectService
+    from scripts.services.scene_gateway import SceneGateway
+    from scripts.services.selection_service import SelectionService
 
 __all__ = ("EditorScreen",)
 
 
+class _MinimalLocator:
+    """Minimal ``ServiceLocator`` passed to registered ``DockPanel`` classes."""
+
+    def __init__(self, mapping: dict[str, object]) -> None:
+        self._mapping = mapping
+
+    def one(self, target: str) -> object:
+        if target not in self._mapping:
+            raise KeyError(f"Service {target!r} not registered in EditorScreen")
+        return self._mapping[target]
+
+    def one_or_none(self, target: str) -> object | None:
+        return self._mapping.get(target)
+
+    def group(self, tag: str) -> list[object]:
+        _ = tag
+        return list(self._mapping.values())
+
+
 class EditorScreen(Panel):
-    """Composes the active editor chrome while keeping the visible UI identical."""
+    """Composes the active editor chrome and registry-driven panels."""
 
     def __init__(
         self,
@@ -43,14 +82,37 @@ class EditorScreen(Panel):
         *,
         assets: AssetService | None = None,
         history: HistoryService | None = None,
+        gateway: SceneGateway | None = None,
+        selection: SelectionService | None = None,
+        clipboard: ClipboardService | None = None,
+        play_service: PlayService | None = None,
+        log_service: LogService | None = None,
+        editor_state: EditorStateService | None = None,
+        file_tree: FileTree | None = None,
     ) -> None:
         super().__init__(ctx, bus)
         self._assets = assets
         self._history = history
+        self._gateway = gateway
+        self._selection = selection
+        self._clipboard = clipboard
+        self._play_service = play_service
+        self._log_service = log_service
+        self._editor_state = editor_state
+        self.show_console: bool = False
+
         self.layout = DockLayout()
-        self.menus = MainMenuBar(ctx, bus, self.layout)
+        self.menus = MainMenuBar(
+            ctx,
+            bus,
+            self.layout,
+            history=history,
+            clipboard=clipboard,
+            selection=selection,
+            play_service=play_service,
+        )
         self.explorer = ExplorerPanel(ctx, bus)
-        self.status = StatusBar(ctx, bus, self.layout)
+        self.status = StatusBar(ctx, bus, self.layout, play_service=play_service)
         self.tab_bar = TabBar(ctx, bus)
 
         self.asset_property = AssetProperties(ctx, bus, assets=assets, history=history)
@@ -60,23 +122,93 @@ class EditorScreen(Panel):
         self.animation_timeline = AnimationTimeline(
             ctx, bus, assets=assets, history=history
         )
+
+        # Instantiate registered dock panels via panel_types() registry.
+        locator_map: dict[str, object] = {"@ProjectService": ctx, "@EventBus": bus}
+        if assets is not None:
+            locator_map["@Assets"] = assets
+        if history is not None:
+            locator_map["@HistoryService"] = history
+        if gateway is not None:
+            locator_map["@SceneGateway"] = gateway
+        if selection is not None:
+            locator_map["@SelectionService"] = selection
+        if clipboard is not None:
+            locator_map["@ClipboardService"] = clipboard
+        if play_service is not None:
+            locator_map["@PlayService"] = play_service
+        if log_service is not None:
+            locator_map["@LogService"] = log_service
+        locator = _MinimalLocator(locator_map)
+        registered = panel_types()
+
+        self.hierarchy_panel = cast(HierarchyPanel, registered["hierarchy"](locator))
+        self.inspector_panel = cast(InspectorPanel, registered["inspector"](locator))
+        self.asset_browser_panel = cast(
+            AssetBrowserPanel, registered["asset_browser"](locator)
+        )
+        self.viewport_panel = cast(ViewportPanel, registered["viewport"](locator))
+        self.console_panel = cast(ConsolePanel, registered["console"](locator))
+
+        if gateway is not None and selection is not None and history is not None:
+            self.hierarchy_panel.bind(
+                project=ctx,
+                bus=bus,
+                gateway=gateway,
+                selection=selection,
+                history=history,
+                clipboard=clipboard,
+            )
+            self.inspector_panel.bind(
+                gateway=gateway,
+                selection=selection,
+                history=history,
+                assets=assets,
+            )
+        self.asset_browser_panel.bind(
+            project=ctx,
+            bus=bus,
+            assets=assets,
+            file_tree=file_tree,
+            history=history,
+            selection=selection,
+        )
+        self.viewport_panel.bind(
+            project=ctx,
+            bus=bus,
+            editor_state=editor_state,
+        )
+        if log_service is not None:
+            self.console_panel.bind(log_service=log_service)
+
         self._close_confirm = widgets.ConfirmModal("tab_close_confirm_modal")
         self.bus.subscribe(
             events.TAB_CLOSE_CONFIRM_REQUESTED,
             self._on_tab_close_confirm_requested,
         )
+        self.bus.subscribe(events.APP_CONSOLE_TOGGLE, self._on_console_toggle)
+
+    def _on_console_toggle(self) -> None:
+        self.show_console = not self.show_console
 
     def sync(self, file_tree: FileTree) -> None:
         self._close_confirm.reset()
         self.explorer.sync_project(file_tree)
+        self.asset_browser_panel.sync_file_tree(file_tree)
 
     def draw(self) -> None:
+        self.menus.show_console = self.show_console
         self.menus.draw()
         has_tabs = not self.ctx.workspace.is_empty
         active_doc = self.ctx.workspace.active
         is_anim = active_doc is not None and active_doc.kind is DocumentKind.ANIMATION
-        self.layout.show_bottom = is_anim
-        left, center, right = self.layout.compute(has_tabs=has_tabs)
+        show_bottom = is_anim or self.show_console
+        self.layout.show_bottom = show_bottom
+        # DockLayout.compute only allocates bottom_rect when has_tabs=True;
+        # when console is toggled with no open tabs we still want it visible.
+        left, center, right = self.layout.compute(
+            has_tabs=(has_tabs or self.show_console)
+        )
 
         if self.layout.show_left:
             self.draw_left_sidebar(left)
@@ -86,12 +218,16 @@ class EditorScreen(Panel):
 
         self._draw_viewport_overlay()
 
-        if is_anim and self.layout.bottom_rect.height > 0.0:
+        if show_bottom and self.layout.bottom_rect.height > 0.0:
+            bottom_id = "##bottom_console" if self.show_console else "##bottom_timeline"
             with self.layout.fixed_window(
-                "##bottom_timeline", self.layout.bottom_rect
+                bottom_id, self.layout.bottom_rect
             ) as bottom_open:
                 if bottom_open:
-                    self.animation_timeline.draw()
+                    if self.show_console:
+                        self.console_panel.draw_content()
+                    elif is_anim:
+                        self.animation_timeline.draw()
 
         if self.layout.show_right:
             self.draw_right_sidebar(right)
@@ -100,7 +236,7 @@ class EditorScreen(Panel):
             self.layout.draw_splitter("left", left, is_left=True)
         if self.layout.show_right:
             self.layout.draw_splitter("right", right, is_left=False)
-        if is_anim and self.layout.bottom_rect.height > 0.0:
+        if show_bottom and self.layout.bottom_rect.height > 0.0:
             tabs_h = (
                 self.layout.tab_bar_height
                 if (self.layout.show_tabs and has_tabs)
@@ -115,6 +251,8 @@ class EditorScreen(Panel):
         self._handle_history_shortcuts(active_doc)
         if isinstance(active_doc, AnimationDocument):
             self._handle_animation_shortcuts(active_doc)
+        elif isinstance(active_doc, MapDocument):
+            self._handle_map_shortcuts(active_doc)
 
         self.status.draw()
         self._close_confirm.draw()
@@ -174,12 +312,12 @@ class EditorScreen(Panel):
                 ) as opened:
                     if opened:
                         self.explorer.draw()
+                with widgets.tab_item(icons.ONION_SKIN, tooltip="Hierarchy") as opened:
+                    if opened:
+                        self.hierarchy_panel.draw_content()
                 with widgets.tab_item(icons.IMAGE, tooltip="Assets") as opened:
                     if opened:
-                        widgets.vspace(8.0)
-                        widgets.disabled_text(
-                            "Asset browser is not available yet.", wrapped=True
-                        )
+                        self.asset_browser_panel.draw_content()
                 with widgets.tab_item(icons.SETTINGS, tooltip="Settings") as opened:
                     if opened:
                         widgets.vspace(8.0)
@@ -231,6 +369,12 @@ class EditorScreen(Panel):
             | imgui.WindowFlags_.no_nav
         )
         doc = self.ctx.workspace.active
+        if isinstance(doc, MapDocument):
+            with imgui_ctx.window("##viewport_toolbar", None, flags) as (expanded, _):
+                if expanded:
+                    self.viewport_panel.draw_content()
+            return
+
         if isinstance(doc, AnimationDocument):
             with imgui_ctx.window("##viewport_toolbar", None, flags) as (expanded, _):
                 if expanded:
@@ -308,14 +452,17 @@ class EditorScreen(Panel):
                 if imgui.is_item_hovered():
                     imgui.set_tooltip("Scroll: zoom\nMiddle mouse or Space + drag: pan")
 
-    def _handle_history_shortcuts(self, active_doc: object) -> None:
+    def _shortcuts_blocked(self) -> bool:
         io = imgui.get_io()
-        if (
-            not io.key_ctrl
-            or io.want_text_input
+        return (
+            io.want_text_input
             or imgui.is_any_item_active()
             or imgui.is_popup_open("", int(imgui.PopupFlags_.any_popup_id))
-        ):
+        )
+
+    def _handle_history_shortcuts(self, active_doc: object) -> None:
+        io = imgui.get_io()
+        if not io.key_ctrl or self._shortcuts_blocked():
             return
 
         if imgui.is_key_pressed(imgui.Key.z, repeat=False):
@@ -333,14 +480,38 @@ class EditorScreen(Panel):
                 self._history.redo()
             elif isinstance(active_doc, AnimationDocument):
                 active_doc.redo()
+        elif io.key_shift and imgui.is_key_pressed(imgui.Key.s, repeat=False):
+            self.bus.publish(events.APP_SAVE_AS)
+        elif imgui.is_key_pressed(imgui.Key.n, repeat=False):
+            self.bus.publish(events.APP_NEW_MAP)
+
+    def _handle_map_shortcuts(self, doc: MapDocument) -> None:
+        io = imgui.get_io()
+        if self._shortcuts_blocked():
+            return
+
+        if io.key_ctrl:
+            if imgui.is_key_pressed(imgui.Key.c, repeat=False):
+                self.bus.publish(events.EDIT_COPY)
+            elif imgui.is_key_pressed(imgui.Key.v, repeat=False):
+                self.bus.publish(events.EDIT_PASTE)
+            elif imgui.is_key_pressed(imgui.Key.d, repeat=False):
+                self.bus.publish(events.EDIT_DUPLICATE)
+            return
+
+        if imgui.is_key_pressed(imgui.Key.delete, repeat=False):
+            self.bus.publish(events.EDIT_DELETE)
+        elif imgui.is_key_pressed(imgui.Key.w, repeat=False):
+            doc.active_gizmo = "translate"
+        elif imgui.is_key_pressed(imgui.Key.r, repeat=False):
+            doc.active_gizmo = "resize"
+        elif imgui.is_key_pressed(imgui.Key.g, repeat=False):
+            doc.grid_visible = not doc.grid_visible
+        elif imgui.is_key_pressed(imgui.Key.f, repeat=False):
+            self.bus.publish(events.SCENE_FIT_REQUESTED)
 
     def _handle_animation_shortcuts(self, doc: AnimationDocument) -> None:
-        io = imgui.get_io()
-        if (
-            io.want_text_input
-            or imgui.is_any_item_active()
-            or imgui.is_popup_open("", int(imgui.PopupFlags_.any_popup_id))
-        ):
+        if self._shortcuts_blocked():
             return
 
         if imgui.is_key_pressed(imgui.Key.space, repeat=False):
@@ -369,7 +540,9 @@ class EditorScreen(Panel):
             if not opened:
                 return
             doc = self.ctx.workspace.active
-            if doc is not None and doc.kind is DocumentKind.ANIMATION:
+            if doc is not None and doc.kind is DocumentKind.MAP:
+                self.inspector_panel.draw_content()
+            elif doc is not None and doc.kind is DocumentKind.ANIMATION:
                 self.animation_properties.draw()
             else:
                 self.asset_property.draw()

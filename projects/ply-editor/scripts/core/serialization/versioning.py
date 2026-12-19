@@ -46,4 +46,25 @@ def migrate_to_current(
         data = step(data)
         version += 1
         data["version"] = version
+
+    if current_version == 1:
+        raw_nodes = data.get("nodes")
+        if not isinstance(raw_nodes, list):
+            data["nodes"] = []
+        else:
+            normalized_nodes: list[dict[str, Any]] = []
+            for entry in raw_nodes:
+                if not isinstance(entry, dict):
+                    continue
+                node_dict = dict(entry)
+                if "components" in node_dict:
+                    comps = node_dict.get("components")
+                    if not isinstance(comps, list):
+                        node_dict["components"] = []
+                    else:
+                        node_dict["components"] = [
+                            dict(c) for c in comps if isinstance(c, dict)
+                        ]
+                normalized_nodes.append(node_dict)
+            data["nodes"] = normalized_nodes
     return data

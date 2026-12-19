@@ -12,18 +12,28 @@ from imgui_bundle import hello_imgui, imgui
 import plyunit
 from scripts.app import paths, registration
 from scripts.core import events, limits
+from scripts.core.commands.delete_node import DeleteNodeCommand
+from scripts.core.models.document import DocumentKind
 from scripts.core.models.ui import StatusType
+from scripts.core.node_ref import NodeRef
 from scripts.editor_nodes.animation_canvas import AnimationCanvas
 from scripts.editor_nodes.editor_camera import CameraCanvas2D
+from scripts.editor_nodes.gizmos.resize import ResizeGizmo
+from scripts.editor_nodes.gizmos.translate import TranslateGizmo
+from scripts.editor_nodes.grid import EditorGrid
 from scripts.editor_nodes.image_canvas import ImageCanvas
+from scripts.editor_nodes.map_canvas import MapCanvas
 from scripts.editor_nodes.region_overlay import RegionOverlay
 from scripts.services.asset_service import AssetService
+from scripts.services.clipboard_service import ClipboardService
 from scripts.services.dialog_service import ask_project_folder
 from scripts.services.document_service import DocumentService
 from scripts.services.editor_state_service import EditorStateService
 from scripts.services.file_tree_service import FileTree
 from scripts.services.history_service import HistoryService
 from scripts.services.job_service import JobService
+from scripts.services.log_service import LogService
+from scripts.services.play_service import PlayService
 from scripts.services.project_service import ProjectService
 from scripts.services.scan_service import ScanWorker
 from scripts.services.scene_gateway import SceneGateway
@@ -110,9 +120,13 @@ class EditorApp(plyunit.App):
         )
 
         # Core gateway & services
+        self.log_service = LogService()
+        self.log_service.attach_root_logger()
         self.scene_gateway = SceneGateway(self.scene_manager)
         self.history = HistoryService(self.scene_gateway, project=self.project_service)
         self.selection = SelectionService(self.scene_gateway)
+        self.clipboard = ClipboardService()
+        self.play_service = PlayService(log_service=self.log_service)
         self.jobs = JobService()
         self.file_tree = FileTree()
         self.scanner = ScanWorker(self.project_service)
@@ -129,6 +143,11 @@ class EditorApp(plyunit.App):
         self.bus.subscribe(events.APP_REFRESH_ASSETS, self.on_refresh_assets)
         self.bus.subscribe(events.APP_CLOSE_PROJECT, self.on_close_project)
         self.bus.subscribe(events.APP_TOGGLE_THEME, self.on_toggle_theme)
+        self.bus.subscribe(events.APP_PLAY_TOGGLE, self.on_play_toggle)
+        self.bus.subscribe(events.EDIT_COPY, self.on_edit_copy)
+        self.bus.subscribe(events.EDIT_PASTE, self.on_edit_paste)
+        self.bus.subscribe(events.EDIT_DUPLICATE, self.on_edit_duplicate)
+        self.bus.subscribe(events.EDIT_DELETE, self.on_edit_delete)
 
         # UI screens
         self.start_screen = StartScreen(self.project_service, self.bus)
@@ -137,6 +156,13 @@ class EditorApp(plyunit.App):
             self.bus,
             assets=self.assets,
             history=self.history,
+            gateway=self.scene_gateway,
+            selection=self.selection,
+            clipboard=self.clipboard,
+            play_service=self.play_service,
+            log_service=self.log_service,
+            editor_state=self.editor_state,
+            file_tree=self.file_tree,
         )
         self.editor_screen.layout.apply_spacing(self.project_service.global_.ui.spacing)
         self._sync_project = False
@@ -165,6 +191,24 @@ class EditorApp(plyunit.App):
             mouse=self.mouse,
             viewport=self.editor_screen.layout,  # type: ignore[arg-type]
         )
+        self.map_canvas = MapCanvas(
+            grid=EditorGrid(),
+            translate_gizmo=TranslateGizmo(),
+            resize_gizmo=ResizeGizmo(),
+        )
+        self.map_canvas.bind(
+            project=self.project_service,
+            gateway=self.scene_gateway,
+            selection=self.selection,
+            history=self.history,
+            camera=self.camera,
+            bus=self.bus,
+            assets=self.assets,
+            input_svc=self.input,
+            mouse=self.mouse,
+            viewport=self.editor_screen.layout,  # type: ignore[arg-type]
+            editor_state=self.editor_state,
+        )
         self.documents = DocumentService()
         self.documents.bind(
             project=self.project_service,
@@ -173,6 +217,9 @@ class EditorApp(plyunit.App):
             camera=self.camera,
             image_canvas=self.image_canvas,
             animation_canvas=self.animation_canvas,
+            map_canvas=self.map_canvas,
+            scene_gateway=self.scene_gateway,
+            selection=self.selection,
         )
 
         # Hotkeys
@@ -180,6 +227,9 @@ class EditorApp(plyunit.App):
         self.input.emit_to_bus = False
         self.input.map(
             "ctrl", pr.KeyboardKey.KEY_LEFT_CONTROL, pr.KeyboardKey.KEY_RIGHT_CONTROL
+        )
+        self.input.map(
+            "shift", pr.KeyboardKey.KEY_LEFT_SHIFT, pr.KeyboardKey.KEY_RIGHT_SHIFT
         )
         self.input.map("space", pr.KeyboardKey.KEY_SPACE)
         self.input.map(events.APP_SAVE, pr.KeyboardKey.KEY_S)
@@ -194,6 +244,13 @@ class EditorApp(plyunit.App):
     def update(self, dt: float) -> None:
         self.camera.update(self.window.unscaled_dt)
         self.jobs.pump()
+        exit_code = self.play_service.poll_status()
+        if exit_code is not None:
+            status = StatusType.INFO if exit_code == 0 else StatusType.WARNING
+            self.project_service.ui.set_status(
+                f"Game exited (code {exit_code})", status=status
+            )
+
         self.renderer.reset_frame()
         self.window.begin_drawing()
         self.window.clear_background(
@@ -233,6 +290,7 @@ class EditorApp(plyunit.App):
             if (
                 not wants_keyboard
                 and self.input.is_down("ctrl")
+                and not self.input.is_down("shift")
                 and self.input.is_pressed(events.APP_SAVE)
             ):
                 self.bus.publish(events.APP_SAVE)
@@ -284,9 +342,11 @@ class EditorApp(plyunit.App):
         )
 
     def on_unload(self) -> None:
+        self.play_service.stop()
         self.scanner.cancel()
         self.jobs.shutdown(wait=False)
         self.image_canvas.clear_preview()
+        self.log_service.detach_logger()
         self.project_service.save_global_config()
         if self.project_service.project_active:
             self.project_service.save()
@@ -322,18 +382,120 @@ class EditorApp(plyunit.App):
             self.project_service.ui.set_status("Saved")
 
     def on_save_as(self) -> None:
-        self.project_service.ui.set_status(
-            "Save As is not available yet", StatusType.WARNING
-        )
+        if not self.project_service.project_active:
+            return
+        self.documents.save_active_as()
 
-    def on_new_map(self) -> None:
-        self.project_service.ui.set_status(
-            "New Map is not available yet", StatusType.WARNING
-        )
+    def on_new_map(self, initial_dir: Path | None = None) -> None:
+        if not self.project_service.project_active:
+            return
+        self.documents.on_new_map(initial_dir)
 
-    def on_open_map(self) -> None:
+    def on_open_map(self, path: str | Path | None = None) -> None:
+        if not self.project_service.project_active:
+            return
+        self.documents.on_open_map(path)
+
+    def on_play_toggle(self) -> None:
+        if not self.project_service.project_active:
+            self.project_service.ui.set_status(
+                "Open a project first to play.", StatusType.WARNING
+            )
+            return
+        entry_script = self.project_service.project_root / "main.py"
+        if self.play_service.is_running:
+            self.play_service.stop()
+            self.project_service.ui.set_status("Game stopped.", StatusType.INFO)
+            return
+        if not entry_script.is_file():
+            self.editor_screen.show_console = True
+            self.project_service.ui.set_status(
+                f"Cannot play: missing {entry_script.name} in project root.",
+                StatusType.WARNING,
+            )
+            self.log_service.append(
+                levelno=logging.WARNING,
+                level="WARNING",
+                logger_name="play",
+                message=f"Entry script not found: {entry_script}",
+            )
+            return
+        started = self.play_service.start(
+            entry_script, cwd=self.project_service.project_root
+        )
+        if started:
+            self.project_service.ui.set_status("Playing project...", StatusType.INFO)
+        else:
+            self.editor_screen.show_console = True
+            self.project_service.ui.set_status(
+                "Failed to launch project. See Console.", StatusType.ERROR
+            )
+
+    def _is_map_active(self) -> bool:
+        doc = self.project_service.workspace.active
+        return doc is not None and doc.kind is DocumentKind.MAP
+
+    def on_edit_copy(self) -> None:
+        if not self._is_map_active():
+            return
+        refs = list(self.selection.refs())
+        if refs and self.clipboard.copy(refs, self.scene_gateway):
+            self.project_service.ui.set_status(
+                f"Copied {len(refs)} node(s).", StatusType.INFO
+            )
+
+    def on_edit_paste(self) -> None:
+        if not self._is_map_active() or not self.clipboard.has_content:
+            return
+        primary = self.selection.primary()
+        parent = NodeRef(primary.uid) if primary is not None else None
+        pasted = self.clipboard.paste(self.scene_gateway, self.history, parent=parent)
+        if pasted:
+            self.selection.set(pasted)
+            self.project_service.ui.set_status(
+                f"Pasted {len(pasted)} node(s).", StatusType.INFO
+            )
+
+    def on_edit_duplicate(self) -> None:
+        if not self._is_map_active():
+            return
+        refs = list(self.selection.refs())
+        if not refs:
+            return
+        duped = self.clipboard.duplicate(refs, self.scene_gateway, self.history)
+        if duped:
+            self.selection.set(duped)
+            self.project_service.ui.set_status(
+                f"Duplicated {len(duped)} node(s).", StatusType.INFO
+            )
+
+    def on_edit_delete(self) -> None:
+        if not self._is_map_active():
+            return
+        primary = self.selection.primary()
+        if primary is None:
+            return
+        editor_node = self.scene_gateway.find_editor(primary.uid)
+        if editor_node is None:
+            return
+        parent_ref = (
+            NodeRef(editor_node.parent_uid)
+            if editor_node.parent_uid is not None
+            else None
+        )
+        idx = self.scene_gateway.sibling_index(editor_node.uid)
+        self.history.execute(
+            DeleteNodeCommand(
+                ref=NodeRef(editor_node.uid),
+                kind=editor_node.kind,
+                parent=parent_ref,
+                index=idx,
+                label=f"Delete {editor_node.name}",
+            )
+        )
+        self.selection.prune()
         self.project_service.ui.set_status(
-            "Open Map is not available yet", StatusType.WARNING
+            f"Deleted {editor_node.name}.", StatusType.INFO
         )
 
     def on_refresh_assets(self) -> None:
@@ -357,6 +519,7 @@ class EditorApp(plyunit.App):
         self.project_service.save_global_config()
 
     def open_project(self, path: Path) -> None:
+        self.play_service.stop()
         self.scanner.cancel()
         self.project_service.open_project(path)
         root = self.project_service.project_root
@@ -364,6 +527,9 @@ class EditorApp(plyunit.App):
         self.image_canvas.clear_preview()
         self.assets.clear_all()
         self.assets.set_assets_path(root)
+        self.scene_gateway.clear()
+        self.selection.clear()
+        self.history.clear()
         if self.file_tree.root_path != root:
             self.file_tree.reset()
 
@@ -373,11 +539,14 @@ class EditorApp(plyunit.App):
         )
 
     def on_close_project(self) -> None:
+        self.play_service.stop()
         self.project_service.close_project()
         self.scanner.cancel()
         self.image_canvas.clear_preview()
         self.assets.clear_all()
         self.file_tree.reset()
+        self.scene_gateway.clear()
+        self.selection.clear()
         self.history.clear()
 
 

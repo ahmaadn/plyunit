@@ -33,6 +33,12 @@ class SelectionService(plyunit.ServiceUnit):
     def contains(self, ref: NodeRef) -> bool:
         return ref in self._refs
 
+    def prune(self) -> None:
+        """Drop any selected references whose nodes no longer exist in the scene."""
+        self._refs = [
+            ref for ref in self._refs if self._gateway.find(ref.uid) is not None
+        ]
+
     def primary(self) -> NodePort | None:
         """Return the first selected node that still exists, or ``None``."""
         for ref in self._refs:

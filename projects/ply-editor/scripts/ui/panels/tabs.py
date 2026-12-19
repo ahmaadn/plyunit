@@ -97,3 +97,7 @@ class TabBar(Panel):
             imgui.separator()
             if widgets.menu_item("Close", shortcut="Ctrl+W", icon_slot=False):
                 actions.append(TabAction(TabActionKind.CLOSE, index))
+            if widgets.menu_item("Close Others", icon_slot=False):
+                actions.append(TabAction(TabActionKind.CLOSE_OTHERS, index))
+            if widgets.menu_item("Close All", icon_slot=False):
+                actions.append(TabAction(TabActionKind.CLOSE_ALL, index))
