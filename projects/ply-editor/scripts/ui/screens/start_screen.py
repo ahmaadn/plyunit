@@ -1,43 +1,29 @@
-"""Start screen: recent projects and an open-folder action.
-
-Shown when the editor has no active project — on first launch, or after
-the user chooses ``File > Open Project``. When ``last_project`` in the
-global config is still valid, the application opens it immediately and
-this screen is skipped.
-"""
+"""Start screen: recent projects and open-folder action."""
 
 from __future__ import annotations
 
 import logging
 import time
 from contextlib import nullcontext
+from typing import TYPE_CHECKING
 
 from imgui_bundle import imgui
 
-import plyunit
-from scripts.app import events
-from scripts.app.context import Context
-from scripts.ui import icons, theme, widgets
-from scripts.ui.panel import Panel
+from scripts.core import events
+from scripts.ui import widgets
+from scripts.ui.framework import icons, theme
+from scripts.ui.panels.base import Panel
+
+if TYPE_CHECKING:
+    import plyunit
+    from scripts.services.project import ProjectService
 
 __all__ = ("StartScreen",)
-
 
 logger = logging.getLogger(__name__)
 
 
 def _format_age(timestamp: float) -> str:
-    """Format a timestamp as a short relative age.
-
-    Args:
-        timestamp: Unix time in seconds. Non-positive values yield an
-            empty string.
-
-    Returns:
-        An empty string when ``timestamp`` is non-positive, otherwise a
-        short relative phrase (``"recently"``, or minutes, hours, or
-        days ago).
-    """
     if timestamp <= 0:
         return ""
     delta = max(0.0, time.time() - timestamp)
@@ -51,24 +37,14 @@ def _format_age(timestamp: float) -> str:
 
 
 class StartScreen(Panel):
-    """Project picker shown before a project is open.
+    """Project picker shown before a project is open."""
 
-    Attributes:
-        error: Last error message, or an empty string.
-
-    Events:
-        APP_OPEN_PROJECT_BY_PATH
-        APP_OPEN_FOLDER_PROJECT
-    """
-
-    def __init__(self, ctx: Context, bus: plyunit.EventBus) -> None:
-        """Accept the standard panel wiring; no extra state."""
+    def __init__(self, ctx: ProjectService, bus: plyunit.EventBus) -> None:
         super().__init__(ctx, bus)
         self.error: str = ""
         self._pending_removal: str | None = None
 
     def draw(self) -> None:
-        """Draw the start screen filling the main viewport."""
         with widgets.viewport_window("##start_screen"):
             widgets.vspace(24)
             imgui.text("Plyunit Editor")
@@ -110,37 +86,39 @@ class StartScreen(Panel):
             self._pending_removal = None
 
     def _draw_recents(self) -> None:
-        """Draw the recent-project list, or a placeholder when empty."""
         if not self.ctx.global_.recent_projects:
             imgui.text_disabled("(No Project Yet)")
             return
 
         with widgets.bordered_child("##recents"):
             for index, entry in enumerate(self.ctx.global_.recent_projects):
-                exists = entry.exists
-                with nullcontext() if exists else theme.muted_text():
-                    clicked, _ = imgui.selectable(
-                        f"{icons.with_icon(icons.FOLDER, entry.name)}###recent{index}",
-                        False,
-                        imgui.SelectableFlags_.allow_double_click,
-                    )
+                with theme.id_scope(index):
+                    exists = entry.exists
+                    with nullcontext() if exists else theme.muted_text():
+                        label = icons.with_icon(icons.FOLDER, entry.name)
+                        clicked, _ = imgui.selectable(
+                            f"{label}###recent{index}",
+                            False,
+                            imgui.SelectableFlags_.allow_double_click,
+                        )
 
-                imgui.same_line()
-                imgui.text_disabled(entry.path)
-                age = _format_age(entry.opened_at)
-                if age:
                     imgui.same_line()
-                    imgui.text_disabled(f"- {age}")
-                if not exists:
-                    imgui.same_line()
-                    imgui.text_disabled("[Missing Folder]")
+                    imgui.text_disabled(entry.path)
+                    age = _format_age(entry.opened_at)
+                    if age:
+                        imgui.same_line()
+                        imgui.text_disabled(f"- {age}")
+                    if not exists:
+                        imgui.same_line()
+                        imgui.text_disabled("[Missing Folder]")
 
-                widgets.align_right(widgets.button_width("X"), same_line=True)
-                if imgui.small_button(f"X##remove{index}"):
-                    self._pending_removal = entry.path
+                    widgets.align_right(widgets.button_width("X"), same_line=True)
+                    if imgui.small_button(f"X##remove{index}"):
+                        self._pending_removal = entry.path
 
-                if clicked and exists:
-                    self.bus.publish(events.APP_OPEN_PROJECT_BY_PATH, path=entry.path)
-                elif clicked and not exists:
-                    self.error = f"Folder can't find: {entry.path}"
-
+                    if clicked and exists:
+                        self.bus.publish(
+                            events.APP_OPEN_PROJECT_BY_PATH, path=entry.path
+                        )
+                    elif clicked and not exists:
+                        self.error = f"Folder can't find: {entry.path}"

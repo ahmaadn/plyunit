@@ -7,8 +7,8 @@ from contextlib import contextmanager, nullcontext
 
 from imgui_bundle import imgui
 
-from scripts.ui import theme
-from scripts.ui.text_utils import set_tooltip
+from scripts.ui.framework import theme
+from scripts.ui.framework.text_utils import set_tooltip
 from scripts.ui.widgets.text import error_text
 
 __all__ = (
@@ -141,9 +141,11 @@ def tab_bar(bar_id: str, flags: int = 0) -> Generator[bool]:
 
 
 @contextmanager
-def tab_item(label: str, *, tooltip: str | None = None) -> Generator[bool]:
+def tab_item(
+    label: str, *, tooltip: str | None = None, flags: int = 0
+) -> Generator[bool]:
     """Begin a tab item with optional tooltip and close it when active."""
-    opened, _ = imgui.begin_tab_item(label)
+    opened, _ = imgui.begin_tab_item(label, None, flags)
     if tooltip is not None:
         set_tooltip(tooltip)
     try:

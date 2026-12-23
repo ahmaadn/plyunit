@@ -9,11 +9,17 @@ if str(EDITOR_ROOT) not in sys.path:
     sys.path.insert(0, str(EDITOR_ROOT))
 
 import plyunit  # noqa: E402
-from scripts.app import events  # noqa: E402
-from scripts.app.context import Context  # noqa: E402
-from scripts.services.main_content import MainContent  # noqa: E402
-from scripts.state.documents.animation_document import AnimationDocument  # noqa: E402
-from scripts.ui.panels.tabs import TabAction, TabActionKind  # noqa: E402
+from scripts.core import events  # noqa: E402
+from scripts.core.models.animation_document import AnimationDocument  # noqa: E402
+from scripts.core.models.tab_actions import TabAction, TabActionKind  # noqa: E402
+from scripts.canvases.image_canvas import ImageCanvas  # noqa: E402
+from scripts.services.documents import DocumentService  # noqa: E402
+from tests.conftest import (  # noqa: E402
+    make_document_service,
+    make_editor_screen,
+    make_image_canvas,
+)
+from scripts.services.project import ProjectService  # noqa: E402
 from scripts.ui.screens.editor_screen import EditorScreen  # noqa: E402
 
 
@@ -31,30 +37,33 @@ class _StubCanvas:
         pass
 
 
-def _make_wired_editor() -> tuple[Context, plyunit.EventBus, MainContent, EditorScreen]:
-    ctx = Context()
+def _make_wired_editor(
+    tmp_path: Path,
+) -> tuple[ProjectService, plyunit.EventBus, DocumentService, EditorScreen]:
+    ctx = ProjectService(global_config_path=tmp_path / "settings.json")
     bus = plyunit.EventBus()
 
-    main_content = MainContent()
-    main_content.ctx = ctx
-    main_content.bus = bus
-    main_content.image_canvas = _StubCanvas()  # type: ignore[assignment]
-    main_content.animation_canvas = _StubCanvas()  # type: ignore[assignment]
     camera = SimpleNamespace(
         pos=(0.0, 0.0),
         zoom=1.0,
         center_on=lambda _x, _y: None,
         set_zoom=lambda _z: None,
     )
-    main_content.one = lambda _target: camera  # type: ignore[method-assign]
-    bus.subscribe(events.TAB_ACTION_REQUEST, main_content.on_handle_tab_actions)
+    documents = make_document_service(
+        project=ctx,
+        bus=bus,
+        camera=camera,
+        image_canvas=_StubCanvas(),
+        animation_canvas=_StubCanvas(),
+    )
+    documents.subscribe()
 
-    screen = EditorScreen(ctx, bus)
-    return ctx, bus, main_content, screen
+    screen = make_editor_screen(ctx, bus)
+    return ctx, bus, documents, screen
 
 
 def test_close_clean_animation_tab_closes_immediately(tmp_path: Path) -> None:
-    ctx, bus, main_content, screen = _make_wired_editor()
+    ctx, bus, documents, screen = _make_wired_editor(tmp_path)
     doc = AnimationDocument.new_empty(tmp_path / "animations.json")
     ctx.workspace.add(doc)
     assert not doc.dirty
@@ -70,70 +79,63 @@ def test_close_clean_animation_tab_closes_immediately(tmp_path: Path) -> None:
 
     assert ctx.workspace.is_empty
     assert confirm_events == []
-    assert main_content._close_prompt_index is None  # pyrefly: ignore [unnecessary-comparison]
+    assert documents.close_prompt_index is None
     assert screen._close_confirm._pending is None
 
 
 def test_close_dirty_animation_tab_opens_confirm_modal_and_forces_close(
     tmp_path: Path,
 ) -> None:
-    ctx, bus, main_content, screen = _make_wired_editor()
+    ctx, bus, documents, screen = _make_wired_editor(tmp_path)
     doc = AnimationDocument.new_empty(tmp_path / "animations.json")
     doc.mark_dirty()
     ctx.workspace.add(doc)
 
-    # Clicking 'x' emits TabAction(CLOSE, 0) without force.
     bus.publish(events.TAB_ACTION_REQUEST, [TabAction(TabActionKind.CLOSE, 0)])
 
-    # Tab stays open until confirmed, and the confirmation modal is queued.
     assert len(ctx.workspace.tabs) == 1
-    assert main_content._close_prompt_index == 0
+    assert documents.close_prompt_index == 0
     pending = screen._close_confirm._pending
     assert pending is not None
     assert "animations.json" in pending.message
     assert pending.confirm_label == "Close Anyway"
 
-    # Confirming closes the dirty tab.
     pending.on_confirm()
     assert ctx.workspace.is_empty
-    assert main_content._close_prompt_index is None  # pyrefly: ignore [unnecessary-comparison]
+    assert documents.close_prompt_index is None  # pyrefly: ignore [unnecessary-comparison]
 
 
 def test_close_dirty_tab_confirm_tracks_moved_tab_and_ignores_missing(
     tmp_path: Path,
 ) -> None:
-    ctx, bus, _main_content, screen = _make_wired_editor()
+    ctx, bus, _documents, screen = _make_wired_editor(tmp_path)
     doc_a = AnimationDocument.new_empty(tmp_path / "a.json")
     doc_b = AnimationDocument.new_empty(tmp_path / "b.json")
     doc_b.mark_dirty()
     ctx.workspace.add(doc_a)
     ctx.workspace.add(doc_b)
 
-    # Request closing doc_b at index 1.
     bus.publish(events.TAB_ACTION_REQUEST, [TabAction(TabActionKind.CLOSE, 1)])
     pending = screen._close_confirm._pending
     assert pending is not None
 
-    # Close clean doc_a first so doc_b shifts from index 1 to index 0.
     bus.publish(events.TAB_ACTION_REQUEST, [TabAction(TabActionKind.CLOSE, 0)])
     assert ctx.workspace.tabs == [doc_b]
 
-    # Confirming still closes doc_b at its updated index 0.
     pending.on_confirm()
     assert ctx.workspace.is_empty
 
-    # Calling a stale confirm callback after doc_b is already gone is a safe no-op.
     pending.on_confirm()
     assert ctx.workspace.is_empty
 
 
 def test_close_tab_invalid_index_is_safe(tmp_path: Path) -> None:
-    ctx, bus, main_content, screen = _make_wired_editor()
+    ctx, bus, documents, screen = _make_wired_editor(tmp_path)
     doc = AnimationDocument.new_empty(tmp_path / "animations.json")
     ctx.workspace.add(doc)
 
-    assert main_content.close_tab(-1) is False
-    assert main_content.close_tab(5) is False
+    assert documents.close_tab(-1) is False
+    assert documents.close_tab(5) is False
     bus.publish(events.TAB_CLOSE_CONFIRM_REQUESTED, 5)
     assert screen._close_confirm._pending is None
     assert ctx.workspace.tabs == [doc]
@@ -149,7 +151,7 @@ def test_dirty_tab_close_modal_imgui_open_cancel_and_reopen(tmp_path: Path) -> N
         io.backend_flags |= imgui.BackendFlags_.renderer_has_textures
         io.fonts.add_font_default()
 
-        ctx, bus, _main_content, screen = _make_wired_editor()
+        ctx, bus, _documents, screen = _make_wired_editor(tmp_path)
         doc = AnimationDocument.new_empty(tmp_path / "animations.json")
         doc.mark_dirty()
         ctx.workspace.add(doc)
@@ -162,7 +164,6 @@ def test_dirty_tab_close_modal_imgui_open_cancel_and_reopen(tmp_path: Path) -> N
         screen._close_confirm.draw()
         imgui.end_frame()
 
-        # Request close -> modal opens and stays open across frames.
         bus.publish(events.TAB_ACTION_REQUEST, [TabAction(TabActionKind.CLOSE, 0)])
         for _ in range(2):
             imgui.new_frame()
@@ -171,7 +172,6 @@ def test_dirty_tab_close_modal_imgui_open_cancel_and_reopen(tmp_path: Path) -> N
             assert screen._close_confirm._pending is not None
             imgui.end_frame()
 
-        # Pressing Escape cancels the modal and keeps the dirty tab open.
         io.add_key_event(imgui.Key.escape, True)
         imgui.new_frame()
         screen._draw_tab_bar(center)
@@ -182,7 +182,6 @@ def test_dirty_tab_close_modal_imgui_open_cancel_and_reopen(tmp_path: Path) -> N
         assert screen._close_confirm._pending is None
         assert ctx.workspace.tabs == [doc]
 
-        # Requesting close again re-opens the modal, and confirming closes the tab.
         bus.publish(events.TAB_ACTION_REQUEST, [TabAction(TabActionKind.CLOSE, 0)])
         imgui.new_frame()
         screen._draw_tab_bar(center)
@@ -198,13 +197,11 @@ def test_dirty_tab_close_modal_imgui_open_cancel_and_reopen(tmp_path: Path) -> N
 
 
 def test_image_canvas_set_active_and_disable_are_idempotent() -> None:
-    from scripts.services.main_content import ImageCanvas
-
     bus = plyunit.EventBus()
     calls: list[str] = []
 
-    canvas = ImageCanvas()
-    canvas.one = lambda _target: bus  # type: ignore[method-assign]
+    canvas = make_image_canvas()
+    canvas.bus = bus
     canvas.fit_asset = lambda: calls.append("fit")  # type: ignore[method-assign]
 
     canvas.set_active()

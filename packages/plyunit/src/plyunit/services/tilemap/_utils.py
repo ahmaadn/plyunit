@@ -117,44 +117,54 @@ def register_encoder(name: str, fn: EncoderFn) -> None:
     ENCODER_REGISTRY[name] = fn
 
 
+def _normalize_tile_size(tile_size: int | tuple[int, int]) -> tuple[float, float]:
+    """Normalize a square int or ``(w, h)`` tuple into positive float extents."""
+    if isinstance(tile_size, tuple):
+        return (float(max(1, tile_size[0])), float(max(1, tile_size[1])))
+    ts = float(max(1, tile_size))
+    return (ts, ts)
+
+
 def source_size(
-    tile_size: int,
+    tile_size: int | tuple[int, int],
     source_w: float,
     source_h: float,
 ) -> tuple[float, float]:
     """Effective image size, with a fallback to the cell size."""
-    ts = float(max(1, tile_size))
+    tw, th = _normalize_tile_size(tile_size)
     w = abs(float(source_w))
     h = abs(float(source_h))
-    return (w if w > 0.0 else ts, h if h > 0.0 else ts)
+    return (w if w > 0.0 else tw, h if h > 0.0 else th)
 
 
 def tile_dest_rect(
     col: float,
     row: float,
-    tile_size: int,
+    tile_size: int | tuple[int, int],
     source_w: float,
     source_h: float,
 ) -> tuple[float, float, float, float]:
     """Destination rect for a tile: native size, anchored at bottom-left."""
-    ts = float(max(1, tile_size))
+    tw, th = _normalize_tile_size(tile_size)
     w, h = source_size(tile_size, source_w, source_h)
-    x = float(col) * ts
-    bottom = (float(row) + 1.0) * ts
+    x = float(col) * tw
+    bottom = (float(row) + 1.0) * th
     return (x, bottom - h, w, h)
 
 
-def tile_is_oversized(tile_size: int, source_w: float, source_h: float) -> bool:
+def tile_is_oversized(
+    tile_size: int | tuple[int, int], source_w: float, source_h: float
+) -> bool:
     """True when the image exceeds one grid cell."""
     w, h = source_size(tile_size, source_w, source_h)
-    ts = float(max(1, tile_size))
-    return w > ts or h > ts
+    tw, th = _normalize_tile_size(tile_size)
+    return w > tw or h > th
 
 
 def tile_overhang(
-    tile_size: int, source_w: float, source_h: float
+    tile_size: int | tuple[int, int], source_w: float, source_h: float
 ) -> tuple[float, float]:
     """Image overhang beyond the cell, as ``(right, up)``."""
     w, h = source_size(tile_size, source_w, source_h)
-    ts = float(max(1, tile_size))
-    return (max(0.0, w - ts), max(0.0, h - ts))
+    tw, th = _normalize_tile_size(tile_size)
+    return (max(0.0, w - tw), max(0.0, h - th))

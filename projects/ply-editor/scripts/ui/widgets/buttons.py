@@ -6,8 +6,8 @@ from contextlib import nullcontext
 
 from imgui_bundle import imgui
 
-from scripts.ui import icons, theme
-from scripts.ui.text_utils import set_tooltip
+from scripts.ui.framework import icons, theme
+from scripts.ui.framework.text_utils import set_tooltip
 
 
 def button_width(label: str) -> float:
@@ -124,5 +124,3 @@ def theme_toggle(
         tooltip_inactive="Switch to Dark Theme",
         transparent=transparent,
     )
-
-

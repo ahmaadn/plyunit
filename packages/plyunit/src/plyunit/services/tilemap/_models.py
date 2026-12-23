@@ -61,5 +61,3 @@ class MapConfig:
     objects: list[ObjectData] = field(default_factory=list)
     chunks: dict[ChunkKey, ChunkRT] = field(default_factory=dict)
     raw: dict = field(default_factory=dict, repr=False, compare=False)
-
-

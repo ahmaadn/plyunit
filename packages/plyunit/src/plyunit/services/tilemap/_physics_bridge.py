@@ -145,4 +145,5 @@ class TileMapPhysicsBridge:
                 elasticity=elasticity,
             )
         from .exceptions import TileMapShapeError
+
         raise TileMapShapeError(f"Unknown baked shape kind: {kind!r}")

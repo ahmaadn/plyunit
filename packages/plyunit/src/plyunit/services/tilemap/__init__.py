@@ -11,6 +11,11 @@ if TYPE_CHECKING:
     from ._autotile import AutotileProcessor
     from ._constants import MAP_TYPE_ORTHOGONAL
     from ._node import TileMapNode
+    from ._physics_baker import (
+        bake_all_chunks,
+        bake_chunk_physics,
+        build_gid_physics_map,
+    )
     from ._physics_bridge import TileMapPhysicsBridge
     from ._types import (
         GID,
@@ -26,12 +31,18 @@ if TYPE_CHECKING:
         TilePhysicsData,
     )
     from ._utils import (
+        DECODER_REGISTRY,
+        ENCODER_REGISTRY,
         decode_array,
         decode_base64_zlib,
         decode_csv,
         encode_array,
         encode_base64_zlib,
         encode_csv,
+        source_size,
+        tile_dest_rect,
+        tile_is_oversized,
+        tile_overhang,
     )
     from .exceptions import TileEncodingError, TileMapError, TileMapShapeError
     from .schemas import (
@@ -50,6 +61,8 @@ if TYPE_CHECKING:
     )
 
 __all__ = (
+    "DECODER_REGISTRY",
+    "ENCODER_REGISTRY",
     "GID",
     "MAP_TYPE_ORTHOGONAL",
     "AutotileProcessor",
@@ -78,6 +91,9 @@ __all__ = (
     "TilePhysicsData",
     "TilesetEntry",
     "TilesetRuntime",
+    "bake_all_chunks",
+    "bake_chunk_physics",
+    "build_gid_physics_map",
     "decode_array",
     "decode_base64_zlib",
     "decode_csv",
@@ -86,11 +102,17 @@ __all__ = (
     "encode_csv",
     "load_map_file",
     "parse_map_config",
+    "source_size",
+    "tile_dest_rect",
+    "tile_is_oversized",
+    "tile_overhang",
 )
 
 __getattr__, __dir__ = create_lazy_loader(
     package_name=__name__,
     lazy_modules={
+        "DECODER_REGISTRY": "plyunit.services.tilemap._utils",
+        "ENCODER_REGISTRY": "plyunit.services.tilemap._utils",
         "MAP_TYPE_ORTHOGONAL": "plyunit.services.tilemap._constants",
         "AutotileProcessor": "plyunit.services.tilemap._autotile",
         "TileMapPhysicsBridge": "plyunit.services.tilemap._physics_bridge",
@@ -119,6 +141,9 @@ __getattr__, __dir__ = create_lazy_loader(
         "ObjectData": "plyunit.services.tilemap.schemas",
         "TilesetEntry": "plyunit.services.tilemap.schemas",
         "TilesetRuntime": "plyunit.services.tilemap._models",
+        "bake_all_chunks": "plyunit.services.tilemap._physics_baker",
+        "bake_chunk_physics": "plyunit.services.tilemap._physics_baker",
+        "build_gid_physics_map": "plyunit.services.tilemap._physics_baker",
         "load_map_file": "plyunit.services.tilemap.schemas",
         "parse_map_config": "plyunit.services.tilemap.schemas",
         "decode_array": "plyunit.services.tilemap._utils",
@@ -127,6 +152,10 @@ __getattr__, __dir__ = create_lazy_loader(
         "encode_array": "plyunit.services.tilemap._utils",
         "encode_base64_zlib": "plyunit.services.tilemap._utils",
         "encode_csv": "plyunit.services.tilemap._utils",
+        "source_size": "plyunit.services.tilemap._utils",
+        "tile_dest_rect": "plyunit.services.tilemap._utils",
+        "tile_is_oversized": "plyunit.services.tilemap._utils",
+        "tile_overhang": "plyunit.services.tilemap._utils",
     },
     global_dict=globals(),
     all_exports=__all__,

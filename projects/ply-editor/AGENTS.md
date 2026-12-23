@@ -4,7 +4,7 @@ Instructions for coding agents working in `projects/ply-editor`. Inherits root m
 
 ## Project Overview
 
-`ply-editor` is a 2D map and asset editor built on `plyunit` (raylib renderer + Dear ImGui chrome). It provides project folder scanning, an image/spritesheet asset index, a VS Code-style file explorer, tabbed documents, and an asset properties inspector.
+`ply-editor` is a 2D **tilemap map**, asset, and animation editor built on `plyunit` (raylib renderer + Dear ImGui chrome). `packages/plyunit` has no JSON scene format — scenes and nodes are authored directly in Python code — so `ply-editor` focuses exclusively on `plyunit.services.tilemap` JSON maps (zero scene-editor compatibility).
 
 ## Commands
 
@@ -14,47 +14,50 @@ Run all commands from the monorepo root (`d:\Dev\!Project-Me\plyunit`):
 - Run tests: `uv run pytest projects/ply-editor/tests --no-cov`
 - Lint: `uv run ruff check projects/ply-editor`
 - Typecheck: `uv run pyrefly check projects/ply-editor`
+- Architecture check (PowerShell): `$env:PYTHONPATH = "projects/ply-editor"; uv run lint-imports --no-cache projects/ply-editor/.importlinter`
 - Format touched files: `uv run ruff format <file1> <file2>`
 
 ## Architecture & Module Map
 
-Dependencies flow one way: `ui -> app -> services -> state / core`.
+Dependencies flow strictly one way (enforced by `.importlinter`):
+`app -> ui -> services -> utils -> core -> engine` (and `canvases -> {services, utils, core, engine}`, zero `imgui_bundle` outside `ui/`).
 
-- `main.py` — Window/font bootstrap and app launch.
-- `app.py` (`EditorApp`) — Composition root, frame loop (`update`, `_draw_ui`), and event-bus intent handlers. Owns `StartScreen` and `EditorScreen` directly.
-- `scripts/app/context.py` (`Context`) — Single owner of global/project/editor configs, `.ply-editor/` scaffold, `open_project()`, `close_project()`, and `save()`.
-- `scripts/app/events.py` — Event-bus topic constants.
-- `scripts/core/exclude.py` — Pure exclude-rule glob matching and merging (no I/O, no ImGui).
-- `scripts/services/scan.py` & `scan_worker.py` — `os.scandir` project walker (`ScanEntry`, `ScanResult`, `scan_project`) and background `ScanWorker` whose `poll()` returns `ScanResult | None`.
-- `scripts/services/assets.py` (`Assets`) — Asset index and texture/sidecar loader populated from `ScanResult`.
-- `scripts/services/file_tree.py` (`FileTree`, `FileKind`, `FileEntry`, `DirEntry`) — Explorer tree built from `ScanResult` with an explicit `resolve_asset_id` callback.
-- `scripts/services/main_content.py` (`MainContent`, `ImageCanvas`) — `MainContent` owns tab lifecycle, document open/save, and camera sync; `ImageCanvas` handles viewport input and rendering for the active `ImageDocument`.
-- `scripts/state/` — Pure state dataclasses (`document.py` owns the single `CameraState`, `workspace.py`, `project.py`, `settings.py`, `ui.py`).
-- `scripts/ui/` — ImGui panels (`Panel(ctx, bus)`), `DockLayout`, `MainMenuBar`, `StartScreen`, `EditorScreen`, and widgets.
+- `main.py` — Sole entry point calling `scripts.app.editor_app.main()`.
+- `scripts/app/` — Composition root (`editor_app.py`) and filesystem paths (`paths.py`).
+- `scripts/core/` — Pure Python domain layer (zero `plyunit`, `raylib`, `pyray`, or `imgui_bundle`):
+  - `errors.py` (`EditorError`, `ProjectError`, `AssetError`, `MapSchemaError`), `limits.py`, `events.py`, `exclude.py`.
+  - `command.py` & `history.py` — Zero-arg `Command` / `CompositeCommand` and bounded `History` with gesture coalescing (`begin_gesture` / `end_gesture`).
+  - `commands/` — Concrete undoable commands for tilemaps (`map_commands.py`), regions (`region_commands.py`), assets (`asset_commands.py`), and animations (`animation_commands.py`).
+  - `serialization/` — Atomic JSON I/O (`json_io.py`, lazy `__init__.py`).
+  - `models/` — Pure dataclasses/enums (`document.py`, `map_document.py`, `asset_document.py`, `animation_document.py`, `editor_state.py`, `project.py`, `settings.py`, `ui.py`, `workspace.py`, `file_tree_types.py`, `scan_types.py`, `tab_actions.py`, `texture_params.py`, `color.py`).
+- `scripts/utils/` — Non-service shared utilities (lazy `__init__.py`, zero `pyray`/`imgui_bundle`): `dialog.py` (native open/save dialogs), `file_tree.py` (`FileTree` builder), `clipboard.py` (tile-rect & object clipboard), `map_io.py` (sole `plyunit.services.tilemap` adapter), `viewport.py` (`ViewportProvider`, `ViewportRect`).
+- `scripts/services/` — Lazy facade + package-per-service layout matching root `AGENTS.md` (`<name>/__init__.py` lazy + `service.py`): `assets/`, `documents/`, `history/`, `jobs/`, `logs/`, `play/`, `project/`, `scan/`, `region_overlay/`, `editor_camera/`.
+- `scripts/canvases/` — Lazy facade + package-per-canvas layout (`<name>/__init__.py` lazy + `service.py`): `map_canvas/` (with `_tools.py`, `_render.py`, `_chunk_cache.py`, `_grid.py`), `image_canvas/`, `animation_canvas/`, plus shared `_canvas_input.py`.
+- `scripts/ui/` — Sole layer allowed to import `imgui_bundle` directly:
+  - `framework/` — `theme.py` (includes `load_font`), `icons.py`, `layout.py`, `text_utils.py`, `metrics.py`, `imgui_ctx.py`.
+  - `widgets/` — Lazy `__init__.py` facade + domain-agnostic widgets (`buttons.py`, `containers.py`, `inputs.py`, `menus.py`, `modals.py`, `text.py`, `tree.py`) + `physics_shape_editor.py` (interactive `box`/`circle`/`polygon` drag-handle editor).
+  - `panels/` — `base.py` (`Panel`, `DockPanel` with zero locator shim), `explorer.py`, `tabs.py`, `status_bar.py`, `asset_properties.py`, `animation_properties.py`, `animation_timeline.py`, `map_layers.py`, `tileset_palette.py`, `map_objects.py`, `map_assets.py` (exposes `register_asset_to_tileset`), `map_inspector.py` (delegating editors to `_map_inspector_editors.py`), `asset_browser.py`, `viewport.py`, `console.py`.
+  - `menus/` — Direct menu functions called explicitly from `bar.py` (`file_menu.py` incl. Rescan Folder, `edit_menu.py`, `view_menu.py`; lazy `__init__.py`).
+  - `modals/` — `asset_picker.py`.
+  - `screens/` — `start_screen.py`, `editor_screen.py` (direct panel construction, lazy `__init__.py`).
 
-## Coding & Architecture Rules
+## Coding & Architecture Rules (Pragmatic, Zero Boilerplate)
 
-### 1. Explicit over Implicit
-- **Explicit construction**: Pass dependencies as arguments (`Panel(ctx, bus)`, `FileTree.build(..., resolve_asset_id=...)`). Never hide `plyunit.units` lookups inside `__new__` or constructors just to save a parameter.
-- **Direct unit lookups**: When querying `plyunit` units inside a service, use `self.one("@Name")` with a type annotation directly. Do not write `_resolve_*` / `_get_*` wrapper methods or redundant `None` checks after `one()`.
-- **Explicit signatures**: Never forward `**kwargs` to another call. List every needed parameter with its type, using `/` (positional-only) and `*` (keyword-only) where appropriate.
-- **Explicit state transitions**: Mutate state through named methods on its owner (e.g., `workspace.consume_forced_tab()` instead of UI panels clearing private `_force_select_tab`).
-
-### 2. Less Boilerplate, Deep Modules
-- **No shallow pass-through modules**: Do not add facade classes (`EditorShell`-style) or single-callsite helper files (`keymap.py`-style) whose interface is nearly as complex as their implementation. Inline single-use helpers next to their caller.
-- **Co-locate domain models**: Keep single-consumer dataclasses and enums inside the module that produces/owns them (e.g., `ScanResult` in `services/scan.py`, `FileKind`/`DirEntry`/`FileEntry` in `services/file_tree.py`). Extract to `core/` or `state/` only when genuinely shared across multiple modules.
-- **No duplicate models or dead code**: Reuse shared types (e.g., `CameraState` in `scripts/state/document.py`) and delete unused functions or empty `...` stubs.
-
-### 3. Single Responsibility & Directionality
-- **One owner per lifecycle**:
-  - `Context` owns project session and config persistence.
-  - `ScanWorker` owns `workspace.scanning` (raised in `start()`, lowered in `cancel()`/`poll()`).
-  - `MainContent` owns tab switching, opening assets, saving documents, and syncing camera state; `ImageCanvas` never looks up `@MainContent`.
-  - `ExplorerPanel` reads `FileTree` directly every frame; it never maintains a second copy of the tree.
-- **Canonical engine hooks**: Use `update(dt)`, `fixed_update(dt, step)`, `render_submit(queue)`, `draw(canvas)`. Never invent `on_update`-style synonyms.
+1. Only `scripts/ui/` may directly import `imgui_bundle` (`scripts.app` uses `allow_indirect_imports = True` in `.importlinter` so it can compose `scripts.ui`).
+2. `scripts/core/` and `scripts/ui/` must not import `raylib` or `pyray`.
+3. `scripts/core/` must not import `plyunit`; isolate `plyunit.services.tilemap` in `scripts/utils/map_io.py`.
+4. Every `imgui.begin*()` must be paired with `end*()` in `finally` (use `imgui_ctx.py` or `theme.disabled()`).
+5. Route all document mutations through `HistoryService` using explicit `Command` subclasses with gesture coalescing for drags — never add `else: doc.mark_dirty()` bypass fallbacks or duplicate per-document undo stacks.
+6. Explicit lookups, single-phase init, & required dependencies: never add `_resolve_*` / `_get_*` service lookup wrappers, redundant `None` checks after `one()`, two-phase `bind()` / `bind_project()` methods, or `Service | None = None` optional dependency parameters. If a class or function needs a dependency, require it explicitly in `__init__()` (or its signature).
+7. Explicit signatures: never forward untyped `**kwargs`; use explicit typed parameters (typed `Unpack[TypedDict]` is fine for ImGui style helpers in `theme.py`).
+8. Lazy `__getattr__` on package facades (`utils/`, `services/`, `services/<name>/`, `canvases/`, `canvases/<name>/`, `core/serialization/`, `ui/widgets/`, `ui/menus/`, `ui/screens/`).
+9. Non-canvas `plyunit.ServiceUnit` / engine subclasses live in `scripts/services/<name>/`; viewport canvas services (`map_canvas/`, `image_canvas/`, `animation_canvas/`) live in `scripts/canvases/<name>/`; non-service utilities live in `scripts/utils/` (or `core/models/` if pure data). Avoid creating empty boilerplate files inside packages.
+10. Reuse existing helpers (`_canvas_input`, `text_utils.elide_text`, `text_utils.set_tooltip`, `register_asset_to_tileset`, `imgui_ctx`).
+11. `EditorApp` is the single owner of `events.APP_SAVE`.
+12. Do not add defensive redundant `int()`/`bool()`/`float()` casts on values already typed as such.
 
 ## Testing Guidelines
 
-- Place unit tests in `projects/ply-editor/tests/`.
-- Write tests against deep module interfaces (`Context`, `scan_project`, `FileTree`, `WorkspaceState`, `Panel` subclasses) without requiring a GPU window or global `plyunit.units` registry.
-- Run `uv run pytest projects/ply-editor/tests --no-cov` before finishing any change.
+- Place unit tests in `projects/ply-editor/tests/` (`core/`, `services/`, and UI integration tests).
+- Reuse `tests/conftest.py` (`imgui_ctx`, `project_service`, `FakeTexture`, `FakeRawTexture`) and always pass `global_config_path` to `ProjectService` so `data/settings.json` is never modified by tests.
+- Run `pytest`, `ruff check`, `pyrefly check` (0 errors), and `lint-imports` before finishing any change.

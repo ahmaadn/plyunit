@@ -1,8 +1,57 @@
-"""Service layer: access to the world outside the editor's process.
+"""Editor service packages (lazy facade)."""
 
-Dialogs wrap native Tk file/folder pickers. ``scan`` and
-``scan_worker`` handle disk traversal, ``file_tree`` builds the
-explorer model from scan results, ``assets`` loads indexes into
-the engine asset store, and ``json_io`` provides safe atomic
-read/write for every config file.
-"""
+from __future__ import annotations
+
+import importlib
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from .assets import AssetService as AssetService
+    from .documents import DocumentService as DocumentService
+    from .editor_camera import CameraCanvas2D as CameraCanvas2D
+    from .history import HistoryService as HistoryService
+    from .jobs import JobService as JobService
+    from .logs import LogService as LogService
+    from .play import PlayService as PlayService
+    from .project import ProjectService as ProjectService
+    from .region_overlay import RegionOverlay as RegionOverlay
+    from .scan import ScanWorker as ScanWorker
+
+__all__ = (
+    "AssetService",
+    "CameraCanvas2D",
+    "DocumentService",
+    "HistoryService",
+    "JobService",
+    "LogService",
+    "PlayService",
+    "ProjectService",
+    "RegionOverlay",
+    "ScanWorker",
+)
+
+_LAZY_EXPORTS: dict[str, str] = {
+    "AssetService": f"{__name__}.assets",
+    "CameraCanvas2D": f"{__name__}.editor_camera",
+    "DocumentService": f"{__name__}.documents",
+    "HistoryService": f"{__name__}.history",
+    "JobService": f"{__name__}.jobs",
+    "LogService": f"{__name__}.logs",
+    "PlayService": f"{__name__}.play",
+    "ProjectService": f"{__name__}.project",
+    "RegionOverlay": f"{__name__}.region_overlay",
+    "ScanWorker": f"{__name__}.scan",
+}
+
+
+def __getattr__(name: str) -> Any:
+    module_name = _LAZY_EXPORTS.get(name)
+    if module_name is None:
+        raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+    value = getattr(importlib.import_module(module_name), name)
+    globals()[name] = value
+    return value
+
+
+def __dir__() -> list[str]:
+    return sorted((*globals(), *__all__))

@@ -1,34 +1,4 @@
-"""Folder-exclude patterns: glob parsing, matching, and layered merging.
-
-Project scanning is driven by a list of *exclude* patterns. Without
-them, an ``assets_root`` defaulting to ``"."`` makes the editor traverse
-the entire project folder — including ``.venv/``, ``.dist/``, and
-``node_modules/`` — before a single frame is shown.
-
-Pattern semantics
------------------
-
-A pattern is a glob that always uses posix separators. There are two
-forms:
-
-* **Without ``/``** (e.g. ``node_modules``, ``*.egg-info``) — matched
-  against the folder *name* at any depth.
-* **With ``/``** (e.g. ``build/out``) — matched against the path
-  relative to the project root.
-
-``*`` and ``?`` do not cross ``/``; ``**`` does. Matching is
-case-insensitive so behavior is consistent on Windows.
-
-Layered merging
----------------
-
-The global list applies to all projects. When a project enables
-*override*, the project list **replaces** the global list entirely;
-otherwise both are merged. On top of the result,
-:data:`~scripts.constants.ALWAYS_EXCLUDED` is always appended — it
-cannot be disabled — so the editor scaffold and git metadata are never
-scanned.
-"""
+"""Folder-exclude patterns: glob parsing, matching, and layered merging."""
 
 from __future__ import annotations
 
@@ -38,24 +8,13 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from scripts import constants as const
+from scripts.core import limits
 
 logger = logging.getLogger(__name__)
 
 
 def normalize_pattern(raw: Any) -> str:
-    """Clean up a single exclude pattern.
-
-    Strips whitespace, converts ``\\`` to ``/``, and removes a leading
-    ``./`` and trailing ``/`` so ``build/`` and ``build`` are treated
-    the same.
-
-    Args:
-        raw: Raw pattern from a config file or user input.
-
-    Returns:
-        The normalized pattern; an empty string when unusable.
-    """
+    """Clean up a single exclude pattern."""
     if not isinstance(raw, str):
         return ""
     text = raw.strip().replace("\\", "/")
@@ -68,14 +27,7 @@ def normalize_pattern(raw: Any) -> str:
 
 
 def normalize_patterns(raw: Any) -> tuple[str, ...]:
-    """Clean up a list of patterns, dropping duplicates, keeping order.
-
-    Args:
-        raw: Iterable of patterns; non-string values are skipped.
-
-    Returns:
-        Tuple of unique, normalized patterns.
-    """
+    """Clean up a list of patterns, dropping duplicates, keeping order."""
     if isinstance(raw, str) or not isinstance(raw, (list, tuple, set, frozenset)):
         return ()
     out: list[str] = []
@@ -89,12 +41,7 @@ def normalize_patterns(raw: Any) -> tuple[str, ...]:
 
 
 def _translate(pattern: str) -> str:
-    """Translate a glob pattern into a regex source.
-
-    Written by hand instead of :func:`fnmatch.translate` because
-    ``fnmatch`` treats ``*`` as "anything including ``/``", making
-    ``*`` and ``**`` indistinguishable.
-    """
+    """Translate a glob pattern into a regex source."""
     out: list[str] = []
     i = 0
     length = len(pattern)
@@ -105,7 +52,6 @@ def _translate(pattern: str) -> str:
                 i += 2
                 if pattern.startswith("/", i):
                     i += 1
-                    # "**/" may match zero folders.
                     out.append("(?:.*/)?")
                 else:
                     out.append(".*")
@@ -139,21 +85,13 @@ def _compile(pattern: str) -> re.Pattern[str] | None:
     try:
         return re.compile(f"^{_translate(pattern)}$", re.IGNORECASE)
     except re.error:
-        logger.warning("Pola exclude '%s' tidak valid, dilewati", pattern)
+        logger.warning("Invalid exclude pattern '%s', skipped", pattern)
         return None
 
 
 @dataclass(frozen=True, slots=True)
 class ExcludeRules:
-    """A compiled set of exclude patterns.
-
-    Immutable and hashable so instances can be compared to detect
-    settings changes (and trigger a re-scan) without storing a separate
-    copy.
-
-    Attributes:
-        patterns: Normalized source patterns, for display in the UI.
-    """
+    """A compiled set of exclude patterns."""
 
     patterns: tuple[str, ...] = ()
     _name_res: tuple[re.Pattern[str], ...] = field(
@@ -165,18 +103,7 @@ class ExcludeRules:
 
     @classmethod
     def build(cls, patterns: Any) -> ExcludeRules:
-        """Compile a list of patterns into ready-to-use rules.
-
-        Patterns are split into two groups: *name*-based patterns
-        (without ``/``) that match at any depth, and *path*-based
-        patterns that are matched from the project root.
-
-        Args:
-            patterns: Iterable of raw patterns.
-
-        Returns:
-            A new :class:`ExcludeRules`.
-        """
+        """Compile a list of patterns into ready-to-use rules."""
         cleaned = normalize_patterns(patterns)
         names: list[re.Pattern[str]] = []
         paths: list[re.Pattern[str]] = []
@@ -196,19 +123,9 @@ class ExcludeRules:
 
     @property
     def is_empty(self) -> bool:
-        """True when no pattern compiled successfully."""
         return not self._name_res and not self._path_res
 
     def is_excluded_dir(self, name: str, relative_path: str) -> bool:
-        """Return whether a folder should be skipped.
-
-        Args:
-            name: The folder's own name.
-            relative_path: Folder path relative to the project root.
-
-        Returns:
-            True when the folder matches one of the patterns.
-        """
         if any(regex.match(name) for regex in self._name_res):
             return True
         candidate = normalize_pattern(relative_path)
@@ -217,15 +134,6 @@ class ExcludeRules:
         return any(regex.match(candidate) for regex in self._path_res)
 
     def is_excluded_relative(self, relative_path: str) -> bool:
-        """Return whether a relative path or one of its parents is excluded.
-
-        Args:
-            relative_path: Path relative to the project root, posix
-                separators.
-
-        Returns:
-            True when the path is excluded.
-        """
         candidate = normalize_pattern(relative_path)
         if not candidate:
             return False
@@ -236,15 +144,6 @@ class ExcludeRules:
         return False
 
     def is_excluded_path(self, path: Path, root: Path) -> bool:
-        """Return whether ``path`` sits inside something excluded.
-
-        Paths outside ``root`` are considered not excluded: these rules
-        only talk about the project's contents.
-
-        Args:
-            path: Absolute path to check.
-            root: Project root.
-        """
         try:
             relative = Path(path).relative_to(root).as_posix()
         except ValueError:
@@ -258,18 +157,7 @@ def resolve_excludes(
     *,
     override: bool = True,
 ) -> ExcludeRules:
-    """Merge the global and project lists into one rule set.
-
-    Args:
-        global_patterns: Patterns from the global config.
-        project_patterns: Patterns from ``project.json``.
-        override: When True (default), a non-empty project list
-            **replaces** the global list. When False, both are merged.
-
-    Returns:
-        Merged :class:`ExcludeRules`; always includes
-        :data:`~scripts.constants.ALWAYS_EXCLUDED`.
-    """
+    """Merge the global and project lists into one rule set."""
     globals_ = normalize_patterns(global_patterns)
     project = normalize_patterns(project_patterns)
 
@@ -277,4 +165,4 @@ def resolve_excludes(
         base: tuple[str, ...] = project
     else:
         base = (*globals_, *project)
-    return ExcludeRules.build((*base, *const.ALWAYS_EXCLUDED))
+    return ExcludeRules.build((*base, *limits.ALWAYS_EXCLUDED))
