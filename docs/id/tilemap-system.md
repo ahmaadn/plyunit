@@ -49,22 +49,30 @@ Setiap layer tile mendukung `render_mode`:
 
 | Mode | Perilaku |
 | --- | --- |
-| `"auto"` | Memilih mode baked atau per-tile sesuai pengaturan layer |
+| `"auto"` | Saat ini berperilaku sama seperti `"tiles"` |
 | `"baked"` | Meng-bake layer chunk ke `RenderTexture` lalu mengirim satu sprite per chunk |
 | `"tiles"` | Mengirim satu sprite untuk setiap tile yang tidak kosong |
 
-Untuk layer selain `"1"`, `y_sort_enabled=True` memaksa mode per-tile agar setiap tile dapat diurutkan berdasarkan koordinat Y. Texture hasil bake memakai point filtering tanpa mipmap agar pixel art tetap tajam.
+Untuk semua layer (termasuk layer `"1"`), `y_sort_enabled=True` memaksa mode per-tile (mengesampingkan `"baked"`) agar setiap tile dapat diurutkan berdasarkan koordinat Y. Texture hasil bake memakai point filtering tanpa mipmap agar pixel art tetap tajam. Nilai `tile_size: [w, h]` non-square didukung secara menyeluruh.
 
 ## Field pada layer
 
 | Field | Di-parse | Diterapkan saat runtime |
 | --- | --- | --- |
-| `render_mode` | Ya | Ya |
-| `y_sort_enabled` | Ya | Ya |
+| `render_mode` | Ya | Ya (`"auto"` sama dengan `"tiles"`) |
+| `y_sort_enabled` | Ya | Ya (mengesampingkan `"baked"` pada semua layer) |
 | `z_offset` | Ya | Ya |
-| `visible` | Ya | Tidak (hanya metadata) |
-| `opacity` | Ya | Tidak (hanya metadata) |
-| `physics_enabled` | Ya | Tidak (collision mengikuti data `tileset.physics` per GID) |
+| `visible` | Ya | Ya (layer tersembunyi tidak di-bake dan tidak di-submit) |
+| `opacity` | Ya | Ya (dibatasi `[0.0, 1.0]`, diterapkan ke alpha tint sprite) |
+| `physics_enabled` | Ya | Ya (layer nonaktif tidak di-bake dan tidak membuat body) |
+
+## Export helper publik
+
+`plyunit.services.tilemap` mengekspor helper secara lazy untuk kebutuhan editor dan tool di samping `TileMapNode` serta loader skema:
+
+- Registry encoding: `DECODER_REGISTRY`, `ENCODER_REGISTRY`
+- Geometri tile: `source_size`, `tile_dest_rect`, `tile_is_oversized`, `tile_overhang`
+- Baking physics: `bake_all_chunks`, `bake_chunk_physics`, `build_gid_physics_map`
 
 ## Gambar tile berukuran besar (oversized)
 
@@ -109,6 +117,6 @@ Pengaturan ini berlaku global pada renderer, jadi matikan kembali jika tidak lag
 ## Batasan
 
 - Hanya mendukung map orthogonal.
-- Field `visible` dan `opacity` pada layer di-parse tetapi belum diterapkan saat rendering.
+- `render_mode: "auto"` saat ini berperilaku sama seperti `"tiles"`.
 - Texture hasil bake memakai point filtering tanpa mipmap.
 - Gambar tile oversized selalu di-submit terpisah.

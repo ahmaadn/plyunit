@@ -8,9 +8,17 @@ from collections.abc import Callable, Hashable
 from typing import Any
 
 
+def _tile_dims(tile_size: float | tuple[float, float]) -> tuple[float, float]:
+    """Normalize scalar or ``(w, h)`` tile size into ``(tw, th)`` floats."""
+    if isinstance(tile_size, tuple):
+        return (float(tile_size[0]), float(tile_size[1]))
+    ts = float(tile_size)
+    return (ts, ts)
+
+
 def generate_merged_rectangles(
     grid: list[list[int]],
-    tile_size: float,
+    tile_size: float | tuple[float, float],
     is_solid: Callable[[int], bool],
 ) -> list[tuple[float, float, float, float]]:
     """Turns a 2D grid of tile indices into a set of merged rectangles (AABBs).
@@ -21,7 +29,7 @@ def generate_merged_rectangles(
 
     Args:
         grid: 2D list (row-major) of integer tile indices.
-        tile_size: Pixel size of one tile edge.
+        tile_size: Pixel size of one tile edge, or ``(tile_w, tile_h)``.
         is_solid: Predicate deciding whether an index is solid.
 
     Returns:
@@ -32,6 +40,7 @@ def generate_merged_rectangles(
     if not grid or not grid[0]:
         return []
 
+    tw, th = _tile_dims(tile_size)
     rows = len(grid)
     cols = len(grid[0])
 
@@ -77,10 +86,10 @@ def generate_merged_rectangles(
 
             # Compute world position in pixels
             # Assumption: coordinates refer to the top-left corner
-            world_x = x * tile_size
-            world_y = y * tile_size
-            world_w = w * tile_size
-            world_h = h * tile_size
+            world_x = x * tw
+            world_y = y * th
+            world_w = w * tw
+            world_h = h * th
 
             rects.append((world_x, world_y, world_w, world_h))
 
@@ -89,7 +98,7 @@ def generate_merged_rectangles(
 
 def generate_merged_rectangles_grouped(
     key_grid: list[list[Hashable | None]],
-    tile_size: float,
+    tile_size: float | tuple[float, float],
 ) -> list[tuple[float, float, float, float, Any]]:
     """Greedily merges adjacent cells that share an identical (non-None) key.
 
@@ -101,7 +110,7 @@ def generate_merged_rectangles_grouped(
     Args:
         key_grid: 2D grid (row-major) with one key per cell. ``None``
             means skip that cell.
-        tile_size: Pixel size of one tile edge.
+        tile_size: Pixel size of one tile edge, or ``(tile_w, tile_h)``.
 
     Returns:
         list[tuple[float, float, float, float, Any]]: List of tuples
@@ -112,6 +121,7 @@ def generate_merged_rectangles_grouped(
     if not key_grid or not key_grid[0]:
         return []
 
+    tw, th = _tile_dims(tile_size)
     rows = len(key_grid)
     cols = len(key_grid[0])
     visited: list[list[bool]] = [[False] * cols for _ in range(rows)]
@@ -146,10 +156,10 @@ def generate_merged_rectangles_grouped(
                     visited[y + dy][x + dx] = True
 
             rects.append((
-                x * tile_size,
-                y * tile_size,
-                w * tile_size,
-                h * tile_size,
+                x * tw,
+                y * th,
+                w * tw,
+                h * th,
                 key,
             ))
 

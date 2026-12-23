@@ -97,5 +97,6 @@ nav:
       - Batch render: batch-render.md
   - Reference:
       - "Examples & CLI": examples-and-cli.md
+      - ply-editor: ply-editor.md
       - Cheatsheet: cheatsheet.md
       - Observability stats: observability/stats.md

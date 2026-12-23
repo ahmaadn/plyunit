@@ -123,7 +123,7 @@ def parse_map_config(raw: dict) -> MapConfig:
         map_type = "orthogonal"
 
     return MapConfig(
-        version=str(raw.get("version", "1")),
+        version=str(raw.get("version", "2.0")),
         map_type=map_type,
         settings=settings,
         tilesets=tilesets,

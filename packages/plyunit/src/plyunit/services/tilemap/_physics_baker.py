@@ -30,12 +30,33 @@ from ._types import (
 from .schemas import (
     ChunkData,
     ChunkRT,
+    LayerMeta,
     MapConfig,
     TilesetEntry,
     TilesetRuntime,
 )
 
 logger = logging.getLogger(__name__)
+
+
+def _tile_dims(tile_size: int | tuple[int, int]) -> tuple[int, int]:
+    """Normalize a square int or ``(w, h)`` tuple into ``(tw, th)`` ints."""
+    if isinstance(tile_size, tuple):
+        return (int(tile_size[0]), int(tile_size[1]))
+    ts = int(tile_size)
+    return (ts, ts)
+
+
+def _layer_physics_enabled(
+    layers_meta: dict[LayerID, LayerMeta] | None, layer_id: LayerID
+) -> bool:
+    """Return True when a layer's ``physics_enabled`` flag permits collision."""
+    if not layers_meta:
+        return True
+    meta = layers_meta.get(layer_id)
+    if not isinstance(meta, dict):
+        return True
+    return bool(meta.get("physics_enabled", True))
 
 
 def _physics_key(p: TilePhysicsData) -> tuple[object, ...]:
@@ -63,15 +84,17 @@ def _physics_key(p: TilePhysicsData) -> tuple[object, ...]:
     )
 
 
-def _is_full_tile_box(shape: PhysicsShape | None, tile_size: int) -> bool:
+def _is_full_tile_box(
+    shape: PhysicsShape | None, tile_size: int | tuple[int, int]
+) -> bool:
     """Checks whether the shape is a box covering one full tile.
 
     A box without explicit ``offset``/``size`` is treated as full-tile
-    (default ``offset=(0,0)``, ``size=tile_size``).
+    (default ``offset=(0,0)``, ``size=(tw, th)``).
 
     Args:
         shape: Physics shape; ``None`` is considered not full-tile.
-        tile_size: Size of one tile edge in pixels.
+        tile_size: Size of one tile edge, or ``(tile_w, tile_h)``, in pixels.
 
     Returns:
         bool: ``True`` if the shape is a full-tile box.
@@ -80,12 +103,10 @@ def _is_full_tile_box(shape: PhysicsShape | None, tile_size: int) -> bool:
         return False
     if shape["kind"] != "box":
         return False
+    tw, th = _tile_dims(tile_size)
     ox, oy = shape.get("offset", (0.0, 0.0))
-    sw, sh = shape.get("size", (float(tile_size), float(tile_size)))
-    return (ox, oy) == (0.0, 0.0) and (sw, sh) == (
-        float(tile_size),
-        float(tile_size),
-    )
+    sw, sh = shape.get("size", (float(tw), float(th)))
+    return (ox, oy) == (0.0, 0.0) and (sw, sh) == (float(tw), float(th))
 
 
 def _make_merged_body(
@@ -159,21 +180,22 @@ def _make_per_tile_body(
 def _bake_layer(
     gid_array: list[GID],
     chunk_size: int,
-    tile_size: int,
+    tile_size: int | tuple[int, int],
     chunk_world_x: float,
     chunk_world_y: float,
     gid_physics: dict[GID, TilePhysicsData],
 ) -> list[BakedStaticBody]:
     """Bakes physics for one layer within one chunk.
 
-    Tiles with full-tile boxes (``offset (0,0)``, ``size == tile_size``)
-    are greedily merged with identically-keyed neighbors. Tiles with
-    other shapes (polygon/circle/non-full box) are emitted per-tile as-is.
+    Tiles with full-tile boxes (``offset (0,0)``, ``size == (tw, th)``)
+    or omitted shape are greedily merged with identically-keyed neighbors.
+    Tiles with other shapes (polygon/circle/non-full box) are emitted
+    per-tile as-is.
 
     Args:
         gid_array: GID list of one layer (length ``chunk_size * chunk_size``).
         chunk_size: Number of tiles per chunk side.
-        tile_size: Size of one tile edge in pixels.
+        tile_size: Size of one tile edge, or ``(tile_w, tile_h)``, in pixels.
         chunk_world_x: World X position of the chunk's top-left corner.
         chunk_world_y: World Y position of the chunk's top-left corner.
         gid_physics: Mapping of GID to :class:`TilePhysicsData`.
@@ -182,6 +204,7 @@ def _bake_layer(
         list[BakedStaticBody]: The baked static bodies for the layer.
     """
     cs = chunk_size
+    tw, th = _tile_dims(tile_size)
     bodies: list[BakedStaticBody] = []
 
     # Key grid for mergeable (full-tile box) tiles; None for per-tile.
@@ -198,17 +221,17 @@ def _bake_layer(
                 continue
             physics = gid_physics[gid]
             shape = physics.get("shape")
-            if shape is None or _is_full_tile_box(shape, tile_size):
+            if shape is None or _is_full_tile_box(shape, (tw, th)):
                 key_grid[row][col] = _physics_key(physics)
             else:
                 per_tile_tiles.append((col, row, physics))
 
     # Merge full-tile boxes via the mesher (the only greedy algorithm).
-    merged = generate_merged_rectangles_grouped(key_grid, float(tile_size))
+    merged = generate_merged_rectangles_grouped(key_grid, (float(tw), float(th)))
     for wx, wy, rw, rh, _key in merged:
         # Take the representative physics from this rect's first cell.
-        col0 = int(wx // tile_size)
-        row0 = int(wy // tile_size)
+        col0 = int(wx // tw)
+        row0 = int(wy // th)
         idx0 = row0 * cs + col0
         gid0 = gid_array[idx0] if idx0 < len(gid_array) else 0
         physics = gid_physics.get(gid0, {})
@@ -224,8 +247,8 @@ def _bake_layer(
 
     # Per-tile bodies for non-full shapes.
     for col, row, physics in per_tile_tiles:
-        tile_wx = chunk_world_x + col * tile_size
-        tile_wy = chunk_world_y + row * tile_size
+        tile_wx = chunk_world_x + col * tw
+        tile_wy = chunk_world_y + row * th
         bodies.append(_make_per_tile_body(tile_wx, tile_wy, physics))
 
     return bodies
@@ -274,38 +297,44 @@ def build_gid_physics_map_runtime(
 def bake_chunk_physics(
     chunk_data: ChunkData,
     chunk_size: int,
-    tile_size: int,
+    tile_size: int | tuple[int, int],
     gid_physics: dict[GID, TilePhysicsData],
     decode_fn: dict[str, object],
     default_encoding: str,
+    layers_meta: dict[LayerID, LayerMeta] | None = None,
 ) -> dict[LayerID, BakedPhysicsChunk]:
     """Bakes all physics for one chunk from raw :class:`ChunkData`.
 
     Args:
         chunk_data: Raw chunk data parsed from JSON.
         chunk_size: Number of tiles per chunk side.
-        tile_size: Size of one tile edge in pixels.
+        tile_size: Size of one tile edge, or ``(tile_w, tile_h)``, in pixels.
         gid_physics: Mapping of GID to physics data.
         decode_fn: Decoder registry (name -> function).
         default_encoding: Default encoding when the chunk has no override.
+        layers_meta: Optional layer metadata map; layers with
+            ``physics_enabled: False`` are skipped.
 
     Returns:
         dict[LayerID, BakedPhysicsChunk]: Baking per layer; layers without
-        physics-bearing solid tiles are skipped.
+        physics-bearing solid tiles (or disabled via metadata) are skipped.
     """
     from ._utils import decode_array  # local import to avoid circular imports
 
+    tw, th = _tile_dims(tile_size)
     cx = chunk_data.get("chunk_x", 0)
     cy = chunk_data.get("chunk_y", 0)
-    world_x = float(cx * chunk_size * tile_size)
-    world_y = float(cy * chunk_size * tile_size)
+    world_x = float(cx * chunk_size * tw)
+    world_y = float(cy * chunk_size * th)
 
-    encoding = chunk_data.get("encoding", default_encoding)
+    encoding = chunk_data.get("encoding") or default_encoding
     decoder = decode_fn.get(encoding, decode_array)  # type: ignore[call-arg]
 
     baked: dict[LayerID, BakedPhysicsChunk] = {}
 
     for layer_id, raw_data in chunk_data.get("layers", {}).items():
+        if not _layer_physics_enabled(layers_meta, layer_id):
+            continue
         gid_array = decoder(raw_data)  # type: ignore[operator]
 
         has_physics = any(gid != 0 and gid in gid_physics for gid in gid_array)
@@ -315,7 +344,7 @@ def bake_chunk_physics(
         bodies = _bake_layer(
             gid_array=gid_array,
             chunk_size=chunk_size,
-            tile_size=tile_size,
+            tile_size=(tw, th),
             chunk_world_x=world_x,
             chunk_world_y=world_y,
             gid_physics=gid_physics,
@@ -350,9 +379,11 @@ def bake_all_chunks(
         per layer. Chunks without any collision are skipped.
     """
     settings = map_config["settings"]
-    tile_size: int = settings["tile_size"][0]
+    ts_raw = settings["tile_size"]
+    tile_size = (int(ts_raw[0]), int(ts_raw[1]))
     chunk_size: int = settings["chunk_size"]
     default_encoding: str = settings["encoding"]
+    layers_meta: dict[LayerID, LayerMeta] = map_config.get("layers", {})
 
     gid_physics = build_gid_physics_map(map_config.get("tilesets", {}))
 
@@ -370,6 +401,7 @@ def bake_all_chunks(
             gid_physics=gid_physics,
             decode_fn=decode_fn,
             default_encoding=default_encoding,
+            layers_meta=layers_meta,
         )
         if baked:
             result[chunk_key] = baked
@@ -381,8 +413,9 @@ def bake_all_chunks(
 def bake_chunk_from_arrays(
     chunk: ChunkRT,
     chunk_size: int,
-    tile_size: int,
+    tile_size: int | tuple[int, int],
     gid_physics: dict[GID, TilePhysicsData],
+    layers_meta: dict[LayerID, LayerMeta] | None = None,
 ) -> dict[LayerID, BakedPhysicsChunk]:
     """Bakes physics for one :class:`ChunkRT` from its ``gid_arrays`` cache.
 
@@ -392,27 +425,32 @@ def bake_chunk_from_arrays(
     Args:
         chunk: Target runtime chunk.
         chunk_size: Number of tiles per chunk side.
-        tile_size: Size of one tile edge in pixels.
+        tile_size: Size of one tile edge, or ``(tile_w, tile_h)``, in pixels.
         gid_physics: Mapping of GID to physics data.
+        layers_meta: Optional layer metadata map; layers with
+            ``physics_enabled: False`` are skipped.
 
     Returns:
         dict[LayerID, BakedPhysicsChunk]: Baking per layer; layers without
-        physics-bearing solid tiles are skipped.
+        physics-bearing solid tiles (or disabled via metadata) are skipped.
     """
+    tw, th = _tile_dims(tile_size)
     cx = chunk.chunk_x
     cy = chunk.chunk_y
-    world_x = float(cx * chunk_size * tile_size)
-    world_y = float(cy * chunk_size * tile_size)
+    world_x = float(cx * chunk_size * tw)
+    world_y = float(cy * chunk_size * th)
 
     baked: dict[LayerID, BakedPhysicsChunk] = {}
     for layer_id, gid_array in chunk.gid_arrays.items():
+        if not _layer_physics_enabled(layers_meta, layer_id):
+            continue
         has_physics = any(gid != 0 and gid in gid_physics for gid in gid_array)
         if not has_physics:
             continue
         bodies = _bake_layer(
             gid_array=gid_array,
             chunk_size=chunk_size,
-            tile_size=tile_size,
+            tile_size=(tw, th),
             chunk_world_x=world_x,
             chunk_world_y=world_y,
             gid_physics=gid_physics,
@@ -437,7 +475,7 @@ def bake_all_chunks_runtime(
         dict[ChunkKey, dict[LayerID, BakedPhysicsChunk]]: Baking per chunk,
         per layer. Chunks without any collision are skipped.
     """
-    tile_size = config.settings.tile_size[0]
+    tile_size = (int(config.settings.tile_size[0]), int(config.settings.tile_size[1]))
     chunk_size = config.settings.chunk_size
     gid_physics = build_gid_physics_map_runtime(config.tilesets)
     if not gid_physics:
@@ -446,7 +484,13 @@ def bake_all_chunks_runtime(
 
     result: dict[ChunkKey, dict[LayerID, BakedPhysicsChunk]] = {}
     for chunk_key, chunk in config.chunks.items():
-        baked = bake_chunk_from_arrays(chunk, chunk_size, tile_size, gid_physics)
+        baked = bake_chunk_from_arrays(
+            chunk,
+            chunk_size,
+            tile_size,
+            gid_physics,
+            layers_meta=config.layers,
+        )
         if baked:
             result[chunk_key] = baked
     logger.info("Physics baking complete: %d chunks with collision data.", len(result))

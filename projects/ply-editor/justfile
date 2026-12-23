@@ -1,0 +1,50 @@
+set windows-shell := ["pwsh.exe", "-NoLogo", "-Command"]
+
+uv_run := "uv run --no-sync"
+
+# List available recipes
+default:
+    @just --list
+
+# Launch ply-editor
+run:
+    {{uv_run}} python main.py
+
+# Run ply-editor pytest suite
+test *args:
+    Push-Location ../..; try { {{uv_run}} pytest projects/ply-editor/tests --no-cov {{args}} } finally { Pop-Location }
+
+# Run a single test file without the coverage gate
+test-file file *args:
+    Push-Location ../..; try { {{uv_run}} pytest projects/ply-editor/{{file}} --no-cov {{args}} } finally { Pop-Location }
+
+# Run ruff linter
+lint:
+    {{uv_run}} ruff check .
+
+# Run ruff linter with auto-fix
+lint-fix:
+    {{uv_run}} ruff check --fix .
+
+# Format files with ruff (pass paths, or '.' for all)
+format *files=".":
+    {{uv_run}} ruff format {{files}}
+
+# Check formatting with ruff
+format-check *files=".":
+    {{uv_run}} ruff format --check {{files}}
+
+# Run pyrefly typechecker
+typecheck:
+    {{uv_run}} pyrefly check .
+
+# Run import-linter architecture check
+arch:
+    $env:PYTHONPATH = "."; {{uv_run}} lint-imports --no-cache .importlinter
+
+# Run lint, typecheck, arch, and test suite
+check: lint typecheck arch test
+
+# Remove local cache artifacts
+clean:
+    Remove-Item -Recurse -Force -ErrorAction SilentlyContinue .pytest_cache, .ruff_cache, .import_linter_cache, logs

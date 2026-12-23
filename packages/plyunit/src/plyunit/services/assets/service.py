@@ -78,6 +78,7 @@ class Assets(ServiceUnit):
         self._region_sheets: dict[str, str] = {}
         self._config_paths: dict[str, Path] = {}
         self._atlases: set[str] = set()
+        self._missing_logged: set[str] = set()
         self._base: Path = Path(asset_base_path).resolve()
 
         self._texture_default = replace(texture_default or TextureProperty())
@@ -112,7 +113,9 @@ class Assets(ServiceUnit):
         try:
             return self._textures[key]
         except KeyError:
-            logger.error(f"Asset ID '{key}' not found in cache")
+            if key not in self._missing_logged:
+                self._missing_logged.add(key)
+                logger.error(f"Asset ID '{key}' not found in cache")
             raise KeyError(f"Asset ID '{key}' not found") from None
 
     def get_config_path_for(self, asset_id: str) -> Path | None:
@@ -198,6 +201,7 @@ class Assets(ServiceUnit):
         self._region_sheets.clear()
         self._config_paths.clear()
         self._atlases.clear()
+        self._missing_logged.clear()
         logger.info("All assets unloaded and cache cleared.")
 
     def destroy(self) -> None:
@@ -212,6 +216,7 @@ class Assets(ServiceUnit):
         packing. Removing a packed sheet therefore removes its frames without
         releasing the atlas page shared by other assets.
         """
+        self._missing_logged.discard(asset_id)
         handle = self._textures.get(asset_id)
         if handle is None:
             return
@@ -283,6 +288,7 @@ class Assets(ServiceUnit):
         if existing is not None:
             self.unload_asset(asset_id)
         self._textures[asset_id] = handle
+        self._missing_logged.discard(asset_id)
         if handle._is_root:
             self._texture_owners[texture_key] = asset_id
             self._regions.setdefault(asset_id, set())

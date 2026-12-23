@@ -4,6 +4,7 @@ FILES ?= .
 
 .PHONY: help init sync rebuild-native verify hooks \
 	test test-file lint lint-fix format format-check typecheck check \
+	editor editor-test editor-lint editor-typecheck editor-arch editor-check \
 	example docs docs-build bench-bunny clean
 
 help:
@@ -21,6 +22,12 @@ help:
 	@echo "  format-check    Run ruff format --check (FILES=path, default .)"
 	@echo "  typecheck       Run pyrefly check"
 	@echo "  check           Run lint, typecheck, and test"
+	@echo "  editor          Launch ply-editor"
+	@echo "  editor-test     Run ply-editor pytest suite"
+	@echo "  editor-lint     Run ruff check on ply-editor"
+	@echo "  editor-typecheck Run pyrefly check on ply-editor"
+	@echo "  editor-arch     Run import-linter check on ply-editor"
+	@echo "  editor-check    Run ply-editor lint, typecheck, arch, and test"
 	@echo "  example         List available examples"
 	@echo "  docs            Serve MkDocs documentation locally"
 	@echo "  docs-build      Build MkDocs documentation"
@@ -65,6 +72,23 @@ typecheck:
 	$(UV) pyrefly check
 
 check: lint typecheck test
+
+editor:
+	$(UV) python projects/ply-editor/main.py
+
+editor-test:
+	$(UV) pytest projects/ply-editor/tests --no-cov
+
+editor-lint:
+	$(UV) ruff check projects/ply-editor
+
+editor-typecheck:
+	$(UV) pyrefly check projects/ply-editor
+
+editor-arch:
+	PYTHONPATH=projects/ply-editor $(UV) lint-imports --no-cache projects/ply-editor/.importlinter
+
+editor-check: editor-lint editor-typecheck editor-arch editor-test
 
 example:
 	$(UV) python examples/cli.py --list
