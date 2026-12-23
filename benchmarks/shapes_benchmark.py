@@ -241,9 +241,7 @@ class ShapesBenchmarkScene(pu.SceneUnit):
             "benchmark_circle": canvas.create_texture(
                 32,
                 32,
-                lambda c: c.draw_circle(
-                    center=(16.0, 16.0), radius=16.0, color=white
-                ),
+                lambda c: c.draw_circle(center=(16.0, 16.0), radius=16.0, color=white),
             ),
             "benchmark_rect": canvas.create_texture(
                 32,

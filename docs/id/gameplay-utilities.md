@@ -14,7 +14,9 @@ import plyunit as pu
 app = pu.init(MyApp(), pu.AppConfig(...))
 timers = pu.Timer()
 tweens = pu.TweenAnimation()
-bus = pu.EventBus()  # opsional, diperlukan jika ingin mendengar "animation.finished" di EventBus
+bus = (
+    pu.EventBus()
+)  # opsional, diperlukan jika ingin mendengar "animation.finished" di EventBus
 ```
 
 Ambil service di mana saja lewat:
@@ -38,7 +40,9 @@ Setiap timer atau tween memilih satu time base. Memanggil `service.pause()` memb
 
 ```python
 h = timers.delay(0.5, on_done, time_base="fixed")
-h = timers.interval(1.0, on_tick, time_base="wall", count=5)  # count=None berulang selamanya
+h = timers.interval(
+    1.0, on_tick, time_base="wall", count=5
+)  # count=None berulang selamanya
 h.cancel()
 
 timers.pause()
@@ -51,7 +55,12 @@ timers.clear()
 ```python
 def cutscene():
     yield timers.wait(0.5, time_base="wall")
-    yield tweens.to(node.transform, 0.3, easing="quad_out", time_base="wall").position((100, 50)).play()
+    yield (
+        tweens
+        .to(node.transform, 0.3, easing="quad_out", time_base="wall")
+        .position((100, 50))
+        .play()
+    )
     yield timers.wait(0.2, time_base="wall")
 
 
@@ -85,7 +94,9 @@ Fluent transform tween mengubah posisi, rotasi, dan skala melalui `set_position`
 ### Raw property tween
 
 ```python
-tweens.tween(getter, setter, end, duration=0.2, easing="linear", time_base="fixed", autoplay=True)
+tweens.tween(
+    getter, setter, end, duration=0.2, easing="linear", time_base="fixed", autoplay=True
+)
 ```
 
 ### Sequence dan parallel

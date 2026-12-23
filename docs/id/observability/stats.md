@@ -33,8 +33,8 @@ Saat `profile_enabled` bernilai `False`, `frame_profile` tetap kosong dan semua 
 ```python
 spatial = pu.SpatialIndex(cell_size=64.0, stats_enabled=True)
 # ... jalankan beberapa frame ...
-print(spatial.stats.last_dirty_count)   # node yang diperbarui pada flush terakhir
-print(spatial.stats.last_full_count)    # node yang diindeks oleh refresh_scene terakhir
+print(spatial.stats.last_dirty_count)  # node yang diperbarui pada flush terakhir
+print(spatial.stats.last_full_count)  # node yang diindeks oleh refresh_scene terakhir
 ```
 
 Biarkan `stats_enabled=False` pada build rilis untuk menghindari state tambahan.

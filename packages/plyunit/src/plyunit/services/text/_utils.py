@@ -44,5 +44,3 @@ def resolve_spacing(
     if gap is None:
         gap = font_size / SPACING_DIVISOR
     return finite_float(gap, "spacing")
-
-

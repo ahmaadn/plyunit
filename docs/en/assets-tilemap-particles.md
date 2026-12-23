@@ -84,7 +84,9 @@ self.particles = pu.ParticlePool()
 
 # Emit particles:
 self.particles.play_effect("explosion", (x, y))
-self.particles.emit_burst(16, behavior="fire_puff", position=(x, y), speed_range=(40.0, 120.0))
+self.particles.emit_burst(
+    16, behavior="fire_puff", position=(x, y), speed_range=(40.0, 120.0)
+)
 
 # In fixed_update (or pass auto_update=True when constructing ParticlePool):
 self.particles.update(dt)
@@ -124,7 +126,7 @@ self.camera = pu.Camera2D(size=(320, 240), position=(0, 0), slowness=0.3)
 self.camera.setup(800, 600)
 self.camera.set_target(player)  # NodeUnit or (x, y)
 self.camera.set_dead_zone(64, 48)
-self.camera.teleport(player)    # snap immediately
+self.camera.teleport(player)  # snap immediately
 ```
 
 | Member | Meaning |

@@ -79,7 +79,7 @@ Detail: [frame-execution-order.md](frame-execution-order.md).
 body = pu.PhysicsBody(body_type=pu.BodyType.DYNAMIC, mass=1.0)
 body.add_shape(pu.BoxShape(width=32, height=32, friction=0.6, elasticity=0.3))
 body.filter.set_layer_bit(1, True)  # berada di layer 1
-body.filter.set_mask_bit(0, True)   # bertabrakan dengan layer 0
+body.filter.set_mask_bit(0, True)  # bertabrakan dengan layer 0
 
 node = pu.NodeUnit(name="Box")
 node.transform.set_position(100, 50)
@@ -142,7 +142,7 @@ LAYER_ENEMY = 2
 
 filt = pu.CollisionFilter()
 filt.set_layer_bit(LAYER_PLAYER, True)  # identitas layer body ini
-filt.set_mask_bit(LAYER_WORLD, True)    # layer yang bisa ditabrak
+filt.set_mask_bit(LAYER_WORLD, True)  # layer yang bisa ditabrak
 filt.set_mask_bit(LAYER_ENEMY, True)
 
 body.filter = filt

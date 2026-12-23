@@ -29,7 +29,11 @@ For profiling counters, construct with `stats_enabled=True`:
 
 ```python
 spatial = pu.SpatialIndex(cell_size=64.0, stats_enabled=True)
-print(spatial.stats.last_dirty_count, spatial.stats.last_full_count, spatial.stats.last_update_ms)
+print(
+    spatial.stats.last_dirty_count,
+    spatial.stats.last_full_count,
+    spatial.stats.last_update_ms,
+)
 ```
 
 ## Manual API

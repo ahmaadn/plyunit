@@ -382,7 +382,8 @@ class NodeUnit(Unit):
         if self.components.get(type(component), None):
             raise ValueError(
                 f"Unit '{self.name}' already has component "
-                f"'{type(component).__name__}'. Duplicate component types are not allowed."
+                f"'{type(component).__name__}'. "
+                "Duplicate component types are not allowed."
             )
 
         ctype = type(component)
@@ -516,9 +517,8 @@ class NodeUnit(Unit):
         if context is None:
             world_tf = self.world_transform_lerp()
             y_sort_origin = world_tf.position[1] if self.y_sort_enabled else 0.0
-            pass_name = (
-                self.pass_name
-                or (self._scene_tree.pass_name if self._scene_tree is not None else "")
+            pass_name = self.pass_name or (
+                self._scene_tree.pass_name if self._scene_tree is not None else ""
             )
             context = renderer.context_for_node(
                 pass_name=pass_name,

@@ -337,5 +337,3 @@ class SceneManager(ServiceUnit):
         """
         names = [u.name for u in self._stack]
         return f"SceneManager(stack={names})"
-
-

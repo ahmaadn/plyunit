@@ -104,8 +104,8 @@ App (ServiceUnit)
 ### Scope query
 
 ```python
-unit.one("@Camera2D", scope="global")         # registry global
-unit.one("Player", scope="scene")             # registry scene aktif
+unit.one("@Camera2D", scope="global")  # registry global
+unit.one("Player", scope="scene")  # registry scene aktif
 unit.one_or_none("@EventBus", scope="mixed")  # cek scene dulu, lalu global
 ```
 
@@ -159,7 +159,9 @@ Selalu ubah transform lewat `set_position`, `set_rotation`, dan `set_scale`, buk
 ### Component
 
 ```python
-node.add_component(MyComponent())  # maksimal satu instance per tipe component di satu node
+node.add_component(
+    MyComponent()
+)  # maksimal satu instance per tipe component di satu node
 comp = node[MyComponent]
 has_comp = node.has_component(MyComponent)
 node.destroy_component(comp)

@@ -32,7 +32,9 @@ Raw textures and native GPU IDs are not renderer inputs.
 ## One sprite
 
 ```python
-def render_submit(self, renderer: pu.Renderer, context: pu.RenderContext | None = None) -> None:
+def render_submit(
+    self, renderer: pu.Renderer, context: pu.RenderContext | None = None
+) -> None:
     world = context.render_transform if context is not None else None
     if world is None:
         world = self.world_transform_lerp(1.0)
@@ -49,7 +51,9 @@ def render_submit(self, renderer: pu.Renderer, context: pu.RenderContext | None 
         pass_name=context.pass_name if context is not None else "world",
         state_id=context.state_id if context is not None else None,
         y_sort=context.y_sort if context is not None else self.y_sort_enabled,
-        y_sort_origin=context.y_sort_origin if context is not None else world.position[1],
+        y_sort_origin=context.y_sort_origin
+        if context is not None
+        else world.position[1],
         screen_space=context.screen_space if context is not None else False,
     )
 ```
@@ -151,7 +155,9 @@ self.assets.store_texture(
 )
 
 # App.update, setelah reset_frame dan sebelum flush_all.
-self.renderer.render_sprite(texture=self.assets["paddle"], pos=(80.0, 120.0), pass_name="world")
+self.renderer.render_sprite(
+    texture=self.assets["paddle"], pos=(80.0, 120.0), pass_name="world"
+)
 ```
 
 Setiap texture dibake ke target offscreen transparan sesuai ukurannya,
@@ -196,7 +202,13 @@ intentional immediate Canvas drawing inside a drawing context.
 
 ```python
 text = pu.Text()  # construct once while the App registry is active
-text.render("Score: 10", pos=(20, 20), color=(255, 255, 255, 255), pass_name="ui", screen_space=True)
+text.render(
+    "Score: 10",
+    pos=(20, 20),
+    color=(255, 255, 255, 255),
+    pass_name="ui",
+    screen_space=True,
+)
 ```
 
 ## Custom drawing

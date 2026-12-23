@@ -226,7 +226,7 @@ See [input-and-events.md](input-and-events.md) for `Mouse`, `Gamepad`, `Touch`, 
 Enable physics by passing `PhysicsConfig` to `AppConfig`:
 
 ```python
-physics=pu.PhysicsConfig(
+physics = pu.PhysicsConfig(
     enabled=True,
     gravity=(0.0, 900.0),
     world_bounds=(-1000.0, -1000.0, 3000.0, 3000.0),

@@ -320,9 +320,7 @@ class BunnyBenchmarkScene(pu.SceneUnit):
             )
         )
         try:
-            self._texture = Texture2D.from_raw(
-                rl.LoadTextureFromImage(image.raw_image)
-            )
+            self._texture = Texture2D.from_raw(rl.LoadTextureFromImage(image.raw_image))
         finally:
             rl.UnloadImage(image.raw_image)
 

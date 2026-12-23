@@ -172,5 +172,3 @@ class TileMapCollider:
         self._grid_cfg_id = cfg_id
         self._grid_dirty = False
         return (grid, origin_gx, origin_gy, grid_w, grid_h, ts)
-
-

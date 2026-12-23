@@ -89,9 +89,7 @@ class MyApp(pu.App):
             self.canvas.create_texture(
                 30,
                 30,
-                lambda c: c.draw_rectangle(
-                    rect=(0, 0, 30, 30), color=(0, 255, 0, 255)
-                ),
+                lambda c: c.draw_rectangle(rect=(0, 0, 30, 30), color=(0, 255, 0, 255)),
             ),
         )
         self.scene_manager.push(MainScene())

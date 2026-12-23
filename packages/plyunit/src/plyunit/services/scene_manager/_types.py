@@ -20,5 +20,3 @@ class TransitionKind(Enum):
     """Replace the top scene (pop + push in one operation)."""
     REPLACE_ALL = auto()
     """Clear the whole stack, then push the new scene as root."""
-
-

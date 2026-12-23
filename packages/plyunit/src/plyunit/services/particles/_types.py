@@ -13,5 +13,3 @@ class TileCollider(Protocol):
     ) -> tuple[float, float, float, float] | None:
         """Return ``(left, top, right, bottom)`` for a solid tile at ``(x, y)``."""
         ...
-
-

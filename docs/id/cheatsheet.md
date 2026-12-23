@@ -77,7 +77,7 @@ self.scene_manager.request_transition(TransitionKind.CHANGE, lambda: LevelScene(
 
 ```python
 renderer.render_sprite(..., pass_name="world")
-renderer.render_batch(..., pass_name="world")    # 1 texture, N posisi
+renderer.render_batch(..., pass_name="world")  # 1 texture, N posisi
 renderer.render_sprites(..., pass_name="world")  # N texture, N posisi
 renderer.render_custom(..., pass_name="world")
 ```

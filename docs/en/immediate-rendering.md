@@ -12,7 +12,9 @@ Use `render_sprite`, `render_batch`, `render_sprites`, and shaped text for reusa
 from plyunit import BlendMode, Canvas2D
 
 
-def render_submit(self, renderer: pu.Renderer, context: pu.RenderContext | None = None) -> None:
+def render_submit(
+    self, renderer: pu.Renderer, context: pu.RenderContext | None = None
+) -> None:
     def draw_special(canvas: Canvas2D) -> None:
         with canvas.blend_mode(BlendMode.ADDITIVE):
             canvas.draw_circle(center=(400, 220), radius=36, color=(255, 90, 50, 160))
@@ -81,7 +83,9 @@ with canvas.blend_mode(pu.BlendMode.ADDITIVE):
     ...
 with canvas.shader_mode(shader_handle, blend=canvas.blend_mode(pu.BlendMode.ADDITIVE)):
     ...
-with canvas.texture_mode(render_target, clear_color=(0, 0, 0, 0), blend=canvas.blend_mode(pu.BlendMode.ALPHA)):
+with canvas.texture_mode(
+    render_target, clear_color=(0, 0, 0, 0), blend=canvas.blend_mode(pu.BlendMode.ALPHA)
+):
     ...
 with canvas.stencil_mode(inverse=False) as stencil:
     with stencil.mask():

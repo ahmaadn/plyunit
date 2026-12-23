@@ -12,7 +12,6 @@ if TYPE_CHECKING:
     from plyunit.handler import Texture2D
 
 
-
 @dataclass(frozen=True)
 class ShapedText:
     """Reusable glyph quads relative to the pen origin.
@@ -49,5 +48,3 @@ class TemplateText:
     font_name: str
     spacing: float | None
     font_size: int
-
-

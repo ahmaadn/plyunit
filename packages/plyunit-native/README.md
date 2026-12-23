@@ -67,10 +67,12 @@ Minimal manual check:
 
 ```python
 import plyunit_native
+
 assert plyunit_native.is_extension_available(), "rebuild plyunit-native"
 print(plyunit_native.extension_version())
 
 from plyunit.native import load_native
+
 native = load_native()
 print(native.version(), native.batch.version())
 ```

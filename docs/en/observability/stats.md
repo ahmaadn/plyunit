@@ -33,8 +33,8 @@ When `profile_enabled` is `False`, `frame_profile` stays empty and counter updat
 ```python
 spatial = pu.SpatialIndex(cell_size=64.0, stats_enabled=True)
 # ... run frames ...
-print(spatial.stats.last_dirty_count)   # nodes upserted on the last flush
-print(spatial.stats.last_full_count)    # nodes indexed by the last refresh_scene
+print(spatial.stats.last_dirty_count)  # nodes upserted on the last flush
+print(spatial.stats.last_full_count)  # nodes indexed by the last refresh_scene
 ```
 
 Leave `stats_enabled=False` in release builds to avoid tracking extra stats state.

@@ -61,9 +61,7 @@ class StencilApp(pu.App):
             # Content is clipped to (or outside) the circle.
             canvas.draw_rectangle(rect=(40, 40, 720, 400), color=(70, 130, 220, 255))
             canvas.draw_rectangle(rect=(120, 100, 200, 140), color=(220, 90, 70, 255))
-            canvas.draw_circle(
-                center=(500, 280), radius=60, color=(90, 200, 120, 255)
-            )
+            canvas.draw_circle(center=(500, 280), radius=60, color=(90, 200, 120, 255))
 
         mode = "INVERSE (outside)" if self._inverse else "NORMAL (inside)"
         canvas.draw_text(

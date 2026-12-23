@@ -18,5 +18,3 @@ def _smooth_approach(val: float, target: float, slowness: float, dt: float) -> f
     if slowness <= 0.0:
         return target
     return val + (target - val) / slowness * min(dt, slowness)
-
-
