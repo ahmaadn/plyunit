@@ -97,5 +97,3 @@ class _CoroEntry:
     playable: Any | None = None
     alive: bool = True
     done: bool = False
-
-

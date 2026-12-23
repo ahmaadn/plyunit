@@ -38,7 +38,9 @@ Each timer or tween picks one time base. Calling `service.pause()` freezes that 
 
 ```python
 h = timers.delay(0.5, on_done, time_base="fixed")
-h = timers.interval(1.0, on_tick, time_base="wall", count=5)  # count=None repeats forever
+h = timers.interval(
+    1.0, on_tick, time_base="wall", count=5
+)  # count=None repeats forever
 h.cancel()
 
 timers.pause()
@@ -51,7 +53,12 @@ timers.clear()
 ```python
 def cutscene():
     yield timers.wait(0.5, time_base="wall")
-    yield tweens.to(node.transform, 0.3, easing="quad_out", time_base="wall").position((100, 50)).play()
+    yield (
+        tweens
+        .to(node.transform, 0.3, easing="quad_out", time_base="wall")
+        .position((100, 50))
+        .play()
+    )
     yield timers.wait(0.2, time_base="wall")
 
 
@@ -85,7 +92,9 @@ Fluent transform tweens write through `set_position`, `set_rotation`, and `set_s
 ### Raw property tween
 
 ```python
-tweens.tween(getter, setter, end, duration=0.2, easing="linear", time_base="fixed", autoplay=True)
+tweens.tween(
+    getter, setter, end, duration=0.2, easing="linear", time_base="fixed", autoplay=True
+)
 ```
 
 ### Sequence and parallel

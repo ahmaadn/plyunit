@@ -144,7 +144,9 @@ class SingleSpriteNode(pu.NodeUnit):
         self.texture = texture
         self.transform.set_position(100.0, 100.0)
 
-    def render_submit(self, renderer: pu.Renderer, context: pu.RenderContext | None = None) -> None:
+    def render_submit(
+        self, renderer: pu.Renderer, context: pu.RenderContext | None = None
+    ) -> None:
         wt = self.world_transform_lerp(1.0)
         renderer.render_sprite(
             texture=self.texture,
@@ -182,7 +184,9 @@ class StarField(pu.NodeUnit):
         self.texture = texture
         self.positions = positions
 
-    def render_submit(self, renderer: pu.Renderer, context: pu.RenderContext | None = None) -> None:
+    def render_submit(
+        self, renderer: pu.Renderer, context: pu.RenderContext | None = None
+    ) -> None:
         renderer.render_batch(
             texture=self.texture,
             positions=self.positions,
@@ -220,7 +224,9 @@ class ManyCoins(pu.NodeUnit):
         self.texture = texture
         self.positions = positions
 
-    def render_submit(self, renderer: pu.Renderer, context: pu.RenderContext | None = None) -> None:
+    def render_submit(
+        self, renderer: pu.Renderer, context: pu.RenderContext | None = None
+    ) -> None:
         renderer.render_batch(
             texture=self.texture,
             positions=self.positions,
@@ -279,16 +285,22 @@ class HealthBarFast(pu.NodeUnit):
                 renderer.canvas.create_texture(
                     1,
                     1,
-                    lambda c: c.draw_rectangle(rect=(0, 0, 1, 1), color=(255, 255, 255, 255)),
+                    lambda c: c.draw_rectangle(
+                        rect=(0, 0, 1, 1), color=(255, 255, 255, 255)
+                    ),
                 ),
             )
 
-    def render_submit(self, renderer: pu.Renderer, context: pu.RenderContext | None = None) -> None:
+    def render_submit(
+        self, renderer: pu.Renderer, context: pu.RenderContext | None = None
+    ) -> None:
         layer = context.layer if context is not None else self.layer
         z = context.z if context is not None else self.z_index
         pass_name = context.pass_name if context is not None else self.pass_name
         state_id = context.state_id if context is not None else None
-        screen_space = context.screen_space if context is not None else self.screen_space
+        screen_space = (
+            context.screen_space if context is not None else self.screen_space
+        )
         texture = self.assets["health_bar_unit"]
         renderer.render_sprite(
             texture=texture,
@@ -410,7 +422,9 @@ class BulletRenderer(pu.NodeUnit):
         self.texture = texture
         self.positions: list[tuple[float, float]] = []
 
-    def render_submit(self, renderer: pu.Renderer, context: pu.RenderContext | None = None) -> None:
+    def render_submit(
+        self, renderer: pu.Renderer, context: pu.RenderContext | None = None
+    ) -> None:
         renderer.render_batch(
             texture=self.texture,
             positions=self.positions,

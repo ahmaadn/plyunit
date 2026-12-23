@@ -319,8 +319,7 @@ def _resolve_signal(unit: Unit, binding: _SignalBinding) -> list[Signal]:
 
         if len(owners) == 0:
             warnings.warn(
-                f"@on: target unit '{binding.target}' not found. "
-                "Binding ignored.",
+                f"@on: target unit '{binding.target}' not found. Binding ignored.",
                 stacklevel=3,
             )
             return []
@@ -334,8 +333,7 @@ def _resolve_signal(unit: Unit, binding: _SignalBinding) -> list[Signal]:
             # binding is ignored.
             if not hasattr(owner, "components"):
                 warnings.warn(
-                    f"@on: unit '{owner.name}' has no components. "
-                    "Binding ignored.",
+                    f"@on: unit '{owner.name}' has no components. Binding ignored.",
                     stacklevel=3,
                 )
                 continue

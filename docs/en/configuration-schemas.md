@@ -336,7 +336,9 @@ templates:
 ```python
 text = pu.Text()  # create once in App.on_load, after bootstrap
 text.load("data/text.json")
-text["title"].render("My Game", pos=(20, 20), color=(255, 255, 255, 255), pass_name="ui", layer=100)
+text["title"].render(
+    "My Game", pos=(20, 20), color=(255, 255, 255, 255), pass_name="ui", layer=100
+)
 ```
 
 `Text.load` loads both fonts and templates. `Font` is a raylib resource handle

@@ -36,5 +36,3 @@ class SceneTransitionEvent:
     previous: SceneUnit | None
     current: SceneUnit | None
     depth: int
-
-

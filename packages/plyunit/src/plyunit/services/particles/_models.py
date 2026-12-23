@@ -36,5 +36,3 @@ class SpriteSheetAnimation:
     def frame_count(self) -> int:
         """Number of frames in this spritesheet animation."""
         return len(self.frames)
-
-

@@ -35,5 +35,3 @@ def _clip_u8_array(val: Any) -> Any:
     if np.issubdtype(arr.dtype, np.floating):
         return np.clip(arr, 0.0, 255.0).astype(np.uint8)
     return np.clip(arr, 0, 255).astype(np.uint8)
-
-

@@ -10,5 +10,3 @@ if TYPE_CHECKING:
 
 TimeBase = Literal["fixed", "wall", "scaled"]
 Callback = Callable[[], None]
-
-

@@ -104,8 +104,8 @@ App (ServiceUnit)
 ### Query scopes
 
 ```python
-unit.one("@Camera2D", scope="global")         # global service registry
-unit.one("Player", scope="scene")             # current scene registry
+unit.one("@Camera2D", scope="global")  # global service registry
+unit.one("Player", scope="scene")  # current scene registry
 unit.one_or_none("@EventBus", scope="mixed")  # scene first, then global
 ```
 

@@ -266,9 +266,7 @@ class Text(ServiceUnit):
                 )
                 continue
             raw_ck = font_data.get("color_key")
-            color_key = (
-                cast(ColorType, tuple(raw_ck)) if raw_ck is not None else None
-            )
+            color_key = cast(ColorType, tuple(raw_ck)) if raw_ck is not None else None
             raw_fc = font_data.get("first_char")
             first_char = int(raw_fc) if raw_fc is not None else None
             self.load_font(font_name, path, color_key=color_key, first_char=first_char)

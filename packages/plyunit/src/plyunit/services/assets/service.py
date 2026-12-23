@@ -1,6 +1,5 @@
 """Raylib implementation of texture assets and atlas management."""
 
-
 from __future__ import annotations
 
 import logging
@@ -821,9 +820,7 @@ class Assets(ServiceUnit):
                 f"asset '{asset_id}' ({int(w)}x{int(h)})"
             )
         if image.format_id != handle.format_id:
-            raise ValueError(
-                f"Image pixel format does not match asset '{asset_id}'"
-            )
+            raise ValueError(f"Image pixel format does not match asset '{asset_id}'")
 
         # Assets is the raylib adapter, so ``Image.data`` (the pixels) is safe here.
         rl.UpdateTextureRec(handle.raw_texture, (x, y, w, h), image.raw_image.data)
@@ -903,7 +900,7 @@ class Assets(ServiceUnit):
             self._remap_animation_references(delta_map, texture_map)
             particles: ParticlePool | None = self.one_or_none("@ParticlePool")
             if particles:
-                particles._remap_atlas_references(self, delta_map,  texture_map)
+                particles._remap_atlas_references(self, delta_map, texture_map)
         finally:
             for raw_texture in old_textures.values():
                 self._unload_texture(raw_texture)

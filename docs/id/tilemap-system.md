@@ -22,8 +22,7 @@ class Level(pu.SceneUnit):
         )
         self.root.attach(tilemap)
 
-    def _load_objects(self, objects) -> None:
-        ...
+    def _load_objects(self, objects) -> None: ...
 ```
 
 `Assets` diambil dari registry global. Jika `Assets` tidak tersedia, pemuatan map tetap berjalan dengan peringatan dan tile tidak bisa ditampilkan.

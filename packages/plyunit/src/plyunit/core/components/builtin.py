@@ -20,7 +20,7 @@ __all__ = (
     "PhysicsArea",
     "PhysicsBody",
     "PhysicsDebugDraw",
-    "SpriteRenderer"
+    "SpriteRenderer",
 )
 
 __getattr__, __dir__ = create_lazy_loader(

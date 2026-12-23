@@ -435,5 +435,3 @@ class ParticleView:
 
 
 register_particle("idle")(ParticleView)
-
-

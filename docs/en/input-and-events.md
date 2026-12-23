@@ -168,8 +168,7 @@ from plyunit import on
 
 class MyService(pu.ServiceUnit):
     @on("@App", event="on_begin_update")
-    def _poll(self, dt: float) -> None:
-        ...
+    def _poll(self, dt: float) -> None: ...
 ```
 
 ## 5. ImGui input capture

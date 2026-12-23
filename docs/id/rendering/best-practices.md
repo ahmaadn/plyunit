@@ -123,7 +123,7 @@ class BunnyLikeField(pu.NodeUnit):
     def render_submit(self, renderer, context=None) -> None:
         renderer.render_batch(
             texture=self.texture,
-            pos_xy=self.pos_xy,      # vectorized copy → FrameBuffer → UBR
+            pos_xy=self.pos_xy,  # vectorized copy → FrameBuffer → UBR
             pass_name=context.pass_name if context else "world",
             layer=0,
             z=0,

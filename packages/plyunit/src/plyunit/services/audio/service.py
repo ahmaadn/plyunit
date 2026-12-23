@@ -118,6 +118,7 @@ class _Voice:
         self._released = True
         return True
 
+
 def clamp_volume(volume: float) -> float:
     """Return a finite volume clamped to the public bus range.
 

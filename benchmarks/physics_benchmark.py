@@ -111,9 +111,7 @@ class BodyRecord:
 
 
 class BenchmarkBodyRenderer(pu.Component):
-    def __init__(
-        self, record: BodyRecord, texture: Texture2D | None = None
-    ) -> None:
+    def __init__(self, record: BodyRecord, texture: Texture2D | None = None) -> None:
         super().__init__(name="BenchmarkBodyRenderer")
         self.record = record
         self.texture = texture

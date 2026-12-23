@@ -145,14 +145,12 @@ def generate_merged_rectangles_grouped(
                 for dx in range(w):
                     visited[y + dy][x + dx] = True
 
-            rects.append(
-                (
-                    x * tile_size,
-                    y * tile_size,
-                    w * tile_size,
-                    h * tile_size,
-                    key,
-                )
-            )
+            rects.append((
+                x * tile_size,
+                y * tile_size,
+                w * tile_size,
+                h * tile_size,
+                key,
+            ))
 
     return rects

@@ -265,9 +265,7 @@ class ParticlePool(ServiceUnit):
             return source
         if callable(source):
             return source
-        raise TypeError(
-            "physics_source must be None, a TileCollider, or callable"
-        )
+        raise TypeError("physics_source must be None, a TileCollider, or callable")
 
     def register_behavior(self, name: str, view_cls: type[ParticleView]) -> None:
         """Register or override a behavior class locally on this pool."""

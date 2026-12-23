@@ -36,7 +36,9 @@ __all__ = (
 logger = logging.getLogger(__name__)
 
 
-def color_or_default(value: ColorType | None, default: ColorType = (0, 0, 0, 0)) -> ColorType:
+def color_or_default(
+    value: ColorType | None, default: ColorType = (0, 0, 0, 0)
+) -> ColorType:
     """Return an RGBA tuple accepted by raylib (``None`` -> ``default``)."""
     return value if value is not None else default
 

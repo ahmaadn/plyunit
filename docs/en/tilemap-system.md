@@ -22,8 +22,7 @@ class Level(pu.SceneUnit):
         )
         self.root.attach(tilemap)
 
-    def _load_objects(self, objects) -> None:
-        ...
+    def _load_objects(self, objects) -> None: ...
 ```
 
 `Assets` is resolved from the global registry. If `Assets` is missing, map loading logs a warning and tiles will not render.
