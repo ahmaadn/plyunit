@@ -5,7 +5,6 @@ from __future__ import annotations
 from imgui_bundle import imgui
 
 from scripts.ui.framework import icons, theme
-from scripts.ui.widgets.base import Widget
 from scripts.ui.widgets.buttons import icon_button, icon_button_width
 
 __all__ = ("InlineRename", "search_input")
@@ -40,11 +39,11 @@ def search_input(
         return imgui.input_text_with_hint("##query", hint, value)
 
 
-class InlineRename(Widget):
+class InlineRename:
     """Stateful inline-rename controller with Enter/Escape and focus handling."""
 
     def __init__(self, widget_id: str = "inline_rename") -> None:
-        super().__init__(widget_id)
+        self.id = widget_id
         self.active_key: int | str | None = None
         self.text: str = ""
         self._focus_pending: bool = False
@@ -66,7 +65,7 @@ class InlineRename(Widget):
 
     def draw_input(self, *, width: float = -1.0) -> bool:
         """Draw the inline rename input; returns True if committed via Enter."""
-        with self.scoped_id():
+        with theme.id_scope(self.id):
             if self._focus_pending:
                 imgui.set_keyboard_focus_here()
                 self._focus_pending = False

@@ -1,4 +1,4 @@
-"""Tilemap layer management panel registered via ``@register_panel``."""
+"""Tilemap layer management panel."""
 
 from __future__ import annotations
 
@@ -15,27 +15,24 @@ from scripts.core.commands.map_commands import (
 )
 from scripts.core.models.map_document import LayerMetaModel, MapDocument
 from scripts.ui import widgets
-from scripts.ui.framework import icons
-from scripts.ui.framework.registry import register_panel
+from scripts.ui.framework import icons, theme
 from scripts.ui.panels.base import DockPanel
 
 if TYPE_CHECKING:
     import plyunit
-    from scripts.core.engine_port import ServiceLocator
     from scripts.services.history_service import HistoryService
     from scripts.services.project_service import ProjectService
 
 __all__ = ("MapLayersPanel",)
 
 
-@register_panel("map_layers")
 class MapLayersPanel(DockPanel):
     """Manage tilemap layers in draw order with quick toggles and inline rename."""
 
     title: ClassVar[str] = "Layers"
 
-    def __init__(self, services: ServiceLocator) -> None:
-        super().__init__(services)
+    def __init__(self) -> None:
+        super().__init__()
         self._project: ProjectService | None = None
         self._history: HistoryService | None = None
         self._bus: plyunit.EventBus | None = None
@@ -75,8 +72,7 @@ class MapLayersPanel(DockPanel):
             self._duplicate_layer(doc, active_id)
         imgui.same_line()
         can_delete = active_id in doc.layers and len(doc.layers) > 1
-        imgui.begin_disabled(not can_delete)
-        try:
+        with theme.disabled(not can_delete):
             if (
                 widgets.icon_button(
                     icons.DELETE,
@@ -89,8 +85,6 @@ class MapLayersPanel(DockPanel):
                 and self._history is not None
             ):
                 self._history.execute(DeleteLayerCommand(doc=doc, layer_id=active_id))
-        finally:
-            imgui.end_disabled()
 
         imgui.separator()
 

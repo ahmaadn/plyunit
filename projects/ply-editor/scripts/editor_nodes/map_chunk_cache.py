@@ -97,7 +97,7 @@ class TierPlan:
 def _layer_draw_order_key(doc: MapDocument, layer_id: str) -> tuple[int, int, str]:
     meta = doc.layers[layer_id]
     num_flag, nat_key = layer_sort_key(layer_id)
-    return (int(meta.z_offset), num_flag, nat_key)
+    return (meta.z_offset, num_flag, nat_key)
 
 
 def compute_layer_order_and_tiers(doc: MapDocument) -> TierPlan:
@@ -227,9 +227,9 @@ class MapChunkCache:
         max_bakes_per_frame: int = DEFAULT_MAX_BAKES_PER_FRAME,
         per_layer_threshold: int = PER_LAYER_CACHE_THRESHOLD,
     ) -> None:
-        self.max_rts: int = max(1, int(max_rts))
-        self.max_bakes_per_frame: int = max(0, int(max_bakes_per_frame))
-        self.per_layer_threshold: int = max(0, int(per_layer_threshold))
+        self.max_rts: int = max(1, max_rts)
+        self.max_bakes_per_frame: int = max(0, max_bakes_per_frame)
+        self.per_layer_threshold: int = max(0, per_layer_threshold)
 
         self._mode: CacheMode = "per_layer"
         self._entries: OrderedDict[CacheKey, _CacheEntry] = OrderedDict()
@@ -446,9 +446,9 @@ class MapChunkCache:
 
         desired_mode = self.desired_mode_for(doc)
         layout = (
-            max(1, int(doc.settings.tile_size[0])),
-            max(1, int(doc.settings.tile_size[1])),
-            max(1, int(doc.settings.chunk_size)),
+            max(1, doc.settings.tile_size[0]),
+            max(1, doc.settings.tile_size[1]),
+            max(1, doc.settings.chunk_size),
         )
 
         # Document switched
@@ -462,7 +462,7 @@ class MapChunkCache:
             self._last_layout = layout
             self._last_active_layer = doc.active_layer_id
             self._last_layer_ysort = {
-                lid: bool(meta.y_sort_enabled) for lid, meta in doc.layers.items()
+                lid: meta.y_sort_enabled for lid, meta in doc.layers.items()
             }
             self._last_tileset_ids = {
                 gid: entry.asset_id for gid, entry in doc.tilesets.items()
@@ -489,7 +489,7 @@ class MapChunkCache:
             self._last_layout = layout
             self._last_active_layer = doc.active_layer_id
             self._last_layer_ysort = {
-                lid: bool(meta.y_sort_enabled) for lid, meta in doc.layers.items()
+                lid: meta.y_sort_enabled for lid, meta in doc.layers.items()
             }
             self._last_tileset_ids = {
                 gid: entry.asset_id for gid, entry in doc.tilesets.items()
@@ -530,9 +530,7 @@ class MapChunkCache:
         self._last_active_layer = doc.active_layer_id
 
     def _sync_per_layer(self, doc: MapDocument, *, defer_unload: bool) -> None:
-        current_ysort = {
-            lid: bool(meta.y_sort_enabled) for lid, meta in doc.layers.items()
-        }
+        current_ysort = {lid: meta.y_sort_enabled for lid, meta in doc.layers.items()}
         # Only y_sort toggle or layer removal invalidates a layer RT.
         # visible, opacity, and z_offset are applied at draw time (0 recache).
         invalid_layers: set[str] = set()
@@ -661,9 +659,9 @@ class MapChunkCache:
         if not visible_chunks or self.max_bakes_per_frame <= 0:
             return 0
 
-        tw = max(1, int(doc.settings.tile_size[0]))
-        th = max(1, int(doc.settings.tile_size[1]))
-        cs = max(1, int(doc.settings.chunk_size))
+        tw = max(1, doc.settings.tile_size[0])
+        th = max(1, doc.settings.tile_size[1])
+        cs = max(1, doc.settings.chunk_size)
         px_w = cs * tw
         px_h = cs * th
         ts = (tw, th)

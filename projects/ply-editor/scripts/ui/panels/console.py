@@ -1,4 +1,4 @@
-"""Editor log console panel registered via ``@register_panel('console')``."""
+"""Editor log console panel."""
 
 from __future__ import annotations
 
@@ -10,11 +10,9 @@ from imgui_bundle import imgui
 
 from scripts.ui import widgets
 from scripts.ui.framework import icons, imgui_ctx
-from scripts.ui.framework.registry import register_panel
 from scripts.ui.panels.base import DockPanel
 
 if TYPE_CHECKING:
-    from scripts.core.engine_port import ServiceLocator
     from scripts.services.log_service import LogService
 
 __all__ = ("ConsolePanel",)
@@ -27,14 +25,13 @@ _LEVEL_OPTIONS: tuple[tuple[int, str], ...] = (
 )
 
 
-@register_panel("console")
 class ConsolePanel(DockPanel):
     """Scrollable log viewer backed by :class:`LogService`."""
 
     title: ClassVar[str] = "Console"
 
-    def __init__(self, services: ServiceLocator) -> None:
-        super().__init__(services)
+    def __init__(self) -> None:
+        super().__init__()
         self._log_service: LogService | None = None
         self._min_level: int = logging.DEBUG
         self._query: str = ""
@@ -57,14 +54,12 @@ class ConsolePanel(DockPanel):
             (name for lvl, name in _LEVEL_OPTIONS if lvl == self._min_level), "DEBUG"
         )
         imgui.set_next_item_width(100.0)
-        if imgui.begin_combo("##console_level", current_label):
-            try:
+        with imgui_ctx.combo("##console_level", current_label) as opened:
+            if opened:
                 for lvl, name in _LEVEL_OPTIONS:
                     clicked, _ = imgui.selectable(name, lvl == self._min_level)
                     if clicked:
                         self._min_level = lvl
-            finally:
-                imgui.end_combo()
         imgui.same_line()
 
         changed, self._auto_scroll = imgui.checkbox("Auto-scroll", self._auto_scroll)

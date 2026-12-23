@@ -60,8 +60,3 @@ def _backup_corrupt(path: Path) -> None:
         logger.warning("Corrupt file backed up to %s", backup)
     except OSError:
         logger.exception("Failed to back up %s", path)
-
-
-def known_keys_stripped(raw: dict[str, Any], known: frozenset[str]) -> dict[str, Any]:
-    """Return keys not covered by ``known`` so they survive a rewrite."""
-    return {k: v for k, v in raw.items() if k not in known}

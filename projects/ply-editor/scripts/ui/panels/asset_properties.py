@@ -603,10 +603,6 @@ class AssetProperties(Panel):
                         rename_fn=self._assets.request_change_id,
                     )
                 )
-            else:
-                self._assets.request_change_id(old_id, new_id)
-                doc.asset_id = new_id
-                doc.mark_dirty()
         except Exception as exc:
             logger.exception("Failed to change asset id %r -> %r", old_id, new_id)
             self.ctx.ui.set_status(

@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 from imgui_bundle import imgui
 
-from scripts.ui.framework import theme
+from scripts.ui.framework import imgui_ctx, theme
 from scripts.ui.framework.metrics import (
     DEFAULT_BOTTOM_HEIGHT,
     DEFAULT_LEFT_WIDTH,
@@ -226,13 +226,14 @@ class DockLayout:
             | imgui.WindowFlags_.no_bring_to_front_on_focus
         )
         imgui.set_next_window_size(imgui.ImVec2(handle.width, handle.height))
-        with theme.style_var(
-            window_padding=imgui.ImVec2(0.0, 0.0),
-            window_min_size=imgui.ImVec2(0.0, 0.0),
-            window_border_size=0.0,
+        with (
+            theme.style_var(
+                window_padding=imgui.ImVec2(0.0, 0.0),
+                window_min_size=imgui.ImVec2(0.0, 0.0),
+                window_border_size=0.0,
+            ),
+            imgui_ctx.window(f"##splitter_{name}", None, flags),
         ):
-            imgui.begin(f"##splitter_{name}", None, flags)
-        try:
             imgui.invisible_button(
                 f"##grip_{name}", imgui.ImVec2(handle.width, handle.height)
             )
@@ -267,8 +268,6 @@ class DockLayout:
                     imgui.ImVec2(cx + half, handle.y + handle.height),
                     color,
                 )
-        finally:
-            imgui.end()
 
     def draw_bottom_splitter(
         self, name: str, bottom_rect: Rect, *, avail_height: float
@@ -291,13 +290,14 @@ class DockLayout:
             | imgui.WindowFlags_.no_bring_to_front_on_focus
         )
         imgui.set_next_window_size(imgui.ImVec2(handle.width, handle.height))
-        with theme.style_var(
-            window_padding=imgui.ImVec2(0.0, 0.0),
-            window_min_size=imgui.ImVec2(0.0, 0.0),
-            window_border_size=0.0,
+        with (
+            theme.style_var(
+                window_padding=imgui.ImVec2(0.0, 0.0),
+                window_min_size=imgui.ImVec2(0.0, 0.0),
+                window_border_size=0.0,
+            ),
+            imgui_ctx.window(f"##splitter_{name}", None, flags),
         ):
-            imgui.begin(f"##splitter_{name}", None, flags)
-        try:
             imgui.invisible_button(
                 f"##grip_{name}", imgui.ImVec2(handle.width, handle.height)
             )
@@ -330,8 +330,6 @@ class DockLayout:
                     imgui.ImVec2(handle.x + handle.width, cy + half),
                     color,
                 )
-        finally:
-            imgui.end()
 
 
 def clamp_split(ratio: float) -> float:

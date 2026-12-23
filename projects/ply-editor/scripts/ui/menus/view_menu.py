@@ -1,4 +1,4 @@
-"""View menu items registered into the main menu bar."""
+"""View menu items for the main menu bar."""
 
 from __future__ import annotations
 
@@ -10,14 +10,13 @@ from scripts.core import events
 from scripts.core.models.map_document import MapDocument
 from scripts.ui import widgets
 from scripts.ui.framework import icons
-from scripts.ui.menus.registry import MenuContext, register_menu
 
 if TYPE_CHECKING:
     import plyunit
     from scripts.services.project_service import ProjectService
     from scripts.ui.framework.layout import DockLayout
 
-__all__ = ("draw_view_menu", "render_view_menu")
+__all__ = ("draw_view_menu",)
 
 
 def draw_view_menu(
@@ -78,8 +77,3 @@ def draw_view_menu(
             bus.publish(events.APP_TOGGLE_THEME)
         if widgets.menu_item("Reset Sidebar Widths", icon=icons.REFRESH):
             layout.reset_widths()
-
-
-@register_menu("view", order=30)
-def render_view_menu(ctx: MenuContext) -> None:
-    draw_view_menu(ctx.project, ctx.bus, ctx.layout, show_console=ctx.show_console)

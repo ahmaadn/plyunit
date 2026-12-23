@@ -6,7 +6,6 @@ import importlib
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from .base import Widget as Widget
     from .buttons import (
         align_right as align_right,
         button as button,
@@ -53,7 +52,6 @@ if TYPE_CHECKING:
 __all__ = (
     "ConfirmModal",
     "InlineRename",
-    "Widget",
     "align_right",
     "bordered_child",
     "button",
@@ -85,7 +83,6 @@ __all__ = (
 )
 
 _LAZY_EXPORTS: dict[str, str] = {
-    "Widget": f"{__name__}.base",
     "align_right": f"{__name__}.buttons",
     "button": f"{__name__}.buttons",
     "button_width": f"{__name__}.buttons",

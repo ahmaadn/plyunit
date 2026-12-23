@@ -90,7 +90,7 @@ class AssetService(plyunit.Assets):
             kind=DocumentKind.IMAGE,
             asset_id=asset_id,
             image_path=config.image_path,
-            confg_path=config.config_path,
+            config_path=config.config_path,
             asset_type=config.type,
             texture_property=config.texture.copy(),
             asset_name=config.name,
@@ -102,7 +102,7 @@ class AssetService(plyunit.Assets):
         """Mirror a saved :class:`ImageDocument` back into the in-memory index.
 
         Ensures closing and reopening the image in the same session preserves
-        its saved ``asset_type``, ``confg_path``, metadata, and regions (and
+        its saved ``asset_type``, ``config_path``, metadata, and regions (and
         prevents duplicate ``name(1).json`` sidecars on subsequent saves).
         """
         asset_id = doc.asset_id
@@ -122,13 +122,13 @@ class AssetService(plyunit.Assets):
 
         self._configs[asset_id] = AssetEntry(
             image_path=doc.image_path.resolve(),
-            config_path=doc.confg_path,
+            config_path=doc.config_path,
             type=doc.asset_type,
             texture=doc.texture_property.copy(),
             name=doc.asset_name or asset_id,
         )
-        if doc.confg_path is not None:
-            self._config_paths[asset_id] = doc.confg_path
+        if doc.config_path is not None:
+            self._config_paths[asset_id] = doc.config_path
 
         if doc.asset_type == "spritesheet":
             self._sheet_regions[asset_id] = set()
@@ -160,8 +160,8 @@ class AssetService(plyunit.Assets):
                     self._sheet_regions[asset_id].add(region_id)
                     self._sheet_region_order[asset_id].append(region_id)
                     self._region_sheets[region_id] = asset_id
-                    if doc.confg_path is not None:
-                        self._config_paths[region_id] = doc.confg_path
+                    if doc.config_path is not None:
+                        self._config_paths[region_id] = doc.config_path
                     self._missing_ids.discard(region_id)
                     self._missing_logged.discard(region_id)
 

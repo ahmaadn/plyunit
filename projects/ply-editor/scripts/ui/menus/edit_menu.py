@@ -10,14 +10,13 @@ from scripts.core import events
 from scripts.core.models.map_document import MapDocument
 from scripts.ui import widgets
 from scripts.ui.framework import icons
-from scripts.ui.menus.registry import MenuContext, register_menu
 
 if TYPE_CHECKING:
     import plyunit
     from scripts.services.clipboard_service import ClipboardService
     from scripts.services.history_service import HistoryService
 
-__all__ = ("draw_edit_menu", "render_edit_menu")
+__all__ = ("draw_edit_menu",)
 
 
 def draw_edit_menu(
@@ -106,15 +105,3 @@ def draw_edit_menu(
             and bus is not None
         ):
             bus.publish(events.EDIT_DELETE)
-
-
-@register_menu("edit", order=20)
-def render_edit_menu(ctx: MenuContext) -> None:
-    doc = ctx.project.workspace.active
-    active_map = doc if isinstance(doc, MapDocument) else None
-    draw_edit_menu(
-        ctx.history,
-        bus=ctx.bus,
-        clipboard=ctx.clipboard,
-        active_map=active_map,
-    )

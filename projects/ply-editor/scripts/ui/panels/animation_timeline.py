@@ -24,7 +24,7 @@ from scripts.core.models.animation_document import (
     proportional_block_width,
 )
 from scripts.ui import widgets
-from scripts.ui.framework import icons, imgui_ctx, theme
+from scripts.ui.framework import icons, imgui_ctx, text_utils, theme
 from scripts.ui.modals.asset_picker import AssetPickerModal, compute_texture_uvs
 from scripts.ui.panels.base import Panel
 
@@ -243,24 +243,20 @@ class AnimationTimeline(Panel):
             self.bus.publish(events.ANIMATION_STEP_FRAME, 1)
 
         imgui.same_line()
-        if widgets.toggle_icon_button(
-            clip.loop,
-            icon_active=icons.LOOP,
-            icon_inactive=icons.LOOP,
-            id_suffix="tl_loop",
-            tooltip_active="Loop: ON (click to disable)",
-            tooltip_inactive="Loop: OFF (click to enable)",
+        if (
+            widgets.toggle_icon_button(
+                clip.loop,
+                icon_active=icons.LOOP,
+                icon_inactive=icons.LOOP,
+                id_suffix="tl_loop",
+                tooltip_active="Loop: ON (click to disable)",
+                tooltip_inactive="Loop: OFF (click to enable)",
+            )
+            and self._history is not None
         ):
-            if self._history is not None:
-                self._history.execute(
-                    SetClipPropertyCommand(
-                        doc, clip.name, "loop", clip.loop, not clip.loop
-                    )
-                )
-            else:
-                doc.push_undo()
-                clip.loop = not clip.loop
-                doc.mark_dirty()
+            self._history.execute(
+                SetClipPropertyCommand(doc, clip.name, "loop", clip.loop, not clip.loop)
+            )
 
         imgui.same_line()
         if widgets.toggle_icon_button(
@@ -315,24 +311,16 @@ class AnimationTimeline(Panel):
         speed_changed, next_speed = imgui.drag_float(
             "##tl_speed", clip.speed, 0.05, 0.05, 10.0, "%.2fx"
         )
-        if imgui.is_item_activated():
-            if self._history is not None:
-                self._history.begin_gesture()
-            else:
-                doc.push_undo()
-        if speed_changed:
+        if imgui.is_item_activated() and self._history is not None:
+            self._history.begin_gesture()
+        if speed_changed and self._history is not None:
             clamped = max(0.05, float(next_speed))
-            if self._history is not None:
-                self._history.execute(
-                    SetClipPropertyCommand(doc, clip.name, "speed", clip.speed, clamped)
-                )
-            else:
-                clip.speed = clamped
-                doc.mark_dirty()
+            self._history.execute(
+                SetClipPropertyCommand(doc, clip.name, "speed", clip.speed, clamped)
+            )
         if imgui.is_item_deactivated() and self._history is not None:
             self._history.end_gesture()
-        if imgui.is_item_hovered():
-            imgui.set_tooltip("Clip playback speed multiplier")
+        text_utils.set_tooltip("Clip playback speed multiplier")
 
         add_label = f"{icons.ADD} Add Frames..."
         add_w = widgets.button_width(add_label)
@@ -560,12 +548,11 @@ class AnimationTimeline(Panel):
                 in_block
                 and imgui.is_window_hovered(int(imgui.HoveredFlags_.child_windows))
             )
-            if imgui.is_item_hovered():
-                imgui.set_tooltip(
-                    f"#{span.index + 1} {frame.asset_id}\n"
-                    f"Duration: {span.duration:.3f}s"
-                    + (" (inherited)" if frame.duration is None else "")
-                )
+            text_utils.set_tooltip(
+                f"#{span.index + 1} {frame.asset_id}\n"
+                f"Duration: {span.duration:.3f}s"
+                + (" (inherited)" if frame.duration is None else "")
+            )
 
             if tex is not None:
                 rect_override = effective_source_rect(clip, frame)

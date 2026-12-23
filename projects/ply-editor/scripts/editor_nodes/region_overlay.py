@@ -161,8 +161,6 @@ class RegionOverlay(plyunit.ServiceUnit):
     def _apply_command(self, cmd: MoveRegionCommand | ResizeRegionCommand) -> None:
         if self.history is not None:
             self.history.execute(cmd)
-        else:
-            cmd.doc.set_region_rect(cmd.index, cmd.new_rect)
 
     def _end_drag(self) -> None:
         self._is_holding_region = False

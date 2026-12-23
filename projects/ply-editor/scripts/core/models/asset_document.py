@@ -179,7 +179,7 @@ class ImageDocument(Document):
     texture_property: TextureParams
     asset_name: str | None = None
     asset_type: Literal["image", "spritesheet"] = field(default="image")
-    confg_path: Path | None = None
+    config_path: Path | None = None
 
     grid: GridParams = field(default_factory=GridParams)
     _regions: list[Any] = field(default_factory=list)
@@ -206,7 +206,7 @@ class ImageDocument(Document):
 
     @property
     def is_created(self) -> bool:
-        return bool(self.confg_path)
+        return bool(self.config_path)
 
     @property
     def path(self) -> Path:
@@ -225,14 +225,14 @@ class ImageDocument(Document):
             while candidate.exists():
                 candidate = self.image_path.with_name(f"{base_name}({i}).json")
                 i += 1
-            self.confg_path = candidate.absolute()
+            self.config_path = candidate.absolute()
 
-        assert self.confg_path is not None
+        assert self.config_path is not None
         payload: dict[str, Any] = {
             "id": self.asset_id,
             "type": self.asset_type,
             "image_path": str(self.image_path),
-            "config_path": str(self.confg_path),
+            "config_path": str(self.config_path),
             "texture": self.texture_property.to_dict(),
         }
         if self.asset_type == "spritesheet":
@@ -240,11 +240,11 @@ class ImageDocument(Document):
                 region.texture_id: region.source_rect for region in self.regions
             }
 
-        result = write_json_atomic(self.confg_path, data=payload)
+        result = write_json_atomic(self.config_path, data=payload)
         self.is_dirty = not result
         if not result:
-            self.error_message = f"Failed to save to {self.confg_path!r}"
-        return self.confg_path
+            self.error_message = f"Failed to save to {self.config_path!r}"
+        return self.config_path
 
     @property
     def regions(self) -> list[Any]:

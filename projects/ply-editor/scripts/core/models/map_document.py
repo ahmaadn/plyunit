@@ -142,20 +142,20 @@ class TilePhysicsModel:
 
     def clone(self) -> TilePhysicsModel:
         return TilePhysicsModel(
-            layer=int(self.layer),
-            mask=int(self.mask),
+            layer=self.layer,
+            mask=self.mask,
             shape=copy.deepcopy(self.shape),
-            is_one_way=bool(self.is_one_way),
+            is_one_way=self.is_one_way,
             friction=float(self.friction),
             restitution=float(self.restitution),
         )
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "layer": int(self.layer),
-            "mask": int(self.mask),
+            "layer": self.layer,
+            "mask": self.mask,
             "shape": copy.deepcopy(self.shape),
-            "is_one_way": bool(self.is_one_way),
+            "is_one_way": self.is_one_way,
             "friction": float(self.friction),
             "restitution": float(self.restitution),
         }
@@ -184,14 +184,14 @@ class TilesetEntryModel:
 
     def clone(self) -> TilesetEntryModel:
         return TilesetEntryModel(
-            gid=int(self.gid),
+            gid=self.gid,
             asset_id=self.asset_id,
             physics=self.physics.clone() if self.physics is not None else None,
         )
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = {
-            "gid": int(self.gid),
+            "gid": self.gid,
             "asset_id": self.asset_id,
         }
         if self.physics is not None:
@@ -214,22 +214,22 @@ class LayerMetaModel:
     def clone(self) -> LayerMetaModel:
         return LayerMetaModel(
             name=self.name,
-            visible=bool(self.visible),
+            visible=self.visible,
             opacity=max(0.0, min(1.0, float(self.opacity))),
-            z_offset=int(self.z_offset),
-            physics_enabled=bool(self.physics_enabled),
-            y_sort_enabled=bool(self.y_sort_enabled),
+            z_offset=self.z_offset,
+            physics_enabled=self.physics_enabled,
+            y_sort_enabled=self.y_sort_enabled,
             render_mode=self.render_mode,
         )
 
     def to_dict(self) -> dict[str, Any]:
         return {
             "name": self.name,
-            "visible": bool(self.visible),
+            "visible": self.visible,
             "opacity": max(0.0, min(1.0, float(self.opacity))),
-            "z_offset": int(self.z_offset),
-            "physics_enabled": bool(self.physics_enabled),
-            "y_sort_enabled": bool(self.y_sort_enabled),
+            "z_offset": self.z_offset,
+            "physics_enabled": self.physics_enabled,
+            "y_sort_enabled": self.y_sort_enabled,
             "render_mode": self.render_mode,
         }
 
@@ -316,27 +316,27 @@ class MapSettingsModel:
 
     def clone(self) -> MapSettingsModel:
         return MapSettingsModel(
-            tile_size=(int(self.tile_size[0]), int(self.tile_size[1])),
-            chunk_size=max(1, int(self.chunk_size)),
+            tile_size=(self.tile_size[0], self.tile_size[1]),
+            chunk_size=max(1, self.chunk_size),
             encoding=self.encoding,
             background_color=(
-                int(self.background_color[0]),
-                int(self.background_color[1]),
-                int(self.background_color[2]),
-                int(self.background_color[3]),
+                self.background_color[0],
+                self.background_color[1],
+                self.background_color[2],
+                self.background_color[3],
             ),
         )
 
     def to_dict(self) -> dict[str, Any]:
         return {
-            "tile_size": [int(self.tile_size[0]), int(self.tile_size[1])],
-            "chunk_size": max(1, int(self.chunk_size)),
+            "tile_size": [self.tile_size[0], self.tile_size[1]],
+            "chunk_size": max(1, self.chunk_size),
             "encoding": self.encoding,
             "background_color": [
-                int(self.background_color[0]),
-                int(self.background_color[1]),
-                int(self.background_color[2]),
-                int(self.background_color[3]),
+                self.background_color[0],
+                self.background_color[1],
+                self.background_color[2],
+                self.background_color[3],
             ],
         }
 
@@ -531,19 +531,19 @@ class MapDocument(Document):
 
     def world_to_grid(self, world_x: float, world_y: float) -> tuple[int, int]:
         """Convert world pixel coordinates to integer tile grid coordinates."""
-        tw = max(1, int(self.settings.tile_size[0]))
-        th = max(1, int(self.settings.tile_size[1]))
+        tw = max(1, self.settings.tile_size[0])
+        th = max(1, self.settings.tile_size[1])
         return (int(world_x // tw), int(world_y // th))
 
     def grid_to_world(self, gx: int, gy: int) -> tuple[float, float]:
         """Convert tile grid coordinates to top-left world pixel coordinates."""
-        tw = max(1, int(self.settings.tile_size[0]))
-        th = max(1, int(self.settings.tile_size[1]))
+        tw = max(1, self.settings.tile_size[0])
+        th = max(1, self.settings.tile_size[1])
         return (float(gx * tw), float(gy * th))
 
     def chunk_key_for_grid(self, gx: int, gy: int) -> tuple[str, int, int, int, int]:
         """Return ``(key, cx, cy, lx, ly)`` for a grid cell."""
-        cs = max(1, int(self.settings.chunk_size))
+        cs = max(1, self.settings.chunk_size)
         cx = gx // cs
         cy = gy // cs
         lx = gx % cs
@@ -559,7 +559,7 @@ class MapDocument(Document):
         arr = chunk.layers.get(layer_id)
         if arr is None:
             return 0
-        cs = max(1, int(self.settings.chunk_size))
+        cs = max(1, self.settings.chunk_size)
         idx = ly * cs + lx
         if 0 <= idx < len(arr):
             return arr[idx]
@@ -580,10 +580,10 @@ class MapDocument(Document):
         auto-clear settings and manual cleanup govern pruning explicitly.
         Returns the previous GID at ``(gx, gy)``.
         """
-        cs = max(1, int(self.settings.chunk_size))
+        cs = max(1, self.settings.chunk_size)
         key, cx, cy, lx, ly = self.chunk_key_for_grid(gx, gy)
         idx = ly * cs + lx
-        new_gid = max(0, int(gid))
+        new_gid = max(0, gid)
 
         chunk = self.chunks.get(key)
         if chunk is None:
@@ -652,9 +652,9 @@ class MapDocument(Document):
 
     def map_world_bounds(self) -> tuple[float, float, float, float]:
         """Return world ``(x, y, w, h)`` framing populated chunks/objects or origin."""
-        tw_i = max(1, int(self.settings.tile_size[0]))
-        th_i = max(1, int(self.settings.tile_size[1]))
-        cs_i = max(1, int(self.settings.chunk_size))
+        tw_i = max(1, self.settings.tile_size[0])
+        th_i = max(1, self.settings.tile_size[1])
+        cs_i = max(1, self.settings.chunk_size)
         cache_key = (self.revision, tw_i, th_i, cs_i)
         if self._bounds_key == cache_key and self._bounds_cache is not None:
             return self._bounds_cache
@@ -722,8 +722,8 @@ class MapDocument(Document):
         """Create a new empty tilemap document aligned with engine defaults."""
         cfg = defaults or MapDefaults()
         settings = MapSettingsModel(
-            tile_size=(max(1, int(cfg.tile_size[0])), max(1, int(cfg.tile_size[1]))),
-            chunk_size=max(1, int(cfg.chunk_size)),
+            tile_size=(max(1, cfg.tile_size[0]), max(1, cfg.tile_size[1])),
+            chunk_size=max(1, cfg.chunk_size),
             encoding=cfg.encoding,
             background_color=cfg.background_color,
         )

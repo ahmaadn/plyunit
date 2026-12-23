@@ -7,13 +7,11 @@ import os
 import subprocess
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING
 
 import pyray as pr
-from imgui_bundle import hello_imgui, imgui
 
 import plyunit
-from scripts.app import paths, registration
+from scripts.app import paths
 from scripts.core import events, limits
 from scripts.core.commands.map_commands import (
     DeleteObjectsCommand,
@@ -22,6 +20,7 @@ from scripts.core.commands.map_commands import (
 )
 from scripts.core.models.map_document import MapDocument
 from scripts.core.models.ui import StatusType
+from scripts.core.models.workspace import WorkspaceState
 from scripts.editor_nodes.animation_canvas import AnimationCanvas
 from scripts.editor_nodes.editor_camera import CameraCanvas2D
 from scripts.editor_nodes.grid import EditorGrid
@@ -41,15 +40,11 @@ from scripts.services.map_io_service import MapIOService
 from scripts.services.play_service import PlayService
 from scripts.services.project_service import ProjectService
 from scripts.services.scan_service import ScanWorker
-from scripts.services.workspace_service import WorkspaceService
-from scripts.ui.framework.theme import apply_theme
+from scripts.ui.framework.theme import apply_theme, load_font
 from scripts.ui.screens.editor_screen import EditorScreen
 from scripts.ui.screens.start_screen import StartScreen
 
-if TYPE_CHECKING:
-    from scripts.core.models.settings import UIFontConfig
-
-__all__ = ("EditorApp", "load_font", "main")
+__all__ = ("EditorApp", "main")
 
 logger = logging.getLogger(__name__)
 
@@ -71,43 +66,18 @@ def _reveal_in_file_explorer(path: Path) -> None:
         subprocess.Popen(["xdg-open", str(folder)])
 
 
-def load_font(font_cfg: UIFontConfig) -> imgui.ImFont:
-    """Load the configured UI font and merge Font Awesome icons."""
-    size = float(font_cfg.size)
-    main_font = hello_imgui.load_font(
-        str(font_cfg.resolve_path(paths.DATA_PATH)),
-        size,
-        hello_imgui.FontLoadingParams(),
-    )
-
-    icon_cfg = imgui.ImFontConfig()
-    icon_cfg.glyph_min_advance_x = size * font_cfg.icon_advance_scale
-    icon_params = hello_imgui.FontLoadingParams(
-        merge_to_last_font=True,
-        inside_assets=True,
-        font_config=icon_cfg,
-    )
-    hello_imgui.load_font(
-        str(font_cfg.resolve_icon_path(paths.DATA_PATH)), size, icon_params
-    )
-    return main_font
-
-
 class EditorApp(plyunit.App):
     """Root application unit owning editor services, canvases, and wiring."""
 
-    default_font: imgui.ImFont
     # pyrefly: ignore [bad-override-mutable-attribute]
     assets: AssetService
 
     def on_load(self) -> None:
-        registration.register_editor_extensions()
-
-        self.workspace_service = WorkspaceService()
+        self.workspace = WorkspaceState()
         self.editor_state = EditorStateService()
         self.project_service = ProjectService(
             global_config_path=paths.GLOBAL_CONFIG_PATH,
-            workspace=self.workspace_service.state,
+            workspace=self.workspace,
             ui=self.editor_state.ui,
         )
         self.project_service.load_global_config()
@@ -254,9 +224,6 @@ class EditorApp(plyunit.App):
         self.input.map(events.APP_SAVE, pr.KeyboardKey.KEY_S)
 
         self.open_last_project()
-
-    def fixed_update(self, dt: float, step: int) -> None:
-        _ = (dt, step)
 
     def update(self, dt: float) -> None:
         self.camera.update(self.window.unscaled_dt)
@@ -692,5 +659,5 @@ def main() -> None:
         ),
         asset=lambda _app: AssetService(),
     )
-    app.default_font = load_font(global_cfg.ui.font)
+    load_font(global_cfg.ui.font, paths.DATA_PATH)
     app.run()

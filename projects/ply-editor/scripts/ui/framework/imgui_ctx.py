@@ -9,6 +9,7 @@ from imgui_bundle import imgui
 
 __all__ = (
     "child",
+    "combo",
     "popup",
     "popup_modal",
     "tab_item",
@@ -89,3 +90,18 @@ def tab_item(
     finally:
         if opened:
             imgui.end_tab_item()
+
+
+@contextmanager
+def combo(
+    label: str,
+    preview_value: str,
+    flags: int = 0,
+) -> Generator[bool]:
+    """Pair ``imgui.begin_combo`` with ``imgui.end_combo`` when opened."""
+    opened = imgui.begin_combo(label, preview_value, flags)
+    try:
+        yield opened
+    finally:
+        if opened:
+            imgui.end_combo()

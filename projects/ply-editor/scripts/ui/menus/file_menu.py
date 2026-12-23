@@ -1,4 +1,4 @@
-"""File menu items registered into the main menu bar."""
+"""File menu items for the main menu bar."""
 
 from __future__ import annotations
 
@@ -9,12 +9,11 @@ from imgui_bundle import imgui
 from scripts.core import events
 from scripts.ui import widgets
 from scripts.ui.framework import icons
-from scripts.ui.menus.registry import MenuContext, register_menu
 
 if TYPE_CHECKING:
     import plyunit
 
-__all__ = ("draw_file_menu", "render_file_menu")
+__all__ = ("draw_file_menu",)
 
 
 def draw_file_menu(bus: plyunit.EventBus, *, has_active_doc: bool = True) -> None:
@@ -23,6 +22,8 @@ def draw_file_menu(bus: plyunit.EventBus, *, has_active_doc: bool = True) -> Non
             return
         if widgets.menu_item("Open Folder...", icon=icons.FOLDER_OPEN):
             bus.publish(events.APP_OPEN_FOLDER_PROJECT)
+        if widgets.menu_item("Rescan Folder", icon=icons.REFRESH, shortcut="F5"):
+            bus.publish(events.APP_REFRESH_ASSETS)
         imgui.separator()
         if widgets.menu_item("New Map", icon=icons.MAP, shortcut="Ctrl+N"):
             bus.publish(events.APP_NEW_MAP)
@@ -43,9 +44,3 @@ def draw_file_menu(bus: plyunit.EventBus, *, has_active_doc: bool = True) -> Non
         imgui.separator()
         if widgets.menu_item("Close Project", icon=icons.CLOSE):
             bus.publish(events.APP_CLOSE_PROJECT)
-
-
-@register_menu("file", order=10)
-def render_file_menu(ctx: MenuContext) -> None:
-    has_active = ctx.project.workspace.active is not None
-    draw_file_menu(ctx.bus, has_active_doc=has_active)

@@ -75,9 +75,9 @@ def load_map_document(path: Path) -> MapDocument:
     except (KeyError, IndexError, TypeError, ValueError) as exc:
         raise MapSchemaError(f"Invalid map schema in '{resolved}': {exc}") from exc
 
-    tile_w = max(1, int(cfg.settings.tile_size[0]))
-    tile_h = max(1, int(cfg.settings.tile_size[1]))
-    chunk_size = max(1, int(cfg.settings.chunk_size))
+    tile_w = max(1, cfg.settings.tile_size[0])
+    tile_h = max(1, cfg.settings.tile_size[1])
+    chunk_size = max(1, cfg.settings.chunk_size)
     default_encoding = str(cfg.settings.encoding)
     if default_encoding not in DECODER_REGISTRY:
         raise MapSchemaError(
@@ -89,10 +89,10 @@ def load_map_document(path: Path) -> MapDocument:
         chunk_size=chunk_size,
         encoding=default_encoding,
         background_color=(
-            int(cfg.settings.background_color[0]),
-            int(cfg.settings.background_color[1]),
-            int(cfg.settings.background_color[2]),
-            int(cfg.settings.background_color[3]),
+            cfg.settings.background_color[0],
+            cfg.settings.background_color[1],
+            cfg.settings.background_color[2],
+            cfg.settings.background_color[3],
         ),
     )
 
@@ -104,8 +104,8 @@ def load_map_document(path: Path) -> MapDocument:
             physics_model = TilePhysicsModel.from_dict(
                 dict(entry.physics), tile_w, tile_h
             )
-        tilesets[int(gid)] = TilesetEntryModel(
-            gid=int(gid),
+        tilesets[gid] = TilesetEntryModel(
+            gid=gid,
             asset_id=asset_id,
             physics=physics_model,
         )
@@ -147,8 +147,8 @@ def load_map_document(path: Path) -> MapDocument:
             decoded_layers[str(layer_id)] = gids
 
         chunks[str(key)] = ChunkModel(
-            chunk_x=int(cd.chunk_x),
-            chunk_y=int(cd.chunk_y),
+            chunk_x=cd.chunk_x,
+            chunk_y=cd.chunk_y,
             encoding=cd.encoding if isinstance(cd.encoding, str) else None,
             layers=decoded_layers,
             baked_physics={
@@ -202,7 +202,7 @@ def build_raw_map_dict(
         if doc.settings.encoding in ENCODER_REGISTRY
         else limits.DEFAULT_ENCODING
     )
-    cs = max(1, int(doc.settings.chunk_size))
+    cs = max(1, doc.settings.chunk_size)
     expected_len = cs * cs
 
     tilesets_out: dict[str, dict[str, Any]] = {}
@@ -238,8 +238,8 @@ def build_raw_map_dict(
         if clear_empty_chunks and not encoded_layers:
             continue
         chunk_dict: dict[str, Any] = {
-            "chunk_x": int(chunk.chunk_x),
-            "chunk_y": int(chunk.chunk_y),
+            "chunk_x": chunk.chunk_x,
+            "chunk_y": chunk.chunk_y,
             "layers": encoded_layers,
         }
         if chunk.encoding is not None:
@@ -251,16 +251,16 @@ def build_raw_map_dict(
         "map_type": doc.map_type or limits.DEFAULT_MAP_TYPE,
         "settings": {
             "tile_size": [
-                max(1, int(doc.settings.tile_size[0])),
-                max(1, int(doc.settings.tile_size[1])),
+                max(1, doc.settings.tile_size[0]),
+                max(1, doc.settings.tile_size[1]),
             ],
             "chunk_size": cs,
             "encoding": default_enc,
             "background_color": [
-                int(doc.settings.background_color[0]),
-                int(doc.settings.background_color[1]),
-                int(doc.settings.background_color[2]),
-                int(doc.settings.background_color[3]),
+                doc.settings.background_color[0],
+                doc.settings.background_color[1],
+                doc.settings.background_color[2],
+                doc.settings.background_color[3],
             ],
         },
         "tilesets": tilesets_out,

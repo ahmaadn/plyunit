@@ -15,7 +15,6 @@ if str(EDITOR_ROOT) not in sys.path:
     sys.path.insert(0, str(EDITOR_ROOT))
 
 import plyunit  # noqa: E402
-from scripts.app.registration import register_editor_extensions  # noqa: E402
 from scripts.core import events  # noqa: E402
 from scripts.core.command import CompositeCommand  # noqa: E402
 from scripts.core.commands.map_commands import PaintTilesCommand  # noqa: E402
@@ -36,12 +35,11 @@ from scripts.services.job_service import JobService  # noqa: E402
 from scripts.services.project_service import ProjectService  # noqa: E402
 from scripts.ui.framework.layout import DockLayout  # noqa: E402
 from scripts.ui.framework.metrics import DEFAULT_RIGHT_WIDTH  # noqa: E402
-from scripts.ui.framework.registry import panel_types  # noqa: E402
 from scripts.ui.menus.view_menu import draw_view_menu  # noqa: E402
+from scripts.ui.framework.text_utils import elide_text  # noqa: E402
 from scripts.ui.panels.map_assets import (  # noqa: E402
     MapAssetsPanel,
     _short_asset_label,
-    _truncate_text,
 )
 from scripts.ui.panels.map_inspector import (  # noqa: E402
     _SETTINGS_LABEL_EM,
@@ -62,13 +60,12 @@ class _FakeTex:
         source_rect: tuple[int, int, int, int] = (0, 0, 16, 16),
     ) -> None:
         class _Raw:
-            pass
+            def __init__(self, tex_id: int, width: int, height: int) -> None:
+                self.id = tex_id
+                self.width = width
+                self.height = height
 
-        raw = _Raw()
-        raw.id = tex_id
-        raw.width = width
-        raw.height = height
-        self.raw_texture = raw
+        self.raw_texture = _Raw(tex_id, width, height)
         self.source_rect = source_rect
         self.width = width
         self.height = height
@@ -227,8 +224,8 @@ def test_map_document_asset_gid_lookup_helpers() -> None:
 # ── 3. Lazy GID Registration & Atomic Undo/Redo ─────────────────────────────
 
 
-def test_lazy_registration_paint_atomic_undo_redo_and_second_stroke() -> None:
-    proj = ProjectService()
+def test_lazy_registration_paint_atomic_undo_redo_and_second_stroke(tmp_path: Path) -> None:
+    proj = ProjectService(global_config_path=tmp_path / "settings.json")
     doc = MapDocument.new_empty()
     proj.workspace.add(doc)
     hist = HistoryService(project=proj)
@@ -237,7 +234,7 @@ def test_lazy_registration_paint_atomic_undo_redo_and_second_stroke() -> None:
     selected_contexts: list[str] = []
     bus.subscribe(events.MAP_SELECTION_CHANGED, lambda ctx: selected_contexts.append(ctx))
 
-    panel = MapAssetsPanel(_FakeLoc())
+    panel = MapAssetsPanel()
     panel.bind(
         project=proj,
         assets=_FakeAssets(),  # type: ignore[arg-type]
@@ -305,8 +302,8 @@ def test_lazy_registration_paint_atomic_undo_redo_and_second_stroke() -> None:
     assert isinstance(hist.undo(), PaintTilesCommand)
 
 
-def test_lazy_registration_rect_and_flood_fill_atomic_undo_redo() -> None:
-    proj = ProjectService()
+def test_lazy_registration_rect_and_flood_fill_atomic_undo_redo(tmp_path: Path) -> None:
+    proj = ProjectService(global_config_path=tmp_path / "settings.json")
     doc = MapDocument.new_empty()
     proj.workspace.add(doc)
     hist = HistoryService(project=proj)
@@ -356,8 +353,8 @@ def test_lazy_registration_rect_and_flood_fill_atomic_undo_redo() -> None:
     assert doc.get_tile("1", 1, 0) == 9
 
 
-def test_lazy_registration_flood_fill_orphan_gid_matches_next_gid() -> None:
-    proj = ProjectService()
+def test_lazy_registration_flood_fill_orphan_gid_matches_next_gid(tmp_path: Path) -> None:
+    proj = ProjectService(global_config_path=tmp_path / "settings.json")
     doc = MapDocument.new_empty()
     doc.settings.chunk_size = 2
     # Chunk contains orphan GID 1 while tilesets is empty (next_gid() == 1)
@@ -384,8 +381,8 @@ def test_lazy_registration_flood_fill_orphan_gid_matches_next_gid() -> None:
     assert doc.get_tile("1", 0, 1) == 1
 
 
-def test_map_canvas_rect_preview_draws_pending_ghosts() -> None:
-    proj = ProjectService()
+def test_map_canvas_rect_preview_draws_pending_ghosts(tmp_path: Path) -> None:
+    proj = ProjectService(global_config_path=tmp_path / "settings.json")
     doc = MapDocument.new_empty()
     doc.active_gid = 0
     doc.pending_asset_id = "player:idle_0"
@@ -402,24 +399,23 @@ def test_map_canvas_rect_preview_draws_pending_ghosts() -> None:
 
     drawn: list[tuple[int, int]] = []
     with (
-        patch.object(
-            canvas,
-            "_draw_texture_ghost",
-            side_effect=lambda _tex, gx, gy, *_a: drawn.append((gx, gy)),
+        patch(
+            "scripts.editor_nodes._map_render._draw_texture_ghost",
+            side_effect=lambda _mc, _tex, gx, gy, *_a: drawn.append((gx, gy)),
         ),
-        patch("scripts.editor_nodes.map_canvas.pr.draw_rectangle_lines_ex"),
+        patch("scripts.editor_nodes._map_render.pr.draw_rectangle_lines_ex"),
     ):
         canvas._draw_tool_preview(doc, 16, 16, 1.0)
     assert set(drawn) == {(0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (2, 1)}
 
 
-def test_map_assets_toolbar_never_overflows_narrow_widths() -> None:
+def test_map_assets_toolbar_never_overflows_narrow_widths(tmp_path: Path) -> None:
     ctx = _new_imgui_ctx()
     try:
-        proj = ProjectService()
+        proj = ProjectService(global_config_path=tmp_path / "settings.json")
         doc = MapDocument.new_empty()
         proj.workspace.add(doc)
-        panel = MapAssetsPanel(_FakeLoc())
+        panel = MapAssetsPanel()
         panel.bind(
             project=proj,
             assets=_FakeAssets(),  # type: ignore[arg-type]
@@ -466,7 +462,7 @@ def test_map_assets_panel_light_theme_and_slider_persistence(tmp_path: Path) -> 
         doc.active_gid = 1
         proj.workspace.add(doc)
 
-        panel = MapAssetsPanel(_FakeLoc())
+        panel = MapAssetsPanel()
         panel.bind(
             project=proj,
             assets=_FakeAssets(),  # type: ignore[arg-type]
@@ -498,14 +494,14 @@ def test_map_assets_panel_light_theme_and_slider_persistence(tmp_path: Path) -> 
         imgui.destroy_context(ctx)
 
 
-def test_lazy_registration_history_none_and_existing_gid_and_clearing() -> None:
-    proj = ProjectService()
+def test_lazy_registration_history_none_and_existing_gid_and_clearing(tmp_path: Path) -> None:
+    proj = ProjectService(global_config_path=tmp_path / "settings.json")
     doc = MapDocument.new_empty()
     doc.tilesets[1] = TilesetEntryModel(gid=1, asset_id="existing_tex")
     doc.set_tile("1", 4, 4, 1)
     proj.workspace.add(doc)
 
-    # No HistoryService fallback
+    # Without HistoryService, mutations are refused (no dirty-flag bypass)
     canvas = MapCanvas()
     canvas.project = proj
     canvas.history = None
@@ -513,10 +509,12 @@ def test_lazy_registration_history_none_and_existing_gid_and_clearing() -> None:
     doc.pending_asset_id = "brand_new"
     canvas._stamp_cell(doc, (0, 0), erase=False)
     canvas._commit_stroke(doc)
-    assert doc.pending_asset_id is None
-    assert doc.active_gid == 2
+    assert doc.find_gid_for_asset("brand_new") is None
+    assert doc.get_tile("1", 0, 0) == 0
+    # Seed tileset entry 2 via HistoryService for subsequent assertions
+    canvas.history = HistoryService(project=proj)
+    canvas._commit_brush_cells(doc, "1", [(0, 0)], label="Paint Tiles")
     assert doc.tilesets[2].asset_id == "brand_new"
-    assert doc.get_tile("1", 0, 0) == 2
 
     # Reset clears pending stroke cells without touching doc
     doc.active_gid = 0
@@ -548,7 +546,7 @@ def test_lazy_registration_history_none_and_existing_gid_and_clearing() -> None:
     assert doc.active_gid == 1
 
     # TilesetPalettePanel.add_asset_ids clears pending_asset_id
-    palette = TilesetPalettePanel(_FakeLoc())
+    palette = TilesetPalettePanel()
     palette.bind(
         project=proj,
         assets=_FakeAssets(),  # type: ignore[arg-type]
@@ -563,7 +561,7 @@ def test_lazy_registration_history_none_and_existing_gid_and_clearing() -> None:
     assert doc.active_gid == 3
 
     # MapAssetsPanel.select_asset clears pending on registered and clears active on unused
-    assets_panel = MapAssetsPanel(_FakeLoc())
+    assets_panel = MapAssetsPanel()
     assets_panel.bind(
         project=proj,
         assets=_FakeAssets(),  # type: ignore[arg-type]
@@ -599,12 +597,12 @@ def test_short_asset_label_and_truncate() -> None:
     ctx = _new_imgui_ctx()
     try:
         imgui.new_frame()
-        short = _truncate_text("ok", 100.0)
+        short = elide_text("ok", 100.0)
         assert short == "ok"
-        truncated = _truncate_text("a_very_long_texture_asset_name_indeed", 50.0)
+        truncated = elide_text("a_very_long_texture_asset_name_indeed", 50.0)
         assert truncated.endswith("...")
         assert imgui.calc_text_size(truncated).x <= 50.0
-        assert _truncate_text("anything", 0.0) == ""
+        assert elide_text("anything", 0.0) in ("", "...")
         imgui.render()
     finally:
         imgui.destroy_context(ctx)
@@ -613,13 +611,11 @@ def test_short_asset_label_and_truncate() -> None:
 # ── 5. Headless ImGui Smoke Tests ───────────────────────────────────────────
 
 
-def test_map_assets_panel_renders_all_filters_states_and_missing_assets() -> None:
-    register_editor_extensions()
-    assert "map_assets" in panel_types()
+def test_map_assets_panel_renders_all_filters_states_and_missing_assets(tmp_path: Path) -> None:
 
     ctx = _new_imgui_ctx()
     try:
-        proj = ProjectService()
+        proj = ProjectService(global_config_path=tmp_path / "settings.json")
         doc = MapDocument.new_empty()
         doc.settings.tile_size = (16, 16)
         doc.tilesets[1] = TilesetEntryModel(gid=1, asset_id="background/Background_2")
@@ -634,7 +630,7 @@ def test_map_assets_panel_renders_all_filters_states_and_missing_assets() -> Non
         doc.active_gid = 4
         proj.workspace.add(doc)
 
-        panel = MapAssetsPanel(_FakeLoc())
+        panel = MapAssetsPanel()
         panel.bind(
             project=proj,
             assets=_FakeAssets(),  # type: ignore[arg-type]
@@ -696,7 +692,6 @@ def test_map_assets_panel_renders_all_filters_states_and_missing_assets() -> Non
 def test_editor_screen_bottom_drawer_modes_and_toggle_persistence(
     tmp_path: Path,
 ) -> None:
-    register_editor_extensions()
     ctx = _new_imgui_ctx()
     try:
         proj = ProjectService(global_config_path=tmp_path / "settings.json")
@@ -784,7 +779,7 @@ def test_editor_screen_bottom_drawer_modes_and_toggle_persistence(
         imgui.destroy_context(ctx)
 
 
-def test_map_inspector_pending_section_and_non_clipping_settings() -> None:
+def test_map_inspector_pending_section_and_non_clipping_settings(tmp_path: Path) -> None:
     # Ensure no bare form_row() calls exist in either map_inspector.py or map_assets.py
     for rel in (
         Path("scripts/ui/panels/map_inspector.py"),
@@ -803,7 +798,7 @@ def test_map_inspector_pending_section_and_non_clipping_settings() -> None:
 
     ctx = _new_imgui_ctx()
     try:
-        proj = ProjectService()
+        proj = ProjectService(global_config_path=tmp_path / "settings.json")
         doc = MapDocument.new_empty()
         doc.active_gid = 0
         doc.pending_asset_id = "player:idle_0"
@@ -811,7 +806,7 @@ def test_map_inspector_pending_section_and_non_clipping_settings() -> None:
         proj.workspace.add(doc)
 
         hist = HistoryService(project=proj)
-        insp = MapInspectorPanel(_FakeLoc())
+        insp = MapInspectorPanel()
         insp.bind(
             project=proj,
             history=hist,

@@ -1,4 +1,4 @@
-"""Project asset browser panel registered via ``@register_panel('asset_browser')``."""
+"""Project asset browser panel."""
 
 from __future__ import annotations
 
@@ -10,14 +10,12 @@ from scripts.core import events
 from scripts.core.models.document import DocumentKind
 from scripts.core.models.file_tree_types import FileKind
 from scripts.ui import widgets
-from scripts.ui.framework import icons
-from scripts.ui.framework.registry import register_panel
+from scripts.ui.framework import icons, theme
 from scripts.ui.framework.text_utils import set_tooltip
 from scripts.ui.panels.base import DockPanel
 
 if TYPE_CHECKING:
     import plyunit
-    from scripts.core.engine_port import ServiceLocator
     from scripts.services.file_tree_service import FileTree
     from scripts.services.project_service import ProjectService
 
@@ -31,14 +29,13 @@ _FILTERS: tuple[tuple[str, str], ...] = (
 )
 
 
-@register_panel("asset_browser")
 class AssetBrowserPanel(DockPanel):
     """Searchable browser for images, spritesheets, animations, and maps."""
 
     title: ClassVar[str] = "Asset Browser"
 
-    def __init__(self, services: ServiceLocator) -> None:
-        super().__init__(services)
+    def __init__(self) -> None:
+        super().__init__()
         self._project: ProjectService | None = None
         self._bus: plyunit.EventBus | None = None
         self._file_tree: FileTree | None = None
@@ -127,8 +124,7 @@ class AssetBrowserPanel(DockPanel):
 
                     if show_add_tile and entry.asset_id is not None:
                         imgui.same_line()
-                        imgui.begin_disabled(not is_map)
-                        try:
+                        with theme.disabled(not is_map):
                             if (
                                 widgets.icon_button(
                                     icons.ADD,
@@ -146,8 +142,6 @@ class AssetBrowserPanel(DockPanel):
                                 self._bus.publish(
                                     events.MAP_ADD_TILES_REQUESTED, [entry.asset_id]
                                 )
-                        finally:
-                            imgui.end_disabled()
                 finally:
                     imgui.pop_id()
 

@@ -1,4 +1,4 @@
-"""Map viewport toolbar overlay panel registered via ``@register_panel``."""
+"""Map viewport toolbar overlay panel."""
 
 from __future__ import annotations
 
@@ -9,13 +9,11 @@ from imgui_bundle import imgui
 from scripts.core import events
 from scripts.core.models.map_document import MapDocument, MapTool
 from scripts.ui import widgets
-from scripts.ui.framework import icons
-from scripts.ui.framework.registry import register_panel
+from scripts.ui.framework import icons, text_utils
 from scripts.ui.panels.base import DockPanel
 
 if TYPE_CHECKING:
     import plyunit
-    from scripts.core.engine_port import ServiceLocator
     from scripts.services.editor_state_service import EditorStateService
     from scripts.services.project_service import ProjectService
 
@@ -32,14 +30,13 @@ _TOOL_DEFS: tuple[tuple[MapTool, str, str, str], ...] = (
 )
 
 
-@register_panel("viewport")
 class ViewportPanel(DockPanel):
     """Overlay toolbar controls for ``MapDocument`` tilemap editing."""
 
     title: ClassVar[str] = "Viewport"
 
-    def __init__(self, services: ServiceLocator) -> None:
-        super().__init__(services)
+    def __init__(self) -> None:
+        super().__init__()
         self._project: ProjectService | None = None
         self._bus: plyunit.EventBus | None = None
         self._editor_state: EditorStateService | None = None
@@ -135,10 +132,9 @@ class ViewportPanel(DockPanel):
         imgui.same_line()
 
         imgui.text_disabled(icons.INFO)
-        if imgui.is_item_hovered():
-            imgui.set_tooltip(
-                "B: Paint | E: Erase | G: Fill | R: Rect\n"
-                "I: Eyedropper | M: Marquee | V: Object\n"
-                "Middle mouse or Space+drag: Pan | Scroll: Zoom\n"
-                "F: Fit map | 1: 100% | Ctrl+C/X/V/D | Del | Ctrl+Z/Y/S"
-            )
+        text_utils.set_tooltip(
+            "B: Paint | E: Erase | G: Fill | R: Rect\n"
+            "I: Eyedropper | M: Marquee | V: Object\n"
+            "Middle mouse or Space+drag: Pan | Scroll: Zoom\n"
+            "F: Fit map | 1: 100% | Ctrl+C/X/V/D | Del | Ctrl+Z/Y/S"
+        )

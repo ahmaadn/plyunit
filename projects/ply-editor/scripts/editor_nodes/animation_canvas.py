@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Final
 import pyray as pr
 
 import plyunit
-from scripts.core import events, limits
+from scripts.core import events
 from scripts.core.models.animation_document import (
     AnimationClipEntry,
     AnimationDocument,
@@ -17,10 +17,11 @@ from scripts.core.models.animation_document import (
     effective_source_rect,
     frame_at_time,
 )
+from scripts.editor_nodes._canvas_input import handle_pan, handle_zoom, rgba_color
 
 if TYPE_CHECKING:
     from plyunit import Texture2D
-    from plyunit.core.types import ColorType, RectType
+    from plyunit.core.types import RectType
     from scripts.editor_nodes.editor_camera import CameraCanvas2D
     from scripts.editor_nodes.viewport_provider import ViewportProvider
     from scripts.services.asset_service import AssetService
@@ -52,8 +53,7 @@ def origin_overlay_metrics(effective_zoom: float) -> tuple[float, float]:
     )
 
 
-def _color(rgba: ColorType) -> pr.Color:
-    return pr.Color(rgba[0], rgba[1], rgba[2], rgba[3])
+_color = rgba_color
 
 
 class AnimationCanvas(plyunit.ServiceUnit):
@@ -97,12 +97,6 @@ class AnimationCanvas(plyunit.ServiceUnit):
         self.mouse = mouse
         self._viewport = viewport
 
-    def _get_bus(self) -> plyunit.EventBus:
-        if self.bus is not None:
-            return self.bus
-        bus: plyunit.EventBus = self.one("@EventBus")  # type: ignore[assignment]
-        return bus
-
     @property
     def document(self) -> AnimationDocument | None:
         if self.ctx is None:
@@ -111,10 +105,10 @@ class AnimationCanvas(plyunit.ServiceUnit):
         return doc if isinstance(doc, AnimationDocument) else None
 
     def set_active(self) -> None:
-        if self._event_active:
+        if self._event_active or self.bus is None:
             return
         self._event_active = True
-        bus = self._get_bus()
+        bus = self.bus
         bus.subscribe(events.ANIMATION_FIT_REQUESTED, self.fit_animation)
         bus.subscribe(events.ANIMATION_ZOOM_ACTUAL_REQUESTED, self.zoom_actual)
         bus.subscribe(events.ANIMATION_PLAY_TOGGLE, self.toggle_play)
@@ -126,7 +120,9 @@ class AnimationCanvas(plyunit.ServiceUnit):
             return
         self._event_active = False
         self._panning = False
-        bus = self._get_bus()
+        if self.bus is None:
+            return
+        bus = self.bus
         bus.unsubscribe(events.ANIMATION_FIT_REQUESTED, self.fit_animation)
         bus.unsubscribe(events.ANIMATION_ZOOM_ACTUAL_REQUESTED, self.zoom_actual)
         bus.unsubscribe(events.ANIMATION_PLAY_TOGGLE, self.toggle_play)
@@ -222,33 +218,20 @@ class AnimationCanvas(plyunit.ServiceUnit):
             doc.selected_frame_index = idx
 
     def _handle_zoom(self) -> None:
-        if self.imgui_wants_mouse or self.mouse is None or self.camera is None:
-            return
-        wheel = self.mouse.get_wheel_move()
-        if wheel:
-            self.camera.zoom_by(wheel * limits.ZOOM_STEP)
+        handle_zoom(self.camera, self.mouse, imgui_wants_mouse=self.imgui_wants_mouse)
 
     def _handle_pan(self) -> None:
-        if self.mouse is None or self.camera is None:
-            return
-        middle = self.mouse.is_down("middle")
         alt = pr.is_key_down(pr.KeyboardKey.KEY_LEFT_ALT) or pr.is_key_down(
             pr.KeyboardKey.KEY_RIGHT_ALT
         )
-        left = self.mouse.is_down("left")
-
-        if self._panning:
-            if not (middle or (alt and left)):
-                self._panning = False
-                return
-            mx, my = self.mouse.movement
-            zoom = self.camera.effective_zoom()
-            if zoom > 0.0:
-                self.camera.pan_by(-mx / zoom, -my / zoom)
-            return
-
-        if (middle or (alt and left)) and not self.imgui_wants_mouse:
-            self._panning = True
+        self._panning = handle_pan(
+            self.camera,
+            self.mouse,
+            panning=self._panning,
+            imgui_wants_mouse=self.imgui_wants_mouse,
+            modifier_down=alt,
+            require_modifier_held=True,
+        )
 
     def _resolve_frame_draw_info(
         self, clip: AnimationClipEntry, frame: AnimationFrameEntry

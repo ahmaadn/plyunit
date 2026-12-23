@@ -68,7 +68,8 @@ def test_map_canvas_resolves_missing_gid_once_per_frame_without_spam(
         Rectangle=lambda x, y, w, h: (x, y, w, h),
         Vector2=lambda x, y: (x, y),
     )
-    monkeypatch.setattr(map_canvas_mod, "pr", fake_pr)
+    import scripts.editor_nodes._map_render as map_render_mod
+    monkeypatch.setattr(map_render_mod, "pr", fake_pr)
     monkeypatch.setattr(map_chunk_cache_mod, "pr", fake_pr)
 
     canvas = MapCanvas()
@@ -140,7 +141,7 @@ def test_image_canvas_missing_asset_submits_placeholder_and_warns_once(
 
     canvas = ImageCanvas()
     canvas.assets = assets
-    canvas.project = ProjectService()
+    canvas.project = ProjectService(global_config_path=tmp_path / "settings.json")
     monkeypatch.setattr(ImageCanvas, "document", property(lambda _self: doc))
 
     renderer = MagicMock()
@@ -219,7 +220,7 @@ def test_imgui_panels_and_picker_render_missing_asset_without_spam(
         io.fonts.add_font_default()
 
         assets = AssetService(tmp_path)
-        proj = ProjectService()
+        proj = ProjectService(global_config_path=tmp_path / "settings.json")
         doc = MapDocument.new_empty()
         doc.tilesets[1] = TilesetEntryModel(
             gid=1,
@@ -237,8 +238,7 @@ def test_imgui_panels_and_picker_render_missing_asset_without_spam(
         bus = plyunit.EventBus()
         history = HistoryService(project=proj)
         estate = EditorStateService()
-        loc = _FakeLoc()
-        palette = TilesetPalettePanel(loc)
+        palette = TilesetPalettePanel()
         palette.bind(
             project=proj,
             assets=assets,
@@ -246,7 +246,7 @@ def test_imgui_panels_and_picker_render_missing_asset_without_spam(
             bus=bus,
             editor_state=estate,
         )
-        inspector = MapInspectorPanel(loc)
+        inspector = MapInspectorPanel()
         inspector.bind(project=proj, history=history, assets=assets)
         picker = AssetPickerModal("MissingPicker", assets=assets)
 
@@ -302,7 +302,7 @@ def test_map_inspector_warns_missing_asset_even_without_physics(
         io.fonts.add_font_default()
 
         assets = AssetService(tmp_path)
-        proj = ProjectService()
+        proj = ProjectService(global_config_path=tmp_path / "settings.json")
         doc = MapDocument.new_empty()
         # No physics configured (matches Water_C in examples/test_assets/data/test.json)
         doc.tilesets[1] = TilesetEntryModel(gid=1, asset_id="Water_C", physics=None)
@@ -314,11 +314,11 @@ def test_map_inspector_warns_missing_asset_even_without_physics(
         monkeypatch.setattr(widgets, "error_text", err_spy)
 
         history = HistoryService(project=proj)
-        inspector = MapInspectorPanel(_FakeLoc())
+        inspector = MapInspectorPanel()
         inspector.bind(project=proj, history=history, assets=assets)
 
         # Unbound palette must not falsely render missing-asset warning/badge
-        unbound_palette = TilesetPalettePanel(_FakeLoc())
+        unbound_palette = TilesetPalettePanel()
         unbound_palette.bind(
             project=proj,
             assets=None,  # type: ignore[arg-type]
@@ -370,7 +370,7 @@ def test_animation_panels_render_missing_frames_without_spam(
         io.fonts.add_font_default()
 
         assets = AssetService(tmp_path)
-        proj = ProjectService()
+        proj = ProjectService(global_config_path=tmp_path / "settings.json")
         bus = plyunit.EventBus()
         history = HistoryService(project=proj)
 

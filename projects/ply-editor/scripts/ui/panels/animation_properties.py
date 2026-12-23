@@ -120,11 +120,9 @@ class AnimationProperties(Panel):
         self._history = history
         self._picker.bind_assets(assets)
 
-    def _begin_gesture(self, doc: AnimationDocument) -> None:
+    def _begin_gesture(self) -> None:
         if self._history is not None:
             self._history.begin_gesture()
-        else:
-            doc.push_undo()
 
     def _end_gesture(self) -> None:
         if self._history is not None and self._history.in_gesture:
@@ -167,7 +165,7 @@ class AnimationProperties(Panel):
         group_val = doc.group or ""
         changed, next_group = imgui.input_text("Group##anim_group", group_val)
         if imgui.is_item_activated():
-            self._begin_gesture(doc)
+            self._begin_gesture()
         if changed:
             cleaned = next_group.strip()
             new_group = cleaned if cleaned else None
@@ -175,9 +173,6 @@ class AnimationProperties(Panel):
                 self._history.execute(
                     SetAnimationGroupCommand(doc, doc.group, new_group)
                 )
-            else:
-                doc.group = new_group
-                doc.mark_dirty()
         if imgui.is_item_deactivated():
             self._end_gesture()
 
@@ -294,11 +289,6 @@ class AnimationProperties(Panel):
             self._history.execute(
                 SetClipPropertyCommand(doc, clip.name, field_name, old_value, new_value)
             )
-        else:
-            if standalone_push:
-                doc.push_undo()
-            setattr(clip, field_name, new_value)
-            doc.mark_dirty()
 
     def _set_frame_field(
         self,
@@ -318,11 +308,6 @@ class AnimationProperties(Panel):
                     doc, clip.name, frame_index, field_name, old_value, new_value
                 )
             )
-        else:
-            if standalone_push:
-                doc.push_undo()
-            setattr(frame, field_name, new_value)
-            doc.mark_dirty()
 
     def _draw_clip_properties(
         self, doc: AnimationDocument, clip: AnimationClipEntry
@@ -345,7 +330,7 @@ class AnimationProperties(Panel):
             "Speed##clip_speed", clip.speed, 0.1, 0.5, "%.2f"
         )
         if imgui.is_item_activated():
-            self._begin_gesture(doc)
+            self._begin_gesture()
         if c_speed:
             self._set_clip_field(
                 doc, clip, "speed", max(0.01, float(v_speed)), standalone_push=False
@@ -361,7 +346,7 @@ class AnimationProperties(Panel):
             "%.3f",
         )
         if imgui.is_item_activated():
-            self._begin_gesture(doc)
+            self._begin_gesture()
         if c_dur:
             self._set_clip_field(
                 doc,
@@ -390,7 +375,7 @@ class AnimationProperties(Panel):
                 "clip_def_rect", clip.default_source_rect
             )
             if r_act:
-                self._begin_gesture(doc)
+                self._begin_gesture()
             if r_changed:
                 self._set_clip_field(
                     doc, clip, "default_source_rect", new_rect, standalone_push=False
@@ -416,7 +401,7 @@ class AnimationProperties(Panel):
         imgui.set_next_item_width(input_w)
         c_aid, v_aid = imgui.input_text("##frame_asset_id", frame.asset_id)
         if imgui.is_item_activated():
-            self._begin_gesture(doc)
+            self._begin_gesture()
         if c_aid:
             self._set_frame_field(
                 doc, clip, idx, "asset_id", v_aid.strip(), standalone_push=False
@@ -466,7 +451,7 @@ class AnimationProperties(Panel):
                 "%.3f",
             )
             if imgui.is_item_activated():
-                self._begin_gesture(doc)
+                self._begin_gesture()
             if c_fdur and has_dur:
                 self._set_frame_field(
                     doc,
@@ -497,7 +482,7 @@ class AnimationProperties(Panel):
                 "frame_rect", frame.source_rect
             )
             if r_act:
-                self._begin_gesture(doc)
+                self._begin_gesture()
             if r_changed:
                 self._set_frame_field(
                     doc, clip, idx, "source_rect", new_rect, standalone_push=False

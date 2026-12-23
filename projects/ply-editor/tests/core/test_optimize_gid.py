@@ -199,14 +199,14 @@ def test_optimize_gid_remaps_and_restores_clipboard_active_gid_and_baked() -> No
     assert clipboard.tiles_payload.gids == [4]
 
 
-def test_optimize_gid_already_optimal_sets_status_without_undo_entry() -> None:
-    proj = ProjectService()
+def test_optimize_gid_already_optimal_sets_status_without_undo_entry(tmp_path: Path) -> None:
+    proj = ProjectService(global_config_path=tmp_path / "settings.json")
     doc = MapDocument.new_empty()
     doc.tilesets = {1: TilesetEntryModel(gid=1, asset_id="a")}
     doc.set_tile("1", 0, 0, 1)
     proj.workspace.add(doc)
     history = HistoryService(project=proj)
-    insp = MapInspectorPanel(_FakeLoc())
+    insp = MapInspectorPanel()
     insp.bind(
         project=proj,
         history=history,
@@ -222,7 +222,7 @@ def test_optimize_gid_already_optimal_sets_status_without_undo_entry() -> None:
     assert not history.can_undo
 
 
-def test_map_inspector_renders_optimize_gid_button_and_modal() -> None:
+def test_map_inspector_renders_optimize_gid_button_and_modal(tmp_path: Path) -> None:
     ctx = imgui.create_context()
     try:
         io = imgui.get_io()
@@ -230,7 +230,7 @@ def test_map_inspector_renders_optimize_gid_button_and_modal() -> None:
         io.backend_flags |= imgui.BackendFlags_.renderer_has_textures
         io.fonts.add_font_default()
 
-        proj = ProjectService()
+        proj = ProjectService(global_config_path=tmp_path / "settings.json")
         doc = MapDocument.new_empty()
         doc.tilesets = {
             5: TilesetEntryModel(gid=5, asset_id="a"),
@@ -241,7 +241,7 @@ def test_map_inspector_renders_optimize_gid_button_and_modal() -> None:
         proj.workspace.add(doc)
 
         history = HistoryService(project=proj)
-        insp = MapInspectorPanel(_FakeLoc())
+        insp = MapInspectorPanel()
         insp.bind(
             project=proj,
             history=history,

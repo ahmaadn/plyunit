@@ -23,36 +23,40 @@ Dependencies flow strictly one way (enforced by `.importlinter`):
 `app -> ui -> services -> core -> engine` (and `editor_nodes -> {core, services, engine}`, zero `imgui_bundle`).
 
 - `scripts/main.py` — Sole entry point calling `scripts.app.editor_app.main()`.
-- `scripts/app/` — Composition root (`editor_app.py`), decorator registration (`registration.py`), and filesystem paths (`paths.py`).
+- `scripts/app/` — Composition root (`editor_app.py`) and filesystem paths (`paths.py`).
 - `scripts/core/` — Pure Python domain layer (zero `plyunit`, `raylib`, `pyray`, or `imgui_bundle`):
-  - `engine_port.py` (`ServiceLocator`), `errors.py` (`EditorError`, `ProjectError`, `AssetError`, `MapSchemaError`), `limits.py`, `events.py`, `exclude.py`.
+  - `errors.py` (`EditorError`, `ProjectError`, `AssetError`, `MapSchemaError`), `limits.py`, `events.py`, `exclude.py`.
   - `command.py` & `history.py` — Zero-arg `Command` / `CompositeCommand` and bounded `History` with gesture coalescing (`begin_gesture` / `end_gesture`).
   - `commands/` — Concrete undoable commands for tilemaps (`map_commands.py`), regions (`region_commands.py`), assets (`asset_commands.py`), and animations (`animation_commands.py`).
-  - `serialization/` — Atomic JSON I/O (`json_io.py`).
+  - `serialization/` — Atomic JSON I/O (`json_io.py`, lazy `__init__.py`).
   - `models/` — Pure dataclasses/enums (`document.py`, `map_document.py`, `asset_document.py`, `animation_document.py`, `project.py`, `settings.py`, `ui.py`, `workspace.py`, `file_tree_types.py`, `scan_types.py`, `tab_actions.py`, `texture_params.py`, `color.py`).
-- `scripts/services/` — `plyunit.ServiceUnit` adapters: `map_io_service.py` (sole `plyunit.services.tilemap` adapter), `history_service.py`, `editor_state_service.py`, `workspace_service.py`, `project_service.py`, `document_service.py`, `asset_service.py`, `scan_service.py`, `file_tree_service.py`, `dialog_service.py`, `job_service.py` (async physics baking on save), `play_service.py`, `clipboard_service.py` (tile-rect & object clipboard), `log_service.py`.
-- `scripts/editor_nodes/` — Non-serialized viewport overlays and nodes: `viewport_provider.py`, `editor_camera.py`, `grid.py` (non-square `cell_size`), `image_canvas.py`, `map_canvas.py` (Paint/Erase/Fill/Rect/Eyedropper/Marquee/Object tools), `region_overlay.py`, `animation_canvas.py`.
-- `scripts/ui/` — ImGui-only presentation layer:
-  - `framework/` — `theme.py`, `icons.py`, `layout.py`, `text_utils.py`, `metrics.py`, `imgui_ctx.py`, `registry.py`.
-  - `widgets/` — Domain-agnostic reusable widgets + `physics_shape_editor.py` (interactive `box`/`circle`/`polygon` drag-handle editor).
-  - `panels/` — `explorer.py`, `tabs.py`, `status_bar.py`, `asset_properties.py`, `animation_properties.py`, `animation_timeline.py`, `map_layers.py`, `tileset_palette.py`, `map_objects.py`, `map_inspector.py`, `asset_browser.py`, `viewport.py`, `console.py` (the last 7 registered via `@register_panel`).
-  - `menus/` — Ordered menu registry + `bar.py`, `file_menu.py`, `edit_menu.py`, `view_menu.py`, `assets_menu.py` (registered via `@register_menu`).
+- `scripts/services/` — Flat `plyunit.ServiceUnit` adapters (keep flat for small/simple services; do not wrap in package boilerplate): `map_io_service.py` (sole `plyunit.services.tilemap` adapter), `history_service.py`, `editor_state_service.py`, `project_service.py`, `document_service.py`, `asset_service.py`, `scan_service.py`, `file_tree_service.py`, `dialog_service.py`, `job_service.py` (async physics baking on save), `play_service.py`, `clipboard_service.py` (tile-rect & object clipboard), `log_service.py`.
+- `scripts/editor_nodes/` — Non-serialized viewport overlays and nodes: `viewport_provider.py`, `editor_camera.py`, `grid.py` (non-square `cell_size`), `_canvas_input.py` (shared pan/zoom/color helpers), `image_canvas.py`, `map_canvas.py` (delegating to `_map_tools.py` and `_map_render.py`), `map_chunk_cache.py`, `region_overlay.py`, `animation_canvas.py`.
+- `scripts/ui/` — Sole layer allowed to import `imgui_bundle` directly:
+  - `framework/` — `theme.py` (includes `load_font`), `icons.py`, `layout.py`, `text_utils.py`, `metrics.py`, `imgui_ctx.py`.
+  - `widgets/` — Lazy `__init__.py` facade + domain-agnostic widgets (`buttons.py`, `containers.py`, `inputs.py`, `menus.py`, `modals.py`, `text.py`, `tree.py`) + `physics_shape_editor.py` (interactive `box`/`circle`/`polygon` drag-handle editor).
+  - `panels/` — `base.py` (`Panel`, `DockPanel` with zero locator shim), `explorer.py`, `tabs.py`, `status_bar.py`, `asset_properties.py`, `animation_properties.py`, `animation_timeline.py`, `map_layers.py`, `tileset_palette.py`, `map_objects.py`, `map_assets.py` (exposes `register_asset_to_tileset`), `map_inspector.py` (delegating editors to `_map_inspector_editors.py`), `asset_browser.py`, `viewport.py`, `console.py`.
+  - `menus/` — Direct menu functions called explicitly from `bar.py` (`file_menu.py` incl. Rescan Folder, `edit_menu.py`, `view_menu.py`; lazy `__init__.py`).
   - `modals/` — `asset_picker.py`.
-  - `screens/` — `start_screen.py`, `editor_screen.py`.
+  - `screens/` — `start_screen.py`, `editor_screen.py` (direct panel construction, lazy `__init__.py`).
 
-## Coding & Architecture Rules
+## Coding & Architecture Rules (Pragmatic, Zero Boilerplate)
 
-1. Only `scripts/ui/` may import `imgui_bundle`.
+1. Only `scripts/ui/` may directly import `imgui_bundle` (`scripts.app` uses `allow_indirect_imports = True` in `.importlinter` so it can compose `scripts.ui`).
 2. `scripts/core/` and `scripts/ui/` must not import `raylib` or `pyray`.
 3. `scripts/core/` must not import `plyunit`; isolate `plyunit.services.tilemap` in `scripts/services/map_io_service.py`.
-4. Every `imgui.begin*()` must be paired with `end*()` in `finally` (use `scripts/ui/framework/imgui_ctx.py`).
-5. Route data mutations through `HistoryService` using explicit `Command` subclasses with gesture coalescing for drags.
-6. Pass `global_config_path` explicitly when testing `ProjectService` so `data/settings.json` is never modified by tests.
-7. Never look up `@Assets` or global units inside draw loops; inject services explicitly at construction or `bind()`.
-8. `EditorApp` is the single owner of `events.APP_SAVE`.
-9. Never forward `**kwargs` to another call; use explicit typed parameters.
+4. Every `imgui.begin*()` must be paired with `end*()` in `finally` (use `imgui_ctx.py` or `theme.disabled()`).
+5. Route all document mutations through `HistoryService` using explicit `Command` subclasses with gesture coalescing for drags — never add `else: doc.mark_dirty()` bypass fallbacks or duplicate per-document undo stacks.
+6. Explicit lookups: never add `_resolve_*` / `_get_*` service lookup wrappers or redundant `None` checks after `one()`. Inject dependencies explicitly via constructor or `bind()`.
+7. Explicit signatures: never forward untyped `**kwargs`; use explicit typed parameters (typed `Unpack[TypedDict]` is fine for ImGui style helpers in `theme.py`).
+8. Lazy `__getattr__` only on `__init__.py` files that actually re-export public symbols (`serialization/`, `ui/widgets/`, `ui/menus/`, `ui/screens/`).
+9. Keep services flat (`*_service.py`); avoid creating registries, locator shims, or single-file subpackages for static components. Split a module only when it mixes clearly distinct large responsibilities.
+10. Reuse existing helpers (`_canvas_input`, `text_utils.elide_text`, `text_utils.set_tooltip`, `register_asset_to_tileset`, `imgui_ctx`).
+11. `EditorApp` is the single owner of `events.APP_SAVE`.
+12. Do not add defensive redundant `int()`/`bool()`/`float()` casts on values already typed as such.
 
 ## Testing Guidelines
 
 - Place unit tests in `projects/ply-editor/tests/` (`core/`, `services/`, and UI integration tests).
-- Run `uv run pytest projects/ply-editor/tests --no-cov` before finishing any change.
+- Reuse `tests/conftest.py` (`imgui_ctx`, `project_service`, `FakeTexture`, `FakeRawTexture`) and always pass `global_config_path` to `ProjectService` so `data/settings.json` is never modified by tests.
+- Run `pytest`, `ruff check`, `pyrefly check` (0 errors), and `lint-imports` before finishing any change.

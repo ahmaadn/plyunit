@@ -217,7 +217,7 @@ class EditorConfig:
             "grid": self.grid.to_dict(),
             "active_layer": self.active_layer,
             "explorer_relevant_only": self.explorer_relevant_only,
-            "map_assets_visible": bool(self.map_assets_visible),
+            "map_assets_visible": self.map_assets_visible,
             "map_assets_thumb_size": _clamp_thumb_size(self.map_assets_thumb_size),
             "panels": dict(self.panels),
             "sidebar": dict(self.sidebar),

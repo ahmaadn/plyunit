@@ -8,7 +8,6 @@ from dataclasses import dataclass
 from imgui_bundle import imgui
 
 from scripts.ui.framework import imgui_ctx, theme
-from scripts.ui.widgets.base import Widget
 
 __all__ = ("ConfirmModal",)
 
@@ -22,7 +21,7 @@ class _ConfirmPayload:
     on_confirm: Callable[[], None]
 
 
-class ConfirmModal(Widget):
+class ConfirmModal:
     """Stateful confirmation modal dialog reusable across any panel."""
 
     def __init__(
@@ -32,7 +31,7 @@ class ConfirmModal(Widget):
         button_width: float = 110.0,
         wrap_em: float = 24.0,
     ) -> None:
-        super().__init__(widget_id)
+        self.id = widget_id
         self._button_width = button_width
         self._wrap_em = wrap_em
         self._pending: _ConfirmPayload | None = None
@@ -69,7 +68,7 @@ class ConfirmModal(Widget):
             return
 
         confirmed = False
-        with self.scoped_id():
+        with theme.id_scope(self.id):
             if self._should_open:
                 imgui.open_popup(request.title)
                 self._should_open = False

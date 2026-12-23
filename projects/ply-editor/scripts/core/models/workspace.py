@@ -12,7 +12,7 @@ __all__ = ("Document", "WorkspaceState")
 
 @dataclass
 class WorkspaceState:
-    """Session state owned by ``WorkspaceService``."""
+    """Active editor session state (open tabs, active tab, scanning flag)."""
 
     scanning: bool = False
     tabs: list[Document] = field(default_factory=list)

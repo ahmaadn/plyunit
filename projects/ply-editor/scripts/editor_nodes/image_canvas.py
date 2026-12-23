@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 import pyray as pr
 
 import plyunit
-from scripts.core import events, limits
+from scripts.core import events
 from scripts.core.commands.asset_commands import (
     ApplyTexturePropertyCommand,
     SetGridCommand,
@@ -17,11 +17,12 @@ from scripts.core.commands.region_commands import AddRegionCommand
 from scripts.core.models.asset_document import GridParams, ImageDocument
 from scripts.core.models.texture_params import TextureParams
 from scripts.core.models.ui import StatusType
+from scripts.editor_nodes._canvas_input import handle_pan, handle_zoom, rgba_color
 from scripts.editor_nodes.region_overlay import RegionOverlay
 
 if TYPE_CHECKING:
     from plyunit import Image, Texture2D
-    from plyunit.core.types import ColorType, SizeType
+    from plyunit.core.types import SizeType
     from scripts.editor_nodes.editor_camera import CameraCanvas2D
     from scripts.editor_nodes.viewport_provider import ViewportProvider
     from scripts.services.asset_service import AssetService
@@ -33,8 +34,7 @@ __all__ = ("ImageCanvas",)
 logger = logging.getLogger(__name__)
 
 
-def _color(rgba: ColorType) -> pr.Color:
-    return pr.Color(rgba[0], rgba[1], rgba[2], rgba[3])
+_color = rgba_color
 
 
 def _truncate_text(text: str, max_width: float, font_size: int) -> str:
@@ -101,18 +101,12 @@ class ImageCanvas(plyunit.ServiceUnit):
             project=project, history=history, camera=camera, mouse=mouse
         )
 
-    def _get_bus(self) -> plyunit.EventBus:
-        if self.bus is not None:
-            return self.bus
-        bus: plyunit.EventBus = self.one("@EventBus")  # type: ignore[assignment]
-        return bus
-
     def set_active(self) -> None:
-        if self._event_active:
+        if self._event_active or self.bus is None:
             return
         self._event_active = True
         logger.info("Image Canvas Event Active")
-        bus = self._get_bus()
+        bus = self.bus
         bus.subscribe(events.ASSET_GRID_CHANGE_REQUESTED, self.on_grid_change_request)
         bus.subscribe(events.ASSET_FIT_REQUESTED, self.fit_asset)
         bus.subscribe(events.REGION_SELECTED, self.on_region_selected)
@@ -130,7 +124,9 @@ class ImageCanvas(plyunit.ServiceUnit):
         self._event_active = False
         self.clear_preview()
         logger.info("Image Canvas Event Disable")
-        bus = self._get_bus()
+        if self.bus is None:
+            return
+        bus = self.bus
         bus.unsubscribe(events.ASSET_GRID_CHANGE_REQUESTED, self.on_grid_change_request)
         bus.unsubscribe(events.ASSET_FIT_REQUESTED, self.fit_asset)
         bus.unsubscribe(events.REGION_SELECTED, self.on_region_selected)
@@ -186,31 +182,17 @@ class ImageCanvas(plyunit.ServiceUnit):
         return float(width), float(height)
 
     def _handle_zoom(self) -> None:
-        if self.imgui_wants_mouse or self.mouse is None or self.camera is None:
-            return
-        wheel = self.mouse.get_wheel_move()
-        if wheel:
-            self.camera.zoom_by(wheel * limits.ZOOM_STEP)
+        handle_zoom(self.camera, self.mouse, imgui_wants_mouse=self.imgui_wants_mouse)
 
     def _handle_pan(self) -> None:
-        if self.mouse is None or self.input is None or self.camera is None:
-            return
-        middle = self.mouse.is_down("middle")
-        space = self.input.is_down("space")
-        left = self.mouse.is_down("left")
-
-        if self._panning:
-            if not (middle or left):
-                self._panning = False
-                return
-            mx, my = self.mouse.movement
-            zoom = self.camera.effective_zoom()
-            if zoom > 0:
-                self.camera.pan_by(-mx / zoom, -my / zoom)
-            return
-
-        if (middle or (left and space)) and not self.imgui_wants_mouse:
-            self._panning = True
+        space = self.input.is_down("space") if self.input is not None else False
+        self._panning = handle_pan(
+            self.camera,
+            self.mouse,
+            panning=self._panning,
+            imgui_wants_mouse=self.imgui_wants_mouse,
+            modifier_down=space,
+        )
 
     def _handle_pick(self) -> None:
         if (
@@ -235,14 +217,10 @@ class ImageCanvas(plyunit.ServiceUnit):
         index = doc.region_at(x, y)
         if index < 0 and doc.is_spritesheet:
             cell = doc.grid.cell_at(x, y)
-            if cell is not None:
-                if self.history is not None:
-                    cmd = AddRegionCommand(doc, cell[0], cell[1])
-                    self.history.execute(cmd)
-                    index = doc.selected_region
-                else:
-                    index = doc.add_region_at_cell(*cell)
-                    doc.selected_region = index
+            if cell is not None and self.history is not None:
+                cmd = AddRegionCommand(doc, cell[0], cell[1])
+                self.history.execute(cmd)
+                index = doc.selected_region
                 return
 
         doc.selected_region = index if index >= 0 else -1
@@ -493,8 +471,6 @@ class ImageCanvas(plyunit.ServiceUnit):
             return
         if self.history is not None:
             self.history.execute(SetGridCommand(doc, doc.grid, grid))
-        else:
-            doc.set_grid(grid)
 
     @staticmethod
     def _requires_texture_reupload(
@@ -575,9 +551,6 @@ class ImageCanvas(plyunit.ServiceUnit):
                     reload_fn=self.assets.reload_asset_texture,
                 )
                 self.history.execute(cmd)
-            else:
-                new_root = self.assets.reload_asset_texture(doc.asset_id, texture)
-                doc.apply_texture_property(texture, new_root)
         except Exception as exc:
             logger.exception("Failed to reload texture for asset %r", doc.asset_id)
             self.project.ui.set_status(

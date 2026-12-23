@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from imgui_bundle import imgui
 
@@ -15,9 +15,8 @@ from scripts.core.models.document import DocumentKind
 from scripts.core.models.map_document import MapDocument, MapTool
 from scripts.core.models.tab_actions import TabAction, TabActionKind
 from scripts.ui import widgets
-from scripts.ui.framework import icons, imgui_ctx, theme
+from scripts.ui.framework import icons, imgui_ctx, text_utils, theme
 from scripts.ui.framework.layout import SPLITTER_THICKNESS, DockLayout, Rect
-from scripts.ui.framework.registry import panel_types
 from scripts.ui.menus.bar import MainMenuBar
 from scripts.ui.panels.animation_properties import AnimationProperties
 from scripts.ui.panels.animation_timeline import AnimationTimeline
@@ -67,27 +66,8 @@ _TOOL_KEYS: tuple[tuple[imgui.Key, MapTool], ...] = (
 )
 
 
-class _MinimalLocator:
-    """Minimal ``ServiceLocator`` passed to registered ``DockPanel`` classes."""
-
-    def __init__(self, mapping: dict[str, object]) -> None:
-        self._mapping = mapping
-
-    def one(self, target: str) -> object:
-        if target not in self._mapping:
-            raise KeyError(f"Service {target!r} not registered in EditorScreen")
-        return self._mapping[target]
-
-    def one_or_none(self, target: str) -> object | None:
-        return self._mapping.get(target)
-
-    def group(self, tag: str) -> list[object]:
-        _ = tag
-        return list(self._mapping.values())
-
-
 class EditorScreen(Panel):
-    """Composes the active editor chrome and registry-driven map editor panels."""
+    """Composes the active editor chrome and map editor panels."""
 
     def __init__(
         self,
@@ -140,39 +120,14 @@ class EditorScreen(Panel):
             ctx, bus, assets=assets, history=history
         )
 
-        # Instantiate registered dock panels via panel_types() registry.
-        locator_map: dict[str, object] = {"@ProjectService": ctx, "@EventBus": bus}
-        if assets is not None:
-            locator_map["@Assets"] = assets
-        if history is not None:
-            locator_map["@HistoryService"] = history
-        if clipboard is not None:
-            locator_map["@ClipboardService"] = clipboard
-        if play_service is not None:
-            locator_map["@PlayService"] = play_service
-        if log_service is not None:
-            locator_map["@LogService"] = log_service
-        if editor_state is not None:
-            locator_map["@EditorStateService"] = editor_state
-        locator = _MinimalLocator(locator_map)
-        registered = panel_types()
-
-        self.map_layers_panel = cast(MapLayersPanel, registered["map_layers"](locator))
-        self.tileset_palette_panel = cast(
-            TilesetPalettePanel, registered["tileset_palette"](locator)
-        )
-        self.map_assets_panel = cast(MapAssetsPanel, registered["map_assets"](locator))
-        self.map_objects_panel = cast(
-            MapObjectsPanel, registered["map_objects"](locator)
-        )
-        self.map_inspector_panel = cast(
-            MapInspectorPanel, registered["map_inspector"](locator)
-        )
-        self.asset_browser_panel = cast(
-            AssetBrowserPanel, registered["asset_browser"](locator)
-        )
-        self.viewport_panel = cast(ViewportPanel, registered["viewport"](locator))
-        self.console_panel = cast(ConsolePanel, registered["console"](locator))
+        self.map_layers_panel = MapLayersPanel()
+        self.tileset_palette_panel = TilesetPalettePanel()
+        self.map_assets_panel = MapAssetsPanel()
+        self.map_objects_panel = MapObjectsPanel()
+        self.map_inspector_panel = MapInspectorPanel()
+        self.asset_browser_panel = AssetBrowserPanel()
+        self.viewport_panel = ViewportPanel()
+        self.console_panel = ConsolePanel()
 
         if history is not None:
             self.map_layers_panel.bind(project=ctx, history=history, bus=bus)
@@ -567,15 +522,14 @@ class EditorScreen(Panel):
 
                     imgui.same_line()
                     imgui.text_disabled(icons.INFO)
-                    if imgui.is_item_hovered():
-                        imgui.set_tooltip(
-                            "Scroll: zoom\n"
-                            "Middle mouse or Alt + drag: pan\n"
-                            "Space: Play / Pause\n"
-                            "Left / Right: Step frame\n"
-                            "F: Fit in viewport\n"
-                            "Ctrl+Z / Ctrl+Y: Undo / Redo"
-                        )
+                    text_utils.set_tooltip(
+                        "Scroll: zoom\n"
+                        "Middle mouse or Alt + drag: pan\n"
+                        "Space: Play / Pause\n"
+                        "Left / Right: Step frame\n"
+                        "F: Fit in viewport\n"
+                        "Ctrl+Z / Ctrl+Y: Undo / Redo"
+                    )
             return
 
         with imgui_ctx.window("##viewport_toolbar", None, flags) as (expanded, _):
@@ -587,8 +541,9 @@ class EditorScreen(Panel):
                     self.bus.publish(events.ASSET_ZOOM_ACTUAL_REQUESTED)
                 imgui.same_line()
                 imgui.text_disabled(icons.INFO)
-                if imgui.is_item_hovered():
-                    imgui.set_tooltip("Scroll: zoom\nMiddle mouse or Space + drag: pan")
+                text_utils.set_tooltip(
+                    "Scroll: zoom\nMiddle mouse or Space + drag: pan"
+                )
 
     def _shortcuts_blocked(self) -> bool:
         io = imgui.get_io()
@@ -599,25 +554,18 @@ class EditorScreen(Panel):
         )
 
     def _handle_history_shortcuts(self, active_doc: object) -> None:
+        _ = active_doc
         io = imgui.get_io()
-        if not io.key_ctrl or self._shortcuts_blocked():
+        if not io.key_ctrl or self._shortcuts_blocked() or self._history is None:
             return
 
         if imgui.is_key_pressed(imgui.Key.z, repeat=False):
             if io.key_shift:
-                if self._history is not None:
-                    self._history.redo()
-                elif isinstance(active_doc, AnimationDocument):
-                    active_doc.redo()
-            elif self._history is not None:
-                self._history.undo()
-            elif isinstance(active_doc, AnimationDocument):
-                active_doc.undo()
-        elif imgui.is_key_pressed(imgui.Key.y, repeat=False):
-            if self._history is not None:
                 self._history.redo()
-            elif isinstance(active_doc, AnimationDocument):
-                active_doc.redo()
+            else:
+                self._history.undo()
+        elif imgui.is_key_pressed(imgui.Key.y, repeat=False):
+            self._history.redo()
         elif io.key_shift and imgui.is_key_pressed(imgui.Key.s, repeat=False):
             self.bus.publish(events.APP_SAVE_AS)
         elif imgui.is_key_pressed(imgui.Key.n, repeat=False):
@@ -668,15 +616,12 @@ class EditorScreen(Panel):
         elif (
             imgui.is_key_pressed(imgui.Key.delete, repeat=False)
             and doc.selected_frame_index >= 0
+            and self._history is not None
+            and doc.active_clip_name is not None
         ):
-            if self._history is not None and doc.active_clip_name is not None:
-                self._history.execute(
-                    DeleteFrameCommand(
-                        doc, doc.active_clip_name, doc.selected_frame_index
-                    )
-                )
-            else:
-                doc.delete_frame(doc.selected_frame_index)
+            self._history.execute(
+                DeleteFrameCommand(doc, doc.active_clip_name, doc.selected_frame_index)
+            )
 
     def draw_right_sidebar(self, rect: Rect) -> None:
         with self.layout.fixed_window("##sidebar_right", rect) as opened:

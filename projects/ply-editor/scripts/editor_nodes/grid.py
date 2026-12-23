@@ -25,8 +25,8 @@ def _fade_color(rgba: tuple[int, int, int, int], alpha_scale: float) -> pr.Color
 
 def _cell_dims(cell_size: int | tuple[int, int]) -> tuple[float, float]:
     if isinstance(cell_size, tuple):
-        return (float(max(1, int(cell_size[0]))), float(max(1, int(cell_size[1]))))
-    step = float(max(1, int(cell_size)))
+        return (float(max(1, cell_size[0])), float(max(1, cell_size[1])))
+    step = float(max(1, cell_size))
     return (step, step)
 
 

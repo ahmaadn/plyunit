@@ -92,11 +92,13 @@ def test_document_service_new_open_save_tab_and_save_as_map(tmp_path: Path) -> N
     ):
         assert docs.save_active_as() is True
     assert second_path.is_file()
+    assert project.workspace.active is not None
     assert project.workspace.active.path == second_path.resolve()
 
     # Open existing map via MAP_OPEN_REQUESTED
     bus.publish(events.MAP_OPEN_REQUESTED, first_path)
     assert len(project.workspace.tabs) == 2
+    assert project.workspace.active is not None
     assert project.workspace.active.path == first_path.resolve()
 
     # CLOSE_OTHERS & CLOSE_ALL
@@ -307,7 +309,7 @@ def test_saving_image_type_switch_persists_when_reopened_in_same_session(
     doc = project.workspace.active
     assert isinstance(doc, ImageDocument)
     assert doc.asset_type == "image"
-    assert doc.confg_path is None
+    assert doc.config_path is None
 
     # Switch standalone image -> spritesheet, add region, save
     assert doc.set_asset_type("spritesheet") is True
@@ -319,7 +321,7 @@ def test_saving_image_type_switch_persists_when_reopened_in_same_session(
         )
     )
     assert docs.save_tab(0) is True
-    assert doc.confg_path == img_path.with_name("tileset.json").resolve()
+    assert doc.config_path == img_path.with_name("tileset.json").resolve()
     assert refreshes == ["refresh"]
     assert "field" in assets.list_texture_ids()
     assert "tileset" not in assets.list_texture_ids()
@@ -330,7 +332,7 @@ def test_saving_image_type_switch_persists_when_reopened_in_same_session(
     reopened = project.workspace.active
     assert isinstance(reopened, ImageDocument)
     assert reopened.asset_type == "spritesheet"
-    assert reopened.confg_path == doc.confg_path
+    assert reopened.config_path == doc.config_path
     assert [r.texture_id for r in reopened.regions] == ["field"]
 
     # Saving again updates tileset.json in place (no tileset(1).json duplicate)
@@ -349,4 +351,4 @@ def test_saving_image_type_switch_persists_when_reopened_in_same_session(
     reopened_img = project.workspace.active
     assert isinstance(reopened_img, ImageDocument)
     assert reopened_img.asset_type == "image"
-    assert reopened_img.confg_path == img_path.with_name("tileset.json").resolve()
+    assert reopened_img.config_path == img_path.with_name("tileset.json").resolve()

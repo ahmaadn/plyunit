@@ -14,7 +14,9 @@ layers =
 [importlinter:contract:no_imgui_outside_ui]
 name = ImGui only allowed in ui
 type = forbidden
+allow_indirect_imports = True
 source_modules =
+    scripts.app
     scripts.core
     scripts.services
     scripts.editor_nodes

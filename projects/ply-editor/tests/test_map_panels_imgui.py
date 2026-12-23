@@ -12,7 +12,6 @@ if str(EDITOR_ROOT) not in sys.path:
     sys.path.insert(0, str(EDITOR_ROOT))
 
 import plyunit  # noqa: E402
-from scripts.app.registration import register_editor_extensions  # noqa: E402
 from scripts.core.models.map_document import (  # noqa: E402
     MapDocument,
     MapObjectModel,
@@ -88,8 +87,7 @@ class _FakeLoc:
         return []
 
 
-def test_map_panels_and_physics_shape_editor_render_all_modes_headlessly() -> None:
-    register_editor_extensions()
+def test_map_panels_and_physics_shape_editor_render_all_modes_headlessly(tmp_path: Path) -> None:
     ctx = imgui.create_context()
     try:
         io = imgui.get_io()
@@ -97,7 +95,7 @@ def test_map_panels_and_physics_shape_editor_render_all_modes_headlessly() -> No
         io.backend_flags |= imgui.BackendFlags_.renderer_has_textures
         io.fonts.add_font_default()
 
-        proj = ProjectService()
+        proj = ProjectService(global_config_path=tmp_path / "settings.json")
         doc = MapDocument.new_empty()
         doc.settings.tile_size = (16, 24)
         doc.tilesets[1] = TilesetEntryModel(
@@ -153,15 +151,14 @@ def test_map_panels_and_physics_shape_editor_render_all_modes_headlessly() -> No
         hist = HistoryService(project=proj)
         estate = EditorStateService()
         assets = _FakeAssets()
-        loc = _FakeLoc()
         cb = ClipboardService()
         jobs = JobService()
         ft = FileTree()
         layout = DockLayout()
 
-        layers_p = MapLayersPanel(loc)
+        layers_p = MapLayersPanel()
         layers_p.bind(project=proj, history=hist, bus=bus)
-        palette_p = TilesetPalettePanel(loc)
+        palette_p = TilesetPalettePanel()
         palette_p.bind(
             project=proj,
             assets=assets,  # type: ignore[arg-type]
@@ -169,17 +166,17 @@ def test_map_panels_and_physics_shape_editor_render_all_modes_headlessly() -> No
             bus=bus,
             editor_state=estate,
         )
-        objects_p = MapObjectsPanel(loc)
+        objects_p = MapObjectsPanel()
         objects_p.bind(project=proj, history=hist, bus=bus)
-        insp_p = MapInspectorPanel(loc)
+        insp_p = MapInspectorPanel()
         insp_p.bind(
             project=proj,
             history=hist,
             assets=assets,  # type: ignore[arg-type]
         )
-        vp_p = ViewportPanel(loc)
+        vp_p = ViewportPanel()
         vp_p.bind(project=proj, bus=bus, editor_state=estate)
-        ab_p = AssetBrowserPanel(loc)
+        ab_p = AssetBrowserPanel()
         ab_p.bind(project=proj, bus=bus, file_tree=ft)
         sb = StatusBar(proj, bus, layout, jobs=jobs)
         pse = PhysicsShapeEditor()
@@ -250,11 +247,11 @@ def test_map_panels_and_physics_shape_editor_render_all_modes_headlessly() -> No
         imgui.destroy_context(ctx)
 
 
-def test_map_canvas_reset_reverts_uncommitted_stroke_and_object_drag() -> None:
+def test_map_canvas_reset_reverts_uncommitted_stroke_and_object_drag(tmp_path: Path) -> None:
     from scripts.core.models.map_document import MapObjectModel
     from scripts.editor_nodes.map_canvas import MapCanvas
 
-    proj = ProjectService()
+    proj = ProjectService(global_config_path=tmp_path / "settings.json")
     doc = MapDocument.new_empty()
     doc.set_tile("1", 0, 0, 2)
     doc.objects.append(MapObjectModel(type="spawn", world_x=10.0, world_y=20.0))
@@ -282,7 +279,7 @@ def test_map_canvas_reset_reverts_uncommitted_stroke_and_object_drag() -> None:
     assert canvas._obj_dragging is False
 
 
-def test_map_inspector_enters_form_rows_for_all_sections() -> None:
+def test_map_inspector_enters_form_rows_for_all_sections(tmp_path: Path) -> None:
     import ast
     from contextlib import contextmanager
     from unittest.mock import patch
@@ -317,7 +314,7 @@ def test_map_inspector_enters_form_rows_for_all_sections() -> None:
         io.backend_flags |= imgui.BackendFlags_.renderer_has_textures
         io.fonts.add_font_default()
 
-        proj = ProjectService()
+        proj = ProjectService(global_config_path=tmp_path / "settings.json")
         doc = MapDocument.new_empty()
         doc.tilesets[1] = TilesetEntryModel(
             gid=1,
@@ -329,7 +326,7 @@ def test_map_inspector_enters_form_rows_for_all_sections() -> None:
         doc.selected_object_indices = [0]
         proj.workspace.add(doc)
 
-        insp = MapInspectorPanel(_FakeLoc())
+        insp = MapInspectorPanel()
         insp.bind(
             project=proj,
             history=HistoryService(project=proj),
@@ -366,7 +363,7 @@ def test_map_inspector_enters_form_rows_for_all_sections() -> None:
         imgui.destroy_context(ctx)
 
 
-def test_map_inspector_empty_chunk_controls_render_with_empty_chunks() -> None:
+def test_map_inspector_empty_chunk_controls_render_with_empty_chunks(tmp_path: Path) -> None:
     from scripts.core.models.map_document import ChunkModel
 
     ctx = imgui.create_context()
@@ -376,7 +373,7 @@ def test_map_inspector_empty_chunk_controls_render_with_empty_chunks() -> None:
         io.backend_flags |= imgui.BackendFlags_.renderer_has_textures
         io.fonts.add_font_default()
 
-        proj = ProjectService()
+        proj = ProjectService(global_config_path=tmp_path / "settings.json")
         proj.project.name = "TestProj"
         proj.project.auto_clear_empty_chunks = True
         doc = MapDocument.new_empty()
@@ -386,7 +383,7 @@ def test_map_inspector_empty_chunk_controls_render_with_empty_chunks() -> None:
         proj.workspace.add(doc)
 
         hist = HistoryService(project=proj)
-        insp = MapInspectorPanel(_FakeLoc())
+        insp = MapInspectorPanel()
         insp.bind(project=proj, history=hist, assets=_FakeAssets())  # type: ignore[arg-type]
 
         imgui.new_frame()

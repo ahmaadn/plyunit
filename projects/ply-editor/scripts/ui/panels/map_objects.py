@@ -15,12 +15,10 @@ from scripts.core.commands.map_commands import (
 from scripts.core.models.map_document import MapDocument, MapObjectModel
 from scripts.ui import widgets
 from scripts.ui.framework import icons
-from scripts.ui.framework.registry import register_panel
 from scripts.ui.panels.base import DockPanel
 
 if TYPE_CHECKING:
     import plyunit
-    from scripts.core.engine_port import ServiceLocator
     from scripts.editor_nodes.editor_camera import CameraCanvas2D
     from scripts.services.history_service import HistoryService
     from scripts.services.project_service import ProjectService
@@ -28,14 +26,13 @@ if TYPE_CHECKING:
 __all__ = ("MapObjectsPanel",)
 
 
-@register_panel("map_objects")
 class MapObjectsPanel(DockPanel):
     """Searchable list of ``doc.objects`` with add, duplicate, delete, and pan."""
 
     title: ClassVar[str] = "Objects"
 
-    def __init__(self, services: ServiceLocator) -> None:
-        super().__init__(services)
+    def __init__(self) -> None:
+        super().__init__()
         self._project: ProjectService | None = None
         self._history: HistoryService | None = None
         self._bus: plyunit.EventBus | None = None

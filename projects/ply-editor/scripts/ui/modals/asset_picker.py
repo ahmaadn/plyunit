@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Final, Literal
 from imgui_bundle import imgui
 
 from scripts.ui import widgets
-from scripts.ui.framework import imgui_ctx, theme
+from scripts.ui.framework import imgui_ctx, text_utils, theme
 
 if TYPE_CHECKING:
     from scripts.services.asset_service import AssetService
@@ -254,8 +254,7 @@ class AssetPickerModal:
                 else:
                     self._selected.append(asset_id)
 
-            if imgui.is_item_hovered():
-                imgui.set_tooltip(asset_id)
+            text_utils.set_tooltip(asset_id)
 
             draw_list = imgui.get_window_draw_list()
             tex = assets.try_get_asset(asset_id)

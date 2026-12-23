@@ -193,7 +193,8 @@ def _setup_canvas(
     cache: MapChunkCache | None = None,
     assets: Any = None,
 ) -> MapCanvas:
-    monkeypatch.setattr(map_canvas_mod, "pr", fake_pr)
+    import scripts.editor_nodes._map_render as map_render_mod
+    monkeypatch.setattr(map_render_mod, "pr", fake_pr)
     monkeypatch.setattr(map_chunk_cache_mod, "pr", fake_pr)
     canvas = MapCanvas(chunk_cache=cache)
     cam = MagicMock()
@@ -968,13 +969,13 @@ def test_collision_overlay_skips_per_tile_boxes_when_layer_is_baked(
     }
 
     calls: list[tuple[bool, float, float, tuple[float, float]]] = []
+    import scripts.editor_nodes._map_render as map_render_mod
+
     monkeypatch.setattr(
-        MapCanvas,
+        map_render_mod,
         "_draw_shape",
-        staticmethod(
-            lambda shape, wx, wy, *, is_one_way, thickness, baked: calls.append(
-                (baked, wx, wy, tuple(shape["size"]))
-            )
+        lambda _mc, shape, wx, wy, *, is_one_way, thickness, baked: calls.append(
+            (baked, wx, wy, tuple(shape["size"]))
         ),
     )
 

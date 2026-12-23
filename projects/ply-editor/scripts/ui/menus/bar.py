@@ -1,4 +1,4 @@
-"""The main menu bar rendering registered menus, project title, and Play button."""
+"""The main menu bar rendering menus, project title, and Play button."""
 
 from __future__ import annotations
 
@@ -7,9 +7,12 @@ from typing import TYPE_CHECKING
 from imgui_bundle import imgui
 
 from scripts.core import events
+from scripts.core.models.map_document import MapDocument
 from scripts.ui import widgets
 from scripts.ui.framework import icons, theme
-from scripts.ui.menus.registry import MenuContext, menu_drawers
+from scripts.ui.menus.edit_menu import draw_edit_menu
+from scripts.ui.menus.file_menu import draw_file_menu
+from scripts.ui.menus.view_menu import draw_view_menu
 from scripts.ui.panels.base import Panel
 
 if TYPE_CHECKING:
@@ -24,7 +27,7 @@ __all__ = ("MainMenuBar",)
 
 
 class MainMenuBar(Panel):
-    """Draws the editor's main menu bar from ``menus.registry``."""
+    """Draws the editor's main menu bar."""
 
     def __init__(
         self,
@@ -48,17 +51,18 @@ class MainMenuBar(Panel):
             if not opened:
                 return
 
-            menu_ctx = MenuContext(
-                project=self.ctx,
+            doc = self.ctx.workspace.active
+            active_map = doc if isinstance(doc, MapDocument) else None
+            draw_file_menu(self.bus, has_active_doc=doc is not None)
+            draw_edit_menu(
+                self._history,
                 bus=self.bus,
-                layout=self._layout,
-                history=self._history,
                 clipboard=self._clipboard,
-                play_service=self._play_service,
-                show_console=self.show_console,
+                active_map=active_map,
             )
-            for drawer in menu_drawers().values():
-                drawer(menu_ctx)
+            draw_view_menu(
+                self.ctx, self.bus, self._layout, show_console=self.show_console
+            )
 
             name = (
                 self.ctx.project.name

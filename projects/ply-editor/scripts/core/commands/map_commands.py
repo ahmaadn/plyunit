@@ -305,7 +305,7 @@ class RemoveTilesetEntryCommand(Command):
         self._saved_entry = entry.clone()
         self._prev_active_gid = self.doc.active_gid
         self._cleared_cells.clear()
-        cs = max(1, int(self.doc.settings.chunk_size))
+        cs = max(1, self.doc.settings.chunk_size)
         for chunk in list(self.doc.chunks.values()):
             for layer_id, arr in list(chunk.layers.items()):
                 for idx, val in enumerate(arr):
@@ -536,8 +536,8 @@ class UpdateMapSettingsCommand(Command):
     _prev_chunks: dict[str, ChunkModel] | None = field(default=None, init=False)
 
     def _rechunk(self, target_chunk_size: int) -> None:
-        old_cs = max(1, int(self.doc.settings.chunk_size))
-        new_cs = max(1, int(target_chunk_size))
+        old_cs = max(1, self.doc.settings.chunk_size)
+        new_cs = max(1, target_chunk_size)
         if old_cs == new_cs:
             return
         tiles: list[tuple[str, int, int, int]] = []

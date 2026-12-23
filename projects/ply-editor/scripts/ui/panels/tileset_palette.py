@@ -1,4 +1,4 @@
-"""Tileset palette panel registered via ``@register_panel``."""
+"""Tileset palette panel."""
 
 from __future__ import annotations
 
@@ -16,13 +16,11 @@ from scripts.core.models.map_document import MapDocument, TilesetEntryModel
 from scripts.services.map_io_service import tile_is_oversized
 from scripts.ui import widgets
 from scripts.ui.framework import icons
-from scripts.ui.framework.registry import register_panel
 from scripts.ui.modals.asset_picker import AssetPickerModal, compute_texture_uvs
 from scripts.ui.panels.base import DockPanel
 
 if TYPE_CHECKING:
     import plyunit
-    from scripts.core.engine_port import ServiceLocator
     from scripts.services.asset_service import AssetService
     from scripts.services.editor_state_service import EditorStateService
     from scripts.services.history_service import HistoryService
@@ -36,14 +34,13 @@ _BADGE_OVER_RGBA = (0.96, 0.62, 0.04, 1.0)
 _SELECTED_RGBA = (0.22, 0.74, 0.97, 1.0)
 
 
-@register_panel("tileset_palette")
 class TilesetPalettePanel(DockPanel):
     """Browse, add, search, and pick tile GIDs for painting."""
 
     title: ClassVar[str] = "Tileset"
 
-    def __init__(self, services: ServiceLocator) -> None:
-        super().__init__(services)
+    def __init__(self) -> None:
+        super().__init__()
         self._project: ProjectService | None = None
         self._assets: AssetService | None = None
         self._history: HistoryService | None = None

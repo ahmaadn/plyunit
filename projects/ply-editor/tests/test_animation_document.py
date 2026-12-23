@@ -88,45 +88,63 @@ def test_animation_document_json_roundtrip_and_inheritance(tmp_path: Path) -> No
     assert rt_clip.frames[1].source_rect == [32, 0, 32, 32]
 
 
-def test_animation_document_undo_redo_frames_and_clips() -> None:
-    doc = AnimationDocument.new_empty()
-    assert not doc.can_undo
-    assert not doc.can_redo
+def test_animation_document_undo_redo_frames_and_clips(tmp_path: Path) -> None:
+    from scripts.core.commands.animation_commands import (
+        AddClipCommand,
+        AddFramesCommand,
+        DeleteFrameCommand,
+        MoveFrameCommand,
+        RenameClipCommand,
+    )
+    from scripts.services.history_service import HistoryService
+    from scripts.services.project_service import ProjectService
 
-    added = doc.add_frames(["a", "b", "c"])
-    assert added == 3
+    proj = ProjectService(global_config_path=tmp_path / "settings.json")
+    hist = HistoryService(project=proj)
+    doc = AnimationDocument.new_empty()
+    proj.workspace.add(doc)
+    assert not hist.can_undo
+    assert not hist.can_redo
+
+    hist.execute(AddFramesCommand(doc, doc.active_clip_name or "idle", ["a", "b", "c"]))
     assert doc.active_clip is not None
     assert [f.asset_id for f in doc.active_clip.frames] == ["a", "b", "c"]
-    assert doc.can_undo
+    assert hist.can_undo
 
-    assert doc.move_frame(2, -1)
+    hist.execute(MoveFrameCommand(doc, doc.active_clip_name or "idle", 2, -1))
     assert [f.asset_id for f in doc.active_clip.frames] == ["a", "c", "b"]
 
-    assert doc.delete_frame(0)
+    hist.execute(DeleteFrameCommand(doc, doc.active_clip_name or "idle", 0))
     assert [f.asset_id for f in doc.active_clip.frames] == ["c", "b"]
 
-    assert doc.undo()
+    assert hist.undo() is not None
     assert doc.active_clip is not None
     assert [f.asset_id for f in doc.active_clip.frames] == ["a", "c", "b"]
-    assert doc.can_redo
+    assert hist.can_redo
 
-    assert doc.undo()
+    assert hist.undo() is not None
     assert [f.asset_id for f in doc.active_clip.frames] == ["a", "b", "c"]
 
-    assert doc.redo()
+    assert hist.redo() is not None
     assert [f.asset_id for f in doc.active_clip.frames] == ["a", "c", "b"]
 
-    doc.add_clip("jump")
-    assert not doc.can_redo
+    hist.execute(AddClipCommand(doc, "jump"))
+    assert not hist.can_redo
     assert doc.active_clip_name == "jump"
-    assert doc.rename_clip("jump", "dash")
+    hist.execute(RenameClipCommand(doc, "jump", "dash"))
     assert "dash" in doc.clips
-    assert doc.undo()
+    assert hist.undo() is not None
     assert "jump" in doc.clips
     assert "dash" not in doc.clips
 
 
 def test_animation_document_edge_cases_and_clip_crud(tmp_path: Path) -> None:
+    from scripts.core.commands.animation_commands import DeleteClipCommand
+    from scripts.services.history_service import HistoryService
+    from scripts.services.project_service import ProjectService
+
+    proj = ProjectService(global_config_path=tmp_path / "settings.json")
+    hist = HistoryService(project=proj)
     unsaved = AnimationDocument.new_empty()
     with pytest.raises(ValueError, match="no save path"):
         unsaved.save()
@@ -137,9 +155,9 @@ def test_animation_document_edge_cases_and_clip_crud(tmp_path: Path) -> None:
     assert dup.name == "idle_copy"
     assert [f.asset_id for f in dup.frames] == ["f0", "f1"]
 
-    assert unsaved.delete_clip("idle")
+    hist.execute(DeleteClipCommand(unsaved, "idle"))
     assert "idle" not in unsaved.clips
-    assert unsaved.undo()
+    assert hist.undo() is not None
     assert "idle" in unsaved.clips
 
     malformed = AnimationDocument.from_dict(

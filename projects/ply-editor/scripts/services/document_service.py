@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Protocol
+from typing import TYPE_CHECKING, Any
 
 import plyunit
 from scripts.core import events
@@ -32,22 +32,9 @@ if TYPE_CHECKING:
     from scripts.services.job_service import JobService
     from scripts.services.project_service import ProjectService
 
-__all__ = ("CanvasControllerPort", "DocumentService")
+__all__ = ("DocumentService",)
 
 logger = logging.getLogger(__name__)
-
-
-class CanvasControllerPort(Protocol):
-    """Minimal canvas interface driven by :class:`DocumentService`."""
-
-    imgui_wants_mouse: bool
-    imgui_wants_keyboard: bool
-
-    def set_active(self) -> None: ...
-    def disable(self) -> None: ...
-    def reset(self) -> None: ...
-    def update(self, dt: float) -> None: ...
-    def render_submit(self, renderer: Any) -> None: ...
 
 
 class DocumentService(plyunit.ServiceUnit):

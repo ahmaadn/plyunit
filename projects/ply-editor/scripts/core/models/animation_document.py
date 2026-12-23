@@ -1,4 +1,4 @@
-"""Animation document model, JSON serialization, undo/redo, and timeline math."""
+"""Animation document model, JSON serialization, and timeline math."""
 
 from __future__ import annotations
 
@@ -7,13 +7,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Final
 
-from scripts.core.limits import MAX_UNDO_HISTORY
 from scripts.core.models.document import Document, DocumentKind
 from scripts.core.serialization.json_io import read_json_safe, write_json_atomic
 
 __all__ = (
     "DEFAULT_FRAME_DURATION",
-    "MAX_UNDO_HISTORY",
     "AnimationClipEntry",
     "AnimationDocument",
     "AnimationFrameEntry",
@@ -148,14 +146,6 @@ def proportional_block_width(
     return max(min_width, max(0.0, duration) * px_per_sec * zoom)
 
 
-@dataclass(frozen=True, slots=True)
-class _AnimationSnapshot:
-    group: str | None
-    clips: tuple[AnimationClipEntry, ...]
-    active_clip_name: str | None
-    selected_frame_index: int
-
-
 @dataclass(slots=True, kw_only=True)
 class AnimationDocument(Document):
     """Editable representation of a ``plyunit`` ``animations.json`` file."""
@@ -175,9 +165,6 @@ class AnimationDocument(Document):
     show_checkerboard: bool = True
     show_origin: bool = True
     timeline_zoom: float = 1.0
-
-    _undo_stack: list[_AnimationSnapshot] = field(default_factory=list, init=False)
-    _redo_stack: list[_AnimationSnapshot] = field(default_factory=list, init=False)
 
     def __post_init__(self) -> None:
         self._ensure_valid_selection()
@@ -206,54 +193,6 @@ class AnimationDocument(Document):
         if 0 <= self.selected_frame_index < len(clip.frames):
             return clip.frames[self.selected_frame_index]
         return None
-
-    @property
-    def can_undo(self) -> bool:
-        return bool(self._undo_stack)
-
-    @property
-    def can_redo(self) -> bool:
-        return bool(self._redo_stack)
-
-    def _capture_snapshot(self) -> _AnimationSnapshot:
-        return _AnimationSnapshot(
-            group=self.group,
-            clips=tuple(clip.clone() for clip in self.clips.values()),
-            active_clip_name=self.active_clip_name,
-            selected_frame_index=self.selected_frame_index,
-        )
-
-    def _restore_snapshot(self, snapshot: _AnimationSnapshot) -> None:
-        self.group = snapshot.group
-        self.clips = {clip.name: clip.clone() for clip in snapshot.clips}
-        self.active_clip_name = snapshot.active_clip_name
-        self.selected_frame_index = snapshot.selected_frame_index
-        self.is_playing = False
-        self._ensure_valid_selection()
-        self.sync_playhead_to_selected_frame()
-        self.mark_dirty()
-
-    def push_undo(self) -> None:
-        self._undo_stack.append(self._capture_snapshot())
-        if len(self._undo_stack) > MAX_UNDO_HISTORY:
-            self._undo_stack.pop(0)
-        self._redo_stack.clear()
-
-    def undo(self) -> bool:
-        if not self._undo_stack:
-            return False
-        self._redo_stack.append(self._capture_snapshot())
-        snapshot = self._undo_stack.pop()
-        self._restore_snapshot(snapshot)
-        return True
-
-    def redo(self) -> bool:
-        if not self._redo_stack:
-            return False
-        self._undo_stack.append(self._capture_snapshot())
-        snapshot = self._redo_stack.pop()
-        self._restore_snapshot(snapshot)
-        return True
 
     def _ensure_valid_selection(self) -> None:
         if not self.clips:
@@ -323,7 +262,6 @@ class AnimationDocument(Document):
 
     def add_clip(self, name: str | None = None) -> AnimationClipEntry:
         resolved = self.unique_clip_name(name or "clip")
-        self.push_undo()
         clip = AnimationClipEntry(name=resolved)
         self.clips[resolved] = clip
         self.active_clip_name = resolved
@@ -341,7 +279,6 @@ class AnimationDocument(Document):
             return True
         if cleaned in self.clips:
             return False
-        self.push_undo()
         rebuilt: dict[str, AnimationClipEntry] = {}
         for key, clip in self.clips.items():
             if key == old_name:
@@ -360,7 +297,6 @@ class AnimationDocument(Document):
         if source is None:
             return None
         new_name = self.unique_clip_name(f"{name}_copy")
-        self.push_undo()
         copy_clip = source.clone()
         copy_clip.name = new_name
         self.clips[new_name] = copy_clip
@@ -374,7 +310,6 @@ class AnimationDocument(Document):
     def delete_clip(self, name: str) -> bool:
         if name not in self.clips:
             return False
-        self.push_undo()
         del self.clips[name]
         self.is_playing = False
         self._ensure_valid_selection()
@@ -388,7 +323,6 @@ class AnimationDocument(Document):
         clip = self.active_clip
         if clip is None or not asset_ids:
             return 0
-        self.push_undo()
         if insert_after is None:
             pos = (
                 self.selected_frame_index + 1
@@ -409,7 +343,6 @@ class AnimationDocument(Document):
         clip = self.active_clip
         if clip is None or not (0 <= index < len(clip.frames)):
             return False
-        self.push_undo()
         clip.frames.insert(index + 1, clip.frames[index].clone())
         self.selected_frame_index = index + 1
         self.sync_playhead_to_selected_frame()
@@ -420,7 +353,6 @@ class AnimationDocument(Document):
         clip = self.active_clip
         if clip is None or not (0 <= index < len(clip.frames)):
             return False
-        self.push_undo()
         clip.frames.pop(index)
         if not clip.frames:
             self.selected_frame_index = -1
@@ -441,7 +373,6 @@ class AnimationDocument(Document):
             or delta == 0
         ):
             return False
-        self.push_undo()
         frame = clip.frames.pop(index)
         clip.frames.insert(target, frame)
         self.selected_frame_index = target

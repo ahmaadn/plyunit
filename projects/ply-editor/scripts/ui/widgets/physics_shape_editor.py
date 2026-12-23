@@ -135,8 +135,8 @@ class PhysicsShapeEditor:
         texture: object | None,
     ) -> dict[str, Any] | None:
         """Draw editor widget; return committed new shape dict when edited."""
-        tw = max(1, int(tile_size[0]))
-        th = max(1, int(tile_size[1]))
+        tw = max(1, tile_size[0])
+        th = max(1, tile_size[1])
 
         if self._drag_gid is not None and self._drag_gid != gid:
             self.cancel()

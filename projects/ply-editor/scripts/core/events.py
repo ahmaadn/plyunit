@@ -20,7 +20,7 @@ APP_CLOSE_PROJECT: Final[str] = "app.close_project"
 APP_TOGGLE_THEME: Final[str] = "app.toggle_theme"
 APP_PLAY_TOGGLE: Final[str] = "app.play_toggle"
 APP_CONSOLE_TOGGLE: Final[str] = "app.console_toggle"
-MAP_ASSETS_PANEL_TOGGLE: Final[str] = "map_assets_panel_toggle"
+MAP_ASSETS_PANEL_TOGGLE: Final[str] = "map.assets_panel_toggle"
 
 # Edit intents
 EDIT_COPY: Final[str] = "edit.copy"

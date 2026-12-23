@@ -4,12 +4,13 @@ from __future__ import annotations
 
 from collections.abc import Generator
 from contextlib import contextmanager
+from pathlib import Path
 from typing import Any, Final, TypedDict, Unpack
 
-from imgui_bundle import imgui
+from imgui_bundle import hello_imgui, imgui
 
 from scripts.core.models.color import ColorFloat
-from scripts.core.models.settings import UIConfig
+from scripts.core.models.settings import UIConfig, UIFontConfig
 
 __all__ = (
     "TRANSPARENT",
@@ -26,6 +27,7 @@ __all__ = (
     "is_dark_theme",
     "item_flag",
     "item_width",
+    "load_font",
     "muted_text",
     "primary_button",
     "style_color",
@@ -392,3 +394,22 @@ def transparent_button() -> Generator[None]:
         style_var(frame_border_size=0.0),
     ):
         yield
+
+
+def load_font(font_cfg: UIFontConfig, data_path: Path) -> imgui.ImFont:
+    """Load the configured UI font and merge Font Awesome icons."""
+    size = float(font_cfg.size)
+    main_font = hello_imgui.load_font(
+        str(font_cfg.resolve_path(data_path)),
+        size,
+        hello_imgui.FontLoadingParams(),
+    )
+    icon_cfg = imgui.ImFontConfig()
+    icon_cfg.glyph_min_advance_x = size * font_cfg.icon_advance_scale
+    icon_params = hello_imgui.FontLoadingParams(
+        merge_to_last_font=True,
+        inside_assets=True,
+        font_config=icon_cfg,
+    )
+    hello_imgui.load_font(str(font_cfg.resolve_icon_path(data_path)), size, icon_params)
+    return main_font

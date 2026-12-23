@@ -15,20 +15,46 @@ from scripts.core.commands.map_commands import (
 from scripts.core.models.map_document import MapDocument, TilesetEntryModel
 from scripts.services.map_io_service import tile_is_oversized
 from scripts.ui import widgets
-from scripts.ui.framework import theme
-from scripts.ui.framework.registry import register_panel
+from scripts.ui.framework import text_utils, theme
 from scripts.ui.modals.asset_picker import compute_texture_uvs
 from scripts.ui.panels.base import DockPanel
 
 if TYPE_CHECKING:
     import plyunit
-    from scripts.core.engine_port import ServiceLocator
     from scripts.services.asset_service import AssetService
     from scripts.services.editor_state_service import EditorStateService
     from scripts.services.history_service import HistoryService
     from scripts.services.project_service import ProjectService
 
-__all__ = ("MapAssetsPanel",)
+__all__ = ("MapAssetsPanel", "register_asset_to_tileset")
+
+
+def register_asset_to_tileset(
+    doc: MapDocument,
+    asset_id: str,
+    *,
+    history: HistoryService | None,
+    editor_state: EditorStateService | None = None,
+    bus: plyunit.EventBus | None = None,
+) -> int:
+    """Register ``asset_id`` in ``doc.tilesets`` (if absent) and select its GID."""
+    existing = doc.find_gid_for_asset(asset_id)
+    if existing is not None:
+        gid = existing
+    else:
+        gid = doc.next_gid()
+        entry = TilesetEntryModel(gid=gid, asset_id=asset_id)
+        if history is not None:
+            history.execute(AddTilesetEntriesCommand(doc=doc, entries=[entry]))
+    doc.pending_asset_id = None
+    doc.active_gid = gid
+    if editor_state is not None:
+        editor_state.editing_physics_gid = gid
+    doc.inspector_context = "tile"
+    if bus is not None:
+        bus.publish(events.MAP_SELECTION_CHANGED, "tile")
+    return gid
+
 
 StatusFilter = Literal["all", "in_tileset", "unused"]
 
@@ -124,34 +150,18 @@ def _short_asset_label(asset_id: str) -> str:
     return asset_id
 
 
-def _truncate_text(text: str, max_w: float) -> str:
-    """Truncate ``text`` with an ellipsis so it fits on a single line."""
-    if max_w <= 0.0:
-        return ""
-    if imgui.calc_text_size(text).x <= max_w:
-        return text
-    ellipsis = "..."
-    if imgui.calc_text_size(ellipsis).x > max_w:
-        return ""
-    trimmed = text
-    while len(trimmed) > 1 and imgui.calc_text_size(f"{trimmed}{ellipsis}").x > max_w:
-        trimmed = trimmed[:-1]
-    return f"{trimmed}{ellipsis}"
-
-
 def _fit_thumb_size(src_w: float, src_h: float, max_size: float) -> tuple[float, float]:
     scale = min(max_size / max(1.0, src_w), max_size / max(1.0, src_h))
     return max(1.0, src_w * scale), max(1.0, src_h * scale)
 
 
-@register_panel("map_assets")
 class MapAssetsPanel(DockPanel):
     """Browse all texture assets and paint registered or lazy-registered tiles."""
 
     title: ClassVar[str] = "Map Assets"
 
-    def __init__(self, services: ServiceLocator) -> None:
-        super().__init__(services)
+    def __init__(self) -> None:
+        super().__init__()
         self._project: ProjectService | None = None
         self._assets: AssetService | None = None
         self._history: HistoryService | None = None
@@ -195,32 +205,13 @@ class MapAssetsPanel(DockPanel):
 
     def add_asset_to_tileset(self, doc: MapDocument, asset_id: str) -> int:
         """Explicitly register ``asset_id`` in ``doc.tilesets`` and select it."""
-        existing = doc.find_gid_for_asset(asset_id)
-        if existing is not None:
-            doc.pending_asset_id = None
-            doc.active_gid = existing
-            if self._editor_state is not None:
-                self._editor_state.editing_physics_gid = existing
-            doc.inspector_context = "tile"
-            if self._bus is not None:
-                self._bus.publish(events.MAP_SELECTION_CHANGED, "tile")
-            return existing
-
-        new_gid = doc.next_gid()
-        entry = TilesetEntryModel(gid=new_gid, asset_id=asset_id)
-        doc.pending_asset_id = None
-        if self._history is not None:
-            self._history.execute(AddTilesetEntriesCommand(doc=doc, entries=[entry]))
-        else:
-            doc.tilesets[new_gid] = entry
-            doc.active_gid = new_gid
-            doc.mark_dirty()
-        if self._editor_state is not None:
-            self._editor_state.editing_physics_gid = new_gid
-        doc.inspector_context = "tile"
-        if self._bus is not None:
-            self._bus.publish(events.MAP_SELECTION_CHANGED, "tile")
-        return new_gid
+        return register_asset_to_tileset(
+            doc,
+            asset_id,
+            history=self._history,
+            editor_state=self._editor_state,
+            bus=self._bus,
+        )
 
     def draw_content(self) -> None:
         if self._project is None:
@@ -364,8 +355,7 @@ class MapAssetsPanel(DockPanel):
         )
         if combo_changed and 0 <= next_idx < len(sheet_options):
             self._sheet_filter = sheet_options[next_idx]
-        if imgui.is_item_hovered():
-            imgui.set_tooltip("Filter by spritesheet or standalone images")
+        text_utils.set_tooltip("Filter by spritesheet or standalone images")
 
         slider_w = min(104.0, avail_w)
         if _place_inline(slider_w, spacing):
@@ -388,8 +378,7 @@ class MapAssetsPanel(DockPanel):
             )
         if imgui.is_item_deactivated_after_edit() and self._project.project_active:
             self._project.save_editor_config()
-        if imgui.is_item_hovered():
-            imgui.set_tooltip("Thumbnail size (saved per project in editor.json)")
+        text_utils.set_tooltip("Thumbnail size (saved per project in editor.json)")
 
     def _draw_status_pill(self, label: str, target: StatusFilter) -> None:
         is_active = self._status_filter == target
@@ -550,7 +539,7 @@ class MapAssetsPanel(DockPanel):
 
         # 1-line truncated short label below thumbnail
         short_name = _short_asset_label(asset_id)
-        label = _truncate_text(short_name, card_w - 6.0)
+        label = text_utils.elide_text(short_name, card_w - 6.0)
         label_sz = imgui.calc_text_size(label)
         label_x = pos.x + max(3.0, (card_w - label_sz.x) * 0.5)
         label_y = thumb_y + thumb_size + 2.0
