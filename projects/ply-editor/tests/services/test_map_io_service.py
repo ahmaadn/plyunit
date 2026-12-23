@@ -20,7 +20,7 @@ from scripts.core.models.map_document import (  # noqa: E402
     TilesetEntryModel,
     default_box_shape,
 )
-from scripts.services.map_io_service import (  # noqa: E402
+from scripts.utils.map_io import (  # noqa: E402
     bake_and_write_map,
     build_raw_map_dict,
     load_map_document,

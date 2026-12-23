@@ -17,11 +17,11 @@ from scripts.ui.panels.base import Panel
 
 if TYPE_CHECKING:
     import plyunit
-    from scripts.services.clipboard_service import ClipboardService
-    from scripts.services.history_service import HistoryService
-    from scripts.services.play_service import PlayService
-    from scripts.services.project_service import ProjectService
+    from scripts.services.history import HistoryService
+    from scripts.services.play import PlayService
+    from scripts.services.project import ProjectService
     from scripts.ui.framework.layout import DockLayout
+    from scripts.utils.clipboard import ClipboardService
 
 __all__ = ("MainMenuBar",)
 

@@ -19,7 +19,7 @@ from scripts.core.models.animation_document import (  # noqa: E402
     effective_source_rect,
 )
 from scripts.core.models.scan_types import JSON_KIND_ANIMATION  # noqa: E402
-from scripts.services.scan_service import classify_json  # noqa: E402
+from scripts.services.scan import classify_json  # noqa: E402
 
 
 def test_animation_document_json_roundtrip_and_inheritance(tmp_path: Path) -> None:
@@ -96,8 +96,8 @@ def test_animation_document_undo_redo_frames_and_clips(tmp_path: Path) -> None:
         MoveFrameCommand,
         RenameClipCommand,
     )
-    from scripts.services.history_service import HistoryService
-    from scripts.services.project_service import ProjectService
+    from scripts.services.history import HistoryService
+    from scripts.services.project import ProjectService
 
     proj = ProjectService(global_config_path=tmp_path / "settings.json")
     hist = HistoryService(project=proj)
@@ -140,8 +140,8 @@ def test_animation_document_undo_redo_frames_and_clips(tmp_path: Path) -> None:
 
 def test_animation_document_edge_cases_and_clip_crud(tmp_path: Path) -> None:
     from scripts.core.commands.animation_commands import DeleteClipCommand
-    from scripts.services.history_service import HistoryService
-    from scripts.services.project_service import ProjectService
+    from scripts.services.history import HistoryService
+    from scripts.services.project import ProjectService
 
     proj = ProjectService(global_config_path=tmp_path / "settings.json")
     hist = HistoryService(project=proj)

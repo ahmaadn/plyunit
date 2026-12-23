@@ -16,9 +16,9 @@ from scripts.ui.panels.base import Panel
 
 if TYPE_CHECKING:
     import plyunit
-    from scripts.services.job_service import JobService
-    from scripts.services.play_service import PlayService
-    from scripts.services.project_service import ProjectService
+    from scripts.services.jobs import JobService
+    from scripts.services.play import PlayService
+    from scripts.services.project import ProjectService
     from scripts.ui.framework.layout import DockLayout
 
 __all__ = ("StatusBar",)

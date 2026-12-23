@@ -12,36 +12,36 @@ import pyray as pr
 
 import plyunit
 from scripts.app import paths
+from scripts.canvases.animation_canvas import AnimationCanvas
+from scripts.canvases.image_canvas import ImageCanvas
+from scripts.canvases.map_canvas import MapCanvas
+from scripts.canvases.map_canvas._grid import EditorGrid
 from scripts.core import events, limits
 from scripts.core.commands.map_commands import (
     DeleteObjectsCommand,
     PaintTilesCommand,
     PasteObjectsCommand,
 )
+from scripts.core.models.editor_state import EditorStateService
 from scripts.core.models.map_document import MapDocument
 from scripts.core.models.ui import StatusType
 from scripts.core.models.workspace import WorkspaceState
-from scripts.editor_nodes.animation_canvas import AnimationCanvas
-from scripts.editor_nodes.editor_camera import CameraCanvas2D
-from scripts.editor_nodes.grid import EditorGrid
-from scripts.editor_nodes.image_canvas import ImageCanvas
-from scripts.editor_nodes.map_canvas import MapCanvas
-from scripts.editor_nodes.region_overlay import RegionOverlay
-from scripts.services.asset_service import AssetService
-from scripts.services.clipboard_service import ClipboardService
-from scripts.services.dialog_service import ask_project_folder
-from scripts.services.document_service import DocumentService
-from scripts.services.editor_state_service import EditorStateService
-from scripts.services.file_tree_service import FileTree
-from scripts.services.history_service import HistoryService
-from scripts.services.job_service import JobService
-from scripts.services.log_service import LogService
-from scripts.services.play_service import PlayService
-from scripts.services.project_service import ProjectService
-from scripts.services.scan_service import ScanWorker
+from scripts.services.assets import AssetService
+from scripts.services.documents import DocumentService
+from scripts.services.editor_camera import CameraCanvas2D
+from scripts.services.history import HistoryService
+from scripts.services.jobs import JobService
+from scripts.services.logs import LogService
+from scripts.services.play import PlayService
+from scripts.services.project import ProjectService
+from scripts.services.region_overlay import RegionOverlay
+from scripts.services.scan import ScanWorker
 from scripts.ui.framework.theme import apply_theme, load_font
 from scripts.ui.screens.editor_screen import EditorScreen
 from scripts.ui.screens.start_screen import StartScreen
+from scripts.utils.clipboard import ClipboardService
+from scripts.utils.dialog import ask_project_folder
+from scripts.utils.file_tree import FileTree
 
 __all__ = ("EditorApp", "main")
 

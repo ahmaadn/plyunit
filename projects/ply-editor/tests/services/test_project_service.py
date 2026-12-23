@@ -11,8 +11,8 @@ from scripts.core.commands.region_commands import MoveRegionCommand  # noqa: E40
 from scripts.core.models.asset_document import ImageDocument  # noqa: E402
 from scripts.core.models.document import DocumentKind  # noqa: E402
 from scripts.core.models.texture_params import TextureParams  # noqa: E402
-from scripts.services.history_service import HistoryService  # noqa: E402
-from scripts.services.project_service import ProjectService  # noqa: E402
+from scripts.services.history import HistoryService  # noqa: E402
+from scripts.services.project import ProjectService  # noqa: E402
 
 
 def test_project_service_isolates_global_config_path(tmp_path: Path) -> None:

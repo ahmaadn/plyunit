@@ -40,16 +40,16 @@ from scripts.ui.panels.viewport import ViewportPanel
 
 if TYPE_CHECKING:
     import plyunit
-    from scripts.editor_nodes.editor_camera import CameraCanvas2D
-    from scripts.services.asset_service import AssetService
-    from scripts.services.clipboard_service import ClipboardService
-    from scripts.services.editor_state_service import EditorStateService
-    from scripts.services.file_tree_service import FileTree
-    from scripts.services.history_service import HistoryService
-    from scripts.services.job_service import JobService
-    from scripts.services.log_service import LogService
-    from scripts.services.play_service import PlayService
-    from scripts.services.project_service import ProjectService
+    from scripts.core.models.editor_state import EditorStateService
+    from scripts.services.assets import AssetService
+    from scripts.services.editor_camera import CameraCanvas2D
+    from scripts.services.history import HistoryService
+    from scripts.services.jobs import JobService
+    from scripts.services.logs import LogService
+    from scripts.services.play import PlayService
+    from scripts.services.project import ProjectService
+    from scripts.utils.clipboard import ClipboardService
+    from scripts.utils.file_tree import FileTree
 
 __all__ = ("EditorScreen",)
 

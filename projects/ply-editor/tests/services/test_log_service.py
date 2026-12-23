@@ -8,7 +8,7 @@ EDITOR_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(EDITOR_ROOT) not in sys.path:
     sys.path.insert(0, str(EDITOR_ROOT))
 
-from scripts.services.log_service import LogService  # noqa: E402
+from scripts.services.logs import LogService  # noqa: E402
 
 
 def test_log_service_ring_buffer_filter_and_clear() -> None:

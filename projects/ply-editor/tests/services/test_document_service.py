@@ -16,10 +16,10 @@ from scripts.core.models.map_document import MapDocument  # noqa: E402
 from scripts.core.models.scan_types import JSON_KIND_MAP, JSON_KIND_OTHER  # noqa: E402
 from scripts.core.models.tab_actions import TabAction, TabActionKind  # noqa: E402
 from tests.conftest import make_document_service  # noqa: E402
-from scripts.services.job_service import JobService  # noqa: E402
-from scripts.services.map_io_service import load_map_document  # noqa: E402
-from scripts.services.project_service import ProjectService  # noqa: E402
-from scripts.services.scan_service import classify_json  # noqa: E402
+from scripts.services.jobs import JobService  # noqa: E402
+from scripts.utils.map_io import load_map_document  # noqa: E402
+from scripts.services.project import ProjectService  # noqa: E402
+from scripts.services.scan import classify_json  # noqa: E402
 
 
 def test_document_service_does_not_duplicate_app_save_subscription(
@@ -68,7 +68,7 @@ def test_document_service_new_open_save_tab_and_save_as_map(tmp_path: Path) -> N
     second_path = tmp_path / "second.json"
 
     with patch(
-        "scripts.services.document_service.ask_save_json", return_value=first_path
+        "scripts.services.documents.service.ask_save_json", return_value=first_path
     ):
         assert docs.on_new_map() is True
 
@@ -90,7 +90,7 @@ def test_document_service_new_open_save_tab_and_save_as_map(tmp_path: Path) -> N
 
     # Save As writes to a new path
     with patch(
-        "scripts.services.document_service.ask_save_json", return_value=second_path
+        "scripts.services.documents.service.ask_save_json", return_value=second_path
     ):
         assert docs.save_active_as() is True
     assert second_path.is_file()
@@ -253,7 +253,7 @@ def test_saving_image_type_switch_persists_when_reopened_in_same_session(
 ) -> None:
     from scripts.core.models.asset_document import ImageDocument
     from scripts.core.models.texture_params import TextureParams
-    from scripts.services.asset_service import AssetEntry, AssetService
+    from scripts.services.assets import AssetEntry, AssetService
 
     class _FakeRegionHandle:
         def __init__(

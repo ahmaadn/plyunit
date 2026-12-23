@@ -31,7 +31,7 @@ logger = logging.getLogger(__name__)
 
 _SETTINGS_FILENAME: Final[str] = "settings.json"
 DEFAULT_GLOBAL_CONFIG_PATH: Final[Path] = (
-    Path(__file__).resolve().parent.parent.parent / "data" / _SETTINGS_FILENAME
+    Path(__file__).resolve().parent.parent.parent.parent / "data" / _SETTINGS_FILENAME
 )
 
 

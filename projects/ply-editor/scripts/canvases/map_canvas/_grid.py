@@ -11,7 +11,7 @@ import pyray as pr
 from scripts.core import limits
 
 if TYPE_CHECKING:
-    from scripts.editor_nodes.editor_camera import CameraCanvas2D
+    from scripts.services.editor_camera import CameraCanvas2D
 
 __all__ = ("EditorGrid",)
 

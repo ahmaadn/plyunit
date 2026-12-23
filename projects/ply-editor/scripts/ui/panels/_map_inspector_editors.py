@@ -27,8 +27,8 @@ from scripts.ui.panels.map_assets import register_asset_to_tileset
 from scripts.ui.widgets.physics_shape_editor import shape_for_kind
 
 if TYPE_CHECKING:
-    from scripts.services.history_service import HistoryService
-    from scripts.services.project_service import ProjectService
+    from scripts.services.history import HistoryService
+    from scripts.services.project import ProjectService
     from scripts.ui.panels.map_inspector import MapInspectorPanel
 
 logger = logging.getLogger(__name__)

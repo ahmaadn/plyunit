@@ -22,10 +22,10 @@ from scripts.core.models.map_document import (  # noqa: E402
     default_box_shape,
 )
 from scripts.core.models.ui import StatusType  # noqa: E402
-from scripts.services.clipboard_service import ClipboardService  # noqa: E402
-from scripts.services.editor_state_service import EditorStateService  # noqa: E402
-from scripts.services.history_service import HistoryService  # noqa: E402
-from scripts.services.project_service import ProjectService  # noqa: E402
+from scripts.utils.clipboard import ClipboardService  # noqa: E402
+from scripts.core.models.editor_state import EditorStateService  # noqa: E402
+from scripts.services.history import HistoryService  # noqa: E402
+from scripts.services.project import ProjectService  # noqa: E402
 from scripts.ui.panels.map_inspector import MapInspectorPanel  # noqa: E402
 
 

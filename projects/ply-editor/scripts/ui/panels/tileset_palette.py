@@ -13,18 +13,18 @@ from scripts.core.commands.map_commands import (
     SetTilePhysicsCommand,
 )
 from scripts.core.models.map_document import MapDocument, TilesetEntryModel
-from scripts.services.map_io_service import tile_is_oversized
 from scripts.ui import widgets
 from scripts.ui.framework import icons
 from scripts.ui.modals.asset_picker import AssetPickerModal, compute_texture_uvs
 from scripts.ui.panels.base import DockPanel
+from scripts.utils.map_io import tile_is_oversized
 
 if TYPE_CHECKING:
     import plyunit
-    from scripts.services.asset_service import AssetService
-    from scripts.services.editor_state_service import EditorStateService
-    from scripts.services.history_service import HistoryService
-    from scripts.services.project_service import ProjectService
+    from scripts.core.models.editor_state import EditorStateService
+    from scripts.services.assets import AssetService
+    from scripts.services.history import HistoryService
+    from scripts.services.project import ProjectService
 
 __all__ = ("TilesetPalettePanel",)
 

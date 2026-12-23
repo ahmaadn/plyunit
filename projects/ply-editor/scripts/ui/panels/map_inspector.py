@@ -29,11 +29,11 @@ from scripts.ui.panels.base import DockPanel
 from scripts.ui.widgets.physics_shape_editor import PhysicsShapeEditor
 
 if TYPE_CHECKING:
-    from scripts.services.asset_service import AssetService
-    from scripts.services.clipboard_service import ClipboardService
-    from scripts.services.editor_state_service import EditorStateService
-    from scripts.services.history_service import HistoryService
-    from scripts.services.project_service import ProjectService
+    from scripts.core.models.editor_state import EditorStateService
+    from scripts.services.assets import AssetService
+    from scripts.services.history import HistoryService
+    from scripts.services.project import ProjectService
+    from scripts.utils.clipboard import ClipboardService
 
 __all__ = (
     "MapInspectorPanel",

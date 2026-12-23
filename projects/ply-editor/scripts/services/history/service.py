@@ -12,7 +12,7 @@ from scripts.core.limits import DEFAULT_UNDO_LIMIT
 from scripts.core.models.document import Document
 
 if TYPE_CHECKING:
-    from scripts.services.project_service import ProjectService
+    from scripts.services.project import ProjectService
 
 __all__ = ("HistoryService",)
 

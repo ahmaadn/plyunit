@@ -21,9 +21,9 @@ from tests.conftest import (  # noqa: E402
     make_image_canvas,
     make_map_canvas,
 )
-from scripts.editor_nodes.image_canvas import ImageCanvas  # noqa: E402
-from scripts.editor_nodes.map_canvas import MapCanvas  # noqa: E402
-from scripts.services.asset_service import AssetService  # noqa: E402
+from scripts.canvases.image_canvas import ImageCanvas  # noqa: E402
+from scripts.canvases.map_canvas import MapCanvas  # noqa: E402
+from scripts.services.assets import AssetService  # noqa: E402
 
 
 def _make_map_with_missing_tiles() -> MapDocument:
@@ -39,8 +39,8 @@ def _make_map_with_missing_tiles() -> MapDocument:
 def test_map_canvas_resolves_missing_gid_once_per_frame_without_spam(
     tmp_path: Path, caplog: pytest.LogCaptureFixture, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    import scripts.editor_nodes.map_canvas as map_canvas_mod
-    import scripts.editor_nodes.map_chunk_cache as map_chunk_cache_mod
+    import scripts.canvases.map_canvas as map_canvas_mod
+    import scripts.canvases.map_canvas._chunk_cache as map_chunk_cache_mod
 
     assets = AssetService(tmp_path)
     doc = _make_map_with_missing_tiles()
@@ -72,7 +72,7 @@ def test_map_canvas_resolves_missing_gid_once_per_frame_without_spam(
         Rectangle=lambda x, y, w, h: (x, y, w, h),
         Vector2=lambda x, y: (x, y),
     )
-    import scripts.editor_nodes._map_render as map_render_mod
+    import scripts.canvases.map_canvas._render as map_render_mod
     monkeypatch.setattr(map_render_mod, "pr", fake_pr)
     monkeypatch.setattr(map_chunk_cache_mod, "pr", fake_pr)
 
@@ -124,8 +124,8 @@ def test_image_canvas_missing_asset_submits_placeholder_and_warns_once(
 ) -> None:
     from types import SimpleNamespace
 
-    import scripts.editor_nodes.image_canvas as image_canvas_mod
-    from scripts.services.project_service import ProjectService
+    import scripts.canvases.image_canvas.service as image_canvas_mod
+    from scripts.services.project import ProjectService
 
     assets = AssetService(tmp_path)
     doc = MagicMock()
@@ -199,7 +199,7 @@ def test_imgui_panels_and_picker_render_missing_asset_without_spam(
     from imgui_bundle import imgui
 
     from scripts.core.models.map_document import TilePhysicsModel, default_box_shape
-    from scripts.services.project_service import ProjectService
+    from scripts.services.project import ProjectService
     from scripts.ui.modals.asset_picker import AssetPickerModal
     from scripts.ui.panels.map_inspector import MapInspectorPanel
     from scripts.ui.panels.tileset_palette import TilesetPalettePanel
@@ -236,8 +236,8 @@ def test_imgui_panels_and_picker_render_missing_asset_without_spam(
         proj.workspace.add(doc)
 
         import plyunit
-        from scripts.services.editor_state_service import EditorStateService
-        from scripts.services.history_service import HistoryService
+        from scripts.core.models.editor_state import EditorStateService
+        from scripts.services.history import HistoryService
 
         bus = plyunit.EventBus()
         history = HistoryService(project=proj)
@@ -249,7 +249,7 @@ def test_imgui_panels_and_picker_render_missing_asset_without_spam(
             bus=bus,
             editor_state=estate,
         )
-        from scripts.services.clipboard_service import ClipboardService
+        from scripts.utils.clipboard import ClipboardService
         inspector = MapInspectorPanel(project=proj, history=history, assets=assets, clipboard=ClipboardService(), editor_state=EditorStateService())
         picker = AssetPickerModal("MissingPicker", assets=assets)
 
@@ -278,9 +278,9 @@ def test_map_inspector_warns_missing_asset_even_without_physics(
     from imgui_bundle import imgui
 
     import plyunit
-    from scripts.services.editor_state_service import EditorStateService
-    from scripts.services.history_service import HistoryService
-    from scripts.services.project_service import ProjectService
+    from scripts.core.models.editor_state import EditorStateService
+    from scripts.services.history import HistoryService
+    from scripts.services.project import ProjectService
     from scripts.ui import widgets
     from scripts.ui.panels.map_inspector import MapInspectorPanel
     from scripts.ui.panels.tileset_palette import TilesetPalettePanel
@@ -317,7 +317,7 @@ def test_map_inspector_warns_missing_asset_even_without_physics(
         monkeypatch.setattr(widgets, "error_text", err_spy)
 
         history = HistoryService(project=proj)
-        from scripts.services.clipboard_service import ClipboardService
+        from scripts.utils.clipboard import ClipboardService
         inspector = MapInspectorPanel(project=proj, history=history, assets=assets, clipboard=ClipboardService(), editor_state=EditorStateService())
 
         # Unbound palette must not falsely render missing-asset warning/badge
@@ -361,8 +361,8 @@ def test_animation_panels_render_missing_frames_without_spam(
         AnimationDocument,
         AnimationFrameEntry,
     )
-    from scripts.services.history_service import HistoryService
-    from scripts.services.project_service import ProjectService
+    from scripts.services.history import HistoryService
+    from scripts.services.project import ProjectService
     from scripts.ui.panels.animation_properties import AnimationProperties
     from scripts.ui.panels.animation_timeline import AnimationTimeline
 

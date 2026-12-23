@@ -13,7 +13,7 @@ from scripts.ui.framework import icons, imgui_ctx
 from scripts.ui.panels.base import DockPanel
 
 if TYPE_CHECKING:
-    from scripts.services.log_service import LogService
+    from scripts.services.logs import LogService
 
 __all__ = ("ConsolePanel",)
 

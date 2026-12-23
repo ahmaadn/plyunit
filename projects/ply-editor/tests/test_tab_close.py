@@ -12,14 +12,14 @@ import plyunit  # noqa: E402
 from scripts.core import events  # noqa: E402
 from scripts.core.models.animation_document import AnimationDocument  # noqa: E402
 from scripts.core.models.tab_actions import TabAction, TabActionKind  # noqa: E402
-from scripts.editor_nodes.image_canvas import ImageCanvas  # noqa: E402
-from scripts.services.document_service import DocumentService  # noqa: E402
+from scripts.canvases.image_canvas import ImageCanvas  # noqa: E402
+from scripts.services.documents import DocumentService  # noqa: E402
 from tests.conftest import (  # noqa: E402
     make_document_service,
     make_editor_screen,
     make_image_canvas,
 )
-from scripts.services.project_service import ProjectService  # noqa: E402
+from scripts.services.project import ProjectService  # noqa: E402
 from scripts.ui.screens.editor_screen import EditorScreen  # noqa: E402
 
 

@@ -14,8 +14,8 @@ from scripts.ui.panels.base import DockPanel
 
 if TYPE_CHECKING:
     import plyunit
-    from scripts.services.editor_state_service import EditorStateService
-    from scripts.services.project_service import ProjectService
+    from scripts.core.models.editor_state import EditorStateService
+    from scripts.services.project import ProjectService
 
 __all__ = ("ViewportPanel",)
 

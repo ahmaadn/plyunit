@@ -18,8 +18,8 @@ from scripts.ui.panels.base import Panel
 if TYPE_CHECKING:
     import plyunit
     from scripts.core.models.file_tree_types import DirEntry, FileEntry
-    from scripts.services.file_tree_service import FileTree
-    from scripts.services.project_service import ProjectService
+    from scripts.services.project import ProjectService
+    from scripts.utils.file_tree import FileTree
 
 __all__ = ("ExplorerPanel",)
 

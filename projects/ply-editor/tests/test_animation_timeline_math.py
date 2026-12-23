@@ -18,8 +18,8 @@ from scripts.core.models.animation_document import (  # noqa: E402
     frame_at_time,
     proportional_block_width,
 )
-from scripts.editor_nodes import animation_canvas as anim_canvas_mod  # noqa: E402
-from scripts.editor_nodes.animation_canvas import (  # noqa: E402
+import scripts.canvases.animation_canvas.service as anim_canvas_mod  # noqa: E402
+from scripts.canvases.animation_canvas import (  # noqa: E402
     CROSSHAIR_SCREEN_HALF_LEN,
     CROSSHAIR_SCREEN_THICKNESS,
     MIN_OVERLAY_ZOOM,

@@ -31,9 +31,9 @@ from scripts.ui.panels.base import Panel
 
 if TYPE_CHECKING:
     import plyunit
-    from scripts.services.asset_service import AssetService
-    from scripts.services.history_service import HistoryService
-    from scripts.services.project_service import ProjectService
+    from scripts.services.assets import AssetService
+    from scripts.services.history import HistoryService
+    from scripts.services.project import ProjectService
 
 __all__ = ("AnimationProperties",)
 

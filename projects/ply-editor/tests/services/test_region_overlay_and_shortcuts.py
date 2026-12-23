@@ -14,9 +14,9 @@ import plyunit  # noqa: E402
 from scripts.core.models.asset_document import ImageDocument  # noqa: E402
 from scripts.core.models.document import DocumentKind  # noqa: E402
 from scripts.core.models.texture_params import TextureParams  # noqa: E402
-from scripts.editor_nodes.region_overlay import RegionOverlay  # noqa: E402
-from scripts.services.history_service import HistoryService  # noqa: E402
-from scripts.services.project_service import ProjectService  # noqa: E402
+from scripts.services.region_overlay import RegionOverlay  # noqa: E402
+from scripts.services.history import HistoryService  # noqa: E402
+from scripts.services.project import ProjectService  # noqa: E402
 from scripts.ui.panels.asset_properties import AssetProperties  # noqa: E402
 from scripts.ui.screens.editor_screen import EditorScreen  # noqa: E402
 
@@ -214,7 +214,7 @@ def test_image_canvas_region_labels_draw_in_screen_space(
 ) -> None:
     from types import SimpleNamespace
 
-    from scripts.editor_nodes import image_canvas as canvas_mod
+    from scripts.canvases.image_canvas import service as canvas_mod
     from tests.conftest import make_editor_screen, make_image_canvas
     from scripts.ui.framework.layout import Rect
 

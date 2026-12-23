@@ -6,24 +6,24 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 import plyunit
-from scripts.core import events
-from scripts.core.models.map_document import ChunkModel, MapDocument
-from scripts.editor_nodes import _map_render, _map_tools
-from scripts.editor_nodes._canvas_input import handle_pan, handle_zoom
-from scripts.editor_nodes.grid import EditorGrid
-from scripts.editor_nodes.map_chunk_cache import (
+from scripts.canvases._canvas_input import handle_pan, handle_zoom
+from scripts.canvases.map_canvas import _render as _map_render, _tools as _map_tools
+from scripts.canvases.map_canvas._chunk_cache import (
     MapChunkCache,
     visible_chunk_range,
 )
-from scripts.services.map_io_service import tile_is_oversized, tile_overhang
+from scripts.canvases.map_canvas._grid import EditorGrid
+from scripts.core import events
+from scripts.core.models.map_document import ChunkModel, MapDocument
+from scripts.utils.map_io import tile_is_oversized, tile_overhang
 
 if TYPE_CHECKING:
-    from scripts.editor_nodes.editor_camera import CameraCanvas2D
-    from scripts.editor_nodes.viewport_provider import ViewportProvider
-    from scripts.services.asset_service import AssetService
-    from scripts.services.editor_state_service import EditorStateService
-    from scripts.services.history_service import HistoryService
-    from scripts.services.project_service import ProjectService
+    from scripts.core.models.editor_state import EditorStateService
+    from scripts.services.assets import AssetService
+    from scripts.services.editor_camera import CameraCanvas2D
+    from scripts.services.history import HistoryService
+    from scripts.services.project import ProjectService
+    from scripts.utils.viewport import ViewportProvider
 
 __all__ = ("MapCanvas",)
 

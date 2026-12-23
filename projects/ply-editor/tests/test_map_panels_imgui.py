@@ -21,12 +21,12 @@ from scripts.core.models.map_document import (  # noqa: E402
     default_circle_shape,
     default_polygon_shape,
 )
-from scripts.services.clipboard_service import ClipboardService  # noqa: E402
-from scripts.services.editor_state_service import EditorStateService  # noqa: E402
-from scripts.services.file_tree_service import FileTree  # noqa: E402
-from scripts.services.history_service import HistoryService  # noqa: E402
-from scripts.services.job_service import JobService  # noqa: E402
-from scripts.services.project_service import ProjectService  # noqa: E402
+from scripts.utils.clipboard import ClipboardService  # noqa: E402
+from scripts.core.models.editor_state import EditorStateService  # noqa: E402
+from scripts.utils.file_tree import FileTree  # noqa: E402
+from scripts.services.history import HistoryService  # noqa: E402
+from scripts.services.jobs import JobService  # noqa: E402
+from scripts.services.project import ProjectService  # noqa: E402
 from tests.conftest import make_editor_screen, make_map_canvas  # noqa: E402
 from scripts.ui.framework.layout import DockLayout  # noqa: E402
 from scripts.ui.menus.edit_menu import draw_edit_menu  # noqa: E402
@@ -176,8 +176,8 @@ def test_map_panels_and_physics_shape_editor_render_all_modes_headlessly(tmp_pat
         )
         vp_p = ViewportPanel(project=proj, bus=bus, editor_state=estate)
         ab_p = AssetBrowserPanel(project=proj, bus=bus, file_tree=ft)
-        from scripts.services.log_service import LogService
-        from scripts.services.play_service import PlayService
+        from scripts.services.logs import LogService
+        from scripts.services.play import PlayService
         sb = StatusBar(proj, bus, layout, play_service=PlayService(LogService()), jobs=jobs)
         pse = PhysicsShapeEditor()
 
@@ -249,7 +249,7 @@ def test_map_panels_and_physics_shape_editor_render_all_modes_headlessly(tmp_pat
 
 def test_map_canvas_reset_reverts_uncommitted_stroke_and_object_drag(tmp_path: Path) -> None:
     from scripts.core.models.map_document import MapObjectModel
-    from scripts.services.project_service import ProjectService  # noqa: E402
+    from scripts.services.project import ProjectService  # noqa: E402
 
     proj = ProjectService(global_config_path=tmp_path / "settings.json")
     doc = MapDocument.new_empty()

@@ -11,7 +11,7 @@ from scripts.core import limits
 if TYPE_CHECKING:
     import plyunit
     from plyunit.core.types import ColorType
-    from scripts.editor_nodes.editor_camera import CameraCanvas2D
+    from scripts.services.editor_camera import CameraCanvas2D
 
 __all__ = ("handle_pan", "handle_zoom", "rgba_color")
 

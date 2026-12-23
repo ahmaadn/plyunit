@@ -12,7 +12,7 @@ if str(EDITOR_ROOT) not in sys.path:
 
 from scripts.core.errors import AssetError  # noqa: E402
 from scripts.core.models.texture_params import TextureParams  # noqa: E402
-from scripts.services.asset_service import AssetEntry, AssetService  # noqa: E402
+from scripts.services.assets import AssetEntry, AssetService  # noqa: E402
 
 
 @dataclass
@@ -88,7 +88,7 @@ def test_try_get_asset_warns_once_and_resets_on_refresh_or_load(
     tmp_path: Path, caplog: pytest.LogCaptureFixture
 ) -> None:
     svc = AssetService(tmp_path)
-    caplog.set_level("WARNING", logger="scripts.services.asset_service")
+    caplog.set_level("WARNING", logger="scripts.services.assets")
 
     assert svc.try_get_asset("") is None
     assert caplog.records == []

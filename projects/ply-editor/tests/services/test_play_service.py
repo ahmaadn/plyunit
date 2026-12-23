@@ -9,8 +9,8 @@ EDITOR_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(EDITOR_ROOT) not in sys.path:
     sys.path.insert(0, str(EDITOR_ROOT))
 
-from scripts.services.log_service import LogService  # noqa: E402
-from scripts.services.play_service import PlayService  # noqa: E402
+from scripts.services.logs import LogService  # noqa: E402
+from scripts.services.play import PlayService  # noqa: E402
 
 
 def test_play_service_missing_script_logs_warning(tmp_path: Path) -> None:
@@ -37,7 +37,7 @@ def test_play_service_start_poll_and_stop_uses_sys_executable(tmp_path: Path) ->
     fake_proc.poll.return_value = None
 
     with patch(
-        "scripts.services.play_service.subprocess.Popen", return_value=fake_proc
+        "scripts.services.play.service.subprocess.Popen", return_value=fake_proc
     ) as mock_popen:
         assert play.start(entry, cwd=tmp_path) is True
         assert mock_popen.call_args.args[0] == [sys.executable, str(entry)]
@@ -72,7 +72,7 @@ def test_play_service_stop_waits_after_kill_on_timeout(tmp_path: Path) -> None:
     fake_proc.wait.side_effect = [subprocess.TimeoutExpired("cmd", 2.0), -9]
 
     with patch(
-        "scripts.services.play_service.subprocess.Popen", return_value=fake_proc
+        "scripts.services.play.service.subprocess.Popen", return_value=fake_proc
     ):
         assert play.start(entry, cwd=tmp_path) is True
         play.stop()

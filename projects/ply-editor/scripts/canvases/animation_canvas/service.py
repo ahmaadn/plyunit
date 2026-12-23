@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Final
 import pyray as pr
 
 import plyunit
+from scripts.canvases._canvas_input import handle_pan, handle_zoom, rgba_color
 from scripts.core import events
 from scripts.core.models.animation_document import (
     AnimationClipEntry,
@@ -17,15 +18,14 @@ from scripts.core.models.animation_document import (
     effective_source_rect,
     frame_at_time,
 )
-from scripts.editor_nodes._canvas_input import handle_pan, handle_zoom, rgba_color
 
 if TYPE_CHECKING:
     from plyunit import Texture2D
     from plyunit.core.types import RectType
-    from scripts.editor_nodes.editor_camera import CameraCanvas2D
-    from scripts.editor_nodes.viewport_provider import ViewportProvider
-    from scripts.services.asset_service import AssetService
-    from scripts.services.project_service import ProjectService
+    from scripts.services.assets import AssetService
+    from scripts.services.editor_camera import CameraCanvas2D
+    from scripts.services.project import ProjectService
+    from scripts.utils.viewport import ViewportProvider
 
 __all__ = (
     "CROSSHAIR_SCREEN_HALF_LEN",

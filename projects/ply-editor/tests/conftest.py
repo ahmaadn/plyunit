@@ -16,21 +16,21 @@ if str(EDITOR_ROOT) not in sys.path:
     sys.path.insert(0, str(EDITOR_ROOT))
 
 import plyunit  # noqa: E402
-from scripts.editor_nodes.animation_canvas import AnimationCanvas  # noqa: E402
-from scripts.editor_nodes.grid import EditorGrid  # noqa: E402
-from scripts.editor_nodes.image_canvas import ImageCanvas  # noqa: E402
-from scripts.editor_nodes.map_canvas import MapCanvas  # noqa: E402
-from scripts.editor_nodes.map_chunk_cache import MapChunkCache  # noqa: E402
-from scripts.editor_nodes.region_overlay import RegionOverlay  # noqa: E402
-from scripts.services.clipboard_service import ClipboardService  # noqa: E402
-from scripts.services.document_service import DocumentService  # noqa: E402
-from scripts.services.editor_state_service import EditorStateService  # noqa: E402
-from scripts.services.file_tree_service import FileTree  # noqa: E402
-from scripts.services.history_service import HistoryService  # noqa: E402
-from scripts.services.job_service import JobService  # noqa: E402
-from scripts.services.log_service import LogService  # noqa: E402
-from scripts.services.play_service import PlayService  # noqa: E402
-from scripts.services.project_service import ProjectService  # noqa: E402
+from scripts.canvases.animation_canvas import AnimationCanvas  # noqa: E402
+from scripts.canvases.map_canvas._grid import EditorGrid  # noqa: E402
+from scripts.canvases.image_canvas import ImageCanvas  # noqa: E402
+from scripts.canvases.map_canvas import MapCanvas  # noqa: E402
+from scripts.canvases.map_canvas._chunk_cache import MapChunkCache  # noqa: E402
+from scripts.services.region_overlay import RegionOverlay  # noqa: E402
+from scripts.utils.clipboard import ClipboardService  # noqa: E402
+from scripts.services.documents import DocumentService  # noqa: E402
+from scripts.core.models.editor_state import EditorStateService  # noqa: E402
+from scripts.utils.file_tree import FileTree  # noqa: E402
+from scripts.services.history import HistoryService  # noqa: E402
+from scripts.services.jobs import JobService  # noqa: E402
+from scripts.services.logs import LogService  # noqa: E402
+from scripts.services.play import PlayService  # noqa: E402
+from scripts.services.project import ProjectService  # noqa: E402
 from scripts.ui.screens.editor_screen import EditorScreen  # noqa: E402
 
 

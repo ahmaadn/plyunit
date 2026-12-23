@@ -21,7 +21,7 @@ from scripts.core.models.map_document import (
 )
 
 if TYPE_CHECKING:
-    from scripts.editor_nodes.map_canvas import MapCanvas
+    from scripts.canvases.map_canvas import MapCanvas
 
 _OBJ_HIT_RADIUS = 10.0
 

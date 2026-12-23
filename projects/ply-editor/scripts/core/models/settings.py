@@ -1,7 +1,7 @@
 """Editor-wide (cross-project) settings state.
 
 Persistence of ``settings.json`` is handled by
-:class:`~scripts.services.project_service.ProjectService`.
+:class:`~scripts.services.project.ProjectService`.
 """
 
 from __future__ import annotations

@@ -8,7 +8,7 @@ EDITOR_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(EDITOR_ROOT) not in sys.path:
     sys.path.insert(0, str(EDITOR_ROOT))
 
-from scripts.services.job_service import JobService  # noqa: E402
+from scripts.services.jobs import JobService  # noqa: E402
 
 
 def test_job_service_runs_work_and_pumps_result_and_error() -> None:

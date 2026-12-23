@@ -16,7 +16,7 @@ from scripts.ui.panels.base import Panel
 
 if TYPE_CHECKING:
     import plyunit
-    from scripts.services.project_service import ProjectService
+    from scripts.services.project import ProjectService
 
 __all__ = ("StartScreen",)
 

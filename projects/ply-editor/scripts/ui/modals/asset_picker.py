@@ -11,7 +11,7 @@ from scripts.ui import widgets
 from scripts.ui.framework import imgui_ctx, text_utils, theme
 
 if TYPE_CHECKING:
-    from scripts.services.asset_service import AssetService
+    from scripts.services.assets import AssetService
 
 __all__ = ("AssetPickerModal", "compute_texture_uvs")
 

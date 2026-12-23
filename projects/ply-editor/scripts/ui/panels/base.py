@@ -9,7 +9,7 @@ from scripts.ui.framework import imgui_ctx
 
 if TYPE_CHECKING:
     import plyunit
-    from scripts.services.project_service import ProjectService
+    from scripts.services.project import ProjectService
 
 __all__ = ("DockPanel", "Panel")
 

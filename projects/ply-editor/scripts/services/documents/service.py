@@ -19,17 +19,17 @@ from scripts.core.models.document import DocumentKind
 from scripts.core.models.map_document import MapDocument
 from scripts.core.models.tab_actions import TabAction, TabActionKind
 from scripts.core.models.ui import StatusType
-from scripts.services.dialog_service import ask_open_json, ask_save_json
-from scripts.services.map_io_service import (
+from scripts.utils.dialog import ask_open_json, ask_save_json
+from scripts.utils.map_io import (
     bake_and_write_map,
     build_raw_map_dict,
     load_map_document,
 )
 
 if TYPE_CHECKING:
-    from scripts.services.asset_service import AssetService
-    from scripts.services.job_service import JobService
-    from scripts.services.project_service import ProjectService
+    from scripts.services.assets import AssetService
+    from scripts.services.jobs import JobService
+    from scripts.services.project import ProjectService
 
 __all__ = ("DocumentService",)
 

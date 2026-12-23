@@ -26,7 +26,7 @@ from scripts.core.models.ui import StatusType
 
 if TYPE_CHECKING:
     from scripts.core.exclude import ExcludeRules
-    from scripts.services.project_service import ProjectService
+    from scripts.services.project import ProjectService
 
 __all__ = (
     "JSON_KIND_ANIMATION",

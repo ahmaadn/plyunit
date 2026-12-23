@@ -8,22 +8,22 @@ from typing import TYPE_CHECKING, Any
 import pyray as pr
 
 import plyunit
+from scripts.canvases.map_canvas._chunk_cache import (
+    TierName,
+    compute_layer_order_and_tiers,
+)
 from scripts.core.models.map_document import (
     ChunkModel,
     MapDocument,
     layer_sort_key,
     rect_cells,
 )
-from scripts.editor_nodes.map_chunk_cache import (
-    TierName,
-    compute_layer_order_and_tiers,
-)
-from scripts.services.map_io_service import (
+from scripts.utils.map_io import (
     tile_dest_rect,
 )
 
 if TYPE_CHECKING:
-    from scripts.editor_nodes.map_canvas import MapCanvas
+    from scripts.canvases.map_canvas import MapCanvas
 
 logger = logging.getLogger(__name__)
 

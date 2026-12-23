@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 import plyunit
 
 if TYPE_CHECKING:
-    from scripts.services.log_service import LogService
+    from scripts.services.logs import LogService
 
 __all__ = ("PlayService",)
 

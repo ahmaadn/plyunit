@@ -16,9 +16,9 @@ from scripts.core.models.asset_document import ImageDocument
 if TYPE_CHECKING:
     from plyunit.core.types import RectType
     from plyunit.services.input._types import CursorShape
-    from scripts.editor_nodes.editor_camera import CameraCanvas2D
-    from scripts.services.history_service import HistoryService
-    from scripts.services.project_service import ProjectService
+    from scripts.services.editor_camera import CameraCanvas2D
+    from scripts.services.history import HistoryService
+    from scripts.services.project import ProjectService
 
 __all__ = ("CURSOR_BY_EDGE", "CURSOR_DEFAULT", "RegionOverlay")
 

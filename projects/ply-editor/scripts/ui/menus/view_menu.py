@@ -13,7 +13,7 @@ from scripts.ui.framework import icons
 
 if TYPE_CHECKING:
     import plyunit
-    from scripts.services.project_service import ProjectService
+    from scripts.services.project import ProjectService
     from scripts.ui.framework.layout import DockLayout
 
 __all__ = ("draw_view_menu",)

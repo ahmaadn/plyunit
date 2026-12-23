@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 import pyray as pr
 
 import plyunit
+from scripts.canvases._canvas_input import handle_pan, handle_zoom, rgba_color
 from scripts.core import events
 from scripts.core.commands.asset_commands import (
     ApplyTexturePropertyCommand,
@@ -17,17 +18,16 @@ from scripts.core.commands.region_commands import AddRegionCommand
 from scripts.core.models.asset_document import GridParams, ImageDocument
 from scripts.core.models.texture_params import TextureParams
 from scripts.core.models.ui import StatusType
-from scripts.editor_nodes._canvas_input import handle_pan, handle_zoom, rgba_color
-from scripts.editor_nodes.region_overlay import RegionOverlay
+from scripts.services.region_overlay import RegionOverlay
 
 if TYPE_CHECKING:
     from plyunit import Image, Texture2D
     from plyunit.core.types import SizeType
-    from scripts.editor_nodes.editor_camera import CameraCanvas2D
-    from scripts.editor_nodes.viewport_provider import ViewportProvider
-    from scripts.services.asset_service import AssetService
-    from scripts.services.history_service import HistoryService
-    from scripts.services.project_service import ProjectService
+    from scripts.services.assets import AssetService
+    from scripts.services.editor_camera import CameraCanvas2D
+    from scripts.services.history import HistoryService
+    from scripts.services.project import ProjectService
+    from scripts.utils.viewport import ViewportProvider
 
 __all__ = ("ImageCanvas",)
 

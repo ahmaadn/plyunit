@@ -31,20 +31,18 @@ from scripts.core.models.map_document import (  # noqa: E402
     MapObjectModel,
     TilesetEntryModel,
 )
-from scripts.editor_nodes import (  # noqa: E402
-    map_canvas as map_canvas_mod,
-    map_chunk_cache as map_chunk_cache_mod,
+from scripts.canvases.map_canvas import (  # noqa: E402
+    _chunk_cache as map_chunk_cache_mod,
+    service as map_canvas_mod,
 )
 from tests.conftest import make_map_canvas  # noqa: E402
-from tests.conftest import make_map_canvas  # noqa: E402
-from tests.conftest import make_map_canvas  # noqa: E402
-from scripts.editor_nodes.map_canvas import MapCanvas  # noqa: E402
-from scripts.editor_nodes.map_chunk_cache import (  # noqa: E402
+from scripts.canvases.map_canvas import MapCanvas  # noqa: E402
+from scripts.canvases.map_canvas._chunk_cache import (  # noqa: E402
     PER_LAYER_CACHE_THRESHOLD,
     MapChunkCache,
     visible_chunk_range,
 )
-from scripts.services.asset_service import AssetService  # noqa: E402
+from scripts.services.assets import AssetService  # noqa: E402
 
 
 class _FakeRaylibRecorder:
@@ -196,7 +194,7 @@ def _setup_canvas(
     cache: MapChunkCache | None = None,
     assets: Any = None,
 ) -> MapCanvas:
-    import scripts.editor_nodes._map_render as map_render_mod
+    import scripts.canvases.map_canvas._render as map_render_mod
     monkeypatch.setattr(map_render_mod, "pr", fake_pr)
     monkeypatch.setattr(map_chunk_cache_mod, "pr", fake_pr)
     canvas = make_map_canvas(chunk_cache=cache)
@@ -891,7 +889,7 @@ def test_chunk_cache_drops_entries_when_empty_chunks_cleared(
 
     from scripts.core.commands.map_commands import ClearEmptyChunksCommand
     from scripts.core.models.map_document import ChunkModel
-    from scripts.editor_nodes.map_chunk_cache import _CacheEntry
+    from scripts.canvases.map_canvas._chunk_cache import _CacheEntry
 
     fake_pr = _FakeRaylibRecorder()
     doc = _make_doc_with_layers(layer_count, chunk_size=2)
@@ -903,7 +901,7 @@ def test_chunk_cache_drops_entries_when_empty_chunks_cleared(
     doc.revision = 5
 
     cache = MapChunkCache()
-    with patch("scripts.editor_nodes.map_chunk_cache.pr", fake_pr):
+    with patch("scripts.canvases.map_canvas._chunk_cache.pr", fake_pr):
         cache.sync(doc, assets_generation=0, defer_unload=False)
         slot = "1" if cache.mode == "per_layer" else "below"
         cache._entries[("0,0", slot)] = _CacheEntry(
@@ -972,7 +970,7 @@ def test_collision_overlay_skips_per_tile_boxes_when_layer_is_baked(
     }
 
     calls: list[tuple[bool, float, float, tuple[float, float]]] = []
-    import scripts.editor_nodes._map_render as map_render_mod
+    import scripts.canvases.map_canvas._render as map_render_mod
 
     monkeypatch.setattr(
         map_render_mod,

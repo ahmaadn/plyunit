@@ -27,12 +27,12 @@ from scripts.core.models.map_document import (  # noqa: E402
 )
 from scripts.core.models.project import EditorConfig  # noqa: E402
 from tests.conftest import make_editor_screen, make_map_canvas  # noqa: E402
-from scripts.services.clipboard_service import ClipboardService  # noqa: E402
-from scripts.services.editor_state_service import EditorStateService  # noqa: E402
-from scripts.services.file_tree_service import FileTree  # noqa: E402
-from scripts.services.history_service import HistoryService  # noqa: E402
-from scripts.services.job_service import JobService  # noqa: E402
-from scripts.services.project_service import ProjectService  # noqa: E402
+from scripts.utils.clipboard import ClipboardService  # noqa: E402
+from scripts.core.models.editor_state import EditorStateService  # noqa: E402
+from scripts.utils.file_tree import FileTree  # noqa: E402
+from scripts.services.history import HistoryService  # noqa: E402
+from scripts.services.jobs import JobService  # noqa: E402
+from scripts.services.project import ProjectService  # noqa: E402
 from scripts.ui.framework.layout import DockLayout  # noqa: E402
 from scripts.ui.framework.metrics import DEFAULT_RIGHT_WIDTH  # noqa: E402
 from scripts.ui.menus.view_menu import draw_view_menu  # noqa: E402
@@ -399,10 +399,10 @@ def test_map_canvas_rect_preview_draws_pending_ghosts(tmp_path: Path) -> None:
     drawn: list[tuple[int, int]] = []
     with (
         patch(
-            "scripts.editor_nodes._map_render._draw_texture_ghost",
+            "scripts.canvases.map_canvas._render._draw_texture_ghost",
             side_effect=lambda _mc, _tex, gx, gy, *_a: drawn.append((gx, gy)),
         ),
-        patch("scripts.editor_nodes._map_render.pr.draw_rectangle_lines_ex"),
+        patch("scripts.canvases.map_canvas._render.pr.draw_rectangle_lines_ex"),
     ):
         canvas._draw_tool_preview(doc, 16, 16, 1.0)
     assert set(drawn) == {(0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (2, 1)}
@@ -753,8 +753,8 @@ def test_editor_screen_bottom_drawer_modes_and_toggle_persistence(
 
             # StatusBar & View menu render cleanly
             layout = DockLayout()
-            from scripts.services.log_service import LogService
-            from scripts.services.play_service import PlayService
+            from scripts.services.logs import LogService
+            from scripts.services.play import PlayService
 
             sb = StatusBar(
                 proj, bus, layout, play_service=PlayService(LogService()), jobs=jobs

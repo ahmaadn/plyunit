@@ -23,7 +23,7 @@ from typing import TYPE_CHECKING, Any, Literal, cast
 import pyray as pr
 
 from scripts.core.models.map_document import ChunkModel, MapDocument, layer_sort_key
-from scripts.services.map_io_service import tile_dest_rect, tile_is_oversized
+from scripts.utils.map_io import tile_dest_rect, tile_is_oversized
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

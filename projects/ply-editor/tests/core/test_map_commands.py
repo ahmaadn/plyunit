@@ -33,7 +33,7 @@ from scripts.core.models.map_document import (  # noqa: E402
     TilesetEntryModel,
     default_box_shape,
 )
-from scripts.services.clipboard_service import ClipboardService  # noqa: E402
+from scripts.utils.clipboard import ClipboardService  # noqa: E402
 
 
 def test_paint_tiles_coalesce_and_cancel_noop() -> None:

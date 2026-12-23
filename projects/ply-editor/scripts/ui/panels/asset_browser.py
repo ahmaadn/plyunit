@@ -16,8 +16,8 @@ from scripts.ui.panels.base import DockPanel
 
 if TYPE_CHECKING:
     import plyunit
-    from scripts.services.file_tree_service import FileTree
-    from scripts.services.project_service import ProjectService
+    from scripts.services.project import ProjectService
+    from scripts.utils.file_tree import FileTree
 
 __all__ = ("AssetBrowserPanel",)
 

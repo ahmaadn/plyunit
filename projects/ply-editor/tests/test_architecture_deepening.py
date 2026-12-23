@@ -16,9 +16,9 @@ from scripts.core.exclude import ExcludeRules  # noqa: E402
 from scripts.core.models.document import CameraState, Document, DocumentKind  # noqa: E402
 from scripts.core.models.file_tree_types import FileKind  # noqa: E402
 from scripts.core.models.settings import GlobalConfig  # noqa: E402
-from scripts.services.file_tree_service import FileTree  # noqa: E402
-from scripts.services.project_service import ProjectService  # noqa: E402
-from scripts.services.scan_service import scan_project  # noqa: E402
+from scripts.utils.file_tree import FileTree  # noqa: E402
+from scripts.services.project import ProjectService  # noqa: E402
+from scripts.services.scan import scan_project  # noqa: E402
 from scripts.ui.panels.base import Panel  # noqa: E402
 
 

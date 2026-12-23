@@ -13,8 +13,8 @@ from scripts.ui.framework import icons
 
 if TYPE_CHECKING:
     import plyunit
-    from scripts.services.clipboard_service import ClipboardService
-    from scripts.services.history_service import HistoryService
+    from scripts.services.history import HistoryService
+    from scripts.utils.clipboard import ClipboardService
 
 __all__ = ("draw_edit_menu",)
 
