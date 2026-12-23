@@ -56,7 +56,8 @@ class TileMapNode(NodeUnit):
         super().__init__(name=name)
 
         self.config: MapConfig | None = None
-        self.tile_size: int = 0
+        self.tile_size_x: int = 0
+        self.tile_size_y: int = 0
         self.chunk_size: int = 0
         self._pass_name = pass_name
         self._render_layer = int(render_layer)
@@ -87,6 +88,26 @@ class TileMapNode(NodeUnit):
 
         if config_path is not None:
             self.load_map(config_path, on_objects=on_objects)
+
+    @property
+    def tile_size(self) -> int:
+        """Horizontal tile size in pixels (legacy scalar accessor)."""
+        return self.tile_size_x
+
+    @tile_size.setter
+    def tile_size(self, value: int | tuple[int, int]) -> None:
+        """Set tile size from a square int or ``(w, h)`` tuple."""
+        if isinstance(value, tuple):
+            self.tile_size_x = int(value[0])
+            self.tile_size_y = int(value[1])
+        else:
+            ts = int(value)
+            self.tile_size_x = ts
+            self.tile_size_y = ts
+
+    def _tile_size_pair(self) -> tuple[int, int]:
+        """Return current tile dimensions as ``(tw, th)``."""
+        return (self.tile_size_x, self.tile_size_y)
 
     @property
     def max_loaded_chunks(self) -> int:
@@ -168,7 +189,8 @@ class TileMapNode(NodeUnit):
         """
         if self.config is None or not self.config.chunks:
             return None
-        px = float(self.chunk_size * self.tile_size)
+        px_w = float(self.chunk_size * self.tile_size_x)
+        px_h = float(self.chunk_size * self.tile_size_y)
         min_cx = min_cy = 10**9
         max_cx = max_cy = -(10**9)
         for chunk in self.config.chunks.values():
@@ -176,10 +198,10 @@ class TileMapNode(NodeUnit):
             min_cy = min(min_cy, chunk.chunk_y)
             max_cx = max(max_cx, chunk.chunk_x)
             max_cy = max(max_cy, chunk.chunk_y)
-        x = float(min_cx) * px
-        y = float(min_cy) * px
-        w = float(max_cx - min_cx + 1) * px
-        h = float(max_cy - min_cy + 1) * px
+        x = float(min_cx) * px_w
+        y = float(min_cy) * px_h
+        w = float(max_cx - min_cx + 1) * px_w
+        h = float(max_cy - min_cy + 1) * px_h
         over_x, over_y = self._max_overhang
         # Spillage to the right adds width; spillage upward shifts the top
         # edge up while adding height.
@@ -207,7 +229,8 @@ class TileMapNode(NodeUnit):
             raw: dict = json.load(f)
 
         self.config = parse_map_config(raw)
-        self.tile_size = self.config.settings.tile_size[0]
+        self.tile_size_x = int(self.config.settings.tile_size[0])
+        self.tile_size_y = int(self.config.settings.tile_size[1])
         self.chunk_size = self.config.settings.chunk_size
         self._ensure_baked_physics()
         logger.info("Map loaded from: %s", path.name)
@@ -270,7 +293,7 @@ class TileMapNode(NodeUnit):
             logger.warning("Assets service not available; GID map empty.")
             return
 
-        ts = self.tile_size
+        ts = self._tile_size_pair()
         max_over_x = max_over_y = 0.0
         for entry in self.config.tilesets.values():
             gid = entry.gid
@@ -318,10 +341,10 @@ class TileMapNode(NodeUnit):
         if self.config is None:
             return None
 
-        ts = self.tile_size
+        tw, th = self._tile_size_pair()
         cs = self.chunk_size
-        grid_x = int(world_x // ts)
-        grid_y = int(world_y // ts)
+        grid_x = int(world_x // tw)
+        grid_y = int(world_y // th)
         cx = grid_x // cs
         cy = grid_y // cs
         lx = grid_x % cs
@@ -397,10 +420,10 @@ class TileMapNode(NodeUnit):
         if self.config is None:
             return False
 
-        ts = self.tile_size
+        tw, th = self._tile_size_pair()
         cs = self.chunk_size
-        grid_x = int(world_x // ts)
-        grid_y = int(world_y // ts)
+        grid_x = int(world_x // tw)
+        grid_y = int(world_y // th)
         cx = grid_x // cs
         cy = grid_y // cs
         lx = grid_x % cs
@@ -450,16 +473,16 @@ class TileMapNode(NodeUnit):
         x, y, w, h = rect
         if w <= 0 or h <= 0:
             return 0
-        ts = self.tile_size
-        gx0 = int(x // ts)
-        gy0 = int(y // ts)
-        gx1 = ceil((x + w) / ts)
-        gy1 = ceil((y + h) / ts)
+        tw, th = self._tile_size_pair()
+        gx0 = int(x // tw)
+        gy0 = int(y // th)
+        gx1 = ceil((x + w) / tw)
+        gy1 = ceil((y + h) / th)
 
         changed = 0
         for gy in range(gy0, gy1):
             for gx in range(gx0, gx1):
-                if self.set_tile(gx * ts, gy * ts, gid, layer_id):
+                if self.set_tile(gx * tw, gy * th, gid, layer_id):
                     changed += 1
         return changed
 
@@ -488,7 +511,11 @@ class TileMapNode(NodeUnit):
             self._despawn_chunk_physics(old_ids)
 
         new_baked = bake_chunk_from_arrays(
-            chunk, cfg.settings.chunk_size, cfg.settings.tile_size[0], gid_physics
+            chunk,
+            cfg.settings.chunk_size,
+            (int(cfg.settings.tile_size[0]), int(cfg.settings.tile_size[1])),
+            gid_physics,
+            layers_meta=cfg.layers,
         )
         chunk.baked_physics = new_baked
 
@@ -571,7 +598,9 @@ class TileMapNode(NodeUnit):
             return
 
         bodies: list[BakedStaticBody] = []
-        for baked_chunk in chunk.baked_physics.values():
+        for layer_id, baked_chunk in chunk.baked_physics.items():
+            if not bool(self._layer_meta(layer_id).get("physics_enabled", True)):
+                continue
             bodies.extend(baked_chunk.get("bodies", []))
         if not bodies:
             return
@@ -714,9 +743,10 @@ class TileMapNode(NodeUnit):
         if not self._has_bakeable_tile(gid_array):
             return
 
-        px = self.chunk_size * self.tile_size
+        px_w = self.chunk_size * self.tile_size_x
+        px_h = self.chunk_size * self.tile_size_y
         canvas: Canvas2D = self.one("@Renderer").canvas
-        rt = canvas.load_render_texture(px, px)
+        rt = canvas.load_render_texture(px_w, px_h)
         try:
             canvas.begin_texture_mode(rt)
             try:
@@ -747,6 +777,8 @@ class TileMapNode(NodeUnit):
         if self.config is not None:
             layer_ids |= set(self.config.layers)
         for layer_id in layer_ids:
+            if not bool(self._layer_meta(layer_id).get("visible", True)):
+                continue
             if self._effective_render_mode(layer_id) == "baked":
                 self._bake_chunk_layer(key, chunk, layer_id)
 
@@ -775,7 +807,7 @@ class TileMapNode(NodeUnit):
             gid_array: Decoded tile IDs for the layer.
             canvas: The canvas that owns the active render target.
         """
-        ts = self.tile_size
+        ts = self._tile_size_pair()
         cs = self.chunk_size
 
         for i, gid in enumerate(gid_array):
@@ -831,8 +863,9 @@ class TileMapNode(NodeUnit):
         left, top, right, bottom = camera.get_view_rect()
         if right <= left or bottom <= top:
             return set()
-        px = self.chunk_size * self.tile_size
-        if px <= 0:
+        px_w = self.chunk_size * self.tile_size_x
+        px_h = self.chunk_size * self.tile_size_y
+        if px_w <= 0 or px_h <= 0:
             return set(self.config.chunks)
         margin = max(0, int(self.margin_chunks))
 
@@ -841,13 +874,13 @@ class TileMapNode(NodeUnit):
         # viewport while its image is still visible, so the scan range is
         # widened by the largest overhang (rounded up in chunk units).
         over_x, over_y = self._max_overhang
-        extra_cx = ceil(over_x / px) if over_x > 0 else 0
-        extra_cy = ceil(over_y / px) if over_y > 0 else 0
+        extra_cx = ceil(over_x / px_w) if over_x > 0 else 0
+        extra_cy = ceil(over_y / px_h) if over_y > 0 else 0
 
-        start_cx = int(left // px) - margin - extra_cx
-        end_cx = ceil(right / px) - 1 + margin
-        start_cy = int(top // px) - margin
-        end_cy = ceil(bottom / px) - 1 + margin + extra_cy
+        start_cx = int(left // px_w) - margin - extra_cx
+        end_cx = ceil(right / px_w) - 1 + margin
+        start_cy = int(top // px_h) - margin
+        end_cy = ceil(bottom / px_h) - 1 + margin + extra_cy
 
         return {
             key
@@ -865,9 +898,10 @@ class TileMapNode(NodeUnit):
         """Submits draws for every layer of a chunk (baked + tiles)."""
         cx = chunk.chunk_x
         cy = chunk.chunk_y
-        px = self.chunk_size * self.tile_size
-        world_x = cx * px
-        world_y = cy * px
+        px_w = self.chunk_size * self.tile_size_x
+        px_h = self.chunk_size * self.tile_size_y
+        world_x = cx * px_w
+        world_y = cy * px_h
 
         layer_ids = set(chunk.raw_layers) | set(chunk.gid_arrays)
         if self.config is not None:
@@ -881,8 +915,12 @@ class TileMapNode(NodeUnit):
                 return (1, lid)
 
         for layer_id in sorted(layer_ids, key=_sort_key):
+            if not bool(self._layer_meta(layer_id).get("visible", True)):
+                continue
             if self._effective_render_mode(layer_id) == "baked":
-                self._submit_baked_layer(renderer, key, layer_id, world_x, world_y, px)
+                self._submit_baked_layer(
+                    renderer, key, layer_id, world_x, world_y, px_w, px_h
+                )
                 # Oversized tiles are deliberately left out of the RT (they
                 # would be clipped at the chunk boundary), so they are drawn
                 # per-tile here.
@@ -892,6 +930,14 @@ class TileMapNode(NodeUnit):
             else:
                 self._submit_prop_layer(renderer, layer_id, chunk, world_x, world_y)
 
+    @staticmethod
+    def _layer_tint(meta: LayerMeta) -> tuple[int, int, int, int]:
+        """Compute RGBA tint tuple applying clamped ``LayerMeta.opacity``."""
+        raw_opacity = meta.get("opacity", 1.0)
+        opacity = max(0.0, min(1.0, float(raw_opacity)))
+        alpha = round(opacity * 255.0)
+        return (255, 255, 255, alpha)
+
     def _submit_baked_layer(
         self,
         renderer: Renderer,
@@ -899,7 +945,8 @@ class TileMapNode(NodeUnit):
         layer_id: LayerID,
         world_x: int,
         world_y: int,
-        px: int,
+        px_w: int,
+        px_h: int | None = None,
     ) -> None:
         """Submits one baked layer to the renderer (using the cached RT)."""
         bake_key = (key, layer_id)
@@ -909,7 +956,8 @@ class TileMapNode(NodeUnit):
         tex = self._baked_render[bake_key].texture
         # Signed source extents start the vertical flip at the bottom edge.
         source = (0.0, float(tex.height), float(tex.width), float(-tex.height))
-        dest = (float(world_x), float(world_y), float(px), float(px))
+        eff_h = px_w if px_h is None else px_h
+        dest = (float(world_x), float(world_y), float(px_w), float(eff_h))
 
         meta = self._layer_meta(layer_id)
         z = float(meta.get("z_offset", 0))
@@ -923,7 +971,7 @@ class TileMapNode(NodeUnit):
             dest=dest,
             origin=(0.0, 0.0),
             rotation=0.0,
-            tint=(255, 255, 255, 255),
+            tint=self._layer_tint(meta),
         )
 
     def _submit_oversized_tiles(
@@ -950,8 +998,9 @@ class TileMapNode(NodeUnit):
 
         meta = self._layer_meta(layer_id)
         base_z = float(meta.get("z_offset", 0))
+        tint = self._layer_tint(meta)
 
-        ts = self.tile_size
+        ts = self._tile_size_pair()
         cs = self.chunk_size
         for i, gid in enumerate(gid_array):
             if gid == 0:
@@ -972,7 +1021,7 @@ class TileMapNode(NodeUnit):
                 dest=(float(world_x + dx), float(world_y + dy), float(dw), float(dh)),
                 origin=(0.0, 0.0),
                 rotation=0.0,
-                tint=(255, 255, 255, 255),
+                tint=tint,
                 y_sort=False,
                 y_sort_origin=0.0,
             )
@@ -990,11 +1039,13 @@ class TileMapNode(NodeUnit):
         if gid_array is None:
             return
 
-        ts = self.tile_size
+        ts = self._tile_size_pair()
+        th = ts[1]
         cs = self.chunk_size
         meta = self._layer_meta(layer_id)
         z_offset = float(meta.get("z_offset", 0))
         y_sort = bool(meta.get("y_sort_enabled", False))
+        tint = self._layer_tint(meta)
 
         for i, gid in enumerate(gid_array):
             if gid == 0 or gid not in self._gid_map:
@@ -1007,7 +1058,7 @@ class TileMapNode(NodeUnit):
             dx, dy, dw, dh = tile_dest_rect(col, row, ts, src[2], src[3])
             dest = (float(world_x + dx), float(world_y + dy), float(dw), float(dh))
             z = z_offset
-            sort_y = float(world_y + row * ts)
+            sort_y = float(world_y + row * th)
             if y_sort:
                 z += sort_y
 
@@ -1020,7 +1071,7 @@ class TileMapNode(NodeUnit):
                 dest=dest,
                 origin=(0.0, 0.0),
                 rotation=0.0,
-                tint=(255, 255, 255, 255),
+                tint=tint,
                 y_sort=y_sort,
                 y_sort_origin=sort_y if y_sort else 0.0,
             )

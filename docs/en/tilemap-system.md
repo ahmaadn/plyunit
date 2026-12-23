@@ -22,8 +22,7 @@ class Level(pu.SceneUnit):
         )
         self.root.attach(tilemap)
 
-    def _load_objects(self, objects) -> None:
-        ...
+    def _load_objects(self, objects) -> None: ...
 ```
 
 `Assets` is resolved from the global registry. If `Assets` is missing, map loading logs a warning and tiles will not render.
@@ -50,22 +49,30 @@ Each tile layer supports `render_mode`:
 
 | Mode | Behavior |
 | --- | --- |
-| `"auto"` | Chooses baked or per-tile rendering based on layer settings |
+| `"auto"` | Currently behaves identically to `"tiles"` |
 | `"baked"` | Bakes a chunk layer to a `RenderTexture` and submits one sprite per chunk |
 | `"tiles"` | Submits one sprite per non-empty tile |
 
-For layers other than `"1"`, `y_sort_enabled=True` forces per-tile rendering so individual tiles can sort by Y. Baked textures use point filtering with no mipmaps to keep pixel art sharp.
+For all layers (including layer `"1"`), `y_sort_enabled=True` forces per-tile rendering (overriding `"baked"`) so individual tiles can sort by Y. Baked textures use point filtering with no mipmaps to keep pixel art sharp. Non-square `tile_size: [w, h]` is supported end-to-end.
 
 ## Layer fields
 
 | Field | Parsed | Applied at runtime |
 | --- | --- | --- |
-| `render_mode` | Yes | Yes |
-| `y_sort_enabled` | Yes | Yes |
+| `render_mode` | Yes | Yes (`"auto"` matches `"tiles"`) |
+| `y_sort_enabled` | Yes | Yes (overrides `"baked"` on all layers) |
 | `z_offset` | Yes | Yes |
-| `visible` | Yes | No (metadata only) |
-| `opacity` | Yes | No (metadata only) |
-| `physics_enabled` | Yes | No (collision follows per-GID `tileset.physics` data) |
+| `visible` | Yes | Yes (hidden layers skip baking and submission) |
+| `opacity` | Yes | Yes (clamped `[0.0, 1.0]`, applied to sprite tint alpha) |
+| `physics_enabled` | Yes | Yes (disabled layers skip baking and body spawning) |
+
+## Public helper exports
+
+`plyunit.services.tilemap` lazily exports editor- and tool-facing helpers alongside `TileMapNode` and schema loaders:
+
+- Encoding registries: `DECODER_REGISTRY`, `ENCODER_REGISTRY`
+- Tile geometry: `source_size`, `tile_dest_rect`, `tile_is_oversized`, `tile_overhang`
+- Physics baking: `bake_all_chunks`, `bake_chunk_physics`, `build_gid_physics_map`
 
 ## Oversized tile images
 
@@ -110,6 +117,6 @@ This setting is process-global renderer state, so disable it when leaving a scen
 ## Limitations
 
 - Orthogonal maps only.
-- `visible` and `opacity` layer fields are parsed but not applied during rendering.
+- `render_mode: "auto"` currently behaves identically to `"tiles"`.
 - Baked textures use point filtering without mipmaps.
 - Oversized tile images are always submitted individually.
