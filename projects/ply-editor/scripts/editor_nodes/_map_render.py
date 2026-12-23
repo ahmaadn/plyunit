@@ -42,7 +42,7 @@ _MARQUEE_FILL = (56, 189, 248, 45)
 def _draw_map(mc: MapCanvas, draw_canvas: plyunit.Canvas2D) -> None:
     _ = draw_canvas
     doc = mc.document
-    if mc.camera is None or doc is None:
+    if doc is None:
         return
     pr.rl_set_texture(0)
     tw = max(1, doc.settings.tile_size[0])
@@ -110,11 +110,7 @@ def _draw_map(mc: MapCanvas, draw_canvas: plyunit.Canvas2D) -> None:
             white=white,
         )
 
-    view_size = (
-        (mc._viewport.viewport.width, mc._viewport.viewport.height)
-        if mc._viewport is not None
-        else (640.0, 400.0)
-    )
+    view_size = (mc._viewport.viewport.width, mc._viewport.viewport.height)
     mc.grid.draw(mc.camera, view_size)
 
     zoom = max(0.001, mc.camera.effective_zoom())
@@ -690,7 +686,7 @@ def _draw_tile(
         tex = gid_textures.get(gid)
     else:
         entry = doc.tilesets.get(gid)
-        if entry is not None and mc.assets is not None:
+        if entry is not None:
             tex = mc.assets.try_get_asset(entry.asset_id)
 
     if tex is not None:
@@ -948,7 +944,7 @@ def _draw_tool_preview(
         pr.draw_rectangle_lines_ex(rect, thickness * 1.4, pr.Color(*_MARQUEE_COL))
 
     pending_tex: Any = None
-    if doc.pending_asset_id and mc.assets is not None:
+    if doc.pending_asset_id:
         pending_tex = mc.assets.try_get_asset(doc.pending_asset_id)
 
     ghost_tint = pr.Color(255, 255, 255, 140)

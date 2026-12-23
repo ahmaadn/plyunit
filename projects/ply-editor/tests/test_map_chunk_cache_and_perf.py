@@ -35,6 +35,9 @@ from scripts.editor_nodes import (  # noqa: E402
     map_canvas as map_canvas_mod,
     map_chunk_cache as map_chunk_cache_mod,
 )
+from tests.conftest import make_map_canvas  # noqa: E402
+from tests.conftest import make_map_canvas  # noqa: E402
+from tests.conftest import make_map_canvas  # noqa: E402
 from scripts.editor_nodes.map_canvas import MapCanvas  # noqa: E402
 from scripts.editor_nodes.map_chunk_cache import (  # noqa: E402
     PER_LAYER_CACHE_THRESHOLD,
@@ -196,7 +199,7 @@ def _setup_canvas(
     import scripts.editor_nodes._map_render as map_render_mod
     monkeypatch.setattr(map_render_mod, "pr", fake_pr)
     monkeypatch.setattr(map_chunk_cache_mod, "pr", fake_pr)
-    canvas = MapCanvas(chunk_cache=cache)
+    canvas = make_map_canvas(chunk_cache=cache)
     cam = MagicMock()
     cam.get_view_rect.return_value = view_rect
     cam.effective_zoom.return_value = 1.0
@@ -979,7 +982,7 @@ def test_collision_overlay_skips_per_tile_boxes_when_layer_is_baked(
         ),
     )
 
-    canvas = MapCanvas()
+    canvas = make_map_canvas()
     canvas._draw_collision_overlay(doc, [chunk], 16, 16, 2, 1.0)
 
     baked_calls = [c for c in calls if c[0] is True]

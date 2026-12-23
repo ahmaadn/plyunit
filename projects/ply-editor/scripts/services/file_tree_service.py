@@ -7,7 +7,6 @@ from collections.abc import Callable, Sequence
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-import plyunit
 from scripts.core.models.file_tree_types import DirEntry, FileEntry, FileKind
 
 if TYPE_CHECKING:
@@ -18,11 +17,10 @@ __all__ = ("DirEntry", "FileEntry", "FileKind", "FileTree")
 logger = logging.getLogger(__name__)
 
 
-class FileTree(plyunit.ServiceUnit):
+class FileTree:
     """Tree of project contents built from a ``ScanResult``."""
 
     def __init__(self, root_path: Path = Path()) -> None:
-        super().__init__("FileTree", tags={"filetree", "service"})
         self.root_path = root_path
         self.root = DirEntry(name=root_path.name, relative="")
         self._by_relative: dict[str, FileEntry] = {}

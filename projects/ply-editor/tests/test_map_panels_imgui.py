@@ -27,6 +27,7 @@ from scripts.services.file_tree_service import FileTree  # noqa: E402
 from scripts.services.history_service import HistoryService  # noqa: E402
 from scripts.services.job_service import JobService  # noqa: E402
 from scripts.services.project_service import ProjectService  # noqa: E402
+from tests.conftest import make_editor_screen, make_map_canvas  # noqa: E402
 from scripts.ui.framework.layout import DockLayout  # noqa: E402
 from scripts.ui.menus.edit_menu import draw_edit_menu  # noqa: E402
 from scripts.ui.menus.view_menu import draw_view_menu  # noqa: E402
@@ -156,29 +157,28 @@ def test_map_panels_and_physics_shape_editor_render_all_modes_headlessly(tmp_pat
         ft = FileTree()
         layout = DockLayout()
 
-        layers_p = MapLayersPanel()
-        layers_p.bind(project=proj, history=hist, bus=bus)
-        palette_p = TilesetPalettePanel()
-        palette_p.bind(
+        layers_p = MapLayersPanel(project=proj, history=hist, bus=bus)
+        palette_p = TilesetPalettePanel(
             project=proj,
             assets=assets,  # type: ignore[arg-type]
             history=hist,
             bus=bus,
             editor_state=estate,
         )
-        objects_p = MapObjectsPanel()
-        objects_p.bind(project=proj, history=hist, bus=bus)
-        insp_p = MapInspectorPanel()
-        insp_p.bind(
+        from unittest.mock import MagicMock
+        objects_p = MapObjectsPanel(project=proj, history=hist, bus=bus, camera=MagicMock())
+        insp_p = MapInspectorPanel(
             project=proj,
             history=hist,
             assets=assets,  # type: ignore[arg-type]
+            clipboard=cb,
+            editor_state=estate,
         )
-        vp_p = ViewportPanel()
-        vp_p.bind(project=proj, bus=bus, editor_state=estate)
-        ab_p = AssetBrowserPanel()
-        ab_p.bind(project=proj, bus=bus, file_tree=ft)
-        sb = StatusBar(proj, bus, layout, jobs=jobs)
+        vp_p = ViewportPanel(project=proj, bus=bus, editor_state=estate)
+        ab_p = AssetBrowserPanel(project=proj, bus=bus, file_tree=ft)
+        from scripts.services.log_service import LogService
+        from scripts.services.play_service import PlayService
+        sb = StatusBar(proj, bus, layout, play_service=PlayService(LogService()), jobs=jobs)
         pse = PhysicsShapeEditor()
 
         try:
@@ -227,7 +227,7 @@ def test_map_panels_and_physics_shape_editor_render_all_modes_headlessly(tmp_pat
 
             # Full EditorScreen frame on map document
             proj.workspace.activate(0)
-            screen = EditorScreen(
+            screen = make_editor_screen(
                 proj,
                 bus,
                 assets=assets,  # type: ignore[arg-type]
@@ -249,7 +249,7 @@ def test_map_panels_and_physics_shape_editor_render_all_modes_headlessly(tmp_pat
 
 def test_map_canvas_reset_reverts_uncommitted_stroke_and_object_drag(tmp_path: Path) -> None:
     from scripts.core.models.map_document import MapObjectModel
-    from scripts.editor_nodes.map_canvas import MapCanvas
+    from scripts.services.project_service import ProjectService  # noqa: E402
 
     proj = ProjectService(global_config_path=tmp_path / "settings.json")
     doc = MapDocument.new_empty()
@@ -257,7 +257,7 @@ def test_map_canvas_reset_reverts_uncommitted_stroke_and_object_drag(tmp_path: P
     doc.objects.append(MapObjectModel(type="spawn", world_x=10.0, world_y=20.0))
     proj.workspace.add(doc)
 
-    canvas = MapCanvas()
+    canvas = make_map_canvas()
     canvas.project = proj
 
     # Simulate an uncommitted paint preview stroke
@@ -326,11 +326,12 @@ def test_map_inspector_enters_form_rows_for_all_sections(tmp_path: Path) -> None
         doc.selected_object_indices = [0]
         proj.workspace.add(doc)
 
-        insp = MapInspectorPanel()
-        insp.bind(
+        insp = MapInspectorPanel(
             project=proj,
             history=HistoryService(project=proj),
             assets=_FakeAssets(),  # type: ignore[arg-type]
+            clipboard=ClipboardService(),
+            editor_state=EditorStateService(),
         )
 
         with patch.object(widgets, "form_row", _spy_form_row):
@@ -383,8 +384,7 @@ def test_map_inspector_empty_chunk_controls_render_with_empty_chunks(tmp_path: P
         proj.workspace.add(doc)
 
         hist = HistoryService(project=proj)
-        insp = MapInspectorPanel()
-        insp.bind(project=proj, history=hist, assets=_FakeAssets())  # type: ignore[arg-type]
+        insp = MapInspectorPanel(project=proj, history=hist, assets=_FakeAssets(), clipboard=ClipboardService(), editor_state=EditorStateService())  # type: ignore[arg-type]
 
         imgui.new_frame()
         imgui.begin("insp_empty")
@@ -393,7 +393,7 @@ def test_map_inspector_empty_chunk_controls_render_with_empty_chunks(tmp_path: P
         imgui.render()
 
         bus = plyunit.EventBus()
-        screen = EditorScreen(
+        screen = make_editor_screen(
             proj,
             bus,
             assets=_FakeAssets(),  # type: ignore[arg-type]

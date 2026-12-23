@@ -206,11 +206,12 @@ def test_optimize_gid_already_optimal_sets_status_without_undo_entry(tmp_path: P
     doc.set_tile("1", 0, 0, 1)
     proj.workspace.add(doc)
     history = HistoryService(project=proj)
-    insp = MapInspectorPanel()
-    insp.bind(
+    insp = MapInspectorPanel(
         project=proj,
         history=history,
         assets=_FakeAssets(),  # type: ignore[arg-type]
+        clipboard=ClipboardService(),
+        editor_state=EditorStateService(),
     )
 
     plan = build_gid_optimization_plan(doc)
@@ -241,8 +242,7 @@ def test_map_inspector_renders_optimize_gid_button_and_modal(tmp_path: Path) -> 
         proj.workspace.add(doc)
 
         history = HistoryService(project=proj)
-        insp = MapInspectorPanel()
-        insp.bind(
+        insp = MapInspectorPanel(
             project=proj,
             history=history,
             assets=_FakeAssets(),  # type: ignore[arg-type]

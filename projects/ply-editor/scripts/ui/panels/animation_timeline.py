@@ -149,22 +149,14 @@ class AnimationTimeline(Panel):
         ctx: ProjectService,
         bus: plyunit.EventBus,
         *,
-        assets: AssetService | None = None,
-        history: HistoryService | None = None,
+        assets: AssetService,
+        history: HistoryService,
     ) -> None:
         super().__init__(ctx, bus)
-        self._assets = assets
-        self._history = history
+        self._assets: AssetService = assets
+        self._history: HistoryService = history
         self._picker = AssetPickerModal("##timeline_asset_picker", assets=assets)
         self._scrubbing: bool = False
-
-    def bind_services(
-        self, *, assets: AssetService | None, history: HistoryService | None
-    ) -> None:
-        """Explicitly inject service references outside the draw loop."""
-        self._assets = assets
-        self._history = history
-        self._picker.bind_assets(assets)
 
     def open_add_frames_picker(self) -> None:
         doc = self.ctx.workspace.active
@@ -174,7 +166,7 @@ class AnimationTimeline(Panel):
         def _on_pick(selected_ids: list[str]) -> None:
             active = self.ctx.workspace.active
             if isinstance(active, AnimationDocument) and selected_ids:
-                if self._history is not None and active.active_clip_name is not None:
+                if active.active_clip_name is not None:
                     self._history.execute(
                         AddFramesCommand(active, active.active_clip_name, selected_ids)
                     )
@@ -243,16 +235,13 @@ class AnimationTimeline(Panel):
             self.bus.publish(events.ANIMATION_STEP_FRAME, 1)
 
         imgui.same_line()
-        if (
-            widgets.toggle_icon_button(
-                clip.loop,
-                icon_active=icons.LOOP,
-                icon_inactive=icons.LOOP,
-                id_suffix="tl_loop",
-                tooltip_active="Loop: ON (click to disable)",
-                tooltip_inactive="Loop: OFF (click to enable)",
-            )
-            and self._history is not None
+        if widgets.toggle_icon_button(
+            clip.loop,
+            icon_active=icons.LOOP,
+            icon_inactive=icons.LOOP,
+            id_suffix="tl_loop",
+            tooltip_active="Loop: ON (click to disable)",
+            tooltip_inactive="Loop: OFF (click to enable)",
         ):
             self._history.execute(
                 SetClipPropertyCommand(doc, clip.name, "loop", clip.loop, not clip.loop)
@@ -311,14 +300,14 @@ class AnimationTimeline(Panel):
         speed_changed, next_speed = imgui.drag_float(
             "##tl_speed", clip.speed, 0.05, 0.05, 10.0, "%.2fx"
         )
-        if imgui.is_item_activated() and self._history is not None:
+        if imgui.is_item_activated():
             self._history.begin_gesture()
-        if speed_changed and self._history is not None:
+        if speed_changed:
             clamped = max(0.05, float(next_speed))
             self._history.execute(
                 SetClipPropertyCommand(doc, clip.name, "speed", clip.speed, clamped)
             )
-        if imgui.is_item_deactivated() and self._history is not None:
+        if imgui.is_item_deactivated():
             self._history.end_gesture()
         text_utils.set_tooltip("Clip playback speed multiplier")
 
@@ -345,12 +334,9 @@ class AnimationTimeline(Panel):
                 id_suffix="tl_dup",
                 tooltip="Duplicate selected frame",
             ):
-                if self._history is not None:
-                    self._history.execute(
-                        DuplicateFrameCommand(doc, clip.name, doc.selected_frame_index)
-                    )
-                else:
-                    doc.duplicate_frame(doc.selected_frame_index)
+                self._history.execute(
+                    DuplicateFrameCommand(doc, clip.name, doc.selected_frame_index)
+                )
 
         imgui.same_line()
         with theme.disabled(not has_sel):
@@ -359,12 +345,9 @@ class AnimationTimeline(Panel):
                 id_suffix="tl_del",
                 tooltip="Delete selected frame (Delete)",
             ):
-                if self._history is not None:
-                    self._history.execute(
-                        DeleteFrameCommand(doc, clip.name, doc.selected_frame_index)
-                    )
-                else:
-                    doc.delete_frame(doc.selected_frame_index)
+                self._history.execute(
+                    DeleteFrameCommand(doc, clip.name, doc.selected_frame_index)
+                )
 
         imgui.same_line()
         imgui.set_next_item_width(zoom_w)
@@ -494,7 +477,7 @@ class AnimationTimeline(Panel):
         clip: AnimationClipEntry,
         span: TimelineBlockSpan,
         *,
-        assets: AssetService | None,
+        assets: AssetService,
         origin_x: float,
         top_y: float,
         height: float,
@@ -596,21 +579,15 @@ class AnimationTimeline(Panel):
                 if span.index > 0:
                     imgui.set_cursor_screen_pos(imgui.ImVec2(x1 - 36.0, btn_y))
                     if imgui.small_button("<"):
-                        if self._history is not None:
-                            self._history.execute(
-                                MoveFrameCommand(doc, clip.name, span.index, -1)
-                            )
-                        else:
-                            doc.move_frame(span.index, -1)
+                        self._history.execute(
+                            MoveFrameCommand(doc, clip.name, span.index, -1)
+                        )
                 if span.index < len(clip.frames) - 1:
                     imgui.set_cursor_screen_pos(imgui.ImVec2(x1 - 18.0, btn_y))
                     if imgui.small_button(">"):
-                        if self._history is not None:
-                            self._history.execute(
-                                MoveFrameCommand(doc, clip.name, span.index, 1)
-                            )
-                        else:
-                            doc.move_frame(span.index, 1)
+                        self._history.execute(
+                            MoveFrameCommand(doc, clip.name, span.index, 1)
+                        )
 
     def _theme_color(self, token: str) -> imgui.ImVec4:
         rgba = self.ctx.global_.ui.color_float(self.ctx.global_.theme, token)

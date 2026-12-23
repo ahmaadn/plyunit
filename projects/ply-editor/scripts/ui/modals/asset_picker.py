@@ -53,20 +53,16 @@ class AssetPickerModal:
         self,
         modal_id: str = "Asset Picker",
         *,
-        assets: AssetService | None = None,
+        assets: AssetService,
     ) -> None:
         self._modal_id = modal_id
-        self._assets = assets
+        self._assets: AssetService = assets
         self._mode: Literal["single", "multi"] = "multi"
         self._on_confirm: Callable[[list[str]], None] | None = None
         self._should_open: bool = False
         self._search: str = ""
         self._sheet_filter: str = "All"
         self._selected: list[str] = []
-
-    def bind_assets(self, assets: AssetService | None) -> None:
-        """Bind or replace the asset service reference."""
-        self._assets = assets
 
     def open(
         self,

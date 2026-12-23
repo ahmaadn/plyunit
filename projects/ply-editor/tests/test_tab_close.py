@@ -14,6 +14,11 @@ from scripts.core.models.animation_document import AnimationDocument  # noqa: E4
 from scripts.core.models.tab_actions import TabAction, TabActionKind  # noqa: E402
 from scripts.editor_nodes.image_canvas import ImageCanvas  # noqa: E402
 from scripts.services.document_service import DocumentService  # noqa: E402
+from tests.conftest import (  # noqa: E402
+    make_document_service,
+    make_editor_screen,
+    make_image_canvas,
+)
 from scripts.services.project_service import ProjectService  # noqa: E402
 from scripts.ui.screens.editor_screen import EditorScreen  # noqa: E402
 
@@ -44,7 +49,7 @@ def _make_wired_editor(
         center_on=lambda _x, _y: None,
         set_zoom=lambda _z: None,
     )
-    documents = DocumentService(
+    documents = make_document_service(
         project=ctx,
         bus=bus,
         camera=camera,
@@ -53,7 +58,7 @@ def _make_wired_editor(
     )
     documents.subscribe()
 
-    screen = EditorScreen(ctx, bus)
+    screen = make_editor_screen(ctx, bus)
     return ctx, bus, documents, screen
 
 
@@ -195,7 +200,7 @@ def test_image_canvas_set_active_and_disable_are_idempotent() -> None:
     bus = plyunit.EventBus()
     calls: list[str] = []
 
-    canvas = ImageCanvas()
+    canvas = make_image_canvas()
     canvas.bus = bus
     canvas.fit_asset = lambda: calls.append("fit")  # type: ignore[method-assign]
 

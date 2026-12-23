@@ -20,10 +20,10 @@ __all__ = ("draw_edit_menu",)
 
 
 def draw_edit_menu(
-    history: HistoryService | None,
+    history: HistoryService,
     *,
-    bus: plyunit.EventBus | None = None,
-    clipboard: ClipboardService | None = None,
+    bus: plyunit.EventBus,
+    clipboard: ClipboardService,
     active_map: MapDocument | None = None,
 ) -> None:
     with widgets.menu("Edit") as edit_open:

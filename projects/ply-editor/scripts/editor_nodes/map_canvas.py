@@ -36,6 +36,15 @@ class MapCanvas(plyunit.ServiceUnit):
     def __init__(
         self,
         *,
+        project: ProjectService,
+        history: HistoryService,
+        camera: CameraCanvas2D,
+        bus: plyunit.EventBus,
+        assets: AssetService,
+        input_svc: plyunit.Input,
+        mouse: plyunit.Mouse,
+        viewport: ViewportProvider,
+        editor_state: EditorStateService,
         grid: EditorGrid | None = None,
         chunk_cache: MapChunkCache | None = None,
     ) -> None:
@@ -80,56 +89,27 @@ class MapCanvas(plyunit.ServiceUnit):
         self._obj_drag_start_world: tuple[float, float] = (0.0, 0.0)
         self._obj_drag_origins: dict[int, tuple[float, float]] = {}
 
-        self.project: ProjectService | None = None
-        self.history: HistoryService | None = None
-        self.camera: CameraCanvas2D | None = None
-        self.bus: plyunit.EventBus | None = None
-        self.assets: AssetService | None = None
-        self.input: plyunit.Input | None = None
-        self.mouse: plyunit.Mouse | None = None
-        self._viewport: ViewportProvider | None = None
-        self.editor_state: EditorStateService | None = None
-
-    def bind(
-        self,
-        *,
-        project: ProjectService,
-        history: HistoryService,
-        camera: CameraCanvas2D,
-        bus: plyunit.EventBus,
-        assets: AssetService,
-        input_svc: plyunit.Input,
-        mouse: plyunit.Mouse,
-        viewport: ViewportProvider,
-        editor_state: EditorStateService,
-    ) -> None:
-        self.project = project
-        self.history = history
-        self.camera = camera
-        self.bus = bus
-        self.assets = assets
-        self.input = input_svc
-        self.mouse = mouse
-        self._viewport = viewport
-        self.editor_state = editor_state
+        self.project: ProjectService = project
+        self.history: HistoryService = history
+        self.camera: CameraCanvas2D = camera
+        self.bus: plyunit.EventBus = bus
+        self.assets: AssetService = assets
+        self.input: plyunit.Input = input_svc
+        self.mouse: plyunit.Mouse = mouse
+        self._viewport: ViewportProvider = viewport
+        self.editor_state: EditorStateService = editor_state
 
     @property
     def document(self) -> MapDocument | None:
-        if self.project is None:
-            return None
         doc = self.project.workspace.active
         return doc if isinstance(doc, MapDocument) else None
 
     @property
     def active_tool(self) -> str:
-        if self.editor_state is not None:
-            return self.editor_state.active_tool
-        return "paint"
+        return self.editor_state.active_tool
 
     def _grid_toggles(self):
-        if self.project is not None:
-            return self.project.editor.grid
-        return None
+        return self.project.editor.grid
 
     def sync_from_document(self, doc: MapDocument) -> None:
         self.grid.cell_size = (
@@ -145,7 +125,7 @@ class MapCanvas(plyunit.ServiceUnit):
             self.grid.show_origin = toggles.origin
 
     def set_active(self) -> None:
-        if self._event_active or self.bus is None:
+        if self._event_active:
             return
         self._event_active = True
         self.bus.subscribe(events.MAP_FIT_REQUESTED, self.fit_map)
@@ -159,13 +139,12 @@ class MapCanvas(plyunit.ServiceUnit):
         self.reset()
         self.chunk_cache.dispose()
         self._frame_tex_cache = None
-        if self.bus is not None:
-            self.bus.unsubscribe(events.MAP_FIT_REQUESTED, self.fit_map)
-            self.bus.unsubscribe(events.MAP_ZOOM_ACTUAL_REQUESTED, self.zoom_actual)
-            self.bus.unsubscribe(
-                events.MAP_FOCUS_WORLD_POS,
-                self.focus_world_pos,  # pyrefly: ignore [bad-argument-type]
-            )
+        self.bus.unsubscribe(events.MAP_FIT_REQUESTED, self.fit_map)
+        self.bus.unsubscribe(events.MAP_ZOOM_ACTUAL_REQUESTED, self.zoom_actual)
+        self.bus.unsubscribe(
+            events.MAP_FOCUS_WORLD_POS,
+            self.focus_world_pos,  # pyrefly: ignore [bad-argument-type]
+        )
 
     def on_detach(self, app: Any) -> None:
         _ = app
@@ -199,8 +178,6 @@ class MapCanvas(plyunit.ServiceUnit):
         self._obj_drag_origins.clear()
 
     def fit_map(self) -> None:
-        if self.camera is None or self._viewport is None:
-            return
         vp = self._viewport.viewport
         doc = self.document
         if doc is None:
@@ -215,19 +192,16 @@ class MapCanvas(plyunit.ServiceUnit):
         )
 
     def zoom_actual(self) -> None:
-        if self.camera is not None:
-            self.camera.zoom_to_actual_size()
+        self.camera.zoom_to_actual_size()
 
     def focus_world_pos(self, world_x: float, world_y: float) -> None:
-        if self.camera is not None:
-            self.camera.center_on(float(world_x), float(world_y))
+        self.camera.center_on(float(world_x), float(world_y))
 
     def _notify_context(self, context: str) -> None:
         doc = self.document
         if doc is not None:
             doc.inspector_context = context  # type: ignore[assignment]
-        if self.bus is not None:
-            self.bus.publish(events.MAP_SELECTION_CHANGED, context)
+        self.bus.publish(events.MAP_SELECTION_CHANGED, context)
 
     def update(self, dt: float) -> None:
         _ = dt
@@ -238,9 +212,7 @@ class MapCanvas(plyunit.ServiceUnit):
         self._handle_zoom()
         self._handle_pan()
 
-        space_down = self.input.is_down("space") if self.input is not None else False
-        if self.mouse is None or self.camera is None:
-            return
+        space_down = self.input.is_down("space")
 
         world_pos = self.camera.screen_to_world(*self.mouse.position)
         self.hovered_world = world_pos
@@ -296,7 +268,7 @@ class MapCanvas(plyunit.ServiceUnit):
         handle_zoom(self.camera, self.mouse, imgui_wants_mouse=self.imgui_wants_mouse)
 
     def _handle_pan(self) -> None:
-        space = self.input.is_down("space") if self.input is not None else False
+        space = self.input.is_down("space")
         self._panning = handle_pan(
             self.camera,
             self.mouse,
@@ -402,8 +374,6 @@ class MapCanvas(plyunit.ServiceUnit):
         _map_tools.create_object_at_center(self)
 
     def _assets_generation(self) -> int:
-        if self.assets is None:
-            return 0
         return getattr(self.assets, "generation", 0)
 
     def _resolve_frame_textures(
@@ -425,24 +395,23 @@ class MapCanvas(plyunit.ServiceUnit):
         max_over_x = 0.0
         max_over_y = 0.0
         ts = (tw, th)
-        if self.assets is not None:
-            try_get = self.assets.try_get_asset
-            for gid, entry in doc.tilesets.items():
-                tex = try_get(entry.asset_id)
-                gid_textures[gid] = tex
-                if tex is not None:
-                    _sx, _sy, sw, sh = tex.source_rect
-                    if tile_is_oversized(ts, sw, sh):
-                        gid_oversized[gid] = True
-                        ox, oy = tile_overhang(ts, sw, sh)
-                        if ox > max_over_x:
-                            max_over_x = ox
-                        if oy > max_over_y:
-                            max_over_y = oy
-                    else:
-                        gid_oversized[gid] = False
+        try_get = self.assets.try_get_asset
+        for gid, entry in doc.tilesets.items():
+            tex = try_get(entry.asset_id)
+            gid_textures[gid] = tex
+            if tex is not None:
+                _sx, _sy, sw, sh = tex.source_rect
+                if tile_is_oversized(ts, sw, sh):
+                    gid_oversized[gid] = True
+                    ox, oy = tile_overhang(ts, sw, sh)
+                    if ox > max_over_x:
+                        max_over_x = ox
+                    if oy > max_over_y:
+                        max_over_y = oy
                 else:
                     gid_oversized[gid] = False
+            else:
+                gid_oversized[gid] = False
         overhang = (max_over_x, max_over_y)
         self._frame_tex_cache = (
             doc,
@@ -486,7 +455,7 @@ class MapCanvas(plyunit.ServiceUnit):
         camera or main framebuffer.
         """
         doc = self.document
-        if doc is None or self.camera is None:
+        if doc is None:
             return 0
         self.sync_from_document(doc)
         tw = max(1, doc.settings.tile_size[0])

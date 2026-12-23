@@ -26,7 +26,7 @@ from scripts.core.models.map_document import (  # noqa: E402
     default_box_shape,
 )
 from scripts.core.models.project import EditorConfig  # noqa: E402
-from scripts.editor_nodes.map_canvas import MapCanvas  # noqa: E402
+from tests.conftest import make_editor_screen, make_map_canvas  # noqa: E402
 from scripts.services.clipboard_service import ClipboardService  # noqa: E402
 from scripts.services.editor_state_service import EditorStateService  # noqa: E402
 from scripts.services.file_tree_service import FileTree  # noqa: E402
@@ -234,15 +234,14 @@ def test_lazy_registration_paint_atomic_undo_redo_and_second_stroke(tmp_path: Pa
     selected_contexts: list[str] = []
     bus.subscribe(events.MAP_SELECTION_CHANGED, lambda ctx: selected_contexts.append(ctx))
 
-    panel = MapAssetsPanel()
-    panel.bind(
+    panel = MapAssetsPanel(
         project=proj,
         assets=_FakeAssets(),  # type: ignore[arg-type]
         history=hist,
         bus=bus,
         editor_state=estate,
     )
-    canvas = MapCanvas()
+    canvas = make_map_canvas()
     canvas.project = proj
     canvas.history = hist
     canvas.bus = bus
@@ -307,7 +306,7 @@ def test_lazy_registration_rect_and_flood_fill_atomic_undo_redo(tmp_path: Path) 
     doc = MapDocument.new_empty()
     proj.workspace.add(doc)
     hist = HistoryService(project=proj)
-    canvas = MapCanvas()
+    canvas = make_map_canvas()
     canvas.project = proj
     canvas.history = hist
 
@@ -364,7 +363,7 @@ def test_lazy_registration_flood_fill_orphan_gid_matches_next_gid(tmp_path: Path
     proj.workspace.add(doc)
 
     hist = HistoryService(project=proj)
-    canvas = MapCanvas()
+    canvas = make_map_canvas()
     canvas.project = proj
     canvas.history = hist
 
@@ -390,7 +389,7 @@ def test_map_canvas_rect_preview_draws_pending_ghosts(tmp_path: Path) -> None:
 
     estate = EditorStateService()
     estate.active_tool = "rect"
-    canvas = MapCanvas()
+    canvas = make_map_canvas()
     canvas.project = proj
     canvas.assets = _FakeAssets()  # type: ignore[arg-type]
     canvas.editor_state = estate
@@ -415,8 +414,7 @@ def test_map_assets_toolbar_never_overflows_narrow_widths(tmp_path: Path) -> Non
         proj = ProjectService(global_config_path=tmp_path / "settings.json")
         doc = MapDocument.new_empty()
         proj.workspace.add(doc)
-        panel = MapAssetsPanel()
-        panel.bind(
+        panel = MapAssetsPanel(
             project=proj,
             assets=_FakeAssets(),  # type: ignore[arg-type]
             history=HistoryService(project=proj),
@@ -462,8 +460,7 @@ def test_map_assets_panel_light_theme_and_slider_persistence(tmp_path: Path) -> 
         doc.active_gid = 1
         proj.workspace.add(doc)
 
-        panel = MapAssetsPanel()
-        panel.bind(
+        panel = MapAssetsPanel(
             project=proj,
             assets=_FakeAssets(),  # type: ignore[arg-type]
             history=HistoryService(project=proj),
@@ -501,19 +498,12 @@ def test_lazy_registration_history_none_and_existing_gid_and_clearing(tmp_path: 
     doc.set_tile("1", 4, 4, 1)
     proj.workspace.add(doc)
 
-    # Without HistoryService, mutations are refused (no dirty-flag bypass)
-    canvas = MapCanvas()
-    canvas.project = proj
-    canvas.history = None
+    # HistoryService is required on MapCanvas; seed tileset entry 2 via HistoryService
+    canvas = make_map_canvas(project=proj, history=HistoryService(project=proj))
     doc.active_gid = 0
     doc.pending_asset_id = "brand_new"
     canvas._stamp_cell(doc, (0, 0), erase=False)
     canvas._commit_stroke(doc)
-    assert doc.find_gid_for_asset("brand_new") is None
-    assert doc.get_tile("1", 0, 0) == 0
-    # Seed tileset entry 2 via HistoryService for subsequent assertions
-    canvas.history = HistoryService(project=proj)
-    canvas._commit_brush_cells(doc, "1", [(0, 0)], label="Paint Tiles")
     assert doc.tilesets[2].asset_id == "brand_new"
 
     # Reset clears pending stroke cells without touching doc
@@ -546,8 +536,7 @@ def test_lazy_registration_history_none_and_existing_gid_and_clearing(tmp_path: 
     assert doc.active_gid == 1
 
     # TilesetPalettePanel.add_asset_ids clears pending_asset_id
-    palette = TilesetPalettePanel()
-    palette.bind(
+    palette = TilesetPalettePanel(
         project=proj,
         assets=_FakeAssets(),  # type: ignore[arg-type]
         history=hist,
@@ -561,8 +550,7 @@ def test_lazy_registration_history_none_and_existing_gid_and_clearing(tmp_path: 
     assert doc.active_gid == 3
 
     # MapAssetsPanel.select_asset clears pending on registered and clears active on unused
-    assets_panel = MapAssetsPanel()
-    assets_panel.bind(
+    assets_panel = MapAssetsPanel(
         project=proj,
         assets=_FakeAssets(),  # type: ignore[arg-type]
         history=hist,
@@ -630,8 +618,7 @@ def test_map_assets_panel_renders_all_filters_states_and_missing_assets(tmp_path
         doc.active_gid = 4
         proj.workspace.add(doc)
 
-        panel = MapAssetsPanel()
-        panel.bind(
+        panel = MapAssetsPanel(
             project=proj,
             assets=_FakeAssets(),  # type: ignore[arg-type]
             history=HistoryService(project=proj),
@@ -673,7 +660,7 @@ def test_map_assets_panel_renders_all_filters_states_and_missing_assets(tmp_path
         imgui.render()
 
         proj.workspace.add(doc)
-        panel.bind(
+        panel = MapAssetsPanel(
             project=proj,
             assets=_FakeAssets(textures={}, sheets={}),  # type: ignore[arg-type]
             history=HistoryService(project=proj),
@@ -704,7 +691,7 @@ def test_editor_screen_bottom_drawer_modes_and_toggle_persistence(
         estate = EditorStateService()
         jobs = JobService()
         ft = FileTree()
-        screen = EditorScreen(
+        screen = make_editor_screen(
             proj,
             bus,
             assets=_FakeAssets(),  # type: ignore[arg-type]
@@ -766,7 +753,12 @@ def test_editor_screen_bottom_drawer_modes_and_toggle_persistence(
 
             # StatusBar & View menu render cleanly
             layout = DockLayout()
-            sb = StatusBar(proj, bus, layout, jobs=jobs)
+            from scripts.services.log_service import LogService
+            from scripts.services.play_service import PlayService
+
+            sb = StatusBar(
+                proj, bus, layout, play_service=PlayService(LogService()), jobs=jobs
+            )
             imgui.new_frame()
             sb.draw()
             if imgui.begin_main_menu_bar():
@@ -806,11 +798,12 @@ def test_map_inspector_pending_section_and_non_clipping_settings(tmp_path: Path)
         proj.workspace.add(doc)
 
         hist = HistoryService(project=proj)
-        insp = MapInspectorPanel()
-        insp.bind(
+        insp = MapInspectorPanel(
             project=proj,
             history=hist,
             assets=_FakeAssets(),  # type: ignore[arg-type]
+            clipboard=ClipboardService(),
+            editor_state=EditorStateService(),
         )
 
         # Render pending tile physics section with valid texture

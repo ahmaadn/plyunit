@@ -34,24 +34,19 @@ class AssetBrowserPanel(DockPanel):
 
     title: ClassVar[str] = "Asset Browser"
 
-    def __init__(self) -> None:
-        super().__init__()
-        self._project: ProjectService | None = None
-        self._bus: plyunit.EventBus | None = None
-        self._file_tree: FileTree | None = None
-        self._search: str = ""
-        self._filter: str = "all"
-
-    def bind(
+    def __init__(
         self,
         *,
         project: ProjectService,
         bus: plyunit.EventBus,
-        file_tree: FileTree | None = None,
+        file_tree: FileTree,
     ) -> None:
-        self._project = project
-        self._bus = bus
-        self._file_tree = file_tree
+        super().__init__()
+        self._project: ProjectService = project
+        self._bus: plyunit.EventBus = bus
+        self._file_tree: FileTree = file_tree
+        self._search: str = ""
+        self._filter: str = "all"
 
     def sync_file_tree(self, file_tree: FileTree) -> None:
         self._file_tree = file_tree
@@ -82,13 +77,12 @@ class AssetBrowserPanel(DockPanel):
         imgui.separator()
 
         is_map = (
-            self._project is not None
-            and self._project.workspace.active is not None
+            self._project.workspace.active is not None
             and self._project.workspace.active.kind is DocumentKind.MAP
         )
 
         with widgets.bordered_child("##asset_browser_list"):
-            if self._file_tree is None or self._file_tree.is_empty:
+            if self._file_tree.is_empty:
                 widgets.disabled_text("No scanned assets yet.", wrapped=True)
                 return
 
@@ -137,7 +131,6 @@ class AssetBrowserPanel(DockPanel):
                                     transparent=True,
                                 )
                                 and is_map
-                                and self._bus is not None
                             ):
                                 self._bus.publish(
                                     events.MAP_ADD_TILES_REQUESTED, [entry.asset_id]
@@ -157,8 +150,6 @@ class AssetBrowserPanel(DockPanel):
         return True
 
     def _open_entry(self, kind: FileKind, asset_id: str | None, path: object) -> None:
-        if self._bus is None:
-            return
         if kind is FileKind.MAP:
             self._bus.publish(events.MAP_OPEN_REQUESTED, path)
         elif kind is FileKind.ANIMATION:

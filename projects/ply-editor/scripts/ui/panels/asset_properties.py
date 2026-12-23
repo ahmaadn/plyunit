@@ -81,12 +81,12 @@ class AssetProperties(Panel):
         ctx: ProjectService,
         bus: plyunit.EventBus,
         *,
-        assets: AssetService | None = None,
-        history: HistoryService | None = None,
+        assets: AssetService,
+        history: HistoryService,
     ) -> None:
         super().__init__(ctx, bus)
-        self._assets = assets
-        self._history = history
+        self._assets: AssetService = assets
+        self._history: HistoryService = history
         self.status: str = ""
         self._bound_doc: ImageDocument | None = None
         self._rename = widgets.InlineRename("region_rename")
@@ -96,13 +96,6 @@ class AssetProperties(Panel):
             wrap_em=CONFIRM_WRAP_EM,
         )
         self._reset_state(None)
-
-    def bind_services(
-        self, *, assets: AssetService | None, history: HistoryService | None
-    ) -> None:
-        """Explicitly inject service references outside the draw loop."""
-        self._assets = assets
-        self._history = history
 
     @property
     def document(self) -> ImageDocument | None:
@@ -222,14 +215,9 @@ class AssetProperties(Panel):
                     if imgui.is_item_deactivated_after_edit():
                         cleaned = self._name_text.strip()
                         if cleaned and cleaned != doc.asset_name:
-                            if self._history is not None:
-                                self._history.execute(
-                                    SetAssetDisplayNameCommand(
-                                        doc, doc.asset_name, cleaned
-                                    )
-                                )
-                            else:
-                                doc.set_display_name(cleaned)
+                            self._history.execute(
+                                SetAssetDisplayNameCommand(doc, doc.asset_name, cleaned)
+                            )
 
         if apply_clicked:
             self._confirm.open(
@@ -260,10 +248,7 @@ class AssetProperties(Panel):
 
         imgui.same_line()
         if imgui.radio_button("Spritesheet", is_sheet) and not is_sheet:
-            if self._history is not None:
-                self._history.execute(SetAssetTypeCommand(doc, "image", "spritesheet"))
-            else:
-                doc.set_asset_type("spritesheet")
+            self._history.execute(SetAssetTypeCommand(doc, "image", "spritesheet"))
             restored = len(doc.regions)
             self.status = (
                 f"Restored {restored} region(s) from backup."
@@ -589,20 +574,16 @@ class AssetProperties(Panel):
             self._rename.start(index, region.texture_id)
 
     def _change_asset_id(self, doc: ImageDocument, new_id: str) -> None:
-        if self._assets is None:
-            self.ctx.ui.set_status("Asset service unavailable", StatusType.ERROR)
-            return
         old_id = doc.asset_id
         try:
-            if self._history is not None:
-                self._history.execute(
-                    SetAssetIdCommand(
-                        doc=doc,
-                        old_id=old_id,
-                        new_id=new_id,
-                        rename_fn=self._assets.request_change_id,
-                    )
+            self._history.execute(
+                SetAssetIdCommand(
+                    doc=doc,
+                    old_id=old_id,
+                    new_id=new_id,
+                    rename_fn=self._assets.request_change_id,
                 )
+            )
         except Exception as exc:
             logger.exception("Failed to change asset id %r -> %r", old_id, new_id)
             self.ctx.ui.set_status(
@@ -618,10 +599,7 @@ class AssetProperties(Panel):
         had_regions = bool(doc.regions)
         if not doc.is_spritesheet:
             return
-        if self._history is not None:
-            self._history.execute(SetAssetTypeCommand(doc, "spritesheet", "image"))
-        elif not doc.set_asset_type("image"):
-            return
+        self._history.execute(SetAssetTypeCommand(doc, "spritesheet", "image"))
 
         self._select_region(-1)
         self.status = "Converted to a standalone image." + (
@@ -640,34 +618,16 @@ class AssetProperties(Panel):
                 f"Cannot rename to '{cleaned}': the name is invalid or already used."
             )
             return
-        if self._history is not None:
-            self._history.execute(RenameRegionCommand(doc, index, old_name, cleaned))
-            self.status = f"Region renamed to '{cleaned}'."
-        elif doc.rename_region(index, cleaned):
-            self.status = f"Region renamed to '{cleaned}'."
-        else:
-            self.status = (
-                f"Cannot rename to '{cleaned}': the name is invalid or already used."
-            )
+        self._history.execute(RenameRegionCommand(doc, index, old_name, cleaned))
+        self.status = f"Region renamed to '{cleaned}'."
 
     def _delete_region(self, doc: ImageDocument, index: int) -> None:
         if not (0 <= index < len(doc.regions)):
             self.status = "Could not delete the region."
             return
         removed_name = doc.regions[index].texture_id
-        if self._history is not None:
-            self._history.execute(RemoveRegionCommand(doc, index))
-            self._select_region(doc.selected_region)
-        else:
-            removed = doc.remove_region(index)
-            if removed is None:
-                self.status = "Could not delete the region."
-                return
-            selected = doc.selected_region
-            if selected == index:
-                self._select_region(-1)
-            elif selected > index:
-                self._select_region(selected - 1)
+        self._history.execute(RemoveRegionCommand(doc, index))
+        self._select_region(doc.selected_region)
 
         self._rename.cancel()
         self.status = (

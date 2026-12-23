@@ -51,7 +51,19 @@ def _truncate_text(text: str, max_width: float, font_size: int) -> str:
 class ImageCanvas(plyunit.ServiceUnit):
     """Interactive viewport for image and spritesheet assets."""
 
-    def __init__(self, region_overlay: RegionOverlay | None = None) -> None:
+    def __init__(
+        self,
+        region_overlay: RegionOverlay,
+        *,
+        project: ProjectService,
+        history: HistoryService,
+        camera: CameraCanvas2D,
+        bus: plyunit.EventBus,
+        assets: AssetService,
+        input_svc: plyunit.Input,
+        mouse: plyunit.Mouse,
+        viewport: ViewportProvider,
+    ) -> None:
         super().__init__("ImageCanvas", tags={"service", "image_canvas", "canvas"})
         self.imgui_wants_mouse: bool = False
         self.imgui_wants_keyboard: bool = False
@@ -64,45 +76,18 @@ class ImageCanvas(plyunit.ServiceUnit):
         self._preview_texture: Texture2D | None = None
         self._preview_prop: TextureParams | None = None
 
-        self.region_overlay: RegionOverlay = (
-            region_overlay if region_overlay is not None else RegionOverlay()
-        )
-        self.project: ProjectService | None = None
-        self.history: HistoryService | None = None
-        self.camera: CameraCanvas2D | None = None
-        self.bus: plyunit.EventBus | None = None
-        self.assets: AssetService | None = None
-        self.input: plyunit.Input | None = None
-        self.mouse: plyunit.Mouse | None = None
-        self._viewport: ViewportProvider | None = None
-
-    def bind(
-        self,
-        *,
-        project: ProjectService,
-        history: HistoryService,
-        camera: CameraCanvas2D,
-        bus: plyunit.EventBus,
-        assets: AssetService,
-        input_svc: plyunit.Input,
-        mouse: plyunit.Mouse,
-        viewport: ViewportProvider,
-    ) -> None:
-        """Explicitly inject required editor dependencies."""
-        self.project = project
-        self.history = history
-        self.camera = camera
-        self.bus = bus
-        self.assets = assets
-        self.input = input_svc
-        self.mouse = mouse
-        self._viewport = viewport
-        self.region_overlay.bind(
-            project=project, history=history, camera=camera, mouse=mouse
-        )
+        self.region_overlay: RegionOverlay = region_overlay
+        self.project: ProjectService = project
+        self.history: HistoryService = history
+        self.camera: CameraCanvas2D = camera
+        self.bus: plyunit.EventBus = bus
+        self.assets: AssetService = assets
+        self.input: plyunit.Input = input_svc
+        self.mouse: plyunit.Mouse = mouse
+        self._viewport: ViewportProvider = viewport
 
     def set_active(self) -> None:
-        if self._event_active or self.bus is None:
+        if self._event_active:
             return
         self._event_active = True
         logger.info("Image Canvas Event Active")
@@ -124,8 +109,6 @@ class ImageCanvas(plyunit.ServiceUnit):
         self._event_active = False
         self.clear_preview()
         logger.info("Image Canvas Event Disable")
-        if self.bus is None:
-            return
         bus = self.bus
         bus.unsubscribe(events.ASSET_GRID_CHANGE_REQUESTED, self.on_grid_change_request)
         bus.unsubscribe(events.ASSET_FIT_REQUESTED, self.fit_asset)
@@ -139,12 +122,12 @@ class ImageCanvas(plyunit.ServiceUnit):
         )
 
     def update(self, dt: float) -> None:
-        if self.project is None or self.project.workspace.active is None:
+        if self.project.workspace.active is None:
             return
         self._handle_zoom()
         self._handle_pan()
 
-        space_down = self.input.is_down("space") if self.input is not None else False
+        space_down = self.input.is_down("space")
         overlay = self.region_overlay
         overlay.enabled = not (self.imgui_wants_mouse or self._panning or space_down)
         overlay.update(dt)
@@ -157,14 +140,12 @@ class ImageCanvas(plyunit.ServiceUnit):
 
     @property
     def document(self) -> ImageDocument | None:
-        if self.project is None:
-            return None
         doc = self.project.workspace.active
         return doc if isinstance(doc, ImageDocument) else None
 
     def _active_texture(self) -> Texture2D | None:
         doc = self.document
-        if doc is None or self.assets is None:
+        if doc is None:
             return None
         if self._preview_texture is not None and self._preview_asset_id == doc.asset_id:
             return self._preview_texture
@@ -185,7 +166,7 @@ class ImageCanvas(plyunit.ServiceUnit):
         handle_zoom(self.camera, self.mouse, imgui_wants_mouse=self.imgui_wants_mouse)
 
     def _handle_pan(self) -> None:
-        space = self.input.is_down("space") if self.input is not None else False
+        space = self.input.is_down("space")
         self._panning = handle_pan(
             self.camera,
             self.mouse,
@@ -195,13 +176,7 @@ class ImageCanvas(plyunit.ServiceUnit):
         )
 
     def _handle_pick(self) -> None:
-        if (
-            self.imgui_wants_mouse
-            or self._panning
-            or self.mouse is None
-            or self.input is None
-            or self.camera is None
-        ):
+        if self.imgui_wants_mouse or self._panning:
             return
         if not self.mouse.is_pressed("left") or self.input.is_down("space"):
             return
@@ -217,7 +192,7 @@ class ImageCanvas(plyunit.ServiceUnit):
         index = doc.region_at(x, y)
         if index < 0 and doc.is_spritesheet:
             cell = doc.grid.cell_at(x, y)
-            if cell is not None and self.history is not None:
+            if cell is not None:
                 cmd = AddRegionCommand(doc, cell[0], cell[1])
                 self.history.execute(cmd)
                 index = doc.selected_region
@@ -269,7 +244,7 @@ class ImageCanvas(plyunit.ServiceUnit):
     def _draw_missing_asset(self, canvas: plyunit.Canvas2D) -> None:
         _ = canvas
         doc = self.document
-        if doc is None or self.project is None:
+        if doc is None:
             return
         pr.rl_set_texture(0)
         ui = self.project.global_.ui
@@ -289,7 +264,7 @@ class ImageCanvas(plyunit.ServiceUnit):
         _ = canvas
         doc = self.document
         size = self.image_size()
-        if doc is None or size is None or self.project is None or self.camera is None:
+        if doc is None or size is None:
             return
 
         pr.rl_set_texture(0)
@@ -312,7 +287,6 @@ class ImageCanvas(plyunit.ServiceUnit):
     def _draw_grid(
         self, doc: ImageDocument, width: float, height: float, thickness: float
     ) -> None:
-        assert self.project is not None
         grid = doc.grid
         color = _color(
             self.project.global_.ui.color_u8(self.project.global_.theme, "canvas_grid")
@@ -369,7 +343,6 @@ class ImageCanvas(plyunit.ServiceUnit):
     def _draw_region(
         self, doc: ImageDocument, index: int, region: Texture2D, thickness: float
     ) -> None:
-        assert self.project is not None
         x, y, w, h = region.source_rect
         selected = index == doc.selected_region
         token = "canvas_selection" if selected else "canvas_region"
@@ -385,7 +358,7 @@ class ImageCanvas(plyunit.ServiceUnit):
     def _draw_region_labels(self, canvas: plyunit.Canvas2D) -> None:
         _ = canvas
         doc = self.document
-        if doc is None or self.project is None or self.camera is None:
+        if doc is None:
             return
 
         pr.rl_set_texture(0)
@@ -397,9 +370,9 @@ class ImageCanvas(plyunit.ServiceUnit):
         pad_x = max(3.0, float(ui.spacing.region_name_padding) + 2.0)
         pad_y = max(1.0, float(ui.spacing.region_name_padding))
 
-        vp = self._viewport.viewport if self._viewport is not None else None
-        use_scissor = vp is not None and vp.width > 0 and vp.height > 0
-        if use_scissor and vp is not None:
+        vp = self._viewport.viewport
+        use_scissor = vp.width > 0 and vp.height > 0
+        if use_scissor:
             pr.begin_scissor_mode(
                 round(vp.x),
                 round(vp.y),
@@ -469,8 +442,7 @@ class ImageCanvas(plyunit.ServiceUnit):
         doc = self.document
         if doc is None or grid == doc.grid:
             return
-        if self.history is not None:
-            self.history.execute(SetGridCommand(doc, doc.grid, grid))
+        self.history.execute(SetGridCommand(doc, doc.grid, grid))
 
     @staticmethod
     def _requires_texture_reupload(
@@ -483,7 +455,7 @@ class ImageCanvas(plyunit.ServiceUnit):
         )
 
     def clear_preview(self) -> None:
-        if self._preview_texture is not None and self.assets is not None:
+        if self._preview_texture is not None:
             self.assets.unload_preview_texture(self._preview_texture)
             self._preview_texture = None
         if self._preview_source_image is not None:
@@ -497,7 +469,7 @@ class ImageCanvas(plyunit.ServiceUnit):
 
     def on_texture_preview_request(self, texture: TextureParams) -> None:
         doc = self.document
-        if doc is None or self.assets is None or self.project is None:
+        if doc is None:
             return
         try:
             if self._preview_asset_id != doc.asset_id:
@@ -539,18 +511,17 @@ class ImageCanvas(plyunit.ServiceUnit):
 
     def on_texture_apply_request(self, texture: TextureParams) -> None:
         doc = self.document
-        if doc is None or self.assets is None or self.project is None:
+        if doc is None:
             return
         old_props = doc.texture_property.copy()
         try:
-            if self.history is not None:
-                cmd = ApplyTexturePropertyCommand(
-                    doc=doc,
-                    old_props=old_props,
-                    new_props=texture.copy(),
-                    reload_fn=self.assets.reload_asset_texture,
-                )
-                self.history.execute(cmd)
+            cmd = ApplyTexturePropertyCommand(
+                doc=doc,
+                old_props=old_props,
+                new_props=texture.copy(),
+                reload_fn=self.assets.reload_asset_texture,
+            )
+            self.history.execute(cmd)
         except Exception as exc:
             logger.exception("Failed to reload texture for asset %r", doc.asset_id)
             self.project.ui.set_status(
@@ -566,7 +537,7 @@ class ImageCanvas(plyunit.ServiceUnit):
 
     def fit_asset(self) -> None:
         doc = self.document
-        if doc is None or self._viewport is None or self.camera is None:
+        if doc is None:
             return
         (_x, _y, width, height) = doc.texture_data.source_rect
         rect = (0.0, 0.0, float(width), float(height))
@@ -575,7 +546,7 @@ class ImageCanvas(plyunit.ServiceUnit):
 
     def on_region_selected(self, index: int) -> None:
         doc = self.document
-        if doc is None or self.project is None:
+        if doc is None:
             return
         doc.selected_region = index
         if doc.error_message is not None and doc.error_message.strip():

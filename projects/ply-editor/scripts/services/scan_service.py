@@ -364,14 +364,11 @@ class ScanJob:
 class ScanWorker(plyunit.ServiceUnit):
     """Main-thread coordinator owning ``project.workspace.scanning``."""
 
-    def __init__(self, project: ProjectService | None = None) -> None:
+    def __init__(self, project: ProjectService) -> None:
         super().__init__("ScanWorker", tags={"service", "scan_worker"})
-        self._project = project
+        self._project: ProjectService = project
         self.active_job: ScanJob | None = None
         self._scan_reason: str | None = None
-
-    def bind_project(self, project: ProjectService) -> None:
-        self._project = project
 
     @property
     def last_reason(self) -> str | None:
@@ -381,8 +378,7 @@ class ScanWorker(plyunit.ServiceUnit):
         self.cancel()
         self.active_job = ScanJob(root, rules)
         self._scan_reason = reason
-        if self._project is not None:
-            self._project.workspace.scanning = True
+        self._project.workspace.scanning = True
         self.active_job.start()
 
     def cancel(self) -> None:
@@ -398,10 +394,9 @@ class ScanWorker(plyunit.ServiceUnit):
         result = job.take_result()
         if result is None:
             if job.state is ScanState.FAILED:
-                if self._project is not None:
-                    self._project.ui.set_status(
-                        "Project scan failed; check log.", status=StatusType.ERROR
-                    )
+                self._project.ui.set_status(
+                    "Project scan failed; check log.", status=StatusType.ERROR
+                )
                 self._finish()
             return None
 
@@ -410,5 +405,4 @@ class ScanWorker(plyunit.ServiceUnit):
 
     def _finish(self) -> None:
         self.active_job = None
-        if self._project is not None:
-            self._project.workspace.scanning = False
+        self._project.workspace.scanning = False

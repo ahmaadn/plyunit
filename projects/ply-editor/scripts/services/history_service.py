@@ -22,19 +22,15 @@ class HistoryService(plyunit.ServiceUnit):
 
     def __init__(
         self,
+        project: ProjectService,
         *,
-        project: ProjectService | None = None,
         limit: int = DEFAULT_UNDO_LIMIT,
         on_change: Callable[[Command, HistoryEvent], None] | None = None,
     ) -> None:
         super().__init__("HistoryService", tags={"service", "history"})
-        self._project = project
+        self._project: ProjectService = project
         self._on_change = on_change
         self._history = History(listener=self._on_history, limit=limit)
-
-    def bind_project(self, project: ProjectService) -> None:
-        """Attach the owning ``ProjectService`` for dirty-flag propagation."""
-        self._project = project
 
     def execute(self, command: Command) -> None:
         self._history.execute(command)
@@ -84,9 +80,8 @@ class HistoryService(plyunit.ServiceUnit):
         doc = getattr(command, "doc", None)
         if isinstance(doc, Document):
             doc.mark_dirty()
-        elif self._project is not None and self._project.workspace.active is not None:
+        elif self._project.workspace.active is not None:
             self._project.workspace.active.mark_dirty()
-        if self._project is not None:
-            self._project.mark_dirty()
+        self._project.mark_dirty()
         if self._on_change is not None:
             self._on_change(command, event)

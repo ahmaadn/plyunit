@@ -22,15 +22,12 @@ logger = logging.getLogger(__name__)
 class PlayService(plyunit.ServiceUnit):
     """Launch and stop the active project in a separate subprocess."""
 
-    def __init__(self, log_service: LogService | None = None) -> None:
+    def __init__(self, log_service: LogService) -> None:
         super().__init__("PlayService", tags={"service", "play"})
-        self._log_service = log_service
+        self._log_service: LogService = log_service
         self._process: subprocess.Popen[str] | None = None
         self._readers: list[threading.Thread] = []
         self._last_exit_code: int | None = None
-
-    def bind_log_service(self, log_service: LogService) -> None:
-        self._log_service = log_service
 
     @property
     def is_running(self) -> bool:
@@ -41,15 +38,12 @@ class PlayService(plyunit.ServiceUnit):
         return self._last_exit_code
 
     def _emit_log(self, levelno: int, level: str, message: str) -> None:
-        if self._log_service is not None:
-            self._log_service.append(
-                levelno=levelno,
-                level=level,
-                logger_name="play",
-                message=message,
-            )
-        else:
-            logger.log(levelno, "[play] %s", message)
+        self._log_service.append(
+            levelno=levelno,
+            level=level,
+            logger_name="play",
+            message=message,
+        )
 
     def _pump_stream(self, stream: object, levelno: int, level: str) -> None:
         readline = getattr(stream, "readline", None)

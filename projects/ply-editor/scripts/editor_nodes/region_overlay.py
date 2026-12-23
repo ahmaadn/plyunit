@@ -42,7 +42,14 @@ class RegionOverlay(plyunit.ServiceUnit):
     a single undo/redo step and automatically marks the document dirty.
     """
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        *,
+        project: ProjectService,
+        history: HistoryService,
+        camera: CameraCanvas2D,
+        mouse: plyunit.Mouse,
+    ) -> None:
         super().__init__("RegionOverlay", tags={"service", "region_overlay"})
         self._is_holding_region: bool = False
         self._edge_selected: str | None = None
@@ -52,36 +59,20 @@ class RegionOverlay(plyunit.ServiceUnit):
         self._handle_size: float = 2.0
         self.enabled: bool = True
 
-        self.project: ProjectService | None = None
-        self.history: HistoryService | None = None
-        self.camera: CameraCanvas2D | None = None
-        self.mouse: plyunit.Mouse | None = None
-
-    def bind(
-        self,
-        *,
-        project: ProjectService,
-        history: HistoryService,
-        camera: CameraCanvas2D,
-        mouse: plyunit.Mouse,
-    ) -> None:
-        """Explicitly inject required editor dependencies."""
-        self.project = project
-        self.history = history
-        self.camera = camera
-        self.mouse = mouse
+        self.project: ProjectService = project
+        self.history: HistoryService = history
+        self.camera: CameraCanvas2D = camera
+        self.mouse: plyunit.Mouse = mouse
 
     @property
     def document(self) -> ImageDocument | None:
-        if self.project is None:
-            return None
         doc = self.project.workspace.active
         return doc if isinstance(doc, ImageDocument) else None
 
     def update(self, dt: float) -> None:
         _ = dt
         doc = self.document
-        if doc is None or self.camera is None or self.mouse is None:
+        if doc is None:
             return
 
         regions = doc.regions
@@ -113,8 +104,7 @@ class RegionOverlay(plyunit.ServiceUnit):
                 self._edge_selected = hover_edge
             else:
                 self._is_holding_region = True
-            if self.history is not None:
-                self.history.begin_gesture()
+            self.history.begin_gesture()
         elif not self.mouse.is_down("left") and self._start_rect is not None:
             self._end_drag()
 
@@ -159,14 +149,13 @@ class RegionOverlay(plyunit.ServiceUnit):
             self._cursor_active = False
 
     def _apply_command(self, cmd: MoveRegionCommand | ResizeRegionCommand) -> None:
-        if self.history is not None:
-            self.history.execute(cmd)
+        self.history.execute(cmd)
 
     def _end_drag(self) -> None:
         self._is_holding_region = False
         self._edge_selected = None
         self._start_rect = None
-        if self.history is not None and self.history.in_gesture:
+        if self.history.in_gesture:
             self.history.end_gesture()
 
     @staticmethod

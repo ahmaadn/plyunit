@@ -16,7 +16,11 @@ from scripts.core.models.map_document import (  # noqa: E402
     MapDocument,
     TilesetEntryModel,
 )
-from scripts.editor_nodes.animation_canvas import AnimationCanvas  # noqa: E402
+from tests.conftest import (  # noqa: E402
+    make_animation_canvas,
+    make_image_canvas,
+    make_map_canvas,
+)
 from scripts.editor_nodes.image_canvas import ImageCanvas  # noqa: E402
 from scripts.editor_nodes.map_canvas import MapCanvas  # noqa: E402
 from scripts.services.asset_service import AssetService  # noqa: E402
@@ -72,7 +76,7 @@ def test_map_canvas_resolves_missing_gid_once_per_frame_without_spam(
     monkeypatch.setattr(map_render_mod, "pr", fake_pr)
     monkeypatch.setattr(map_chunk_cache_mod, "pr", fake_pr)
 
-    canvas = MapCanvas()
+    canvas = make_map_canvas()
     canvas.assets = assets
     cam = MagicMock()
     cam.get_view_rect.return_value = (-64.0, -64.0, 512.0, 512.0)
@@ -139,7 +143,7 @@ def test_image_canvas_missing_asset_submits_placeholder_and_warns_once(
     )
     monkeypatch.setattr(image_canvas_mod, "pr", fake_pr)
 
-    canvas = ImageCanvas()
+    canvas = make_image_canvas()
     canvas.assets = assets
     canvas.project = ProjectService(global_config_path=tmp_path / "settings.json")
     monkeypatch.setattr(ImageCanvas, "document", property(lambda _self: doc))
@@ -171,7 +175,7 @@ def test_animation_canvas_missing_frame_warns_once(
     )
 
     assets = AssetService(tmp_path)
-    canvas = AnimationCanvas()
+    canvas = make_animation_canvas()
     canvas.assets = assets
 
     clip = AnimationClipEntry(name="idle")
@@ -238,16 +242,15 @@ def test_imgui_panels_and_picker_render_missing_asset_without_spam(
         bus = plyunit.EventBus()
         history = HistoryService(project=proj)
         estate = EditorStateService()
-        palette = TilesetPalettePanel()
-        palette.bind(
+        palette = TilesetPalettePanel(
             project=proj,
             assets=assets,
             history=history,
             bus=bus,
             editor_state=estate,
         )
-        inspector = MapInspectorPanel()
-        inspector.bind(project=proj, history=history, assets=assets)
+        from scripts.services.clipboard_service import ClipboardService
+        inspector = MapInspectorPanel(project=proj, history=history, assets=assets, clipboard=ClipboardService(), editor_state=EditorStateService())
         picker = AssetPickerModal("MissingPicker", assets=assets)
 
         caplog.set_level("WARNING")
@@ -314,14 +317,14 @@ def test_map_inspector_warns_missing_asset_even_without_physics(
         monkeypatch.setattr(widgets, "error_text", err_spy)
 
         history = HistoryService(project=proj)
-        inspector = MapInspectorPanel()
-        inspector.bind(project=proj, history=history, assets=assets)
+        from scripts.services.clipboard_service import ClipboardService
+        inspector = MapInspectorPanel(project=proj, history=history, assets=assets, clipboard=ClipboardService(), editor_state=EditorStateService())
 
         # Unbound palette must not falsely render missing-asset warning/badge
-        unbound_palette = TilesetPalettePanel()
-        unbound_palette.bind(
+        # Unbound/empty AssetService must not falsely render missing-asset warning/badge
+        unbound_palette = TilesetPalettePanel(
             project=proj,
-            assets=None,  # type: ignore[arg-type]
+            assets=AssetService(tmp_path),
             history=history,
             bus=plyunit.EventBus(),
             editor_state=EditorStateService(),
@@ -339,8 +342,9 @@ def test_map_inspector_warns_missing_asset_even_without_physics(
             call.args and "Missing asset_id: 'Water_C'" in call.args[0]
             for call in err_spy.call_args_list
         )
+        # Each distinct AssetService warns once for 'Water_C'
         matches = [r for r in caplog.records if "Water_C" in r.message]
-        assert len(matches) == 1
+        assert len(matches) == 2
         assert matches[0].levelname == "WARNING"
     finally:
         imgui.destroy_context(ctx)

@@ -59,25 +59,7 @@ _color = rgba_color
 class AnimationCanvas(plyunit.ServiceUnit):
     """Interactive world-space viewport for :class:`AnimationDocument`."""
 
-    def __init__(self) -> None:
-        super().__init__(
-            "AnimationCanvas", tags={"service", "animation_canvas", "canvas"}
-        )
-        self.imgui_wants_mouse: bool = False
-        self.imgui_wants_keyboard: bool = False
-        self._panning: bool = False
-        self._event_active: bool = False
-        self._pending_fit: bool = False
-
-        self.ctx: ProjectService | None = None
-        self.camera: CameraCanvas2D | None = None
-        self.bus: plyunit.EventBus | None = None
-        self.assets: AssetService | None = None
-        self.input: plyunit.Input | None = None
-        self.mouse: plyunit.Mouse | None = None
-        self._viewport: ViewportProvider | None = None
-
-    def bind(
+    def __init__(
         self,
         *,
         project: ProjectService,
@@ -88,24 +70,30 @@ class AnimationCanvas(plyunit.ServiceUnit):
         mouse: plyunit.Mouse,
         viewport: ViewportProvider,
     ) -> None:
-        """Explicitly inject required editor dependencies."""
-        self.ctx = project
-        self.camera = camera
-        self.bus = bus
-        self.assets = assets
-        self.input = input_svc
-        self.mouse = mouse
-        self._viewport = viewport
+        super().__init__(
+            "AnimationCanvas", tags={"service", "animation_canvas", "canvas"}
+        )
+        self.imgui_wants_mouse: bool = False
+        self.imgui_wants_keyboard: bool = False
+        self._panning: bool = False
+        self._event_active: bool = False
+        self._pending_fit: bool = False
+
+        self.ctx: ProjectService = project
+        self.camera: CameraCanvas2D = camera
+        self.bus: plyunit.EventBus = bus
+        self.assets: AssetService = assets
+        self.input: plyunit.Input = input_svc
+        self.mouse: plyunit.Mouse = mouse
+        self._viewport: ViewportProvider = viewport
 
     @property
     def document(self) -> AnimationDocument | None:
-        if self.ctx is None:
-            return None
         doc = self.ctx.workspace.active
         return doc if isinstance(doc, AnimationDocument) else None
 
     def set_active(self) -> None:
-        if self._event_active or self.bus is None:
+        if self._event_active:
             return
         self._event_active = True
         bus = self.bus
@@ -120,8 +108,6 @@ class AnimationCanvas(plyunit.ServiceUnit):
             return
         self._event_active = False
         self._panning = False
-        if self.bus is None:
-            return
         bus = self.bus
         bus.unsubscribe(events.ANIMATION_FIT_REQUESTED, self.fit_animation)
         bus.unsubscribe(events.ANIMATION_ZOOM_ACTUAL_REQUESTED, self.zoom_actual)
@@ -179,7 +165,6 @@ class AnimationCanvas(plyunit.ServiceUnit):
             return
         if (
             self._pending_fit
-            and self._viewport is not None
             and self._viewport.show_bottom
             and self._viewport.viewport.height > 0.0
         ):
@@ -237,8 +222,6 @@ class AnimationCanvas(plyunit.ServiceUnit):
         self, clip: AnimationClipEntry, frame: AnimationFrameEntry
     ) -> tuple[Texture2D | None, RectType, float, float]:
         override_rect = effective_source_rect(clip, frame)
-        if self.assets is None:
-            return (None, (0.0, 0.0, 64.0, 64.0), 64.0, 64.0)
         tex = self.assets.try_get_asset(frame.asset_id)
         if tex is None:
             if override_rect is not None:
@@ -269,8 +252,6 @@ class AnimationCanvas(plyunit.ServiceUnit):
         return (max(16.0, w), max(16.0, h))
 
     def _center_origin_in_viewport(self) -> None:
-        if self.camera is None or self._viewport is None:
-            return
         vp = self._viewport.viewport
         if vp.width <= 0.0 or vp.height <= 0.0:
             self.camera.center_on(0.0, 0.0)
@@ -295,7 +276,7 @@ class AnimationCanvas(plyunit.ServiceUnit):
 
     def fit_animation(self) -> None:
         doc = self.document
-        if doc is None or self._viewport is None or self.camera is None:
+        if doc is None:
             return
         if not self._viewport.show_bottom:
             self._pending_fit = True
@@ -312,8 +293,6 @@ class AnimationCanvas(plyunit.ServiceUnit):
         self._center_origin_in_viewport()
 
     def zoom_actual(self) -> None:
-        if self.camera is None:
-            return
         self.camera.zoom_to_actual_size()
         self._center_origin_in_viewport()
 
@@ -378,7 +357,6 @@ class AnimationCanvas(plyunit.ServiceUnit):
         clip: AnimationClipEntry,
         active_idx: int,
     ) -> None:
-        assert self.ctx is not None
         ui = self.ctx.global_.ui
         theme_name = self.ctx.global_.theme
         prev_tint = ui.color_u8(theme_name, "canvas_onion_prev")
@@ -445,7 +423,7 @@ class AnimationCanvas(plyunit.ServiceUnit):
         _ = canvas
         pr.rl_set_texture(0)
         doc = self.document
-        if doc is None or self.ctx is None:
+        if doc is None:
             return
         w, h = self._active_bounds_size(doc)
         extent_x = max(DEFAULT_CANVAS_EXTENT, w * 0.5 + CHECKER_CELL_SIZE * 2.0)
@@ -474,7 +452,7 @@ class AnimationCanvas(plyunit.ServiceUnit):
         _ = canvas
         pr.rl_set_texture(0)
         doc = self.document
-        if doc is None or doc.selected_frame is None or self.ctx is None:
+        if doc is None or doc.selected_frame is None:
             return
         ui = self.ctx.global_.ui
         theme_name = self.ctx.global_.theme
@@ -491,7 +469,7 @@ class AnimationCanvas(plyunit.ServiceUnit):
         _ = canvas
         pr.rl_set_texture(0)
         doc = self.document
-        if doc is None or self.ctx is None or self.camera is None:
+        if doc is None:
             return
         ui = self.ctx.global_.ui
         theme_name = self.ctx.global_.theme

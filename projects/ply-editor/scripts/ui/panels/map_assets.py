@@ -33,9 +33,8 @@ def register_asset_to_tileset(
     doc: MapDocument,
     asset_id: str,
     *,
-    history: HistoryService | None,
-    editor_state: EditorStateService | None = None,
-    bus: plyunit.EventBus | None = None,
+    history: HistoryService,
+    editor_state: EditorStateService,
 ) -> int:
     """Register ``asset_id`` in ``doc.tilesets`` (if absent) and select its GID."""
     existing = doc.find_gid_for_asset(asset_id)
@@ -44,15 +43,11 @@ def register_asset_to_tileset(
     else:
         gid = doc.next_gid()
         entry = TilesetEntryModel(gid=gid, asset_id=asset_id)
-        if history is not None:
-            history.execute(AddTilesetEntriesCommand(doc=doc, entries=[entry]))
+        history.execute(AddTilesetEntriesCommand(doc=doc, entries=[entry]))
     doc.pending_asset_id = None
     doc.active_gid = gid
-    if editor_state is not None:
-        editor_state.editing_physics_gid = gid
+    editor_state.editing_physics_gid = gid
     doc.inspector_context = "tile"
-    if bus is not None:
-        bus.publish(events.MAP_SELECTION_CHANGED, "tile")
     return gid
 
 
@@ -160,18 +155,7 @@ class MapAssetsPanel(DockPanel):
 
     title: ClassVar[str] = "Map Assets"
 
-    def __init__(self) -> None:
-        super().__init__()
-        self._project: ProjectService | None = None
-        self._assets: AssetService | None = None
-        self._history: HistoryService | None = None
-        self._bus: plyunit.EventBus | None = None
-        self._editor_state: EditorStateService | None = None
-        self._search: str = ""
-        self._status_filter: StatusFilter = "all"
-        self._sheet_filter: str = "All"
-
-    def bind(
+    def __init__(
         self,
         *,
         project: ProjectService,
@@ -180,11 +164,15 @@ class MapAssetsPanel(DockPanel):
         bus: plyunit.EventBus,
         editor_state: EditorStateService,
     ) -> None:
-        self._project = project
-        self._assets = assets
-        self._history = history
-        self._bus = bus
-        self._editor_state = editor_state
+        super().__init__()
+        self._project: ProjectService = project
+        self._assets: AssetService = assets
+        self._history: HistoryService = history
+        self._bus: plyunit.EventBus = bus
+        self._editor_state: EditorStateService = editor_state
+        self._search: str = ""
+        self._status_filter: StatusFilter = "all"
+        self._sheet_filter: str = "All"
 
     def select_asset(self, doc: MapDocument, asset_id: str) -> None:
         """Select ``asset_id`` as active brush (registered GID or pending)."""
@@ -192,30 +180,26 @@ class MapAssetsPanel(DockPanel):
         if existing is not None:
             doc.pending_asset_id = None
             doc.active_gid = existing
-            if self._editor_state is not None:
-                self._editor_state.editing_physics_gid = existing
+            self._editor_state.editing_physics_gid = existing
         else:
             doc.active_gid = 0
             doc.pending_asset_id = asset_id
-            if self._editor_state is not None:
-                self._editor_state.editing_physics_gid = None
+            self._editor_state.editing_physics_gid = None
         doc.inspector_context = "tile"
-        if self._bus is not None:
-            self._bus.publish(events.MAP_SELECTION_CHANGED, "tile")
+        self._bus.publish(events.MAP_SELECTION_CHANGED, "tile")
 
     def add_asset_to_tileset(self, doc: MapDocument, asset_id: str) -> int:
         """Explicitly register ``asset_id`` in ``doc.tilesets`` and select it."""
-        return register_asset_to_tileset(
+        gid = register_asset_to_tileset(
             doc,
             asset_id,
             history=self._history,
             editor_state=self._editor_state,
-            bus=self._bus,
         )
+        self._bus.publish(events.MAP_SELECTION_CHANGED, "tile")
+        return gid
 
     def draw_content(self) -> None:
-        if self._project is None:
-            return
         doc = self._project.workspace.active
         if not isinstance(doc, MapDocument):
             imgui.text_disabled("Open a map to browse texture assets.")
@@ -311,7 +295,6 @@ class MapAssetsPanel(DockPanel):
         unused_count: int,
         sheet_options: list[str],
     ) -> None:
-        assert self._project is not None
         avail_w = max(120.0, imgui.get_content_region_avail().x)
         spacing = imgui.get_style().item_spacing.x
         row_right_x = imgui.get_cursor_screen_pos().x + avail_w
@@ -443,8 +426,8 @@ class MapAssetsPanel(DockPanel):
             pos, end_pos, imgui.get_color_u32(imgui.ImVec4(*bg_rgba)), 4.0
         )
 
-        tex = self._assets.try_get_asset(asset_id) if self._assets is not None else None
-        is_missing = self._assets is not None and tex is None
+        tex = self._assets.try_get_asset(asset_id)
+        is_missing = tex is None
         src_w = 0.0
         src_h = 0.0
         oversized = False
@@ -554,11 +537,7 @@ class MapAssetsPanel(DockPanel):
             self.select_asset(doc, asset_id)
 
         if hovered:
-            sheet = (
-                self._assets.get_texture_sheet_id(asset_id)
-                if self._assets is not None
-                else None
-            )
+            sheet = self._assets.get_texture_sheet_id(asset_id)
             lines = [asset_id, f"Sheet: {sheet or 'Standalone'}"]
             if tex is not None:
                 lines.append(f"Size: {round(src_w)}x{round(src_h)} px")
@@ -583,10 +562,8 @@ class MapAssetsPanel(DockPanel):
                 if is_registered and entry is not None:
                     if widgets.menu_item("Edit Physics", icon_slot=False):
                         self.select_asset(doc, asset_id)
-                    if (
-                        entry.physics is not None
-                        and widgets.menu_item("Clear Physics", icon_slot=False)
-                        and self._history is not None
+                    if entry.physics is not None and widgets.menu_item(
+                        "Clear Physics", icon_slot=False
                     ):
                         self._history.execute(
                             SetTilePhysicsCommand(
@@ -598,10 +575,7 @@ class MapAssetsPanel(DockPanel):
                             )
                         )
                     imgui.separator()
-                    if (
-                        widgets.menu_item("Remove from Tileset", icon_slot=False)
-                        and self._history is not None
-                    ):
+                    if widgets.menu_item("Remove from Tileset", icon_slot=False):
                         self._history.execute(
                             RemoveTilesetEntryCommand(doc=doc, gid=entry.gid)
                         )

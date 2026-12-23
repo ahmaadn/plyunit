@@ -1,10 +1,9 @@
-"""Editor clipboard service for tile-rect and map-object copy/paste/duplicate."""
+"""Editor clipboard store for tile-rect and map-object copy/paste/duplicate."""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-import plyunit
 from scripts.core.commands.map_commands import (
     PaintTilesCommand,
     PasteObjectsCommand,
@@ -32,11 +31,10 @@ class ObjectsClipboard:
     objects: list[MapObjectModel]
 
 
-class ClipboardService(plyunit.ServiceUnit):
+class ClipboardService:
     """Stores tile-rect and map-object clipboard payloads."""
 
     def __init__(self) -> None:
-        super().__init__("ClipboardService", tags={"service", "clipboard"})
         self._tiles: TileRectClipboard | None = None
         self._objects: ObjectsClipboard | None = None
         self._last_kind: str | None = None

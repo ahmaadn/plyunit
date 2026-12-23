@@ -53,13 +53,21 @@ class MapInspectorPanel(DockPanel):
 
     title: ClassVar[str] = "Map Inspector"
 
-    def __init__(self) -> None:
+    def __init__(
+        self,
+        *,
+        project: ProjectService,
+        history: HistoryService,
+        assets: AssetService,
+        clipboard: ClipboardService,
+        editor_state: EditorStateService,
+    ) -> None:
         super().__init__()
-        self._project: ProjectService | None = None
-        self._history: HistoryService | None = None
-        self._assets: AssetService | None = None
-        self._clipboard: ClipboardService | None = None
-        self._editor_state: EditorStateService | None = None
+        self._project: ProjectService = project
+        self._history: HistoryService = history
+        self._assets: AssetService = assets
+        self._clipboard: ClipboardService = clipboard
+        self._editor_state: EditorStateService = editor_state
         self._optimize_modal = widgets.ConfirmModal("optimize_gids_confirm_modal")
         self._shape_editor = PhysicsShapeEditor()
         self._new_prop_key: str = ""
@@ -67,24 +75,7 @@ class MapInspectorPanel(DockPanel):
         self._json_drafts: dict[tuple[int, int, str], str] = {}
         self._rename_drafts: dict[tuple[int, int, str], str] = {}
 
-    def bind(
-        self,
-        *,
-        project: ProjectService,
-        history: HistoryService,
-        assets: AssetService,
-        clipboard: ClipboardService | None = None,
-        editor_state: EditorStateService | None = None,
-    ) -> None:
-        self._project = project
-        self._history = history
-        self._assets = assets
-        self._clipboard = clipboard
-        self._editor_state = editor_state
-
     def draw_content(self) -> None:
-        if self._project is None:
-            return
         doc = self._project.workspace.active
         if not isinstance(doc, MapDocument):
             imgui.text_disabled("Open a map to inspect properties.")
@@ -126,7 +117,7 @@ class MapInspectorPanel(DockPanel):
                 changed_ts, vals = imgui.input_int2(
                     "##tile_size", [s.tile_size[0], s.tile_size[1]]
                 )
-                if changed_ts and self._history is not None:
+                if changed_ts:
                     nw, nh = max(1, vals[0]), max(1, vals[1])
                     if (nw, nh) != s.tile_size:
                         new_s = s.clone()
@@ -139,7 +130,7 @@ class MapInspectorPanel(DockPanel):
 
             with widgets.form_row("Chunk Size"):
                 changed_cs, new_cs = imgui.input_int("##chunk_size", s.chunk_size)
-                if changed_cs and self._history is not None:
+                if changed_cs:
                     clamped = max(1, new_cs)
                     if clamped != s.chunk_size:
                         new_s = s.clone()
@@ -157,7 +148,7 @@ class MapInspectorPanel(DockPanel):
                 changed_enc, new_idx = imgui.combo(
                     "##encoding", cur_idx, list(_ENCODINGS)
                 )
-                if changed_enc and self._history is not None:
+                if changed_enc:
                     new_s = s.clone()
                     new_s.encoding = _ENCODINGS[new_idx]
                     self._history.execute(
@@ -173,7 +164,7 @@ class MapInspectorPanel(DockPanel):
                     bg,
                     imgui.ColorEditFlags_.no_inputs,
                 )
-                if changed_bg and self._history is not None:
+                if changed_bg:
                     new_s = s.clone()
                     new_s.background_color = (
                         round(max(0.0, min(1.0, new_bg[0])) * 255),
@@ -197,13 +188,12 @@ class MapInspectorPanel(DockPanel):
                     )
                 imgui.text_disabled(summary)
 
-            if self._project is not None:
-                with widgets.form_row("Auto-Clear", stretch_width=False):
-                    draw_auto_clear_empty_chunks_toggle(
-                        self._project,
-                        id_suffix="auto_clear_empty_chunks",
-                        label="On save",
-                    )
+            with widgets.form_row("Auto-Clear", stretch_width=False):
+                draw_auto_clear_empty_chunks_toggle(
+                    self._project,
+                    id_suffix="auto_clear_empty_chunks",
+                    label="On save",
+                )
 
             with widgets.form_row("Empty Chunks"):
                 draw_clear_empty_chunks_button(
@@ -230,13 +220,10 @@ class MapInspectorPanel(DockPanel):
         if not plan.has_changes:
             msg = f"GIDs are already optimal ({len(doc.tilesets)} tile(s))."
             logger.info(msg)
-            if self._project is not None:
-                self._project.ui.set_status(msg, StatusType.INFO)
+            self._project.ui.set_status(msg, StatusType.INFO)
             return
 
         def _confirm() -> None:
-            if self._history is None:
-                return
             saved_clipboard: list[int] | None = None
             saved_edit_gid: int | None = None
             clipboard = self._clipboard
@@ -279,8 +266,7 @@ class MapInspectorPanel(DockPanel):
                 f"{plan.renumbered_count} renumbered."
             )
             logger.info(msg)
-            if self._project is not None:
-                self._project.ui.set_status(msg, StatusType.INFO)
+            self._project.ui.set_status(msg, StatusType.INFO)
 
         self._optimize_modal.open(
             "Optimize GIDs",
@@ -307,14 +293,14 @@ class MapInspectorPanel(DockPanel):
                 return
             with widgets.form_row("Name"):
                 changed, new_name = imgui.input_text("##layer_name", meta.name)
-                if changed and self._history is not None:
+                if changed:
                     updated = meta.clone()
                     updated.name = new_name
                     self._commit_layer(doc, layer_id, meta, updated)
 
             with widgets.form_row("Visible", stretch_width=False):
                 changed, new_vis = imgui.checkbox("##layer_vis", meta.visible)
-                if changed and self._history is not None:
+                if changed:
                     updated = meta.clone()
                     updated.visible = new_vis
                     self._commit_layer(doc, layer_id, meta, updated)
@@ -323,28 +309,28 @@ class MapInspectorPanel(DockPanel):
                 changed, new_op = imgui.slider_float(
                     "##layer_opacity", meta.opacity, 0.0, 1.0, "%.2f"
                 )
-                if changed and self._history is not None:
+                if changed:
                     updated = meta.clone()
                     updated.opacity = max(0.0, min(1.0, float(new_op)))
                     self._commit_layer(doc, layer_id, meta, updated)
 
             with widgets.form_row("Z Offset"):
                 changed, new_z = imgui.input_int("##layer_z", meta.z_offset)
-                if changed and self._history is not None:
+                if changed:
                     updated = meta.clone()
                     updated.z_offset = new_z
                     self._commit_layer(doc, layer_id, meta, updated)
 
             with widgets.form_row("Physics", stretch_width=False):
                 changed, new_phys = imgui.checkbox("##layer_phys", meta.physics_enabled)
-                if changed and self._history is not None:
+                if changed:
                     updated = meta.clone()
                     updated.physics_enabled = new_phys
                     self._commit_layer(doc, layer_id, meta, updated)
 
             with widgets.form_row("Y-Sort", stretch_width=False):
                 changed, new_ys = imgui.checkbox("##layer_ysort", meta.y_sort_enabled)
-                if changed and self._history is not None:
+                if changed:
                     updated = meta.clone()
                     updated.y_sort_enabled = new_ys
                     self._commit_layer(doc, layer_id, meta, updated)
@@ -363,7 +349,7 @@ class MapInspectorPanel(DockPanel):
                         '"auto" currently behaves identically to "tiles".\n'
                         'When y_sort_enabled is true, runtime forces "tiles".'
                     )
-                if changed and self._history is not None:
+                if changed:
                     updated = meta.clone()
                     updated.render_mode = _RENDER_MODES[new_mode_idx]
                     self._commit_layer(doc, layer_id, meta, updated)
@@ -375,15 +361,14 @@ class MapInspectorPanel(DockPanel):
         old_meta: Any,
         new_meta: Any,
     ) -> None:
-        if self._history is not None:
-            self._history.execute(
-                UpdateLayerMetaCommand(
-                    doc=doc,
-                    layer_id=layer_id,
-                    old_meta=old_meta.clone(),
-                    new_meta=new_meta,
-                )
+        self._history.execute(
+            UpdateLayerMetaCommand(
+                doc=doc,
+                layer_id=layer_id,
+                old_meta=old_meta.clone(),
+                new_meta=new_meta,
             )
+        )
 
     # ── 3. Tile Physics ──────────────────────────────────────────────────
 

@@ -35,15 +35,15 @@ class MainMenuBar(Panel):
         bus: plyunit.EventBus,
         layout: DockLayout,
         *,
-        history: HistoryService | None = None,
-        clipboard: ClipboardService | None = None,
-        play_service: PlayService | None = None,
+        history: HistoryService,
+        clipboard: ClipboardService,
+        play_service: PlayService,
     ) -> None:
         super().__init__(ctx, bus)
         self._layout = layout
-        self._history = history
-        self._clipboard = clipboard
-        self._play_service = play_service
+        self._history: HistoryService = history
+        self._clipboard: ClipboardService = clipboard
+        self._play_service: PlayService = play_service
         self.show_console: bool = False
 
     def draw(self) -> None:
@@ -75,9 +75,7 @@ class MainMenuBar(Panel):
             imgui.text_disabled(title)
 
             is_dark = self.ctx.global_.is_dark_theme
-            is_playing = (
-                self._play_service is not None and self._play_service.is_running
-            )
+            is_playing = self._play_service.is_running
             play_label = "Stop" if is_playing else "Play"
             play_icon = icons.STOP if is_playing else icons.PLAY
             play_w = widgets.icon_button_width(play_icon, play_label)

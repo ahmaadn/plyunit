@@ -30,21 +30,15 @@ class ConsolePanel(DockPanel):
 
     title: ClassVar[str] = "Console"
 
-    def __init__(self) -> None:
+    def __init__(self, *, log_service: LogService) -> None:
         super().__init__()
-        self._log_service: LogService | None = None
+        self._log_service: LogService = log_service
         self._min_level: int = logging.DEBUG
         self._query: str = ""
         self._auto_scroll: bool = True
         self._last_version: int = -1
 
-    def bind(self, *, log_service: LogService) -> None:
-        self._log_service = log_service
-
     def draw_content(self) -> None:
-        if self._log_service is None:
-            widgets.disabled_text("Log service is not bound.", wrapped=True)
-            return
 
         if widgets.button("Clear", tooltip="Clear console buffer"):
             self._log_service.clear()

@@ -15,9 +15,9 @@ from scripts.core.models.document import DocumentKind  # noqa: E402
 from scripts.core.models.map_document import MapDocument  # noqa: E402
 from scripts.core.models.scan_types import JSON_KIND_MAP, JSON_KIND_OTHER  # noqa: E402
 from scripts.core.models.tab_actions import TabAction, TabActionKind  # noqa: E402
-from scripts.services.document_service import DocumentService  # noqa: E402
+from tests.conftest import make_document_service  # noqa: E402
 from scripts.services.job_service import JobService  # noqa: E402
-from scripts.services.map_io_service import MapIOService  # noqa: E402
+from scripts.services.map_io_service import load_map_document  # noqa: E402
 from scripts.services.project_service import ProjectService  # noqa: E402
 from scripts.services.scan_service import classify_json  # noqa: E402
 
@@ -29,7 +29,7 @@ def test_document_service_does_not_duplicate_app_save_subscription(
     bus = plyunit.EventBus()
     calls: list[str] = []
 
-    docs = DocumentService(project=project, bus=bus)
+    docs = make_document_service(project=project, bus=bus)
     docs.save_active = lambda: calls.append("doc_save") or True  # type: ignore[method-assign]
     docs.subscribe()
 
@@ -61,7 +61,7 @@ def test_document_service_new_open_save_tab_and_save_as_map(tmp_path: Path) -> N
     project = ProjectService(global_config_path=tmp_path / "settings.json")
     project.open_project(tmp_path)
     bus = plyunit.EventBus()
-    docs = DocumentService(project=project, bus=bus, map_io=MapIOService())
+    docs = make_document_service(project=project, bus=bus)
     docs.subscribe()
 
     first_path = tmp_path / "first.json"
@@ -80,10 +80,12 @@ def test_document_service_new_open_save_tab_and_save_as_map(tmp_path: Path) -> N
     doc.set_tile("1", 0, 0, 1)
     doc.mark_dirty()
 
-    # Save via TabActionKind.SAVE (sync because jobs=None)
+    # Save via TabActionKind.SAVE (async via JobService)
     bus.publish(events.TAB_ACTION_REQUEST, [TabAction(TabActionKind.SAVE, 0)])
+    docs.jobs.shutdown(wait=True)
+    docs.jobs.pump()
     assert not doc.dirty
-    reloaded = MapIOService().load(first_path)
+    reloaded = load_map_document(first_path)
     assert reloaded.get_tile("1", 0, 0) == 1
 
     # Save As writes to a new path
@@ -116,7 +118,7 @@ def test_document_service_async_bake_tracks_mid_bake_edits(tmp_path: Path) -> No
     project.open_project(tmp_path)
     bus = plyunit.EventBus()
     jobs = JobService(max_workers=2)
-    docs = DocumentService(project=project, bus=bus, map_io=MapIOService(), jobs=jobs)
+    docs = make_document_service(project=project, bus=bus, jobs=jobs)
     docs.subscribe()
 
     bake_events: list[tuple[bool, str]] = []
@@ -155,7 +157,7 @@ def test_stale_async_save_does_not_overwrite_newer_save_as_path(tmp_path: Path) 
     project.open_project(tmp_path)
     bus = plyunit.EventBus()
     jobs = JobService(max_workers=1)
-    docs = DocumentService(project=project, bus=bus, map_io=MapIOService(), jobs=jobs)
+    docs = make_document_service(project=project, bus=bus, jobs=jobs)
 
     path_a = tmp_path / "a.json"
     path_b = tmp_path / "b.json"
@@ -204,8 +206,8 @@ def test_document_service_save_respects_project_auto_clear_sync_and_async(
     off_root.mkdir()
     proj_off.open_project(off_root)
     proj_off.project.auto_clear_empty_chunks = False
-    docs_off = DocumentService(
-        project=proj_off, bus=plyunit.EventBus(), map_io=MapIOService()
+    docs_off = make_document_service(
+        project=proj_off, bus=plyunit.EventBus()
     )
     sync_off = off_root / "sync_off.json"
     doc_off = _make_doc(sync_off)
@@ -223,8 +225,8 @@ def test_document_service_save_respects_project_auto_clear_sync_and_async(
     proj_on.open_project(on_root)
     proj_on.project.auto_clear_empty_chunks = True
     jobs = JobService(max_workers=1)
-    docs_on = DocumentService(
-        project=proj_on, bus=plyunit.EventBus(), map_io=MapIOService(), jobs=jobs
+    docs_on = make_document_service(
+        project=proj_on, bus=plyunit.EventBus(), jobs=jobs
     )
 
     sync_on = on_root / "sync_on.json"
@@ -304,7 +306,7 @@ def test_saving_image_type_switch_persists_when_reopened_in_same_session(
         name="tileset",
     )
 
-    docs = DocumentService(project=project, assets=assets, bus=bus)
+    docs = make_document_service(project=project, assets=assets, bus=bus)
     assert docs.on_open_asset_request("tileset") is True
     doc = project.workspace.active
     assert isinstance(doc, ImageDocument)

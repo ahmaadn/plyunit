@@ -11,7 +11,6 @@ import json
 from pathlib import Path
 from typing import Any
 
-import plyunit
 from plyunit.services.tilemap import (
     DECODER_REGISTRY,
     ENCODER_REGISTRY,
@@ -36,7 +35,6 @@ from scripts.core.models.map_document import (
 from scripts.core.serialization.json_io import write_json_atomic
 
 __all__ = (
-    "MapIOService",
     "bake_and_write_map",
     "build_raw_map_dict",
     "load_map_document",
@@ -296,23 +294,3 @@ def bake_and_write_map(
         str(k): {str(lid): dict(bdata) for lid, bdata in copy.deepcopy(v).items()}
         for k, v in baked_all.items()
     }
-
-
-class MapIOService(plyunit.ServiceUnit):
-    """Service adapter wrapping tilemap load, snapshot build, bake, and save."""
-
-    def __init__(self) -> None:
-        super().__init__("MapIOService", tags={"service", "map_io"})
-
-    def load(self, path: Path) -> MapDocument:
-        return load_map_document(path)
-
-    def build_snapshot(
-        self, doc: MapDocument, *, clear_empty_chunks: bool = False
-    ) -> dict[str, Any]:
-        return build_raw_map_dict(doc, clear_empty_chunks=clear_empty_chunks)
-
-    def bake_and_save(
-        self, raw_dict: dict[str, Any], path: Path
-    ) -> dict[str, dict[str, dict[str, Any]]]:
-        return bake_and_write_map(raw_dict, path)

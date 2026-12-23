@@ -39,17 +39,7 @@ class TilesetPalettePanel(DockPanel):
 
     title: ClassVar[str] = "Tileset"
 
-    def __init__(self) -> None:
-        super().__init__()
-        self._project: ProjectService | None = None
-        self._assets: AssetService | None = None
-        self._history: HistoryService | None = None
-        self._bus: plyunit.EventBus | None = None
-        self._editor_state: EditorStateService | None = None
-        self._search: str = ""
-        self._picker = AssetPickerModal(modal_id="Add Tiles to Map")
-
-    def bind(
+    def __init__(
         self,
         *,
         project: ProjectService,
@@ -58,15 +48,17 @@ class TilesetPalettePanel(DockPanel):
         bus: plyunit.EventBus,
         editor_state: EditorStateService,
     ) -> None:
-        self._project = project
-        self._assets = assets
-        self._history = history
-        self._bus = bus
-        self._editor_state = editor_state
-        self._picker.bind_assets(assets)
+        super().__init__()
+        self._project: ProjectService = project
+        self._assets: AssetService = assets
+        self._history: HistoryService = history
+        self._bus: plyunit.EventBus = bus
+        self._editor_state: EditorStateService = editor_state
+        self._search: str = ""
+        self._picker = AssetPickerModal(modal_id="Add Tiles to Map", assets=assets)
 
     def add_asset_ids(self, asset_ids: list[str]) -> None:
-        if self._project is None or self._history is None or not asset_ids:
+        if not asset_ids:
             return
         doc = self._project.workspace.active
         if not isinstance(doc, MapDocument):
@@ -85,15 +77,11 @@ class TilesetPalettePanel(DockPanel):
             self._history.execute(
                 AddTilesetEntriesCommand(doc=doc, entries=new_entries)
             )
-            if self._editor_state is not None:
-                self._editor_state.editing_physics_gid = new_entries[0].gid
+            self._editor_state.editing_physics_gid = new_entries[0].gid
             doc.inspector_context = "tile"
-            if self._bus is not None:
-                self._bus.publish(events.MAP_SELECTION_CHANGED, "tile")
+            self._bus.publish(events.MAP_SELECTION_CHANGED, "tile")
 
     def draw_content(self) -> None:
-        if self._project is None:
-            return
         doc = self._project.workspace.active
         if not isinstance(doc, MapDocument):
             imgui.text_disabled("Open a map to manage tiles.")
@@ -157,12 +145,8 @@ class TilesetPalettePanel(DockPanel):
         dl.add_rect_filled(pos, end_pos, bg_col, 4.0)
 
         oversized = False
-        tex = (
-            self._assets.try_get_asset(entry.asset_id)
-            if self._assets is not None
-            else None
-        )
-        is_missing = self._assets is not None and tex is None
+        tex = self._assets.try_get_asset(entry.asset_id)
+        is_missing = tex is None
         if tex is not None:
             uv0, uv1, src_w, src_h = compute_texture_uvs(tex)
             oversized = tile_is_oversized((tw, th), src_w, src_h)
@@ -232,11 +216,9 @@ class TilesetPalettePanel(DockPanel):
         if clicked:
             doc.pending_asset_id = None
             doc.active_gid = entry.gid
-            if self._editor_state is not None:
-                self._editor_state.editing_physics_gid = entry.gid
+            self._editor_state.editing_physics_gid = entry.gid
             doc.inspector_context = "tile"
-            if self._bus is not None:
-                self._bus.publish(events.MAP_SELECTION_CHANGED, "tile")
+            self._bus.publish(events.MAP_SELECTION_CHANGED, "tile")
 
         if hovered:
             extra = []
@@ -256,15 +238,11 @@ class TilesetPalettePanel(DockPanel):
                 if widgets.menu_item("Edit Physics", icon_slot=False):
                     doc.pending_asset_id = None
                     doc.active_gid = entry.gid
-                    if self._editor_state is not None:
-                        self._editor_state.editing_physics_gid = entry.gid
+                    self._editor_state.editing_physics_gid = entry.gid
                     doc.inspector_context = "tile"
-                    if self._bus is not None:
-                        self._bus.publish(events.MAP_SELECTION_CHANGED, "tile")
-                if (
-                    entry.physics is not None
-                    and widgets.menu_item("Clear Physics", icon_slot=False)
-                    and self._history is not None
+                    self._bus.publish(events.MAP_SELECTION_CHANGED, "tile")
+                if entry.physics is not None and widgets.menu_item(
+                    "Clear Physics", icon_slot=False
                 ):
                     self._history.execute(
                         SetTilePhysicsCommand(
@@ -276,10 +254,7 @@ class TilesetPalettePanel(DockPanel):
                         )
                     )
                 imgui.separator()
-                if (
-                    widgets.menu_item("Remove Tile", icon_slot=False)
-                    and self._history is not None
-                ):
+                if widgets.menu_item("Remove Tile", icon_slot=False):
                     self._history.execute(
                         RemoveTilesetEntryCommand(doc=doc, gid=entry.gid)
                     )

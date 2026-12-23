@@ -80,8 +80,8 @@ def draw_auto_clear_empty_chunks_toggle(
 def draw_clear_empty_chunks_button(
     doc: MapDocument,
     *,
-    project: ProjectService | None,
-    history: HistoryService | None,
+    project: ProjectService,
+    history: HistoryService,
     id_suffix: str,
     label: str | None = None,
 ) -> None:
@@ -142,17 +142,13 @@ def _draw_tile_physics_section(panel: MapInspectorPanel, doc: MapDocument) -> No
         return
 
     tw, th = doc.settings.tile_size
-    tex = (
-        panel._assets.try_get_asset(entry.asset_id)
-        if panel._assets is not None
-        else None
-    )
-    if panel._assets is not None and tex is None:
+    tex = panel._assets.try_get_asset(entry.asset_id)
+    if tex is None:
         widgets.error_text(f"Missing asset_id: '{entry.asset_id}'")
 
     has_phys = entry.physics is not None
     changed, enabled = imgui.checkbox("Enable Collision", has_phys)
-    if changed and panel._history is not None:
+    if changed:
         new_phys = (
             TilePhysicsModel(shape=default_box_shape(tw, th)) if enabled else None
         )
@@ -174,7 +170,7 @@ def _draw_tile_physics_section(panel: MapInspectorPanel, doc: MapDocument) -> No
     cur_kind = str(phys.shape.get("kind", "box"))
     kind_idx = _SHAPE_KINDS.index(cur_kind) if cur_kind in _SHAPE_KINDS else 0
     changed, new_kind_idx = imgui.combo("Shape", kind_idx, list(_SHAPE_KINDS))
-    if changed and panel._history is not None:
+    if changed:
         new_phys = phys.clone()
         new_phys.shape = shape_for_kind(_SHAPE_KINDS[new_kind_idx], tw, th)
         panel._history.execute(
@@ -193,7 +189,7 @@ def _draw_tile_physics_section(panel: MapInspectorPanel, doc: MapDocument) -> No
         tile_size=(tw, th),
         texture=tex,
     )
-    if edited_shape is not None and panel._history is not None:
+    if edited_shape is not None:
         new_phys = phys.clone()
         new_phys.shape = edited_shape
         panel._history.execute(
@@ -218,7 +214,7 @@ def _draw_tile_physics_section(panel: MapInspectorPanel, doc: MapDocument) -> No
             sw, sh = phys.shape.get("size", (float(tw), float(th)))
             with widgets.form_row("Offset"):
                 c_off, n_off = imgui.input_float2("##box_off", [float(ox), float(oy)])
-                if c_off and panel._history is not None:
+                if c_off:
                     np = phys.clone()
                     np.shape["offset"] = [float(n_off[0]), float(n_off[1])]
                     panel._history.execute(
@@ -226,7 +222,7 @@ def _draw_tile_physics_section(panel: MapInspectorPanel, doc: MapDocument) -> No
                     )
             with widgets.form_row("Size"):
                 c_sz, n_sz = imgui.input_float2("##box_sz", [float(sw), float(sh)])
-                if c_sz and panel._history is not None:
+                if c_sz:
                     np = phys.clone()
                     np.shape["size"] = [
                         max(0.5, float(n_sz[0])),
@@ -240,7 +236,7 @@ def _draw_tile_physics_section(panel: MapInspectorPanel, doc: MapDocument) -> No
             rad = float(phys.shape.get("radius", min(tw, th) / 2.0))
             with widgets.form_row("Offset"):
                 c_off, n_off = imgui.input_float2("##circ_off", [float(ox), float(oy)])
-                if c_off and panel._history is not None:
+                if c_off:
                     np = phys.clone()
                     np.shape["offset"] = [float(n_off[0]), float(n_off[1])]
                     panel._history.execute(
@@ -248,7 +244,7 @@ def _draw_tile_physics_section(panel: MapInspectorPanel, doc: MapDocument) -> No
                     )
             with widgets.form_row("Radius"):
                 c_rad, n_rad = imgui.input_float("##circ_rad", rad)
-                if c_rad and panel._history is not None:
+                if c_rad:
                     np = phys.clone()
                     np.shape["radius"] = max(0.5, float(n_rad))
                     panel._history.execute(
@@ -261,7 +257,7 @@ def _draw_tile_physics_section(panel: MapInspectorPanel, doc: MapDocument) -> No
                     c_v, n_v = imgui.input_float2(
                         f"##poly_v_{vidx}", [float(vx), float(vy)]
                     )
-                    if c_v and panel._history is not None:
+                    if c_v:
                         np = phys.clone()
                         new_verts = copy.deepcopy(verts)
                         new_verts[vidx] = [float(n_v[0]), float(n_v[1])]
@@ -271,12 +267,9 @@ def _draw_tile_physics_section(panel: MapInspectorPanel, doc: MapDocument) -> No
                         )
                     if len(verts) > 3:
                         imgui.same_line()
-                        if (
-                            widgets.button(
-                                f"x##poly_del_{vidx}",
-                                tooltip=f"Remove vertex {vidx}",
-                            )
-                            and panel._history is not None
+                        if widgets.button(
+                            f"x##poly_del_{vidx}",
+                            tooltip=f"Remove vertex {vidx}",
                         ):
                             np = phys.clone()
                             np.shape["vertices"] = [
@@ -287,10 +280,7 @@ def _draw_tile_physics_section(panel: MapInspectorPanel, doc: MapDocument) -> No
                             )
                             break
             with widgets.form_row("Vertices", stretch_width=False):
-                if (
-                    widgets.button("+ Add Vertex", tooltip="Append a polygon vertex")
-                    and panel._history is not None
-                ):
+                if widgets.button("+ Add Vertex", tooltip="Append a polygon vertex"):
                     np = phys.clone()
                     cx = sum(v[0] for v in verts) / len(verts) if verts else tw * 0.5
                     cy = sum(v[1] for v in verts) / len(verts) if verts else th * 0.5
@@ -301,7 +291,7 @@ def _draw_tile_physics_section(panel: MapInspectorPanel, doc: MapDocument) -> No
 
         with widgets.form_row("Layer"):
             c_lay, n_lay = imgui.input_int("##phys_layer", phys.layer)
-            if c_lay and panel._history is not None:
+            if c_lay:
                 np = phys.clone()
                 np.layer = n_lay
                 panel._history.execute(
@@ -310,7 +300,7 @@ def _draw_tile_physics_section(panel: MapInspectorPanel, doc: MapDocument) -> No
 
         with widgets.form_row("Mask"):
             c_msk, n_msk = imgui.input_int("##phys_mask", phys.mask)
-            if c_msk and panel._history is not None:
+            if c_msk:
                 np = phys.clone()
                 np.mask = n_msk
                 panel._history.execute(
@@ -319,7 +309,7 @@ def _draw_tile_physics_section(panel: MapInspectorPanel, doc: MapDocument) -> No
 
         with widgets.form_row("One-Way", stretch_width=False):
             c_ow, n_ow = imgui.checkbox("##phys_oneway", phys.is_one_way)
-            if c_ow and panel._history is not None:
+            if c_ow:
                 np = phys.clone()
                 np.is_one_way = n_ow
                 panel._history.execute(
@@ -330,7 +320,7 @@ def _draw_tile_physics_section(panel: MapInspectorPanel, doc: MapDocument) -> No
             c_fr, n_fr = imgui.slider_float(
                 "##phys_friction", phys.friction, 0.0, 2.0, "%.2f"
             )
-            if c_fr and panel._history is not None:
+            if c_fr:
                 np = phys.clone()
                 np.friction = max(0.0, float(n_fr))
                 panel._history.execute(
@@ -341,7 +331,7 @@ def _draw_tile_physics_section(panel: MapInspectorPanel, doc: MapDocument) -> No
             c_re, n_re = imgui.slider_float(
                 "##phys_restitution", phys.restitution, 0.0, 1.0, "%.2f"
             )
-            if c_re and panel._history is not None:
+            if c_re:
                 np = phys.clone()
                 np.restitution = max(0.0, min(1.0, float(n_re)))
                 panel._history.execute(
@@ -357,7 +347,7 @@ def _draw_pending_tile_section(panel: MapInspectorPanel, doc: MapDocument) -> No
     if not imgui.collapsing_header("Tile Physics (Pending)", flags):
         return
 
-    tex = panel._assets.try_get_asset(pending_id) if panel._assets is not None else None
+    tex = panel._assets.try_get_asset(pending_id)
     if tex is not None:
         uv0, uv1, src_w, src_h = compute_texture_uvs(tex)
         max_sz = 56.0
@@ -372,10 +362,8 @@ def _draw_pending_tile_section(panel: MapInspectorPanel, doc: MapDocument) -> No
         )
         imgui.same_line()
         imgui.text_wrapped(pending_id)
-    elif panel._assets is not None:
-        widgets.error_text(f"Missing asset_id: '{pending_id}'")
     else:
-        imgui.text_wrapped(pending_id)
+        widgets.error_text(f"Missing asset_id: '{pending_id}'")
 
     widgets.vspace(4.0)
     widgets.disabled_text(
@@ -391,7 +379,9 @@ def _draw_pending_tile_section(panel: MapInspectorPanel, doc: MapDocument) -> No
             "physics before drawing"
         ),
     ):
-        register_asset_to_tileset(doc, pending_id, history=panel._history)
+        register_asset_to_tileset(
+            doc, pending_id, history=panel._history, editor_state=panel._editor_state
+        )
 
 
 # ── 4. Object Properties ─────────────────────────────────────────────
@@ -414,7 +404,7 @@ def _draw_object_section(panel: MapInspectorPanel, doc: MapDocument) -> None:
         if opened:
             with widgets.form_row("Type"):
                 c_t, n_t = imgui.input_text("##obj_type", obj.type)
-                if c_t and panel._history is not None:
+                if c_t:
                     updated = obj.clone()
                     updated.type = n_t
                     panel._history.execute(
@@ -423,7 +413,7 @@ def _draw_object_section(panel: MapInspectorPanel, doc: MapDocument) -> None:
 
             with widgets.form_row("World X"):
                 c_x, n_x = imgui.input_float("##obj_wx", float(obj.world_x))
-                if c_x and panel._history is not None:
+                if c_x:
                     updated = obj.clone()
                     updated.world_x = float(n_x)
                     panel._history.execute(
@@ -432,7 +422,7 @@ def _draw_object_section(panel: MapInspectorPanel, doc: MapDocument) -> None:
 
             with widgets.form_row("World Y"):
                 c_y, n_y = imgui.input_float("##obj_wy", float(obj.world_y))
-                if c_y and panel._history is not None:
+                if c_y:
                     updated = obj.clone()
                     updated.world_y = float(n_y)
                     panel._history.execute(
@@ -457,20 +447,18 @@ def _draw_object_section(panel: MapInspectorPanel, doc: MapDocument) -> None:
         if c_key:
             new_key = n_key.strip()
             if new_key and new_key != key and new_key not in obj.properties:
-                if panel._history is not None:
-                    updated = obj.clone()
-                    updated.properties = {
-                        (new_key if k == key else k): v
-                        for k, v in obj.properties.items()
-                    }
-                    panel._rename_drafts.pop(prop_id, None)
-                    panel._json_drafts.pop(prop_id, None)
-                    panel._prop_errors.pop(prop_id, None)
-                    panel._history.execute(
-                        UpdateObjectCommand(doc, idx, obj.clone(), updated)
-                    )
-                    imgui.pop_id()
-                    continue
+                updated = obj.clone()
+                updated.properties = {
+                    (new_key if k == key else k): v for k, v in obj.properties.items()
+                }
+                panel._rename_drafts.pop(prop_id, None)
+                panel._json_drafts.pop(prop_id, None)
+                panel._prop_errors.pop(prop_id, None)
+                panel._history.execute(
+                    UpdateObjectCommand(doc, idx, obj.clone(), updated)
+                )
+                imgui.pop_id()
+                continue
             else:
                 panel._rename_drafts.pop(prop_id, None)
         elif imgui.is_item_active():
@@ -481,7 +469,7 @@ def _draw_object_section(panel: MapInspectorPanel, doc: MapDocument) -> None:
         imgui.set_next_item_width(60.0)
         t_idx = _PROP_TYPES.index(ptype)
         c_pt, n_pt = imgui.combo("##ptype", t_idx, list(_PROP_TYPES))
-        if c_pt and panel._history is not None:
+        if c_pt:
             updated = obj.clone()
             updated.properties[key] = _default_for_type(_PROP_TYPES[n_pt])
             panel._prop_errors.pop(prop_id, None)
@@ -490,10 +478,7 @@ def _draw_object_section(panel: MapInspectorPanel, doc: MapDocument) -> None:
         imgui.same_line()
         _draw_prop_value(panel, doc, idx, obj, key, val, ptype)
         imgui.same_line()
-        if (
-            widgets.button("x", tooltip=f"Remove '{key}'")
-            and panel._history is not None
-        ):
+        if widgets.button("x", tooltip=f"Remove '{key}'"):
             updated = obj.clone()
             updated.properties.pop(key, None)
             panel._prop_errors.pop(prop_id, None)
@@ -511,7 +496,7 @@ def _draw_object_section(panel: MapInspectorPanel, doc: MapDocument) -> None:
         "##new_prop_key", "key name", panel._new_prop_key
     )
     imgui.same_line()
-    if widgets.button("Add", tooltip="Add property") and panel._history is not None:
+    if widgets.button("Add", tooltip="Add property"):
         cleaned = panel._new_prop_key.strip()
         if cleaned and cleaned not in obj.properties:
             updated = obj.clone()
@@ -532,19 +517,19 @@ def _draw_prop_value(
     imgui.set_next_item_width(max(60.0, imgui.get_content_region_avail().x - 28.0))
     if ptype == "bool":
         changed, nv = imgui.checkbox("##pval", bool(val))
-        if changed and panel._history is not None:
+        if changed:
             updated = obj.clone()
             updated.properties[key] = nv
             panel._history.execute(UpdateObjectCommand(doc, idx, obj.clone(), updated))
     elif ptype == "int":
         changed, nv = imgui.input_int("##pval", int(val))  # type: ignore[arg-type]
-        if changed and panel._history is not None:
+        if changed:
             updated = obj.clone()
             updated.properties[key] = nv
             panel._history.execute(UpdateObjectCommand(doc, idx, obj.clone(), updated))
     elif ptype == "float":
         changed, nv = imgui.input_float("##pval", float(val))  # type: ignore[arg-type]
-        if changed and panel._history is not None:
+        if changed:
             updated = obj.clone()
             updated.properties[key] = float(nv)
             panel._history.execute(UpdateObjectCommand(doc, idx, obj.clone(), updated))
@@ -554,23 +539,22 @@ def _draw_prop_value(
         changed, nv = imgui.input_text("##pval", raw)
         if changed:
             panel._json_drafts[prop_id] = nv
-            if panel._history is not None:
-                try:
-                    parsed = json.loads(nv)
-                    panel._prop_errors.pop(prop_id, None)
-                    panel._json_drafts.pop(prop_id, None)
-                    updated = obj.clone()
-                    updated.properties[key] = copy.deepcopy(parsed)
-                    panel._history.execute(
-                        UpdateObjectCommand(doc, idx, obj.clone(), updated)
-                    )
-                except json.JSONDecodeError as exc:
-                    panel._prop_errors[prop_id] = f"Invalid JSON: {exc.msg}"
+            try:
+                parsed = json.loads(nv)
+                panel._prop_errors.pop(prop_id, None)
+                panel._json_drafts.pop(prop_id, None)
+                updated = obj.clone()
+                updated.properties[key] = copy.deepcopy(parsed)
+                panel._history.execute(
+                    UpdateObjectCommand(doc, idx, obj.clone(), updated)
+                )
+            except json.JSONDecodeError as exc:
+                panel._prop_errors[prop_id] = f"Invalid JSON: {exc.msg}"
         elif not imgui.is_item_active() and prop_id not in panel._prop_errors:
             panel._json_drafts.pop(prop_id, None)
     else:
         changed, nv = imgui.input_text("##pval", str(val))
-        if changed and panel._history is not None:
+        if changed:
             updated = obj.clone()
             updated.properties[key] = nv
             panel._history.execute(UpdateObjectCommand(doc, idx, obj.clone(), updated))

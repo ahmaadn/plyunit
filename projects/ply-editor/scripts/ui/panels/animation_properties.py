@@ -101,31 +101,22 @@ class AnimationProperties(Panel):
         ctx: ProjectService,
         bus: plyunit.EventBus,
         *,
-        assets: AssetService | None = None,
-        history: HistoryService | None = None,
+        assets: AssetService,
+        history: HistoryService,
     ) -> None:
         super().__init__(ctx, bus)
-        self._assets = assets
-        self._history = history
+        self._assets: AssetService = assets
+        self._history: HistoryService = history
         self._confirm = widgets.ConfirmModal("anim_confirm_modal")
         self._rename = widgets.InlineRename("anim_clip_rename")
         self._picker = AssetPickerModal("##prop_asset_picker", assets=assets)
         self._last_doc_id: int | None = None
 
-    def bind_services(
-        self, *, assets: AssetService | None, history: HistoryService | None
-    ) -> None:
-        """Explicitly inject service references outside the draw loop."""
-        self._assets = assets
-        self._history = history
-        self._picker.bind_assets(assets)
-
     def _begin_gesture(self) -> None:
-        if self._history is not None:
-            self._history.begin_gesture()
+        self._history.begin_gesture()
 
     def _end_gesture(self) -> None:
-        if self._history is not None and self._history.in_gesture:
+        if self._history.in_gesture:
             self._history.end_gesture()
 
     def draw(self) -> None:
@@ -169,10 +160,7 @@ class AnimationProperties(Panel):
         if changed:
             cleaned = next_group.strip()
             new_group = cleaned if cleaned else None
-            if self._history is not None:
-                self._history.execute(
-                    SetAnimationGroupCommand(doc, doc.group, new_group)
-                )
+            self._history.execute(SetAnimationGroupCommand(doc, doc.group, new_group))
         if imgui.is_item_deactivated():
             self._end_gesture()
 
@@ -188,10 +176,7 @@ class AnimationProperties(Panel):
         if widgets.button(
             f"{icons.ADD} New Clip", tooltip="Create a new animation clip"
         ):
-            if self._history is not None:
-                self._history.execute(AddClipCommand(doc))
-            else:
-                doc.add_clip()
+            self._history.execute(AddClipCommand(doc))
 
         imgui.same_line()
         active_name = doc.active_clip_name
@@ -205,10 +190,7 @@ class AnimationProperties(Panel):
                 )
                 and active_name is not None
             ):
-                if self._history is not None:
-                    self._history.execute(DuplicateClipCommand(doc, active_name))
-                else:
-                    doc.duplicate_clip(active_name)
+                self._history.execute(DuplicateClipCommand(doc, active_name))
 
             imgui.same_line()
             if (
@@ -233,10 +215,7 @@ class AnimationProperties(Panel):
                 target = active_name
 
                 def _confirm_delete() -> None:
-                    if self._history is not None:
-                        self._history.execute(DeleteClipCommand(doc, target))
-                    else:
-                        doc.delete_clip(target)
+                    self._history.execute(DeleteClipCommand(doc, target))
 
                 self._confirm.open(
                     "Delete Clip",
@@ -255,12 +234,9 @@ class AnimationProperties(Panel):
                             committed = self._rename.draw_input()
                             ok, new_name = self._rename.resolve(committed=committed)
                             if ok and new_name:
-                                if self._history is not None:
-                                    self._history.execute(
-                                        RenameClipCommand(doc, clip_name, new_name)
-                                    )
-                                else:
-                                    doc.rename_clip(clip_name, new_name)
+                                self._history.execute(
+                                    RenameClipCommand(doc, clip_name, new_name)
+                                )
                             continue
 
                         is_selected = clip_name == doc.active_clip_name
@@ -285,10 +261,9 @@ class AnimationProperties(Panel):
         standalone_push: bool = True,
     ) -> None:
         old_value = getattr(clip, field_name)
-        if self._history is not None:
-            self._history.execute(
-                SetClipPropertyCommand(doc, clip.name, field_name, old_value, new_value)
-            )
+        self._history.execute(
+            SetClipPropertyCommand(doc, clip.name, field_name, old_value, new_value)
+        )
 
     def _set_frame_field(
         self,
@@ -302,12 +277,11 @@ class AnimationProperties(Panel):
     ) -> None:
         frame = clip.frames[frame_index]
         old_value = getattr(frame, field_name)
-        if self._history is not None:
-            self._history.execute(
-                SetFramePropertyCommand(
-                    doc, clip.name, frame_index, field_name, old_value, new_value
-                )
+        self._history.execute(
+            SetFramePropertyCommand(
+                doc, clip.name, frame_index, field_name, old_value, new_value
             )
+        )
 
     def _draw_clip_properties(
         self, doc: AnimationDocument, clip: AnimationClipEntry

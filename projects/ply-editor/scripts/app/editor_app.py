@@ -36,7 +36,6 @@ from scripts.services.file_tree_service import FileTree
 from scripts.services.history_service import HistoryService
 from scripts.services.job_service import JobService
 from scripts.services.log_service import LogService
-from scripts.services.map_io_service import MapIOService
 from scripts.services.play_service import PlayService
 from scripts.services.project_service import ProjectService
 from scripts.services.scan_service import ScanWorker
@@ -112,7 +111,6 @@ class EditorApp(plyunit.App):
         # Core services
         self.log_service = LogService()
         self.log_service.attach_root_logger()
-        self.map_io = MapIOService()
         self.history = HistoryService(project=self.project_service)
         self.clipboard = ClipboardService()
         self.play_service = PlayService(log_service=self.log_service)
@@ -162,9 +160,14 @@ class EditorApp(plyunit.App):
         self._ui.add_draw(self._draw_ui)
 
         # Editor viewport nodes & document coordinator (explicit wiring)
-        self.region_overlay = RegionOverlay()
-        self.image_canvas = ImageCanvas(self.region_overlay)
-        self.image_canvas.bind(
+        self.region_overlay = RegionOverlay(
+            project=self.project_service,
+            history=self.history,
+            camera=self.camera,
+            mouse=self.mouse,
+        )
+        self.image_canvas = ImageCanvas(
+            self.region_overlay,
             project=self.project_service,
             history=self.history,
             camera=self.camera,
@@ -174,8 +177,7 @@ class EditorApp(plyunit.App):
             mouse=self.mouse,
             viewport=self.editor_screen.layout,  # type: ignore[arg-type]
         )
-        self.animation_canvas = AnimationCanvas()
-        self.animation_canvas.bind(
+        self.animation_canvas = AnimationCanvas(
             project=self.project_service,
             camera=self.camera,
             bus=self.bus,
@@ -184,8 +186,8 @@ class EditorApp(plyunit.App):
             mouse=self.mouse,
             viewport=self.editor_screen.layout,  # type: ignore[arg-type]
         )
-        self.map_canvas = MapCanvas(grid=EditorGrid())
-        self.map_canvas.bind(
+        self.map_canvas = MapCanvas(
+            grid=EditorGrid(),
             project=self.project_service,
             history=self.history,
             camera=self.camera,
@@ -196,8 +198,7 @@ class EditorApp(plyunit.App):
             viewport=self.editor_screen.layout,  # type: ignore[arg-type]
             editor_state=self.editor_state,
         )
-        self.documents = DocumentService()
-        self.documents.bind(
+        self.documents = DocumentService(
             project=self.project_service,
             assets=self.assets,
             bus=self.bus,
@@ -205,7 +206,6 @@ class EditorApp(plyunit.App):
             image_canvas=self.image_canvas,
             animation_canvas=self.animation_canvas,
             map_canvas=self.map_canvas,
-            map_io=self.map_io,
             jobs=self.jobs,
         )
 

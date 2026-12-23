@@ -114,12 +114,11 @@ def _commit_brush_cells(
                 old_gid = doc.get_tile(layer_id, gx, gy)
                 if old_gid != existing:
                     changes[(layer_id, gx, gy)] = (old_gid, existing)
-            if changes and canvas.history is not None:
+            if changes:
                 canvas.history.execute(
                     PaintTilesCommand(doc=doc, changes=changes, label=label)
                 )
-            if canvas.editor_state is not None:
-                canvas.editor_state.editing_physics_gid = existing
+            canvas.editor_state.editing_physics_gid = existing
             canvas._notify_context("tile")
             return
 
@@ -133,7 +132,7 @@ def _commit_brush_cells(
             old_gid = doc.get_tile(layer_id, gx, gy)
             if old_gid != new_gid:
                 changes[(layer_id, gx, gy)] = (old_gid, new_gid)
-        if not changes or canvas.history is None:
+        if not changes:
             return
         doc.pending_asset_id = None
         cmd = CompositeCommand(
@@ -144,8 +143,7 @@ def _commit_brush_cells(
             ],
         )
         canvas.history.execute(cmd)
-        if canvas.editor_state is not None:
-            canvas.editor_state.editing_physics_gid = new_gid
+        canvas.editor_state.editing_physics_gid = new_gid
         canvas._notify_context("tile")
         return
 
@@ -156,7 +154,7 @@ def _commit_brush_cells(
         old_gid = doc.get_tile(layer_id, gx, gy)
         if old_gid != doc.active_gid:
             changes[(layer_id, gx, gy)] = (old_gid, doc.active_gid)
-    if not changes or canvas.history is None:
+    if not changes:
         return
     canvas.history.execute(PaintTilesCommand(doc=doc, changes=changes, label=label))
 
@@ -174,8 +172,6 @@ def _commit_stroke(canvas: MapCanvas, doc: MapDocument) -> None:
     changes = dict(canvas._stroke_changes)
     canvas._stroke_changes.clear()
     label = "Erase Tiles" if canvas._paint_erasing else "Paint Tiles"
-    if canvas.history is None:
-        return
     # Revert preview writes first so History.execute applies cleanly once.
     for (layer_id, gx, gy), (old_gid, _new_gid) in changes.items():
         doc.set_tile(layer_id, gx, gy, old_gid)
@@ -234,8 +230,7 @@ def _apply_eyedropper(
     if gid > 0 and gid in doc.tilesets:
         doc.pending_asset_id = None
         doc.active_gid = gid
-        if canvas.editor_state is not None:
-            canvas.editor_state.editing_physics_gid = gid
+        canvas.editor_state.editing_physics_gid = gid
         canvas._notify_context("tile")
 
 
@@ -276,11 +271,7 @@ def _handle_object_tool(
     down: bool,
     released: bool,
 ) -> None:
-    shift = (
-        (canvas.input.is_down("left_shift") or canvas.input.is_down("right_shift"))
-        if canvas.input is not None
-        else False
-    )
+    shift = canvas.input.is_down("left_shift") or canvas.input.is_down("right_shift")
     if pressed:
         hit = _pick_object(canvas, doc, world_pos)
         if hit is not None:
@@ -306,11 +297,7 @@ def _handle_object_tool(
     elif canvas._obj_dragging and down:
         dx = world_pos[0] - canvas._obj_drag_start_world[0]
         dy = world_pos[1] - canvas._obj_drag_start_world[1]
-        snap = (
-            canvas.editor_state.snap_enabled
-            if canvas.editor_state is not None
-            else False
-        )
+        snap = canvas.editor_state.snap_enabled
         for idx, (ox, oy) in canvas._obj_drag_origins.items():
             if 0 <= idx < len(doc.objects):
                 nx, ny = ox + dx, oy + dy
@@ -332,7 +319,7 @@ def _handle_object_tool(
                     doc.objects[idx].world_x = ox
                     doc.objects[idx].world_y = oy
         canvas._obj_drag_origins.clear()
-        if moves and canvas.history is not None:
+        if moves:
             canvas.history.begin_gesture()
             try:
                 canvas.history.execute(
@@ -344,14 +331,10 @@ def _handle_object_tool(
 
 def create_object_at_center(canvas: MapCanvas) -> None:
     doc = canvas.document
-    if doc is None or canvas.history is None:
+    if doc is None:
         return
-    cx, cy = (
-        (float(canvas.camera.pos[0]), float(canvas.camera.pos[1]))
-        if canvas.camera is not None
-        else (0.0, 0.0)
-    )
-    if canvas.editor_state is not None and canvas.editor_state.snap_enabled:
+    cx, cy = float(canvas.camera.pos[0]), float(canvas.camera.pos[1])
+    if canvas.editor_state.snap_enabled:
         cx, cy = canvas.grid.snap(cx, cy)
     obj = MapObjectModel(type="object", world_x=cx, world_y=cy, properties={})
     canvas.history.execute(AddObjectCommand(doc=doc, obj=obj))

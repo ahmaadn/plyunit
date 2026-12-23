@@ -40,13 +40,13 @@ class StatusBar(Panel):
         bus: plyunit.EventBus,
         layout: DockLayout,
         *,
-        play_service: PlayService | None = None,
-        jobs: JobService | None = None,
+        play_service: PlayService,
+        jobs: JobService,
     ) -> None:
         super().__init__(ctx, bus)
         self._layout = layout
-        self._play_service = play_service
-        self._jobs = jobs
+        self._play_service: PlayService = play_service
+        self._jobs: JobService = jobs
 
     def draw(self) -> None:
         rect = self._layout.status_bar_rect()
@@ -66,10 +66,8 @@ class StatusBar(Panel):
             else:
                 imgui.text(text)
 
-            pending = self._jobs.pending_count if self._jobs is not None else 0
-            is_playing = (
-                self._play_service is not None and self._play_service.is_running
-            )
+            pending = self._jobs.pending_count
+            is_playing = self._play_service.is_running
             right_label = (
                 icons.with_icon(icons.PLAY, "Playing | Console")
                 if is_playing

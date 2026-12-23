@@ -74,15 +74,15 @@ class EditorScreen(Panel):
         ctx: ProjectService,
         bus: plyunit.EventBus,
         *,
-        assets: AssetService | None = None,
-        history: HistoryService | None = None,
-        clipboard: ClipboardService | None = None,
-        play_service: PlayService | None = None,
-        log_service: LogService | None = None,
-        editor_state: EditorStateService | None = None,
-        jobs: JobService | None = None,
-        camera: CameraCanvas2D | None = None,
-        file_tree: FileTree | None = None,
+        assets: AssetService,
+        history: HistoryService,
+        clipboard: ClipboardService,
+        play_service: PlayService,
+        log_service: LogService,
+        editor_state: EditorStateService,
+        jobs: JobService,
+        camera: CameraCanvas2D,
+        file_tree: FileTree,
         on_delete_map_confirmed: object = None,
     ) -> None:
         super().__init__(ctx, bus)
@@ -120,55 +120,43 @@ class EditorScreen(Panel):
             ctx, bus, assets=assets, history=history
         )
 
-        self.map_layers_panel = MapLayersPanel()
-        self.tileset_palette_panel = TilesetPalettePanel()
-        self.map_assets_panel = MapAssetsPanel()
-        self.map_objects_panel = MapObjectsPanel()
-        self.map_inspector_panel = MapInspectorPanel()
-        self.asset_browser_panel = AssetBrowserPanel()
-        self.viewport_panel = ViewportPanel()
-        self.console_panel = ConsolePanel()
-
-        if history is not None:
-            self.map_layers_panel.bind(project=ctx, history=history, bus=bus)
-            self.map_objects_panel.bind(
-                project=ctx, history=history, bus=bus, camera=camera
-            )
-            if assets is not None:
-                self.map_inspector_panel.bind(
-                    project=ctx,
-                    history=history,
-                    assets=assets,
-                    clipboard=clipboard,
-                    editor_state=editor_state,
-                )
-                if editor_state is not None:
-                    self.tileset_palette_panel.bind(
-                        project=ctx,
-                        assets=assets,
-                        history=history,
-                        bus=bus,
-                        editor_state=editor_state,
-                    )
-                    self.map_assets_panel.bind(
-                        project=ctx,
-                        assets=assets,
-                        history=history,
-                        bus=bus,
-                        editor_state=editor_state,
-                    )
-        self.asset_browser_panel.bind(
+        self.asset_browser_panel = AssetBrowserPanel(
             project=ctx,
             bus=bus,
             file_tree=file_tree,
         )
-        self.viewport_panel.bind(
+        self.viewport_panel = ViewportPanel(
             project=ctx,
             bus=bus,
             editor_state=editor_state,
         )
-        if log_service is not None:
-            self.console_panel.bind(log_service=log_service)
+        self.console_panel = ConsolePanel(log_service=log_service)
+
+        self.map_layers_panel = MapLayersPanel(project=ctx, history=history, bus=bus)
+        self.map_objects_panel = MapObjectsPanel(
+            project=ctx, history=history, bus=bus, camera=camera
+        )
+        self.map_inspector_panel = MapInspectorPanel(
+            project=ctx,
+            history=history,
+            assets=assets,
+            clipboard=clipboard,
+            editor_state=editor_state,
+        )
+        self.tileset_palette_panel = TilesetPalettePanel(
+            project=ctx,
+            assets=assets,
+            history=history,
+            bus=bus,
+            editor_state=editor_state,
+        )
+        self.map_assets_panel = MapAssetsPanel(
+            project=ctx,
+            assets=assets,
+            history=history,
+            bus=bus,
+            editor_state=editor_state,
+        )
 
         self._close_confirm = widgets.ConfirmModal("tab_close_confirm_modal")
         self._delete_map_confirm = widgets.ConfirmModal("delete_map_confirm_modal")
@@ -556,7 +544,7 @@ class EditorScreen(Panel):
     def _handle_history_shortcuts(self, active_doc: object) -> None:
         _ = active_doc
         io = imgui.get_io()
-        if not io.key_ctrl or self._shortcuts_blocked() or self._history is None:
+        if not io.key_ctrl or self._shortcuts_blocked():
             return
 
         if imgui.is_key_pressed(imgui.Key.z, repeat=False):
@@ -594,7 +582,7 @@ class EditorScreen(Panel):
             self.bus.publish(events.MAP_FIT_REQUESTED)
         elif imgui.is_key_pressed(imgui.Key._1, repeat=False):
             self.bus.publish(events.MAP_ZOOM_ACTUAL_REQUESTED)
-        elif self._editor_state is not None:
+        else:
             for key, tool_id in _TOOL_KEYS:
                 if imgui.is_key_pressed(key, repeat=False):
                     self._editor_state.active_tool = tool_id
@@ -616,7 +604,6 @@ class EditorScreen(Panel):
         elif (
             imgui.is_key_pressed(imgui.Key.delete, repeat=False)
             and doc.selected_frame_index >= 0
-            and self._history is not None
             and doc.active_clip_name is not None
         ):
             self._history.execute(

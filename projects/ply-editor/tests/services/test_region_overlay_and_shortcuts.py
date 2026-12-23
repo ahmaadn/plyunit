@@ -8,6 +8,7 @@ from types import SimpleNamespace
 EDITOR_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(EDITOR_ROOT) not in sys.path:
     sys.path.insert(0, str(EDITOR_ROOT))
+from tests.conftest import make_editor_screen, make_image_canvas  # noqa: E402
 
 import plyunit  # noqa: E402
 from scripts.core.models.asset_document import ImageDocument  # noqa: E402
@@ -63,8 +64,7 @@ def test_region_overlay_drag_marks_dirty_and_coalesces_undo(tmp_path: Path) -> N
     project.workspace.add(doc)
     history = HistoryService(project=project)
     mouse = _FakeMouse()
-    overlay = RegionOverlay()
-    overlay.bind(
+    overlay = RegionOverlay(
         project=project,
         history=history,
         camera=_FakeCamera(),  # type: ignore[arg-type]
@@ -146,7 +146,7 @@ def test_editor_screen_history_shortcuts_work_for_image_document(
     )
     assert doc.regions[0].source_rect == (8.0, 8.0, 16.0, 16.0)
 
-    screen = EditorScreen(project, bus, history=history)
+    screen = make_editor_screen(project, bus, history=history)
 
     pressed_keys: set[object] = set()
     fake_io = SimpleNamespace(key_ctrl=True, key_shift=False, want_text_input=False)
@@ -181,7 +181,8 @@ def test_asset_properties_syncs_id_text_on_external_undo(tmp_path: Path) -> None
         asset_type="image",
         texture_property=TextureParams(),
     )
-    panel = AssetProperties(project, bus)
+    from unittest.mock import MagicMock
+    panel = AssetProperties(project, bus, assets=MagicMock(), history=HistoryService(project=project))
     panel._reset_state(doc)
     panel._id_text = "hero"
     panel._last_asset_id = "hero"
@@ -214,7 +215,7 @@ def test_image_canvas_region_labels_draw_in_screen_space(
     from types import SimpleNamespace
 
     from scripts.editor_nodes import image_canvas as canvas_mod
-    from scripts.editor_nodes.image_canvas import ImageCanvas
+    from tests.conftest import make_editor_screen, make_image_canvas
     from scripts.ui.framework.layout import Rect
 
     class _FakeCamera:
@@ -255,7 +256,7 @@ def test_image_canvas_region_labels_draw_in_screen_space(
     doc.selected_region = 1
     project.workspace.add(doc)
 
-    canvas = ImageCanvas()
+    canvas = make_image_canvas()
     canvas.project = project
     canvas.camera = _FakeCamera(zoom=1.0)  # type: ignore[assignment]
     canvas._viewport = _FakeViewport()  # type: ignore[assignment]

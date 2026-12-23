@@ -35,36 +35,25 @@ class ViewportPanel(DockPanel):
 
     title: ClassVar[str] = "Viewport"
 
-    def __init__(self) -> None:
-        super().__init__()
-        self._project: ProjectService | None = None
-        self._bus: plyunit.EventBus | None = None
-        self._editor_state: EditorStateService | None = None
-
-    def bind(
+    def __init__(
         self,
         *,
         project: ProjectService,
         bus: plyunit.EventBus,
-        editor_state: EditorStateService | None = None,
+        editor_state: EditorStateService,
     ) -> None:
-        self._project = project
-        self._bus = bus
-        self._editor_state = editor_state
+        super().__init__()
+        self._project: ProjectService = project
+        self._bus: plyunit.EventBus = bus
+        self._editor_state: EditorStateService = editor_state
 
     def draw_content(self) -> None:
-        if self._project is None or self._bus is None:
-            return
         doc = self._project.workspace.active
         if not isinstance(doc, MapDocument):
             return
 
         # Tool palette buttons
-        active_tool = (
-            self._editor_state.active_tool
-            if self._editor_state is not None
-            else "paint"
-        )
+        active_tool = self._editor_state.active_tool
         for tool_id, icon, label, tip in _TOOL_DEFS:
             is_active = active_tool == tool_id
             if widgets.toggle_icon_button(
@@ -78,8 +67,7 @@ class ViewportPanel(DockPanel):
                 tooltip_inactive=tip,
                 transparent=not is_active,
             ):
-                if self._editor_state is not None:
-                    self._editor_state.active_tool = tool_id
+                self._editor_state.active_tool = tool_id
                 self._bus.publish(events.MAP_TOOL_CHANGED, tool_id)
             imgui.same_line()
 
@@ -118,15 +106,10 @@ class ViewportPanel(DockPanel):
                 self._bus.publish(events.MAP_GRID_TOGGLED, field_name, not enabled)
             imgui.same_line()
 
-        snap_enabled = (
-            self._editor_state.snap_enabled if self._editor_state is not None else False
-        )
-        if (
-            widgets.button(
-                "Snap" if snap_enabled else "Free",
-                tooltip="Toggle object grid snapping",
-            )
-            and self._editor_state is not None
+        snap_enabled = self._editor_state.snap_enabled
+        if widgets.button(
+            "Snap" if snap_enabled else "Free",
+            tooltip="Toggle object grid snapping",
         ):
             self._editor_state.snap_enabled = not self._editor_state.snap_enabled
         imgui.same_line()

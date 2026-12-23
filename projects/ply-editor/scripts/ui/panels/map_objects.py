@@ -31,46 +31,31 @@ class MapObjectsPanel(DockPanel):
 
     title: ClassVar[str] = "Objects"
 
-    def __init__(self) -> None:
-        super().__init__()
-        self._project: ProjectService | None = None
-        self._history: HistoryService | None = None
-        self._bus: plyunit.EventBus | None = None
-        self._camera: CameraCanvas2D | None = None
-        self._search: str = ""
-
-    def bind(
+    def __init__(
         self,
         *,
         project: ProjectService,
         history: HistoryService,
         bus: plyunit.EventBus,
-        camera: CameraCanvas2D | None = None,
+        camera: CameraCanvas2D,
     ) -> None:
-        self._project = project
-        self._history = history
-        self._bus = bus
-        self._camera = camera
+        super().__init__()
+        self._project: ProjectService = project
+        self._history: HistoryService = history
+        self._bus: plyunit.EventBus = bus
+        self._camera: CameraCanvas2D = camera
+        self._search: str = ""
 
     def draw_content(self) -> None:
-        if self._project is None:
-            return
         doc = self._project.workspace.active
         if not isinstance(doc, MapDocument):
             imgui.text_disabled("Open a map to manage objects.")
             return
 
-        if (
-            widgets.icon_button(
-                icons.ADD, id_suffix="add_obj", tooltip="Add object at camera center"
-            )
-            and self._history is not None
+        if widgets.icon_button(
+            icons.ADD, id_suffix="add_obj", tooltip="Add object at camera center"
         ):
-            cx, cy = (
-                (float(self._camera.pos[0]), float(self._camera.pos[1]))
-                if self._camera is not None
-                else (0.0, 0.0)
-            )
+            cx, cy = float(self._camera.pos[0]), float(self._camera.pos[1])
             self._history.execute(
                 AddObjectCommand(
                     doc=doc,
@@ -86,7 +71,6 @@ class MapObjectsPanel(DockPanel):
                 tooltip="Duplicate selected objects",
             )
             and doc.selected_object_indices
-            and self._history is not None
         ):
             tw, th = doc.settings.tile_size
             clones = []
@@ -109,7 +93,6 @@ class MapObjectsPanel(DockPanel):
                 icons.DELETE, id_suffix="del_obj", tooltip="Delete selected objects"
             )
             and doc.selected_object_indices
-            and self._history is not None
         ):
             self._history.execute(
                 DeleteObjectsCommand(doc=doc, indices=list(doc.selected_object_indices))
@@ -142,10 +125,8 @@ class MapObjectsPanel(DockPanel):
                 if clicked:
                     doc.selected_object_indices = [idx]
                     self._notify_object_context(doc)
-                if (
-                    imgui.is_item_hovered()
-                    and imgui.is_mouse_double_clicked(imgui.MouseButton_.left)
-                    and self._bus is not None
+                if imgui.is_item_hovered() and imgui.is_mouse_double_clicked(
+                    imgui.MouseButton_.left
                 ):
                     self._bus.publish(
                         events.MAP_FOCUS_WORLD_POS, obj.world_x, obj.world_y
@@ -153,5 +134,4 @@ class MapObjectsPanel(DockPanel):
 
     def _notify_object_context(self, doc: MapDocument) -> None:
         doc.inspector_context = "object"
-        if self._bus is not None:
-            self._bus.publish(events.MAP_SELECTION_CHANGED, "object")
+        self._bus.publish(events.MAP_SELECTION_CHANGED, "object")

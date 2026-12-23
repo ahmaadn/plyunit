@@ -22,13 +22,13 @@ def rgba_color(rgba: ColorType) -> pr.Color:
 
 
 def handle_zoom(
-    camera: CameraCanvas2D | None,
-    mouse: plyunit.Mouse | None,
+    camera: CameraCanvas2D,
+    mouse: plyunit.Mouse,
     *,
     imgui_wants_mouse: bool,
 ) -> None:
     """Apply mouse-wheel zoom to ``camera`` when the viewport owns the cursor."""
-    if imgui_wants_mouse or mouse is None or camera is None:
+    if imgui_wants_mouse:
         return
     wheel = mouse.get_wheel_move()
     if wheel:
@@ -36,8 +36,8 @@ def handle_zoom(
 
 
 def handle_pan(
-    camera: CameraCanvas2D | None,
-    mouse: plyunit.Mouse | None,
+    camera: CameraCanvas2D,
+    mouse: plyunit.Mouse,
     *,
     panning: bool,
     imgui_wants_mouse: bool,
@@ -45,8 +45,6 @@ def handle_pan(
     require_modifier_held: bool = False,
 ) -> bool:
     """Update camera pan state (middle mouse or modifier+left drag)."""
-    if mouse is None or camera is None:
-        return panning
     middle = mouse.is_down("middle")
     left = mouse.is_down("left")
     alt_or_space_drag = modifier_down and left

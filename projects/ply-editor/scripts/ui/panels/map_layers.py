@@ -31,27 +31,20 @@ class MapLayersPanel(DockPanel):
 
     title: ClassVar[str] = "Layers"
 
-    def __init__(self) -> None:
-        super().__init__()
-        self._project: ProjectService | None = None
-        self._history: HistoryService | None = None
-        self._bus: plyunit.EventBus | None = None
-        self._rename = widgets.InlineRename()
-
-    def bind(
+    def __init__(
         self,
         *,
         project: ProjectService,
         history: HistoryService,
         bus: plyunit.EventBus,
     ) -> None:
-        self._project = project
-        self._history = history
-        self._bus = bus
+        super().__init__()
+        self._project: ProjectService = project
+        self._history: HistoryService = history
+        self._bus: plyunit.EventBus = bus
+        self._rename = widgets.InlineRename()
 
     def draw_content(self) -> None:
-        if self._project is None:
-            return
         doc = self._project.workspace.active
         if not isinstance(doc, MapDocument):
             imgui.text_disabled("Open a map to edit layers.")
@@ -82,7 +75,6 @@ class MapLayersPanel(DockPanel):
                     else "Cannot delete the last remaining layer",
                 )
                 and can_delete
-                and self._history is not None
             ):
                 self._history.execute(DeleteLayerCommand(doc=doc, layer_id=active_id))
 
@@ -94,8 +86,6 @@ class MapLayersPanel(DockPanel):
                 self._draw_layer_row(doc, layer_id, meta)
 
     def _add_layer(self, doc: MapDocument) -> None:
-        if self._history is None:
-            return
         new_id = doc.next_layer_id()
         meta = LayerMetaModel(name=f"Layer {new_id}")
         self._history.execute(
@@ -104,8 +94,6 @@ class MapLayersPanel(DockPanel):
         self._notify_layer_context(doc)
 
     def _duplicate_layer(self, doc: MapDocument, src_id: str) -> None:
-        if self._history is None:
-            return
         src = doc.layers[src_id]
         new_id = doc.next_layer_id()
         meta = src.clone()
@@ -123,8 +111,7 @@ class MapLayersPanel(DockPanel):
 
     def _notify_layer_context(self, doc: MapDocument) -> None:
         doc.inspector_context = "layer"
-        if self._bus is not None:
-            self._bus.publish(events.MAP_SELECTION_CHANGED, "layer")
+        self._bus.publish(events.MAP_SELECTION_CHANGED, "layer")
 
     def _draw_layer_row(
         self, doc: MapDocument, layer_id: str, meta: LayerMetaModel
@@ -133,17 +120,14 @@ class MapLayersPanel(DockPanel):
         imgui.push_id(f"layer_{layer_id}")
 
         # Visible toggle
-        if (
-            widgets.toggle_icon_button(
-                meta.visible,
-                icon_active=icons.EYE,
-                icon_inactive=icons.EYE_SLASH,
-                id_suffix=f"vis_{layer_id}",
-                tooltip_active="Visible (click to hide)",
-                tooltip_inactive="Hidden (click to show)",
-                transparent=not meta.visible,
-            )
-            and self._history is not None
+        if widgets.toggle_icon_button(
+            meta.visible,
+            icon_active=icons.EYE,
+            icon_inactive=icons.EYE_SLASH,
+            id_suffix=f"vis_{layer_id}",
+            tooltip_active="Visible (click to hide)",
+            tooltip_inactive="Hidden (click to show)",
+            transparent=not meta.visible,
         ):
             updated = meta.clone()
             updated.visible = not meta.visible
@@ -159,17 +143,14 @@ class MapLayersPanel(DockPanel):
         imgui.same_line()
 
         # Physics toggle
-        if (
-            widgets.toggle_icon_button(
-                meta.physics_enabled,
-                icon_active=icons.SHIELD,
-                icon_inactive=icons.SHIELD,
-                id_suffix=f"phys_{layer_id}",
-                tooltip_active="Physics enabled",
-                tooltip_inactive="Physics disabled",
-                transparent=not meta.physics_enabled,
-            )
-            and self._history is not None
+        if widgets.toggle_icon_button(
+            meta.physics_enabled,
+            icon_active=icons.SHIELD,
+            icon_inactive=icons.SHIELD,
+            id_suffix=f"phys_{layer_id}",
+            tooltip_active="Physics enabled",
+            tooltip_inactive="Physics disabled",
+            transparent=not meta.physics_enabled,
         ):
             updated = meta.clone()
             updated.physics_enabled = not meta.physics_enabled
@@ -185,17 +166,14 @@ class MapLayersPanel(DockPanel):
         imgui.same_line()
 
         # Y-sort toggle
-        if (
-            widgets.toggle_icon_button(
-                meta.y_sort_enabled,
-                icon_active=icons.SORT,
-                icon_inactive=icons.SORT,
-                id_suffix=f"ys_{layer_id}",
-                tooltip_active="Y-sort enabled (overrides baked)",
-                tooltip_inactive="Y-sort disabled",
-                transparent=not meta.y_sort_enabled,
-            )
-            and self._history is not None
+        if widgets.toggle_icon_button(
+            meta.y_sort_enabled,
+            icon_active=icons.SORT,
+            icon_inactive=icons.SORT,
+            id_suffix=f"ys_{layer_id}",
+            tooltip_active="Y-sort enabled (overrides baked)",
+            tooltip_inactive="Y-sort disabled",
+            transparent=not meta.y_sort_enabled,
         ):
             updated = meta.clone()
             updated.y_sort_enabled = not meta.y_sort_enabled
@@ -216,12 +194,7 @@ class MapLayersPanel(DockPanel):
                 width=imgui.get_content_region_avail().x
             )
             done, new_name = self._rename.resolve(committed=committed)
-            if (
-                done
-                and new_name
-                and self._history is not None
-                and new_name != meta.name
-            ):
+            if done and new_name and new_name != meta.name:
                 self._history.execute(
                     RenameLayerCommand(
                         doc=doc,
@@ -247,10 +220,8 @@ class MapLayersPanel(DockPanel):
                         self._rename.start(rename_key, meta.name)
                     if widgets.menu_item("Duplicate", icon_slot=False):
                         self._duplicate_layer(doc, layer_id)
-                    if (
-                        len(doc.layers) > 1
-                        and widgets.menu_item("Delete", icon_slot=False)
-                        and self._history is not None
+                    if len(doc.layers) > 1 and widgets.menu_item(
+                        "Delete", icon_slot=False
                     ):
                         self._history.execute(
                             DeleteLayerCommand(doc=doc, layer_id=layer_id)
