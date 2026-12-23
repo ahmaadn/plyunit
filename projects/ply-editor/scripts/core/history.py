@@ -6,7 +6,6 @@ from collections.abc import Callable
 from typing import Literal
 
 from scripts.core.command import Command
-from scripts.core.engine_port import SceneAccess
 from scripts.core.limits import DEFAULT_UNDO_LIMIT
 
 __all__ = ("History", "HistoryEvent", "HistoryListener")
@@ -20,12 +19,10 @@ class History:
 
     def __init__(
         self,
-        scene: SceneAccess,
         listener: HistoryListener | None = None,
         *,
         limit: int = DEFAULT_UNDO_LIMIT,
     ) -> None:
-        self._scene = scene
         self._listener = listener
         self._limit = max(1, limit)
         self._undo: list[Command] = []
@@ -35,7 +32,7 @@ class History:
 
     def execute(self, command: Command) -> None:
         """Execute ``command``, record it for undo, and clear redo."""
-        command.execute(self._scene)
+        command.execute()
         self._redo.clear()
         if self._try_merge_into_gesture(command):
             self._notify(command, "execute")
@@ -50,7 +47,7 @@ class History:
         if not self._undo:
             return None
         command = self._undo.pop()
-        command.undo(self._scene)
+        command.undo()
         self._redo.append(command)
         self._notify(command, "undo")
         return command
@@ -60,7 +57,7 @@ class History:
         if not self._redo:
             return None
         command = self._redo.pop()
-        command.execute(self._scene)
+        command.execute()
         self._undo.append(command)
         self._notify(command, "redo")
         return command

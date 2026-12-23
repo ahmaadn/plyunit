@@ -141,9 +141,11 @@ def tab_bar(bar_id: str, flags: int = 0) -> Generator[bool]:
 
 
 @contextmanager
-def tab_item(label: str, *, tooltip: str | None = None) -> Generator[bool]:
+def tab_item(
+    label: str, *, tooltip: str | None = None, flags: int = 0
+) -> Generator[bool]:
     """Begin a tab item with optional tooltip and close it when active."""
-    opened, _ = imgui.begin_tab_item(label)
+    opened, _ = imgui.begin_tab_item(label, None, flags)
     if tooltip is not None:
         set_tooltip(tooltip)
     try:

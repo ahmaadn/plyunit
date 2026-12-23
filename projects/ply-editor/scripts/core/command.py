@@ -5,8 +5,6 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 
-from scripts.core.engine_port import SceneAccess
-
 __all__ = ("Command", "CompositeCommand")
 
 
@@ -16,11 +14,11 @@ class Command(ABC):
     label: str = "Command"
 
     @abstractmethod
-    def execute(self, scene: SceneAccess) -> None:
+    def execute(self) -> None:
         """Apply the mutation."""
 
     @abstractmethod
-    def undo(self, scene: SceneAccess) -> None:
+    def undo(self) -> None:
         """Revert the mutation."""
 
     def merge(self, newer: Command) -> bool:
@@ -44,10 +42,10 @@ class CompositeCommand(Command):
         """Child commands executed in order."""
         return tuple(self._children)
 
-    def execute(self, scene: SceneAccess) -> None:
+    def execute(self) -> None:
         for child in self._children:
-            child.execute(scene)
+            child.execute()
 
-    def undo(self, scene: SceneAccess) -> None:
+    def undo(self) -> None:
         for child in reversed(self._children):
-            child.undo(scene)
+            child.undo()

@@ -175,7 +175,8 @@ def test_draw_origin_and_bounds_scales_crosshair_and_bounds_with_zoom(
         global_=SimpleNamespace(ui=ui, theme="dark"),
     )
     canvas.assets = SimpleNamespace(  # type: ignore[assignment]
-        get_asset=lambda _asset_id: (_ for _ in ()).throw(KeyError(_asset_id))
+        get_asset=lambda _asset_id: (_ for _ in ()).throw(KeyError(_asset_id)),
+        try_get_asset=lambda _asset_id: None,
     )
 
     line_calls: list[tuple[tuple[float, float], tuple[float, float], float]] = []

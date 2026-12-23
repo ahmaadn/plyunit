@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, ClassVar
 from imgui_bundle import imgui
 
 from scripts.core import events
-from scripts.core.models.map_document import MapDocument
+from scripts.core.models.map_document import MapDocument, MapTool
 from scripts.ui import widgets
 from scripts.ui.framework import icons
 from scripts.ui.framework.registry import register_panel
@@ -21,10 +21,20 @@ if TYPE_CHECKING:
 
 __all__ = ("ViewportPanel",)
 
+_TOOL_DEFS: tuple[tuple[MapTool, str, str, str], ...] = (
+    ("paint", icons.BRUSH, "Paint", "Paint tiles (B) | Right-click erases"),
+    ("erase", icons.ERASER, "Erase", "Erase tiles (E)"),
+    ("fill", icons.FILL, "Fill", "Flood fill region (G)"),
+    ("rect", icons.RECT, "Rect", "Fill rectangle (R)"),
+    ("eyedropper", icons.EYEDROPPER, "Pick", "Pick tile GID (I)"),
+    ("select_tiles", icons.MARQUEE, "Marquee", "Select tile rect (M)"),
+    ("select_object", icons.POINTER, "Object", "Select / Move objects (V)"),
+)
+
 
 @register_panel("viewport")
 class ViewportPanel(DockPanel):
-    """Overlay toolbar controls for ``MapDocument`` scene editing."""
+    """Overlay toolbar controls for ``MapDocument`` tilemap editing."""
 
     title: ClassVar[str] = "Viewport"
 
@@ -52,74 +62,83 @@ class ViewportPanel(DockPanel):
         if not isinstance(doc, MapDocument):
             return
 
-        if widgets.button("Fit", tooltip="Fit scene in viewport (F)"):
-            self._bus.publish(events.SCENE_FIT_REQUESTED)
-        imgui.same_line()
-        if widgets.button("1:1", tooltip="Zoom to 100%"):
-            self._bus.publish(events.SCENE_ZOOM_ACTUAL_REQUESTED)
+        # Tool palette buttons
+        active_tool = (
+            self._editor_state.active_tool
+            if self._editor_state is not None
+            else "paint"
+        )
+        for tool_id, icon, label, tip in _TOOL_DEFS:
+            is_active = active_tool == tool_id
+            if widgets.toggle_icon_button(
+                is_active,
+                icon_active=icon,
+                icon_inactive=icon,
+                label_active=label,
+                label_inactive=label,
+                id_suffix=f"map_tool_{tool_id}",
+                tooltip_active=f"{tip} (active)",
+                tooltip_inactive=tip,
+                transparent=not is_active,
+            ):
+                if self._editor_state is not None:
+                    self._editor_state.active_tool = tool_id
+                self._bus.publish(events.MAP_TOOL_CHANGED, tool_id)
+            imgui.same_line()
+
+        imgui.text_disabled("|")
         imgui.same_line()
 
-        if widgets.toggle_icon_button(
-            doc.grid_visible,
-            icon_active=icons.CHECKERBOARD,
-            icon_inactive=icons.CHECKERBOARD,
-            id_suffix="map_vp_grid",
-            tooltip_active="Grid: ON (G)",
-            tooltip_inactive="Grid: OFF (G)",
-        ):
-            doc.grid_visible = not doc.grid_visible
+        # Fit / 1:1
+        if widgets.button("Fit", tooltip="Fit map in viewport (F)"):
+            self._bus.publish(events.MAP_FIT_REQUESTED)
         imgui.same_line()
+        if widgets.button("1:1", tooltip="Zoom to 100% (1)"):
+            self._bus.publish(events.MAP_ZOOM_ACTUAL_REQUESTED)
+        imgui.same_line()
+
+        # Grid toggles persisted in project.editor.grid
+        grid = self._project.editor.grid
+        grid_items = (
+            ("tile", icons.GRID, "Tile grid"),
+            ("chunk", icons.CHECKERBOARD, "Chunk grid"),
+            ("origin", icons.ORIGIN, "Origin axes"),
+            ("collision", icons.SHIELD, "Collision overlay"),
+            ("objects", icons.CUBE, "Objects overlay"),
+        )
+        for field_name, icon, tip in grid_items:
+            enabled = bool(getattr(grid, field_name))
+            if widgets.toggle_icon_button(
+                enabled,
+                icon_active=icon,
+                icon_inactive=icon,
+                id_suffix=f"map_grid_{field_name}",
+                tooltip_active=f"{tip}: ON",
+                tooltip_inactive=f"{tip}: OFF",
+                transparent=not enabled,
+            ):
+                setattr(grid, field_name, not enabled)
+                self._bus.publish(events.MAP_GRID_TOGGLED, field_name, not enabled)
+            imgui.same_line()
 
         snap_enabled = (
             self._editor_state.snap_enabled if self._editor_state is not None else False
         )
         if (
             widgets.button(
-                "Snap: ON" if snap_enabled else "Snap: OFF",
-                tooltip="Toggle grid snapping",
+                "Snap" if snap_enabled else "Free",
+                tooltip="Toggle object grid snapping",
             )
             and self._editor_state is not None
         ):
             self._editor_state.snap_enabled = not self._editor_state.snap_enabled
         imgui.same_line()
 
-        is_move = doc.active_gizmo == "translate"
-        if widgets.toggle_icon_button(
-            is_move,
-            icon_active=icons.CROSSHAIR,
-            icon_inactive=icons.CROSSHAIR,
-            label_active="Move",
-            label_inactive="Move",
-            id_suffix="map_vp_move",
-            tooltip_active="Translate gizmo (active, W)",
-            tooltip_inactive="Switch to Translate gizmo (W)",
-            transparent=not is_move,
-        ):
-            doc.active_gizmo = "translate"
-        imgui.same_line()
-
-        is_resize = doc.active_gizmo == "resize"
-        if widgets.toggle_icon_button(
-            is_resize,
-            icon_active=icons.EDIT,
-            icon_inactive=icons.EDIT,
-            label_active="Resize",
-            label_inactive="Resize",
-            id_suffix="map_vp_resize",
-            tooltip_active="Resize gizmo (active, R)",
-            tooltip_inactive="Switch to Resize gizmo (R)",
-            transparent=not is_resize,
-        ):
-            doc.active_gizmo = "resize"
-        imgui.same_line()
-
         imgui.text_disabled(icons.INFO)
         if imgui.is_item_hovered():
             imgui.set_tooltip(
-                "Left click: select node\n"
-                "Drag gizmo: move / resize (1 undo step)\n"
-                "Middle mouse or Space + drag: pan\n"
-                "Scroll: zoom\n"
-                "W: Move | R: Resize | G: Grid\n"
-                "Ctrl+C / V / D | Del | Ctrl+Z / Y"
+                "B: Paint | E: Erase | G: Fill | R: Rect\n"
+                "I: Eyedropper | M: Marquee | V: Object\n"
+                "Middle mouse or Space+drag: Pan | Scroll: Zoom\n"
+                "F: Fit map | 1: 100% | Ctrl+C/X/V/D | Del | Ctrl+Z/Y/S"
             )

@@ -166,25 +166,24 @@ class ImageCanvas(plyunit.ServiceUnit):
         doc = self.project.workspace.active
         return doc if isinstance(doc, ImageDocument) else None
 
-    def _active_texture(self) -> Texture2D:
-        assert self.assets is not None
+    def _active_texture(self) -> Texture2D | None:
         doc = self.document
-        assert doc is not None
+        if doc is None or self.assets is None:
+            return None
         if self._preview_texture is not None and self._preview_asset_id == doc.asset_id:
             return self._preview_texture
-        return self.assets.get_asset(doc.asset_id)
+        return self.assets.try_get_asset(doc.asset_id)
 
     def image_size(self) -> SizeType | None:
         if self.document is None:
             return None
-        try:
-            texture_data = self._active_texture()
-            (_x, _y, width, height) = texture_data.source_rect
-            if width <= 0 or height <= 0:
-                return None
-            return float(width), float(height)
-        except KeyError:
+        texture_data = self._active_texture()
+        if texture_data is None:
             return None
+        (_x, _y, width, height) = texture_data.source_rect
+        if width <= 0 or height <= 0:
+            return None
+        return float(width), float(height)
 
     def _handle_zoom(self) -> None:
         if self.imgui_wants_mouse or self.mouse is None or self.camera is None:
@@ -252,28 +251,61 @@ class ImageCanvas(plyunit.ServiceUnit):
         doc = self.document
         if doc is None:
             return
-        try:
-            texture_data = self._active_texture()
-            (sx, sy, sw, sh) = texture_data.source_rect
-            renderer.render_sprite(
-                texture=texture_data,
+        texture_data = self._active_texture()
+        if texture_data is None:
+            renderer.render_custom(
+                draw_func=self._draw_missing_asset,
                 pass_name="world",
                 z=0,
                 layer=100,
-                source=(float(sx), float(sy), float(sw), float(sh)),
-                dest=(0.0, 0.0, float(sw), float(sh)),
-                tint=(255, 255, 255, 255),
                 screen_space=False,
             )
-            renderer.render_custom(
-                draw_func=self._draw_overlay,
-                pass_name="world",
-                z=9500,
-                layer=200,
-                screen_space=False,
-            )
-        except KeyError:
             return
+        (sx, sy, sw, sh) = texture_data.source_rect
+        renderer.render_sprite(
+            texture=texture_data,
+            pass_name="world",
+            z=0,
+            layer=100,
+            source=(float(sx), float(sy), float(sw), float(sh)),
+            dest=(0.0, 0.0, float(sw), float(sh)),
+            tint=(255, 255, 255, 255),
+            screen_space=False,
+        )
+        renderer.render_custom(
+            draw_func=self._draw_overlay,
+            pass_name="world",
+            z=9500,
+            layer=200,
+            screen_space=False,
+        )
+        if doc.regions:
+            renderer.render_custom(
+                draw_func=self._draw_region_labels,
+                pass_name="ui",
+                z=100,
+                layer=850,
+                screen_space=True,
+            )
+
+    def _draw_missing_asset(self, canvas: plyunit.Canvas2D) -> None:
+        _ = canvas
+        doc = self.document
+        if doc is None or self.project is None:
+            return
+        pr.rl_set_texture(0)
+        ui = self.project.global_.ui
+        theme_name = self.project.global_.theme
+        fill_col = _color(ui.color_u8(theme_name, "timeline_frame_missing"))
+        border_col = _color(ui.color_u8(theme_name, "error"))
+        label = f"Missing: {doc.asset_id}"
+        label_w = float(pr.measure_text(label, 10))
+        box_w = max(96.0, label_w + 16.0)
+        box_h = 48.0
+        rect = pr.Rectangle(-box_w * 0.5, -box_h * 0.5, box_w, box_h)
+        pr.draw_rectangle_rec(rect, fill_col)
+        pr.draw_rectangle_lines_ex(rect, 1.5, border_col)
+        pr.draw_text(label, int(-label_w * 0.5), -5, 10, border_col)
 
     def _draw_overlay(self, canvas: plyunit.Canvas2D) -> None:
         _ = canvas
@@ -371,33 +403,89 @@ class ImageCanvas(plyunit.ServiceUnit):
             thickness * (2.0 if selected else 1.0),
             color,
         )
-        self._draw_region_name(region.texture_id, x, y, w)
 
-    def _draw_region_name(self, name: str, x: float, y: float, width: float) -> None:
-        assert self.project is not None
+    def _draw_region_labels(self, canvas: plyunit.Canvas2D) -> None:
+        _ = canvas
+        doc = self.document
+        if doc is None or self.project is None or self.camera is None:
+            return
+
+        pr.rl_set_texture(0)
         ui = self.project.global_.ui
         theme_name = self.project.global_.theme
-        padding = ui.spacing.region_name_padding
-        font_size = ui.font.region_name_size
+        bg_col = _color(ui.color_u8(theme_name, "canvas_region_name_bg"))
+        text_col = _color(ui.color_u8(theme_name, "canvas_region_name_text"))
+        font_size = max(10, ui.font.region_name_size + 2)
+        pad_x = max(3.0, float(ui.spacing.region_name_padding) + 2.0)
+        pad_y = max(1.0, float(ui.spacing.region_name_padding))
 
-        label = _truncate_text(name, width - padding * 2.0, font_size)
-        if not label:
-            return
-        label_w = float(pr.measure_text(label, font_size))
-        pr.draw_rectangle(
-            int(x + padding - 1.0),
-            int(y + padding - 1.0),
-            int(label_w + 2.0),
-            int(font_size + 2.0),
-            _color(ui.color_u8(theme_name, "canvas_region_name_bg")),
-        )
-        pr.draw_text(
-            label,
-            int(x + padding),
-            int(y + padding),
-            font_size,
-            _color(ui.color_u8(theme_name, "canvas_region_name_text")),
-        )
+        vp = self._viewport.viewport if self._viewport is not None else None
+        use_scissor = vp is not None and vp.width > 0 and vp.height > 0
+        if use_scissor and vp is not None:
+            pr.begin_scissor_mode(
+                round(vp.x),
+                round(vp.y),
+                round(vp.width),
+                round(vp.height),
+            )
+        try:
+            for index, region in enumerate(doc.regions):
+                x, y, w, h = region.source_rect
+                sx0, sy0 = self.camera.world_to_screen(x, y)
+                sx1, sy1 = self.camera.world_to_screen(x + w, y + h)
+                left = min(sx0, sx1)
+                top = min(sy0, sy1)
+                screen_w = abs(sx1 - sx0)
+                screen_h = abs(sy1 - sy0)
+                selected = index == doc.selected_region
+
+                if not selected and (screen_w < 28.0 or screen_h < 18.0):
+                    continue
+
+                if selected:
+                    label = region.texture_id
+                else:
+                    avail_w = screen_w - (pad_x * 2.0 + 4.0)
+                    label = _truncate_text(region.texture_id, avail_w, font_size)
+                    if not label or label == "...":
+                        continue
+
+                label_w = float(pr.measure_text(label, font_size))
+                pill_w = label_w + pad_x * 2.0
+                pill_h = float(font_size) + pad_y * 2.0
+
+                if selected and (pill_w + 4.0 > screen_w or pill_h + 4.0 > screen_h):
+                    px = left
+                    py = top - pill_h - 2.0
+                else:
+                    px = left + 2.0
+                    py = top + 2.0
+
+                if vp is not None and (
+                    px + pill_w < vp.x
+                    or px > vp.x + vp.width
+                    or py + pill_h < vp.y
+                    or py > vp.y + vp.height
+                ):
+                    continue
+
+                pr.draw_rectangle(
+                    round(px),
+                    round(py),
+                    round(pill_w),
+                    round(pill_h),
+                    bg_col,
+                )
+                pr.draw_text(
+                    label,
+                    round(px + pad_x),
+                    round(py + pad_y),
+                    font_size,
+                    text_col,
+                )
+        finally:
+            if use_scissor:
+                pr.end_scissor_mode()
 
     def on_grid_change_request(self, grid: GridParams) -> None:
         doc = self.document

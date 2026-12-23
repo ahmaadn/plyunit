@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 from imgui_bundle import imgui
 
 from scripts.core import events
-from scripts.core.models.document import DocumentKind
+from scripts.core.models.map_document import MapDocument
 from scripts.ui import widgets
 from scripts.ui.framework import icons
 from scripts.ui.menus.registry import MenuContext, register_menu
@@ -16,7 +16,6 @@ if TYPE_CHECKING:
     import plyunit
     from scripts.services.clipboard_service import ClipboardService
     from scripts.services.history_service import HistoryService
-    from scripts.services.selection_service import SelectionService
 
 __all__ = ("draw_edit_menu", "render_edit_menu")
 
@@ -26,8 +25,7 @@ def draw_edit_menu(
     *,
     bus: plyunit.EventBus | None = None,
     clipboard: ClipboardService | None = None,
-    selection: SelectionService | None = None,
-    is_map_active: bool = False,
+    active_map: MapDocument | None = None,
 ) -> None:
     with widgets.menu("Edit") as edit_open:
         if not edit_open:
@@ -62,10 +60,13 @@ def draw_edit_menu(
             history.redo()
 
         imgui.separator()
-        has_selection = (
-            is_map_active and selection is not None and bool(selection.refs())
+        has_selection = active_map is not None and (
+            active_map.selected_tiles_rect is not None
+            or bool(active_map.selected_object_indices)
         )
-        can_paste = is_map_active and clipboard is not None and clipboard.has_content
+        can_paste = (
+            active_map is not None and clipboard is not None and clipboard.has_content
+        )
         if (
             widgets.menu_item(
                 "Copy", icon=icons.COPY, shortcut="Ctrl+C", enabled=has_selection
@@ -73,6 +74,13 @@ def draw_edit_menu(
             and bus is not None
         ):
             bus.publish(events.EDIT_COPY)
+        if (
+            widgets.menu_item(
+                "Cut", icon=icons.EDIT, shortcut="Ctrl+X", enabled=has_selection
+            )
+            and bus is not None
+        ):
+            bus.publish(events.EDIT_CUT)
         if (
             widgets.menu_item(
                 "Paste", icon=icons.PASTE, shortcut="Ctrl+V", enabled=can_paste
@@ -103,11 +111,10 @@ def draw_edit_menu(
 @register_menu("edit", order=20)
 def render_edit_menu(ctx: MenuContext) -> None:
     doc = ctx.project.workspace.active
-    is_map = doc is not None and doc.kind is DocumentKind.MAP
+    active_map = doc if isinstance(doc, MapDocument) else None
     draw_edit_menu(
         ctx.history,
         bus=ctx.bus,
         clipboard=ctx.clipboard,
-        selection=ctx.selection,
-        is_map_active=is_map,
+        active_map=active_map,
     )

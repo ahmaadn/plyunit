@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import logging
+import os
+import subprocess
+import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -12,14 +15,15 @@ from imgui_bundle import hello_imgui, imgui
 import plyunit
 from scripts.app import paths, registration
 from scripts.core import events, limits
-from scripts.core.commands.delete_node import DeleteNodeCommand
-from scripts.core.models.document import DocumentKind
+from scripts.core.commands.map_commands import (
+    DeleteObjectsCommand,
+    PaintTilesCommand,
+    PasteObjectsCommand,
+)
+from scripts.core.models.map_document import MapDocument
 from scripts.core.models.ui import StatusType
-from scripts.core.node_ref import NodeRef
 from scripts.editor_nodes.animation_canvas import AnimationCanvas
 from scripts.editor_nodes.editor_camera import CameraCanvas2D
-from scripts.editor_nodes.gizmos.resize import ResizeGizmo
-from scripts.editor_nodes.gizmos.translate import TranslateGizmo
 from scripts.editor_nodes.grid import EditorGrid
 from scripts.editor_nodes.image_canvas import ImageCanvas
 from scripts.editor_nodes.map_canvas import MapCanvas
@@ -33,11 +37,10 @@ from scripts.services.file_tree_service import FileTree
 from scripts.services.history_service import HistoryService
 from scripts.services.job_service import JobService
 from scripts.services.log_service import LogService
+from scripts.services.map_io_service import MapIOService
 from scripts.services.play_service import PlayService
 from scripts.services.project_service import ProjectService
 from scripts.services.scan_service import ScanWorker
-from scripts.services.scene_gateway import SceneGateway
-from scripts.services.selection_service import SelectionService
 from scripts.services.workspace_service import WorkspaceService
 from scripts.ui.framework.theme import apply_theme
 from scripts.ui.screens.editor_screen import EditorScreen
@@ -49,6 +52,23 @@ if TYPE_CHECKING:
 __all__ = ("EditorApp", "load_font", "main")
 
 logger = logging.getLogger(__name__)
+
+
+def _reveal_in_file_explorer(path: Path) -> None:
+    target = path.resolve()
+    folder = target if target.is_dir() else target.parent
+    if sys.platform == "win32":
+        if target.is_file():
+            subprocess.Popen(["explorer", "/select,", str(target)])
+        else:
+            os.startfile(str(folder))  # type: ignore[attr-defined]
+    elif sys.platform == "darwin":
+        if target.is_file():
+            subprocess.Popen(["open", "-R", str(target)])
+        else:
+            subprocess.Popen(["open", str(folder)])
+    else:
+        subprocess.Popen(["xdg-open", str(folder)])
 
 
 def load_font(font_cfg: UIFontConfig) -> imgui.ImFont:
@@ -119,12 +139,11 @@ class EditorApp(plyunit.App):
             ui_config=self.project_service.global_.ui,
         )
 
-        # Core gateway & services
+        # Core services
         self.log_service = LogService()
         self.log_service.attach_root_logger()
-        self.scene_gateway = SceneGateway(self.scene_manager)
-        self.history = HistoryService(self.scene_gateway, project=self.project_service)
-        self.selection = SelectionService(self.scene_gateway)
+        self.map_io = MapIOService()
+        self.history = HistoryService(project=self.project_service)
         self.clipboard = ClipboardService()
         self.play_service = PlayService(log_service=self.log_service)
         self.jobs = JobService()
@@ -145,9 +164,12 @@ class EditorApp(plyunit.App):
         self.bus.subscribe(events.APP_TOGGLE_THEME, self.on_toggle_theme)
         self.bus.subscribe(events.APP_PLAY_TOGGLE, self.on_play_toggle)
         self.bus.subscribe(events.EDIT_COPY, self.on_edit_copy)
+        self.bus.subscribe(events.EDIT_CUT, self.on_edit_cut)
         self.bus.subscribe(events.EDIT_PASTE, self.on_edit_paste)
         self.bus.subscribe(events.EDIT_DUPLICATE, self.on_edit_duplicate)
         self.bus.subscribe(events.EDIT_DELETE, self.on_edit_delete)
+        self.bus.subscribe(events.MAP_ADD_TILES_REQUESTED, self.on_add_tiles_requested)
+        self.bus.subscribe(events.EXPLORER_REVEAL_REQUESTED, self.on_explorer_reveal)
 
         # UI screens
         self.start_screen = StartScreen(self.project_service, self.bus)
@@ -156,13 +178,14 @@ class EditorApp(plyunit.App):
             self.bus,
             assets=self.assets,
             history=self.history,
-            gateway=self.scene_gateway,
-            selection=self.selection,
             clipboard=self.clipboard,
             play_service=self.play_service,
             log_service=self.log_service,
             editor_state=self.editor_state,
+            jobs=self.jobs,
+            camera=self.camera,
             file_tree=self.file_tree,
+            on_delete_map_confirmed=self.on_delete_map_confirmed,
         )
         self.editor_screen.layout.apply_spacing(self.project_service.global_.ui.spacing)
         self._sync_project = False
@@ -191,15 +214,9 @@ class EditorApp(plyunit.App):
             mouse=self.mouse,
             viewport=self.editor_screen.layout,  # type: ignore[arg-type]
         )
-        self.map_canvas = MapCanvas(
-            grid=EditorGrid(),
-            translate_gizmo=TranslateGizmo(),
-            resize_gizmo=ResizeGizmo(),
-        )
+        self.map_canvas = MapCanvas(grid=EditorGrid())
         self.map_canvas.bind(
             project=self.project_service,
-            gateway=self.scene_gateway,
-            selection=self.selection,
             history=self.history,
             camera=self.camera,
             bus=self.bus,
@@ -218,8 +235,8 @@ class EditorApp(plyunit.App):
             image_canvas=self.image_canvas,
             animation_canvas=self.animation_canvas,
             map_canvas=self.map_canvas,
-            scene_gateway=self.scene_gateway,
-            selection=self.selection,
+            map_io=self.map_io,
+            jobs=self.jobs,
         )
 
         # Hotkeys
@@ -231,15 +248,15 @@ class EditorApp(plyunit.App):
         self.input.map(
             "shift", pr.KeyboardKey.KEY_LEFT_SHIFT, pr.KeyboardKey.KEY_RIGHT_SHIFT
         )
+        self.input.map("left_shift", pr.KeyboardKey.KEY_LEFT_SHIFT)
+        self.input.map("right_shift", pr.KeyboardKey.KEY_RIGHT_SHIFT)
         self.input.map("space", pr.KeyboardKey.KEY_SPACE)
         self.input.map(events.APP_SAVE, pr.KeyboardKey.KEY_S)
 
         self.open_last_project()
 
     def fixed_update(self, dt: float, step: int) -> None:
-        _ = step
-        self.scene_manager.update(dt)
-        self.scene_manager.apply_pending()
+        _ = (dt, step)
 
     def update(self, dt: float) -> None:
         self.camera.update(self.window.unscaled_dt)
@@ -250,6 +267,12 @@ class EditorApp(plyunit.App):
             self.project_service.ui.set_status(
                 f"Game exited (code {exit_code})", status=status
             )
+
+        if self.project_service.project_active and isinstance(
+            self.project_service.workspace.active, MapDocument
+        ):
+            # Bake chunk RTs strictly before BeginDrawing / camera mode.
+            self.map_canvas.prepare_cache()
 
         self.renderer.reset_frame()
         self.window.begin_drawing()
@@ -298,7 +321,6 @@ class EditorApp(plyunit.App):
                 dt, imgui_wants_mouse=wants_mouse, imgui_wants_keyboard=wants_keyboard
             )
 
-        self.scene_manager.render(self.renderer)
         self.documents.render_submit(self.renderer)
         self.renderer.flush_all(camera=self.camera)
         self.ui.frame(dt)
@@ -344,8 +366,10 @@ class EditorApp(plyunit.App):
     def on_unload(self) -> None:
         self.play_service.stop()
         self.scanner.cancel()
-        self.jobs.shutdown(wait=False)
+        self.jobs.shutdown(wait=self.jobs.pending_count > 0)
+        self.jobs.pump()
         self.image_canvas.clear_preview()
+        self.map_canvas.chunk_cache.dispose()
         self.log_service.detach_logger()
         self.project_service.save_global_config()
         if self.project_service.project_active:
@@ -396,6 +420,33 @@ class EditorApp(plyunit.App):
             return
         self.documents.on_open_map(path)
 
+    def on_explorer_reveal(self, path: Path) -> None:
+        try:
+            _reveal_in_file_explorer(Path(path))
+        except Exception as exc:
+            logger.exception("Failed to reveal path %s", path)
+            self.project_service.ui.set_status(
+                f"Failed to open Explorer: {exc}", StatusType.ERROR
+            )
+
+    def on_delete_map_confirmed(self, path: Path) -> None:
+        target = Path(path).resolve()
+        self.documents.close_tabs_for_path(target)
+        try:
+            if target.exists():
+                target.unlink()
+        except OSError as exc:
+            logger.exception("Failed to delete map %s", target)
+            self.project_service.ui.set_status(
+                f"Delete failed: {exc}", StatusType.ERROR
+            )
+            return
+        self.project_service.ui.set_status(f"Deleted {target.name}.", StatusType.INFO)
+        self.on_refresh_assets()
+
+    def on_add_tiles_requested(self, asset_ids: list[str]) -> None:
+        self.editor_screen.tileset_palette_panel.add_asset_ids(asset_ids)
+
     def on_play_toggle(self) -> None:
         if not self.project_service.project_active:
             self.project_service.ui.set_status(
@@ -431,72 +482,129 @@ class EditorApp(plyunit.App):
                 "Failed to launch project. See Console.", StatusType.ERROR
             )
 
-    def _is_map_active(self) -> bool:
+    def _active_map(self) -> MapDocument | None:
         doc = self.project_service.workspace.active
-        return doc is not None and doc.kind is DocumentKind.MAP
+        return doc if isinstance(doc, MapDocument) else None
 
     def on_edit_copy(self) -> None:
-        if not self._is_map_active():
+        doc = self._active_map()
+        if doc is None:
             return
-        refs = list(self.selection.refs())
-        if refs and self.clipboard.copy(refs, self.scene_gateway):
+        if doc.selected_tiles_rect is not None:
+            layer_id = doc.ensure_active_layer()
+            if self.clipboard.copy_tiles(doc, layer_id, doc.selected_tiles_rect):
+                _, _, w, h = doc.selected_tiles_rect
+                self.project_service.ui.set_status(
+                    f"Copied {w}x{h} tiles.", StatusType.INFO
+                )
+        elif doc.selected_object_indices and self.clipboard.copy_objects(
+            doc, doc.selected_object_indices
+        ):
             self.project_service.ui.set_status(
-                f"Copied {len(refs)} node(s).", StatusType.INFO
+                f"Copied {len(doc.selected_object_indices)} object(s).",
+                StatusType.INFO,
             )
+
+    def on_edit_cut(self) -> None:
+        doc = self._active_map()
+        if doc is None:
+            return
+        self.on_edit_copy()
+        self.on_edit_delete()
 
     def on_edit_paste(self) -> None:
-        if not self._is_map_active() or not self.clipboard.has_content:
+        doc = self._active_map()
+        if doc is None or not self.clipboard.has_content:
             return
-        primary = self.selection.primary()
-        parent = NodeRef(primary.uid) if primary is not None else None
-        pasted = self.clipboard.paste(self.scene_gateway, self.history, parent=parent)
-        if pasted:
-            self.selection.set(pasted)
-            self.project_service.ui.set_status(
-                f"Pasted {len(pasted)} node(s).", StatusType.INFO
-            )
+        if self.clipboard.last_kind == "tiles" and self.clipboard.has_tiles:
+            target = self.map_canvas.hovered_cell
+            if target is None and doc.selected_tiles_rect is not None:
+                target = (doc.selected_tiles_rect[0], doc.selected_tiles_rect[1])
+            if target is None:
+                target = (0, 0)
+            cmd = self.clipboard.paste_tiles_at(doc, target[0], target[1])
+            if cmd is not None:
+                self.history.execute(cmd)
+                self.project_service.ui.set_status("Pasted tiles.", StatusType.INFO)
+        elif self.clipboard.has_objects:
+            cmd = self.clipboard.paste_objects(doc)
+            if cmd is not None:
+                self.history.execute(cmd)
+                self.project_service.ui.set_status(
+                    f"Pasted {len(cmd.objects)} object(s).", StatusType.INFO
+                )
 
     def on_edit_duplicate(self) -> None:
-        if not self._is_map_active():
+        doc = self._active_map()
+        if doc is None:
             return
-        refs = list(self.selection.refs())
-        if not refs:
-            return
-        duped = self.clipboard.duplicate(refs, self.scene_gateway, self.history)
-        if duped:
-            self.selection.set(duped)
-            self.project_service.ui.set_status(
-                f"Duplicated {len(duped)} node(s).", StatusType.INFO
-            )
+        if doc.selected_object_indices:
+            tw, th = doc.settings.tile_size
+            clones = [
+                doc.objects[i].clone()
+                for i in sorted(set(doc.selected_object_indices))
+                if 0 <= i < len(doc.objects)
+            ]
+            for c in clones:
+                c.world_x += float(tw)
+                c.world_y += float(th)
+            if clones:
+                self.history.execute(
+                    PasteObjectsCommand(
+                        doc=doc, objects=clones, label="Duplicate Objects"
+                    )
+                )
+                self.project_service.ui.set_status(
+                    f"Duplicated {len(clones)} object(s).", StatusType.INFO
+                )
+        elif doc.selected_tiles_rect is not None:
+            x0, y0, w, h = doc.selected_tiles_rect
+            layer_id = doc.ensure_active_layer()
+            changes: dict[tuple[str, int, int], tuple[int, int]] = {}
+            for dy in range(h):
+                for dx in range(w):
+                    src_gid = doc.get_tile(layer_id, x0 + dx, y0 + dy)
+                    dest_gx, dest_gy = x0 + w + dx, y0 + dy
+                    old_gid = doc.get_tile(layer_id, dest_gx, dest_gy)
+                    if old_gid != src_gid:
+                        changes[(layer_id, dest_gx, dest_gy)] = (old_gid, src_gid)
+            if changes:
+                self.history.execute(
+                    PaintTilesCommand(doc=doc, changes=changes, label="Duplicate Tiles")
+                )
+                doc.selected_tiles_rect = (x0 + w, y0, w, h)
+                self.project_service.ui.set_status(
+                    f"Duplicated {w}x{h} tiles.", StatusType.INFO
+                )
 
     def on_edit_delete(self) -> None:
-        if not self._is_map_active():
+        doc = self._active_map()
+        if doc is None:
             return
-        primary = self.selection.primary()
-        if primary is None:
-            return
-        editor_node = self.scene_gateway.find_editor(primary.uid)
-        if editor_node is None:
-            return
-        parent_ref = (
-            NodeRef(editor_node.parent_uid)
-            if editor_node.parent_uid is not None
-            else None
-        )
-        idx = self.scene_gateway.sibling_index(editor_node.uid)
-        self.history.execute(
-            DeleteNodeCommand(
-                ref=NodeRef(editor_node.uid),
-                kind=editor_node.kind,
-                parent=parent_ref,
-                index=idx,
-                label=f"Delete {editor_node.name}",
+        if doc.selected_object_indices:
+            count = len(doc.selected_object_indices)
+            self.history.execute(
+                DeleteObjectsCommand(doc=doc, indices=list(doc.selected_object_indices))
             )
-        )
-        self.selection.prune()
-        self.project_service.ui.set_status(
-            f"Deleted {editor_node.name}.", StatusType.INFO
-        )
+            self.project_service.ui.set_status(
+                f"Deleted {count} object(s).", StatusType.INFO
+            )
+        elif doc.selected_tiles_rect is not None:
+            x0, y0, w, h = doc.selected_tiles_rect
+            layer_id = doc.ensure_active_layer()
+            changes: dict[tuple[str, int, int], tuple[int, int]] = {}
+            for dy in range(h):
+                for dx in range(w):
+                    old_gid = doc.get_tile(layer_id, x0 + dx, y0 + dy)
+                    if old_gid != 0:
+                        changes[(layer_id, x0 + dx, y0 + dy)] = (old_gid, 0)
+            if changes:
+                self.history.execute(
+                    PaintTilesCommand(doc=doc, changes=changes, label="Clear Tiles")
+                )
+                self.project_service.ui.set_status(
+                    f"Cleared {len(changes)} tile(s).", StatusType.INFO
+                )
 
     def on_refresh_assets(self) -> None:
         if not self.project_service.project_active:
@@ -527,9 +635,8 @@ class EditorApp(plyunit.App):
         self.image_canvas.clear_preview()
         self.assets.clear_all()
         self.assets.set_assets_path(root)
-        self.scene_gateway.clear()
-        self.selection.clear()
         self.history.clear()
+        self.clipboard.clear()
         if self.file_tree.root_path != root:
             self.file_tree.reset()
 
@@ -543,11 +650,11 @@ class EditorApp(plyunit.App):
         self.project_service.close_project()
         self.scanner.cancel()
         self.image_canvas.clear_preview()
+        self.map_canvas.chunk_cache.dispose()
         self.assets.clear_all()
         self.file_tree.reset()
-        self.scene_gateway.clear()
-        self.selection.clear()
         self.history.clear()
+        self.clipboard.clear()
 
 
 def main() -> None:

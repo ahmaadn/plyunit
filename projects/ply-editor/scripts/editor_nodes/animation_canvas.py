@@ -256,9 +256,8 @@ class AnimationCanvas(plyunit.ServiceUnit):
         override_rect = effective_source_rect(clip, frame)
         if self.assets is None:
             return (None, (0.0, 0.0, 64.0, 64.0), 64.0, 64.0)
-        try:
-            tex = self.assets.get_asset(frame.asset_id)
-        except KeyError:
+        tex = self.assets.try_get_asset(frame.asset_id)
+        if tex is None:
             if override_rect is not None:
                 _, _, rw, rh = override_rect
                 return (

@@ -1,11 +1,7 @@
-"""Side-effect imports that register decorator-based panels, drawers, and menus."""
+"""Side-effect imports that register decorator-based panels and menus."""
 
 from __future__ import annotations
 
-from scripts.ui.inspectors import (
-    components as _components,  # noqa: F401
-    fields as _fields,  # noqa: F401
-)
 from scripts.ui.menus import (
     assets_menu as _assets_menu,  # noqa: F401
     edit_menu as _edit_menu,  # noqa: F401
@@ -15,11 +11,14 @@ from scripts.ui.menus import (
 from scripts.ui.panels import (
     asset_browser as _asset_browser,  # noqa: F401
     console as _console,  # noqa: F401
-    hierarchy as _hierarchy,  # noqa: F401
-    inspector as _inspector,  # noqa: F401
+    map_assets as _map_assets,  # noqa: F401
+    map_inspector as _map_inspector,  # noqa: F401
+    map_layers as _map_layers,  # noqa: F401
+    map_objects as _map_objects,  # noqa: F401
+    tileset_palette as _tileset_palette,  # noqa: F401
     viewport as _viewport,  # noqa: F401
 )
 
 
 def register_editor_extensions() -> None:
-    """Trigger registration of all panels, menus, and inspector drawers."""
+    """Trigger registration of all panels and menus."""

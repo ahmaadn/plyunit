@@ -12,7 +12,6 @@ if TYPE_CHECKING:
     from scripts.services.history_service import HistoryService
     from scripts.services.play_service import PlayService
     from scripts.services.project_service import ProjectService
-    from scripts.services.selection_service import SelectionService
     from scripts.ui.framework.layout import DockLayout
 
 __all__ = ("MenuContext", "MenuDrawFn", "clear_menus", "menu_drawers", "register_menu")
@@ -27,7 +26,6 @@ class MenuContext:
     layout: DockLayout
     history: HistoryService | None = None
     clipboard: ClipboardService | None = None
-    selection: SelectionService | None = None
     play_service: PlayService | None = None
     show_console: bool = False
 

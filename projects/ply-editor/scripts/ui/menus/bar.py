@@ -9,12 +9,6 @@ from imgui_bundle import imgui
 from scripts.core import events
 from scripts.ui import widgets
 from scripts.ui.framework import icons, theme
-from scripts.ui.menus import (
-    assets_menu as _assets_menu,  # noqa: F401
-    edit_menu as _edit_menu,  # noqa: F401
-    file_menu as _file_menu,  # noqa: F401
-    view_menu as _view_menu,  # noqa: F401
-)
 from scripts.ui.menus.registry import MenuContext, menu_drawers
 from scripts.ui.panels.base import Panel
 
@@ -24,7 +18,6 @@ if TYPE_CHECKING:
     from scripts.services.history_service import HistoryService
     from scripts.services.play_service import PlayService
     from scripts.services.project_service import ProjectService
-    from scripts.services.selection_service import SelectionService
     from scripts.ui.framework.layout import DockLayout
 
 __all__ = ("MainMenuBar",)
@@ -41,14 +34,12 @@ class MainMenuBar(Panel):
         *,
         history: HistoryService | None = None,
         clipboard: ClipboardService | None = None,
-        selection: SelectionService | None = None,
         play_service: PlayService | None = None,
     ) -> None:
         super().__init__(ctx, bus)
         self._layout = layout
         self._history = history
         self._clipboard = clipboard
-        self._selection = selection
         self._play_service = play_service
         self.show_console: bool = False
 
@@ -63,7 +54,6 @@ class MainMenuBar(Panel):
                 layout=self._layout,
                 history=self._history,
                 clipboard=self._clipboard,
-                selection=self._selection,
                 play_service=self._play_service,
                 show_console=self.show_console,
             )

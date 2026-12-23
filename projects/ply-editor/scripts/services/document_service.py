@@ -20,12 +20,17 @@ from scripts.core.models.map_document import MapDocument
 from scripts.core.models.tab_actions import TabAction, TabActionKind
 from scripts.core.models.ui import StatusType
 from scripts.services.dialog_service import ask_open_json, ask_save_json
+from scripts.services.map_io_service import (
+    MapIOService,
+    bake_and_write_map,
+    build_raw_map_dict,
+    load_map_document,
+)
 
 if TYPE_CHECKING:
     from scripts.services.asset_service import AssetService
+    from scripts.services.job_service import JobService
     from scripts.services.project_service import ProjectService
-    from scripts.services.scene_gateway import SceneGateway
-    from scripts.services.selection_service import SelectionService
 
 __all__ = ("CanvasControllerPort", "DocumentService")
 
@@ -46,7 +51,7 @@ class CanvasControllerPort(Protocol):
 
 
 class DocumentService(plyunit.ServiceUnit):
-    """Owns tab switching, document open/save, and camera/scene synchronization."""
+    """Owns tab switching, document open/save, async map baking, and camera sync."""
 
     def __init__(
         self,
@@ -58,8 +63,8 @@ class DocumentService(plyunit.ServiceUnit):
         image_canvas: Any = None,
         animation_canvas: Any = None,
         map_canvas: Any = None,
-        scene_gateway: SceneGateway | None = None,
-        selection: SelectionService | None = None,
+        map_io: MapIOService | None = None,
+        jobs: JobService | None = None,
     ) -> None:
         super().__init__("DocumentService", tags={"service", "document_service"})
         self.project: ProjectService | None = project
@@ -69,10 +74,11 @@ class DocumentService(plyunit.ServiceUnit):
         self.image_canvas: Any = image_canvas
         self.animation_canvas: Any = animation_canvas
         self.map_canvas: Any = map_canvas
-        self.scene_gateway: SceneGateway | None = scene_gateway
-        self.selection: SelectionService | None = selection
+        self.map_io: MapIOService | None = map_io
+        self.jobs: JobService | None = jobs
         self._close_prompt_index: int | None = None
         self._subscribed: bool = False
+        self._save_generation: dict[int, int] = {}
 
     def bind(
         self,
@@ -84,8 +90,8 @@ class DocumentService(plyunit.ServiceUnit):
         image_canvas: Any,
         animation_canvas: Any,
         map_canvas: Any = None,
-        scene_gateway: SceneGateway | None = None,
-        selection: SelectionService | None = None,
+        map_io: MapIOService | None = None,
+        jobs: JobService | None = None,
     ) -> None:
         """Wire runtime dependencies and subscribe to tab/document intents."""
         self.project = project
@@ -95,8 +101,8 @@ class DocumentService(plyunit.ServiceUnit):
         self.image_canvas = image_canvas
         self.animation_canvas = animation_canvas
         self.map_canvas = map_canvas
-        self.scene_gateway = scene_gateway
-        self.selection = selection
+        self.map_io = map_io
+        self.jobs = jobs
         self.subscribe()
 
     def subscribe(self) -> None:
@@ -161,22 +167,123 @@ class DocumentService(plyunit.ServiceUnit):
         if active_canvas is not None:
             active_canvas.set_active()
 
-    def store_active_map_snapshot(self) -> None:
-        """Persist the live ``SceneGateway`` tree into the active ``MapDocument``."""
-        if self.project is None or self.scene_gateway is None:
-            return
-        doc = self.project.workspace.active
-        if isinstance(doc, MapDocument):
-            doc.nodes_snapshot = self.scene_gateway.export_nodes()
+    def _publish_bake_status(self, baking: bool, message: str) -> None:
+        if self.bus is not None:
+            self.bus.publish(events.MAP_BAKE_STATUS, baking, message)
 
-    def _load_active_map_snapshot(self) -> None:
-        if self.project is None or self.scene_gateway is None:
+    def _next_save_gen(self, doc: MapDocument) -> int:
+        gen = self._save_generation.get(id(doc), 0) + 1
+        self._save_generation[id(doc)] = gen
+        return gen
+
+    def _apply_baked_result(
+        self,
+        doc: MapDocument,
+        target: Path,
+        snapshot_rev: int,
+        save_gen: int,
+        baked_all: dict[str, dict[str, dict[str, Any]]],
+    ) -> None:
+        if save_gen != self._save_generation.get(id(doc), save_gen):
+            # A newer save (e.g. Save As to another path) superseded this one.
             return
-        doc = self.project.workspace.active
-        if isinstance(doc, MapDocument):
-            self.scene_gateway.load_nodes(doc.nodes_snapshot)
-            if self.map_canvas is not None:
-                self.map_canvas.sync_from_document(doc)
+        doc.is_baking = False
+        doc.file_path = target
+        if doc.revision == snapshot_rev:
+            for key, chunk in doc.chunks.items():
+                baked = baked_all.get(key)
+                if baked:
+                    chunk.baked_physics = baked
+                else:
+                    chunk.baked_physics = {}
+            doc.is_dirty = False
+            msg = f"Saved {target.name}"
+        else:
+            msg = f"Saved {target.name} (newer unsaved edits remain)"
+        self._publish_bake_status(False, msg)
+        if self.project is not None:
+            self.project.ui.set_status(msg, status=StatusType.INFO)
+
+    def save_map_sync(self, doc: MapDocument, path: Path | None = None) -> Path:
+        """Synchronously bake physics and write ``doc`` atomically to disk."""
+        target = path or doc.file_path
+        if target is None:
+            raise ValueError("Map document has no save path")
+        resolved = target.resolve()
+        snapshot_rev = doc.revision
+        save_gen = self._next_save_gen(doc)
+        auto_clear = (
+            self.project.project.auto_clear_empty_chunks
+            if self.project is not None
+            else False
+        )
+        raw_dict = (
+            self.map_io.build_snapshot(doc, clear_empty_chunks=auto_clear)
+            if self.map_io is not None
+            else build_raw_map_dict(doc, clear_empty_chunks=auto_clear)
+        )
+        baked_all = (
+            self.map_io.bake_and_save(raw_dict, resolved)
+            if self.map_io is not None
+            else bake_and_write_map(raw_dict, resolved)
+        )
+        self._apply_baked_result(doc, resolved, snapshot_rev, save_gen, baked_all)
+        return resolved
+
+    def _save_map_async(self, doc: MapDocument, path: Path | None = None) -> bool:
+        assert self.project is not None
+        target = path or doc.file_path
+        if target is None:
+            self.project.ui.set_status(
+                "Map document has no save path", StatusType.ERROR
+            )
+            return False
+        resolved = target.resolve()
+        if self.jobs is None:
+            try:
+                self.save_map_sync(doc, resolved)
+            except Exception as exc:
+                logger.exception("Failed to save map %s", resolved)
+                self.project.ui.set_status(f"Save failed: {exc}", StatusType.ERROR)
+                return False
+            return True
+
+        snapshot_rev = doc.revision
+        save_gen = self._next_save_gen(doc)
+        auto_clear = self.project.project.auto_clear_empty_chunks
+        raw_dict = (
+            self.map_io.build_snapshot(doc, clear_empty_chunks=auto_clear)
+            if self.map_io is not None
+            else build_raw_map_dict(doc, clear_empty_chunks=auto_clear)
+        )
+        doc.is_baking = True
+        self._publish_bake_status(True, f"Baking {resolved.name}...")
+        self.project.ui.set_status(
+            f"Baking physics for {resolved.name}...", StatusType.INFO
+        )
+
+        map_io = self.map_io
+
+        def _work() -> dict[str, dict[str, dict[str, Any]]]:
+            if map_io is not None:
+                return map_io.bake_and_save(raw_dict, resolved)
+            return bake_and_write_map(raw_dict, resolved)
+
+        def _on_done(baked_all: dict[str, dict[str, dict[str, Any]]]) -> None:
+            self._apply_baked_result(doc, resolved, snapshot_rev, save_gen, baked_all)
+
+        def _on_error(exc: Exception) -> None:
+            if save_gen != self._save_generation.get(id(doc), save_gen):
+                return
+            doc.is_baking = False
+            logger.exception("Async physics bake/save failed for %s", resolved)
+            msg = f"Save failed: {exc}"
+            self._publish_bake_status(False, msg)
+            if self.project is not None:
+                self.project.ui.set_status(msg, status=StatusType.ERROR)
+
+        self.jobs.submit(_work, _on_done, _on_error)
+        return True
 
     def on_open_asset_request(self, asset_id: str) -> bool:
         assert self.project is not None and self.assets is not None
@@ -197,7 +304,6 @@ class DocumentService(plyunit.ServiceUnit):
 
         doc = self.assets.build_image_document(asset_id)
         self.store_active_camera()
-        self.store_active_map_snapshot()
         self.project.workspace.add(doc)
         self._bind_active_tab()
         self.project.workspace.select_tab_externally(
@@ -234,7 +340,6 @@ class DocumentService(plyunit.ServiceUnit):
             return False
 
         self.store_active_camera()
-        self.store_active_map_snapshot()
         self.project.workspace.add(doc)
         self._bind_active_tab()
         self.project.workspace.select_tab_externally(
@@ -273,7 +378,7 @@ class DocumentService(plyunit.ServiceUnit):
         return self.on_open_animation_request(chosen)
 
     def on_new_map(self, initial_dir: Path | None = None) -> bool:
-        """Create a new empty map JSON file and open it in a tab."""
+        """Create a new empty tilemap JSON file and open it in a tab."""
         assert self.project is not None
         start_dir = (
             initial_dir if initial_dir is not None else self.project.project_root
@@ -281,15 +386,18 @@ class DocumentService(plyunit.ServiceUnit):
         chosen = ask_save_json(
             title="New Map File",
             initial_dir=start_dir,
-            default_name="scene.json",
+            default_name="map.json",
         )
         if chosen is None:
             return False
 
-        doc = MapDocument.new_empty(chosen)
+        defaults = (
+            self.project.project.defaults if self.project.project is not None else None
+        )
+        doc = MapDocument.new_empty(defaults=defaults, path=chosen)
         try:
-            doc.save(chosen)
-        except OSError as exc:
+            self.save_map_sync(doc, chosen)
+        except Exception as exc:
             logger.exception("Failed to create map file %s", chosen)
             self.project.ui.set_status(f"Failed to create map: {exc}", StatusType.ERROR)
             return False
@@ -299,7 +407,7 @@ class DocumentService(plyunit.ServiceUnit):
         return self.on_open_map(chosen)
 
     def on_open_map(self, path: str | Path | None = None) -> bool:
-        """Open an existing map/scene JSON file (prompting if ``path`` is ``None``)."""
+        """Open an existing tilemap JSON file (prompting if ``path`` is ``None``)."""
         assert self.project is not None
         target_path: Path | None
         if path is None:
@@ -325,57 +433,72 @@ class DocumentService(plyunit.ServiceUnit):
                 return True
 
         try:
-            doc = MapDocument.load_from_file(target)
+            doc = (
+                self.map_io.load(target)
+                if self.map_io is not None
+                else load_map_document(target)
+            )
         except Exception as exc:
             logger.exception("Failed to open map file %s", target)
             self.project.ui.set_status(f"Failed to open map: {exc}", StatusType.ERROR)
             return False
 
         self.store_active_camera()
-        self.store_active_map_snapshot()
         self.project.workspace.add(doc)
         self._bind_active_tab()
         self.project.workspace.select_tab_externally(
             self.project.workspace.active_index
         )
         self._switch_canvas_to(DocumentKind.MAP)
+        if self.map_canvas is not None:
+            self.map_canvas.fit_map()
         self.project.ui.set_status(f"Opened {doc.title}", status=StatusType.INFO)
         return True
 
-    def save_tab(self, index: int) -> bool:
+    def save_tab(self, index: int, *, force_sync: bool = False) -> bool:
         """Save the document at ``index`` without changing the active tab."""
         assert self.project is not None
         tabs = self.project.workspace.tabs
         if not (0 <= index < len(tabs)):
             return False
         doc = tabs[index]
-        is_active = index == self.project.workspace.active_index
-        if (
-            is_active
-            and isinstance(doc, MapDocument)
-            and self.scene_gateway is not None
-        ):
-            doc.nodes_snapshot = self.scene_gateway.export_nodes()
+        if isinstance(doc, MapDocument):
+            if force_sync or self.jobs is None:
+                try:
+                    self.save_map_sync(doc)
+                except Exception as exc:
+                    logger.exception("Failed to save map %s", doc.title)
+                    self.project.ui.set_status(f"Save failed: {exc}", StatusType.ERROR)
+                    return False
+                return True
+            return self._save_map_async(doc)
+
+        was_created = isinstance(doc, ImageDocument) and doc.is_created
         try:
             saved_path = doc.save()
         except Exception as exc:
             logger.exception("Failed to save document %s", doc.title)
             self.project.ui.set_status(f"Save failed: {exc}", StatusType.ERROR)
             return False
-        if isinstance(doc, ImageDocument) and doc.error_message:
-            self.project.ui.set_status(doc.error_message, StatusType.ERROR)
-            doc.error_message = None
-            return False
+        if isinstance(doc, ImageDocument):
+            if doc.error_message:
+                self.project.ui.set_status(doc.error_message, StatusType.ERROR)
+                doc.error_message = None
+                return False
+            if self.assets is not None:
+                self.assets.sync_image_document(doc)
+            if not was_created and self.bus is not None:
+                self.bus.publish(events.APP_REFRESH_ASSETS)
         self.project.ui.set_status(f"Saved {saved_path.name}", status=StatusType.INFO)
         return True
 
-    def save_active(self) -> bool:
-        """Save the active document, returning ``True`` when saved."""
+    def save_active(self, *, force_sync: bool = False) -> bool:
+        """Save the active document, returning ``True`` when saved/queued."""
         assert self.project is not None
         idx = self.project.workspace.active_index
         if idx < 0:
             return False
-        return self.save_tab(idx)
+        return self.save_tab(idx, force_sync=force_sync)
 
     def save_active_as(self) -> bool:
         """Prompt for a new path and save the active map or animation document."""
@@ -402,10 +525,12 @@ class DocumentService(plyunit.ServiceUnit):
         if chosen is None:
             return False
 
-        if isinstance(doc, MapDocument) and self.scene_gateway is not None:
-            doc.nodes_snapshot = self.scene_gateway.export_nodes()
         try:
-            saved_path = doc.save(chosen)
+            saved_path = (
+                self.save_map_sync(doc, chosen)
+                if isinstance(doc, MapDocument)
+                else doc.save(chosen)
+            )
         except Exception as exc:
             logger.exception("Failed to save document %s to %s", doc.title, chosen)
             self.project.ui.set_status(f"Save As failed: {exc}", StatusType.ERROR)
@@ -454,7 +579,6 @@ class DocumentService(plyunit.ServiceUnit):
             else None
         )
         self.store_active_camera()
-        self.store_active_map_snapshot()
         if self.project.workspace.activate(index):
             self._bind_active_tab()
         active = self.project.workspace.active
@@ -481,15 +605,20 @@ class DocumentService(plyunit.ServiceUnit):
             self.image_canvas.clear_preview()
         if self.project.workspace.is_empty:
             self._switch_canvas_to(None)
-            if self.selection is not None:
-                self.selection.clear()
-            if self.scene_gateway is not None:
-                self.scene_gateway.clear()
         elif was_active:
             self._bind_active_tab()
             active = self.project.workspace.active
             self._switch_canvas_to(active.kind if active is not None else None)
         return True
+
+    def close_tabs_for_path(self, path: Path) -> None:
+        """Force-close any open tabs pointing to ``path`` (e.g. after deletion)."""
+        assert self.project is not None
+        resolved = path.resolve()
+        for idx in range(len(self.project.workspace.tabs) - 1, -1, -1):
+            tab = self.project.workspace.tabs[idx]
+            if tab.path is not None and tab.path.resolve() == resolved:
+                self.close_tab(idx, force=True)
 
     def close_other_tabs(self, keep_index: int) -> None:
         assert self.project is not None
@@ -511,31 +640,22 @@ class DocumentService(plyunit.ServiceUnit):
 
     def _bind_active_tab(self) -> None:
         assert self.project is not None
-        if self.selection is not None:
-            self.selection.clear()
         if self.image_canvas is not None:
             self.image_canvas.clear_preview()
         doc = self.project.workspace.active
         if doc is None:
-            if self.scene_gateway is not None:
-                self.scene_gateway.clear()
             return
         if self.camera is not None:
             self.camera.center_on(doc.camera.x, doc.camera.y)
             self.camera.set_zoom(doc.camera.zoom)
         if isinstance(doc, MapDocument):
-            self._load_active_map_snapshot()
             if self.map_canvas is not None:
+                self.map_canvas.sync_from_document(doc)
                 self.map_canvas.reset()
-        else:
-            if self.scene_gateway is not None:
-                self.scene_gateway.clear()
-            if isinstance(doc, ImageDocument) and self.image_canvas is not None:
-                self.image_canvas.reset()
-            elif (
-                isinstance(doc, AnimationDocument) and self.animation_canvas is not None
-            ):
-                self.animation_canvas.reset()
+        elif isinstance(doc, ImageDocument) and self.image_canvas is not None:
+            self.image_canvas.reset()
+        elif isinstance(doc, AnimationDocument) and self.animation_canvas is not None:
+            self.animation_canvas.reset()
 
     def on_handle_tab_actions(self, actions: list[TabAction]) -> None:
         for action in actions:

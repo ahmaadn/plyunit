@@ -7,7 +7,6 @@ from dataclasses import dataclass
 from typing import Any, Literal
 
 from scripts.core.command import Command
-from scripts.core.engine_port import SceneAccess
 from scripts.core.models.asset_document import GridParams, ImageDocument
 from scripts.core.models.texture_params import TextureParams
 
@@ -29,13 +28,11 @@ class SetAssetDisplayNameCommand(Command):
     new_name: str
     label: str = "Set Asset Name"
 
-    def execute(self, scene: SceneAccess) -> None:
-        _ = scene
+    def execute(self) -> None:
         self.doc.asset_name = self.new_name.strip() or self.doc.asset_name
         self.doc.mark_dirty()
 
-    def undo(self, scene: SceneAccess) -> None:
-        _ = scene
+    def undo(self) -> None:
         self.doc.asset_name = self.old_name
         self.doc.mark_dirty()
 
@@ -58,12 +55,10 @@ class SetAssetTypeCommand(Command):
     new_type: Literal["image", "spritesheet"]
     label: str = "Set Asset Type"
 
-    def execute(self, scene: SceneAccess) -> None:
-        _ = scene
+    def execute(self) -> None:
         self.doc.set_asset_type(self.new_type)
 
-    def undo(self, scene: SceneAccess) -> None:
-        _ = scene
+    def undo(self) -> None:
         self.doc.set_asset_type(self.old_type)
 
 
@@ -76,12 +71,10 @@ class SetGridCommand(Command):
     new_grid: GridParams
     label: str = "Set Grid"
 
-    def execute(self, scene: SceneAccess) -> None:
-        _ = scene
+    def execute(self) -> None:
         self.doc.set_grid(self.new_grid)
 
-    def undo(self, scene: SceneAccess) -> None:
-        _ = scene
+    def undo(self) -> None:
         self.doc.set_grid(self.old_grid)
 
     def merge(self, newer: Command) -> bool:
@@ -101,14 +94,12 @@ class SetAssetIdCommand(Command):
     rename_fn: Callable[[str, str], None]
     label: str = "Change Asset ID"
 
-    def execute(self, scene: SceneAccess) -> None:
-        _ = scene
+    def execute(self) -> None:
         self.rename_fn(self.old_id, self.new_id)
         self.doc.asset_id = self.new_id
         self.doc.mark_dirty()
 
-    def undo(self, scene: SceneAccess) -> None:
-        _ = scene
+    def undo(self) -> None:
         self.rename_fn(self.new_id, self.old_id)
         self.doc.asset_id = self.old_id
         self.doc.mark_dirty()
@@ -124,12 +115,10 @@ class ApplyTexturePropertyCommand(Command):
     reload_fn: Callable[[str, TextureParams], Any]
     label: str = "Apply Texture Properties"
 
-    def execute(self, scene: SceneAccess) -> None:
-        _ = scene
+    def execute(self) -> None:
         tex = self.reload_fn(self.doc.asset_id, self.new_props)
         self.doc.apply_texture_property(self.new_props, tex)
 
-    def undo(self, scene: SceneAccess) -> None:
-        _ = scene
+    def undo(self) -> None:
         tex = self.reload_fn(self.doc.asset_id, self.old_props)
         self.doc.apply_texture_property(self.old_props, tex)

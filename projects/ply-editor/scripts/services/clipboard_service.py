@@ -1,243 +1,193 @@
-"""Editor clipboard service supporting subtree copy, paste, and duplicate."""
+"""Editor clipboard service for tile-rect and map-object copy/paste/duplicate."""
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any
+from dataclasses import dataclass
 
 import plyunit
-from scripts.core.command import Command, CompositeCommand
-from scripts.core.models.scene_components import Transform2D, decode_component
-from scripts.core.node_ref import NodeRef, NodeUid
-from scripts.core.serialization.scene_codec import (
-    decode_node_subtree,
-    encode_node_subtree,
+from scripts.core.commands.map_commands import (
+    PaintTilesCommand,
+    PasteObjectsCommand,
 )
+from scripts.core.models.map_document import MapDocument, MapObjectModel
 
-if TYPE_CHECKING:
-    from scripts.core.engine_port import SceneAccess
-    from scripts.services.history_service import HistoryService
-
-__all__ = ("ClipboardService", "PasteSubtreeCommand")
+__all__ = ("ClipboardService", "ObjectsClipboard", "TileRectClipboard")
 
 
-@dataclass
-class PasteSubtreeCommand(Command):
-    """Create a subtree copy with fresh UIDs and remove it on undo."""
+@dataclass(slots=True)
+class TileRectClipboard:
+    """Rectangular region of tile GIDs captured from a single layer."""
 
-    nodes: list[dict[str, Any]]
-    parent: NodeRef | None = None
-    name_suffix: str = ""
-    offset_xy: tuple[float, float] = (16.0, 16.0)
-    label: str = "Paste Node"
-    created_uids: list[NodeUid] = field(default_factory=list, init=False)
+    width: int
+    height: int
+    gids: list[int]
+    layer_id: str
+    source_doc_id: int | None = None
 
-    def execute(self, scene: SceneAccess) -> None:
-        restore_subtree = getattr(scene, "restore_subtree", None)
-        if callable(restore_subtree):
-            parent_uid = self.parent.uid if self.parent is not None else None
-            self.created_uids = list(
-                restore_subtree(
-                    self.nodes,
-                    parent_override=parent_uid,
-                    use_parent_override=True,
-                    remap_uids=True,
-                    name_suffix=self.name_suffix,
-                    offset_xy=self.offset_xy,
-                )
-            )
-            return
 
-        # Minimal fallback for bare SceneAccess implementations.
-        parent_uid = self.parent.uid if self.parent is not None else None
-        self.created_uids = []
-        uid_map: dict[int, NodeUid] = {}
-        for idx, raw in enumerate(self.nodes):
-            kind = str(raw.get("kind") or "node")
-            raw_parent = raw.get("parent_uid")
-            target_parent = (
-                uid_map[raw_parent]
-                if idx > 0 and isinstance(raw_parent, int) and raw_parent in uid_map
-                else parent_uid
-            )
-            new_uid = scene.create(kind, target_parent)
-            raw_uid = raw.get("uid")
-            if isinstance(raw_uid, int):
-                uid_map[raw_uid] = new_uid
-            if idx == 0:
-                node = scene.find(new_uid)
-                if node is not None:
-                    existing_tf = node.get_component(Transform2D)
-                    if existing_tf is not None:
-                        existing_tf.x += self.offset_xy[0]
-                        existing_tf.y += self.offset_xy[1]
-                        sync_transform = getattr(node, "sync_transform", None)
-                        if callable(sync_transform):
-                            sync_transform()
-                    else:
-                        raw_comps = raw.get("components")
-                        attach = getattr(node, "attach_component", None)
-                        if isinstance(raw_comps, list) and callable(attach):
-                            for comp_dict in raw_comps:
-                                if isinstance(comp_dict, dict):
-                                    comp = decode_component(comp_dict)
-                                    if isinstance(comp, Transform2D):
-                                        comp.x += self.offset_xy[0]
-                                        comp.y += self.offset_xy[1]
-                                        attach(comp)
-            self.created_uids.append(new_uid)
+@dataclass(slots=True)
+class ObjectsClipboard:
+    """Cloned list of map objects."""
 
-    def undo(self, scene: SceneAccess) -> None:
-        if self.created_uids:
-            scene.remove(self.created_uids[0])
-            self.created_uids = []
+    objects: list[MapObjectModel]
 
 
 class ClipboardService(plyunit.ServiceUnit):
-    """Stores serialized editor payloads for copy/paste/duplicate operations."""
+    """Stores tile-rect and map-object clipboard payloads."""
 
     def __init__(self) -> None:
         super().__init__("ClipboardService", tags={"service", "clipboard"})
-        self._payload: dict[str, Any] | None = None
+        self._tiles: TileRectClipboard | None = None
+        self._objects: ObjectsClipboard | None = None
+        self._last_kind: str | None = None
+
+    @property
+    def has_tiles(self) -> bool:
+        return self._tiles is not None
+
+    @property
+    def has_objects(self) -> bool:
+        return self._objects is not None
 
     @property
     def has_content(self) -> bool:
-        return self._payload is not None
+        return self._tiles is not None or self._objects is not None
 
-    def set_payload(self, payload: dict[str, Any]) -> None:
-        self._payload = dict(payload)
+    @property
+    def last_kind(self) -> str | None:
+        return self._last_kind
 
-    def get_payload(self) -> dict[str, Any] | None:
-        return dict(self._payload) if self._payload is not None else None
+    @property
+    def tiles_payload(self) -> TileRectClipboard | None:
+        return self._tiles
+
+    @property
+    def objects_payload(self) -> ObjectsClipboard | None:
+        return self._objects
 
     def clear(self) -> None:
-        self._payload = None
+        self._tiles = None
+        self._objects = None
+        self._last_kind = None
 
-    def _export_top_level_subtrees(
-        self, refs: list[NodeRef], gateway: SceneAccess
-    ) -> list[list[dict[str, Any]]]:
-        export_subtree = getattr(gateway, "export_subtree", None)
-        if not callable(export_subtree):
-            return []
-
-        selected_uids = {ref.uid for ref in refs}
-        find_editor = getattr(gateway, "find_editor", None)
-
-        subtrees: list[list[dict[str, Any]]] = []
-        seen: set[NodeUid] = set()
-        for ref in refs:
-            if ref.uid in seen or gateway.find(ref.uid) is None:
-                continue
-            # Skip descendants whose ancestor is also in refs to avoid double copies.
-            if callable(find_editor):
-                node = find_editor(ref.uid)
-                parent_uid = node.parent_uid if node is not None else None
-                skip = False
-                visited: set[NodeUid] = set()
-                while parent_uid is not None and parent_uid not in visited:
-                    if parent_uid in selected_uids:
-                        skip = True
-                        break
-                    visited.add(parent_uid)
-                    parent_node = find_editor(parent_uid)
-                    parent_uid = (
-                        parent_node.parent_uid if parent_node is not None else None
-                    )
-                if skip:
-                    continue
-            seen.add(ref.uid)
-            exported = list(export_subtree(ref.uid))
-            if exported:
-                subtrees.append(exported)
-        return subtrees
-
-    def copy(self, refs: list[NodeRef], gateway: SceneAccess) -> bool:
-        """Copy the selected node subtrees into the editor clipboard."""
-        subtrees = self._export_top_level_subtrees(refs, gateway)
-        if not subtrees:
+    def copy_tiles(
+        self,
+        doc: MapDocument,
+        layer_id: str,
+        rect: tuple[int, int, int, int],
+    ) -> bool:
+        """Copy a tile rectangle ``(x0, y0, w, h)`` from ``layer_id``."""
+        x0, y0, w, h = rect
+        if w <= 0 or h <= 0:
             return False
-        flattened: list[dict[str, Any]] = []
-        for subtree in subtrees:
-            flattened.extend(subtree)
-        self._payload = encode_node_subtree(flattened)
+        gids: list[int] = []
+        for dy in range(h):
+            for dx in range(w):
+                gids.append(doc.get_tile(layer_id, x0 + dx, y0 + dy))
+        self._tiles = TileRectClipboard(
+            width=w,
+            height=h,
+            gids=gids,
+            layer_id=layer_id,
+            source_doc_id=id(doc),
+        )
+        self._last_kind = "tiles"
         return True
 
-    def paste(
+    def snapshot_tiles_for_doc(self, doc: MapDocument) -> list[int] | None:
+        """Return a copy of clipboard tile GIDs when copied from ``doc``."""
+        if self._tiles is None or self._tiles.source_doc_id != id(doc):
+            return None
+        return list(self._tiles.gids)
+
+    def remap_tiles_for_doc(
         self,
-        gateway: SceneAccess,
-        history: HistoryService,
-        parent: NodeRef | None = None,
-    ) -> list[NodeRef]:
-        """Paste clipboard subtrees under ``parent`` as a single undoable command."""
-        _ = gateway
-        if self._payload is None:
-            return []
-        nodes = decode_node_subtree(self._payload)
-        if not nodes:
-            return []
-        groups = _split_subtrees(nodes)
-        commands = [
-            PasteSubtreeCommand(
-                nodes=group,
-                parent=parent,
-                name_suffix=" Copy",
-                offset_xy=(16.0, 16.0),
-                label="Paste Node",
-            )
-            for group in groups
+        doc: MapDocument,
+        gid_map: dict[int, int],
+        removed_gids: set[int],
+    ) -> None:
+        """Remap or clear clipboard tile GIDs belonging to ``doc``."""
+        if self._tiles is None or self._tiles.source_doc_id != id(doc):
+            return
+        self._tiles.gids = [
+            0 if g == 0 else gid_map.get(g, 0 if g in removed_gids else g)
+            for g in self._tiles.gids
         ]
-        composite = CompositeCommand("Paste", commands)
-        history.execute(composite)
-        return [NodeRef(cmd.created_uids[0]) for cmd in commands if cmd.created_uids]
 
-    def duplicate(
-        self,
-        refs: list[NodeRef],
-        gateway: SceneAccess,
-        history: HistoryService,
-    ) -> list[NodeRef]:
-        """Duplicate selected subtrees next to their parents as one undo step."""
-        subtrees = self._export_top_level_subtrees(refs, gateway)
-        if not subtrees:
-            return []
-        commands: list[PasteSubtreeCommand] = []
-        for group in subtrees:
-            raw_parent = group[0].get("parent_uid")
-            parent_ref = (
-                NodeRef(NodeUid(raw_parent)) if isinstance(raw_parent, int) else None
-            )
-            commands.append(
-                PasteSubtreeCommand(
-                    nodes=group,
-                    parent=parent_ref,
-                    name_suffix=" Copy",
-                    offset_xy=(16.0, 16.0),
-                    label="Duplicate Node",
-                )
-            )
-        composite = CompositeCommand("Duplicate", commands)
-        history.execute(composite)
-        return [NodeRef(cmd.created_uids[0]) for cmd in commands if cmd.created_uids]
-
-
-def _split_subtrees(nodes: list[dict[str, Any]]) -> list[list[dict[str, Any]]]:
-    """Partition a flat preorder list of nodes into independent subtree groups."""
-    known_uids = {raw["uid"] for raw in nodes if isinstance(raw.get("uid"), int)}
-    groups: list[list[dict[str, Any]]] = []
-    uid_to_group: dict[int, list[dict[str, Any]]] = {}
-    for raw in nodes:
-        raw_uid = raw.get("uid")
-        raw_parent = raw.get("parent_uid")
+    def restore_tiles_for_doc(
+        self, doc: MapDocument, saved_gids: list[int] | None
+    ) -> None:
+        """Restore clipboard tile GIDs from a snapshot belonging to ``doc``."""
         if (
-            isinstance(raw_parent, int)
-            and raw_parent in known_uids
-            and raw_parent in uid_to_group
+            saved_gids is None
+            or self._tiles is None
+            or self._tiles.source_doc_id != id(doc)
+            or len(self._tiles.gids) != len(saved_gids)
         ):
-            target = uid_to_group[raw_parent]
-        else:
-            target = []
-            groups.append(target)
-        target.append(raw)
-        if isinstance(raw_uid, int):
-            uid_to_group[raw_uid] = target
-    return groups
+            return
+        self._tiles.gids = list(saved_gids)
+
+    def paste_tiles_at(
+        self,
+        doc: MapDocument,
+        target_gx: int,
+        target_gy: int,
+        *,
+        layer_id: str | None = None,
+    ) -> PaintTilesCommand | None:
+        """Build a ``PaintTilesCommand`` stamping copied tiles at ``(gx, gy)``."""
+        payload = self._tiles
+        if payload is None:
+            return None
+        dest_layer = layer_id or doc.active_layer_id
+        changes: dict[tuple[str, int, int], tuple[int, int]] = {}
+        for dy in range(payload.height):
+            for dx in range(payload.width):
+                new_gid = payload.gids[dy * payload.width + dx]
+                gx = target_gx + dx
+                gy = target_gy + dy
+                old_gid = doc.get_tile(dest_layer, gx, gy)
+                if old_gid != new_gid:
+                    changes[(dest_layer, gx, gy)] = (old_gid, new_gid)
+        if not changes:
+            return None
+        return PaintTilesCommand(doc=doc, changes=changes, label="Paste Tiles")
+
+    def copy_objects(self, doc: MapDocument, indices: list[int]) -> bool:
+        """Copy the specified map object indices into the clipboard."""
+        copied = [
+            doc.objects[i].clone()
+            for i in sorted(set(indices))
+            if 0 <= i < len(doc.objects)
+        ]
+        if not copied:
+            return False
+        self._objects = ObjectsClipboard(objects=copied)
+        self._last_kind = "objects"
+        return True
+
+    def paste_objects(
+        self,
+        doc: MapDocument,
+        *,
+        offset_xy: tuple[float, float] | None = None,
+    ) -> PasteObjectsCommand | None:
+        """Build a ``PasteObjectsCommand`` cloning clipboard objects with offset."""
+        payload = self._objects
+        if payload is None or not payload.objects:
+            return None
+        ox, oy = (
+            offset_xy
+            if offset_xy is not None
+            else (
+                float(doc.settings.tile_size[0]),
+                float(doc.settings.tile_size[1]),
+            )
+        )
+        clones: list[MapObjectModel] = []
+        for obj in payload.objects:
+            clone = obj.clone()
+            clone.world_x += ox
+            clone.world_y += oy
+            clones.append(clone)
+        return PasteObjectsCommand(doc=doc, objects=clones, label="Paste Objects")

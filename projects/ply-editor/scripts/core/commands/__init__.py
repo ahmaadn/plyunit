@@ -1,1 +1,1 @@
-"""Concrete undoable commands for scene nodes and editor documents."""
+"""Concrete undoable commands for tilemaps, assets, and animations."""

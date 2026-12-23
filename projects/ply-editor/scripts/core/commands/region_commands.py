@@ -6,7 +6,6 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from scripts.core.command import Command
-from scripts.core.engine_port import SceneAccess
 from scripts.core.models.asset_document import ImageDocument
 
 __all__ = (
@@ -30,12 +29,10 @@ class MoveRegionCommand(Command):
     new_rect: Rect4f
     label: str = "Move Region"
 
-    def execute(self, scene: SceneAccess) -> None:
-        _ = scene
+    def execute(self) -> None:
         self.doc.set_region_rect(self.index, self.new_rect)
 
-    def undo(self, scene: SceneAccess) -> None:
-        _ = scene
+    def undo(self) -> None:
         self.doc.set_region_rect(self.index, self.old_rect)
 
     def merge(self, newer: Command) -> bool:
@@ -57,12 +54,10 @@ class ResizeRegionCommand(Command):
     new_rect: Rect4f
     label: str = "Resize Region"
 
-    def execute(self, scene: SceneAccess) -> None:
-        _ = scene
+    def execute(self) -> None:
         self.doc.set_region_rect(self.index, self.new_rect)
 
-    def undo(self, scene: SceneAccess) -> None:
-        _ = scene
+    def undo(self) -> None:
         self.doc.set_region_rect(self.index, self.old_rect)
 
     def merge(self, newer: Command) -> bool:
@@ -84,12 +79,10 @@ class RenameRegionCommand(Command):
     new_name: str
     label: str = "Rename Region"
 
-    def execute(self, scene: SceneAccess) -> None:
-        _ = scene
+    def execute(self) -> None:
         self.doc.rename_region(self.index, self.new_name)
 
-    def undo(self, scene: SceneAccess) -> None:
-        _ = scene
+    def undo(self) -> None:
         self.doc.rename_region(self.index, self.old_name)
 
 
@@ -103,8 +96,7 @@ class RemoveRegionCommand(Command):
     _removed: Any = field(default=None, init=False)
     _prev_selected: int = field(default=-1, init=False)
 
-    def execute(self, scene: SceneAccess) -> None:
-        _ = scene
+    def execute(self) -> None:
         self._prev_selected = self.doc.selected_region
         self._removed = self.doc.remove_region(self.index)
         if self._removed is None:
@@ -114,8 +106,7 @@ class RemoveRegionCommand(Command):
         elif self.doc.selected_region > self.index:
             self.doc.selected_region -= 1
 
-    def undo(self, scene: SceneAccess) -> None:
-        _ = scene
+    def undo(self) -> None:
         if self._removed is None:
             return
         self.doc.insert_region(self.index, self._removed)
@@ -134,8 +125,7 @@ class AddRegionCommand(Command):
     _prev_asset_type: str = field(default="image", init=False)
     _prev_selected: int = field(default=-1, init=False)
 
-    def execute(self, scene: SceneAccess) -> None:
-        _ = scene
+    def execute(self) -> None:
         self._prev_asset_type = self.doc.asset_type
         self._prev_selected = self.doc.selected_region
         before = len(self.doc.regions)
@@ -143,8 +133,7 @@ class AddRegionCommand(Command):
         self.created_index = idx if len(self.doc.regions) > before else -1
         self.doc.selected_region = idx
 
-    def undo(self, scene: SceneAccess) -> None:
-        _ = scene
+    def undo(self) -> None:
         if self.created_index < 0:
             return
         self.doc.remove_region(self.created_index)

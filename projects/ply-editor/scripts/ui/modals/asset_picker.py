@@ -258,8 +258,8 @@ class AssetPickerModal:
                 imgui.set_tooltip(asset_id)
 
             draw_list = imgui.get_window_draw_list()
-            try:
-                tex = assets.get_asset(asset_id)
+            tex = assets.try_get_asset(asset_id)
+            if tex is not None:
                 uv0, uv1, sw, sh = compute_texture_uvs(tex)
                 tw, th = _fit_thumb_size(sw, sh, THUMB_SIZE)
                 img_x = pos.x + (TILE_WIDTH - tw) * 0.5
@@ -271,8 +271,27 @@ class AssetPickerModal:
                     uv0,
                     uv1,
                 )
-            except KeyError:
-                pass
+            else:
+                miss_col = imgui.get_color_u32(imgui.ImVec4(0.95, 0.3, 0.4, 0.85))
+                bx0 = pos.x + (TILE_WIDTH - THUMB_SIZE) * 0.5
+                by0 = pos.y + 8.0
+                draw_list.add_rect(
+                    imgui.ImVec2(bx0, by0),
+                    imgui.ImVec2(bx0 + THUMB_SIZE, by0 + THUMB_SIZE),
+                    miss_col,
+                    rounding=4.0,
+                    flags=0,
+                    thickness=1.0,
+                )
+                text_sz = imgui.calc_text_size("?")
+                draw_list.add_text(
+                    imgui.ImVec2(
+                        bx0 + (THUMB_SIZE - text_sz.x) * 0.5,
+                        by0 + (THUMB_SIZE - text_sz.y) * 0.5,
+                    ),
+                    miss_col,
+                    "?",
+                )
 
             if is_selected and self._mode == "multi":
                 badge = f"#{sel_order}"

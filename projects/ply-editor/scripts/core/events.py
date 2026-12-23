@@ -20,16 +20,36 @@ APP_CLOSE_PROJECT: Final[str] = "app.close_project"
 APP_TOGGLE_THEME: Final[str] = "app.toggle_theme"
 APP_PLAY_TOGGLE: Final[str] = "app.play_toggle"
 APP_CONSOLE_TOGGLE: Final[str] = "app.console_toggle"
+MAP_ASSETS_PANEL_TOGGLE: Final[str] = "map_assets_panel_toggle"
 
 # Edit intents
 EDIT_COPY: Final[str] = "edit.copy"
+EDIT_CUT: Final[str] = "edit.cut"
 EDIT_PASTE: Final[str] = "edit.paste"
 EDIT_DUPLICATE: Final[str] = "edit.duplicate"
 EDIT_DELETE: Final[str] = "edit.delete"
 
-# Scene viewport intents
-SCENE_FIT_REQUESTED: Final[str] = "scene.fit_requested"
-SCENE_ZOOM_ACTUAL_REQUESTED: Final[str] = "scene.zoom_actual_requested"
+# Map viewport & editor intents
+MAP_FIT_REQUESTED: Final[str] = "map.fit_requested"
+MAP_ZOOM_ACTUAL_REQUESTED: Final[str] = "map.zoom_actual_requested"
+# payload: (tool=<MapTool>)
+MAP_TOOL_CHANGED: Final[str] = "map.tool_changed"
+# payload: (field=<str>, value=<bool>)
+MAP_GRID_TOGGLED: Final[str] = "map.grid_toggled"
+# payload: (context=<"settings"|"layer"|"tile"|"object">)
+MAP_SELECTION_CHANGED: Final[str] = "map.selection_changed"
+# payload: (baking=<bool>, message=<str>)
+MAP_BAKE_STATUS: Final[str] = "map.bake_status"
+# payload: (asset_ids=<list[str]>)
+MAP_ADD_TILES_REQUESTED: Final[str] = "map.add_tiles_requested"
+# payload: (world_x=<float>, world_y=<float>)
+MAP_FOCUS_WORLD_POS: Final[str] = "map.focus_world_pos"
+
+# Explorer context intents
+# payload: (path=<Path>)
+EXPLORER_REVEAL_REQUESTED: Final[str] = "explorer.reveal_requested"
+# payload: (path=<Path>)
+EXPLORER_DELETE_MAP_REQUESTED: Final[str] = "explorer.delete_map_requested"
 
 # payload: (path=<str>)
 APP_OPEN_PROJECT_BY_PATH: Final[str] = "app.open_project_by_path"
@@ -49,7 +69,7 @@ TAB_ACTION_REQUEST: Final[str] = "tab_bar.action_requested"
 # payload: (index=<int>)
 TAB_CLOSE_CONFIRM_REQUESTED: Final[str] = "tab_bar.close_confirm_requested"
 
-# Asset property intents (dead ASSET_CHANGED removed)
+# Asset property intents
 REGION_SELECTED: Final[str] = "asset_property.region_selected"
 ASSET_FIT_REQUESTED: Final[str] = "asset_property.fit_request"
 ASSET_ZOOM_ACTUAL_REQUESTED: Final[str] = "asset_property.zoom_actual_requested"

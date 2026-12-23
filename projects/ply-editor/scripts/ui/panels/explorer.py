@@ -224,14 +224,16 @@ class ExplorerPanel(Panel):
             if entry.is_openable and widgets.menu_item("Open", icon_slot=False):
                 self.selected = entry.relative
                 self._activate(entry)
-            widgets.menu_item("Reveal in File Explorer", icon_slot=False)
+            if widgets.menu_item("Reveal in File Explorer", icon_slot=False):
+                self.bus.publish(events.EXPLORER_REVEAL_REQUESTED, entry.path)
             if widgets.menu_item("New Map in Here...", icon_slot=False):
                 self.bus.publish(events.APP_NEW_MAP, entry.path.parent)
             if widgets.menu_item("New Animation in Here...", icon_slot=False):
                 self.bus.publish(events.APP_NEW_ANIMATION, entry.path.parent)
             if entry.kind is FileKind.MAP:
                 imgui.separator()
-                widgets.menu_item("Delete Map", icon_slot=False)
+                if widgets.menu_item("Delete Map", icon_slot=False):
+                    self.bus.publish(events.EXPLORER_DELETE_MAP_REQUESTED, entry.path)
 
     def _draw_dir_context_menu(self, node: DirEntry) -> None:
         with widgets.context_menu(
@@ -245,7 +247,8 @@ class ExplorerPanel(Panel):
                 self.bus.publish(events.APP_NEW_MAP, target_dir)
             if widgets.menu_item("New Animation in Here...", icon_slot=False):
                 self.bus.publish(events.APP_NEW_ANIMATION, target_dir)
-            widgets.menu_item("Reveal in File Explorer", icon_slot=False)
+            if widgets.menu_item("Reveal in File Explorer", icon_slot=False):
+                self.bus.publish(events.EXPLORER_REVEAL_REQUESTED, target_dir)
 
     def _draw_background_context_menu(self) -> None:
         header = self._file_tree.root_path.name or "(root project)"

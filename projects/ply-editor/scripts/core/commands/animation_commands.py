@@ -6,7 +6,6 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from scripts.core.command import Command
-from scripts.core.engine_port import SceneAccess
 from scripts.core.models.animation_document import (
     AnimationClipEntry,
     AnimationDocument,
@@ -37,13 +36,11 @@ class SetAnimationGroupCommand(Command):
     new_group: str | None
     label: str = "Set Animation Group"
 
-    def execute(self, scene: SceneAccess) -> None:
-        _ = scene
+    def execute(self) -> None:
         self.doc.group = self.new_group
         self.doc.mark_dirty()
 
-    def undo(self, scene: SceneAccess) -> None:
-        _ = scene
+    def undo(self) -> None:
         self.doc.group = self.old_group
         self.doc.mark_dirty()
 
@@ -65,8 +62,7 @@ class AddClipCommand(Command):
     _prev_active: str | None = field(default=None, init=False)
     _prev_frame: int = field(default=-1, init=False)
 
-    def execute(self, scene: SceneAccess) -> None:
-        _ = scene
+    def execute(self) -> None:
         self._prev_active = self.doc.active_clip_name
         self._prev_frame = self.doc.selected_frame_index
         resolved = self._created_name or self.doc.unique_clip_name(self.name or "clip")
@@ -78,8 +74,7 @@ class AddClipCommand(Command):
         self.doc.is_playing = False
         self.doc.mark_dirty()
 
-    def undo(self, scene: SceneAccess) -> None:
-        _ = scene
+    def undo(self) -> None:
         if self._created_name is not None:
             self.doc.clips.pop(self._created_name, None)
         self.doc.active_clip_name = self._prev_active
@@ -116,12 +111,10 @@ class RenameClipCommand(Command):
             self.doc.active_clip_name = cleaned
         self.doc.mark_dirty()
 
-    def execute(self, scene: SceneAccess) -> None:
-        _ = scene
+    def execute(self) -> None:
         self._swap(self.old_name, self.new_name)
 
-    def undo(self, scene: SceneAccess) -> None:
-        _ = scene
+    def undo(self) -> None:
         self._swap(self.new_name, self.old_name)
 
 
@@ -136,8 +129,7 @@ class DuplicateClipCommand(Command):
     _prev_active: str | None = field(default=None, init=False)
     _prev_frame: int = field(default=-1, init=False)
 
-    def execute(self, scene: SceneAccess) -> None:
-        _ = scene
+    def execute(self) -> None:
         source = self.doc.clips.get(self.source_name)
         if source is None:
             return
@@ -156,8 +148,7 @@ class DuplicateClipCommand(Command):
         self.doc.is_playing = False
         self.doc.mark_dirty()
 
-    def undo(self, scene: SceneAccess) -> None:
-        _ = scene
+    def undo(self) -> None:
         if self._created_name is not None:
             self.doc.clips.pop(self._created_name, None)
         self.doc.active_clip_name = self._prev_active
@@ -179,8 +170,7 @@ class DeleteClipCommand(Command):
     _prev_active: str | None = field(default=None, init=False)
     _prev_frame: int = field(default=-1, init=False)
 
-    def execute(self, scene: SceneAccess) -> None:
-        _ = scene
+    def execute(self) -> None:
         clip = self.doc.clips.get(self.clip_name)
         if clip is None:
             return
@@ -194,8 +184,7 @@ class DeleteClipCommand(Command):
         self.doc.sync_playhead_to_selected_frame()
         self.doc.mark_dirty()
 
-    def undo(self, scene: SceneAccess) -> None:
-        _ = scene
+    def undo(self) -> None:
         if self._snapshot is None:
             return
         rebuilt: dict[str, AnimationClipEntry] = {}
@@ -226,16 +215,14 @@ class SetClipPropertyCommand(Command):
     new: Any
     label: str = "Set Clip Property"
 
-    def execute(self, scene: SceneAccess) -> None:
-        _ = scene
+    def execute(self) -> None:
         clip = self.doc.clips.get(self.clip_name)
         if clip is None:
             return
         setattr(clip, self.field, self.new)
         self.doc.mark_dirty()
 
-    def undo(self, scene: SceneAccess) -> None:
-        _ = scene
+    def undo(self) -> None:
         clip = self.doc.clips.get(self.clip_name)
         if clip is None:
             return
@@ -268,8 +255,7 @@ class AddFramesCommand(Command):
     _insert_pos: int = field(default=0, init=False)
     _prev_selected: int = field(default=-1, init=False)
 
-    def execute(self, scene: SceneAccess) -> None:
-        _ = scene
+    def execute(self) -> None:
         clip = self.doc.clips.get(self.clip_name)
         if clip is None or not self.asset_ids:
             return
@@ -289,8 +275,7 @@ class AddFramesCommand(Command):
         self.doc.sync_playhead_to_selected_frame()
         self.doc.mark_dirty()
 
-    def undo(self, scene: SceneAccess) -> None:
-        _ = scene
+    def undo(self) -> None:
         clip = self.doc.clips.get(self.clip_name)
         if clip is None or not self.asset_ids:
             return
@@ -310,8 +295,7 @@ class DuplicateFrameCommand(Command):
     label: str = "Duplicate Frame"
     _prev_selected: int = field(default=-1, init=False)
 
-    def execute(self, scene: SceneAccess) -> None:
-        _ = scene
+    def execute(self) -> None:
         clip = self.doc.clips.get(self.clip_name)
         if clip is None or not (0 <= self.index < len(clip.frames)):
             return
@@ -321,8 +305,7 @@ class DuplicateFrameCommand(Command):
         self.doc.sync_playhead_to_selected_frame()
         self.doc.mark_dirty()
 
-    def undo(self, scene: SceneAccess) -> None:
-        _ = scene
+    def undo(self) -> None:
         clip = self.doc.clips.get(self.clip_name)
         if clip is None or not (0 <= self.index + 1 < len(clip.frames)):
             return
@@ -343,8 +326,7 @@ class DeleteFrameCommand(Command):
     _removed: AnimationFrameEntry | None = field(default=None, init=False)
     _prev_selected: int = field(default=-1, init=False)
 
-    def execute(self, scene: SceneAccess) -> None:
-        _ = scene
+    def execute(self) -> None:
         clip = self.doc.clips.get(self.clip_name)
         if clip is None or not (0 <= self.index < len(clip.frames)):
             return
@@ -358,8 +340,7 @@ class DeleteFrameCommand(Command):
         self.doc.sync_playhead_to_selected_frame()
         self.doc.mark_dirty()
 
-    def undo(self, scene: SceneAccess) -> None:
-        _ = scene
+    def undo(self) -> None:
         clip = self.doc.clips.get(self.clip_name)
         if clip is None or self._removed is None:
             return
@@ -381,8 +362,7 @@ class MoveFrameCommand(Command):
     label: str = "Move Frame"
     _prev_selected: int = field(default=-1, init=False)
 
-    def execute(self, scene: SceneAccess) -> None:
-        _ = scene
+    def execute(self) -> None:
         clip = self.doc.clips.get(self.clip_name)
         target = self.index + self.delta
         if (
@@ -399,8 +379,7 @@ class MoveFrameCommand(Command):
         self.doc.sync_playhead_to_selected_frame()
         self.doc.mark_dirty()
 
-    def undo(self, scene: SceneAccess) -> None:
-        _ = scene
+    def undo(self) -> None:
         clip = self.doc.clips.get(self.clip_name)
         target = self.index + self.delta
         if (
@@ -429,16 +408,14 @@ class SetFramePropertyCommand(Command):
     new: Any
     label: str = "Set Frame Property"
 
-    def execute(self, scene: SceneAccess) -> None:
-        _ = scene
+    def execute(self) -> None:
         clip = self.doc.clips.get(self.clip_name)
         if clip is None or not (0 <= self.frame_index < len(clip.frames)):
             return
         setattr(clip.frames[self.frame_index], self.field, self.new)
         self.doc.mark_dirty()
 
-    def undo(self, scene: SceneAccess) -> None:
-        _ = scene
+    def undo(self) -> None:
         clip = self.doc.clips.get(self.clip_name)
         if clip is None or not (0 <= self.frame_index < len(clip.frames)):
             return

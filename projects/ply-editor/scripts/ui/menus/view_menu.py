@@ -47,11 +47,29 @@ def draw_view_menu(
 
         doc = project.workspace.active
         if isinstance(doc, MapDocument):
-            clicked, grid_val = widgets.menu_toggle(
-                "Grid", doc.grid_visible, shortcut="G"
+            imgui.separator()
+            clicked, _val = widgets.menu_toggle(
+                "Map Assets Panel", project.editor.map_assets_visible
             )
             if clicked:
-                doc.grid_visible = grid_val
+                bus.publish(events.MAP_ASSETS_PANEL_TOGGLE)
+            imgui.separator()
+            grid = project.editor.grid
+            for label, attr in (
+                ("Tile Grid", "tile"),
+                ("Chunk Grid", "chunk"),
+                ("Origin Axes", "origin"),
+                ("Collision Overlay", "collision"),
+                ("Objects Overlay", "objects"),
+            ):
+                clicked, val = widgets.menu_toggle(label, bool(getattr(grid, attr)))
+                if clicked:
+                    setattr(grid, attr, val)
+                    bus.publish(events.MAP_GRID_TOGGLED, attr, val)
+            if widgets.menu_item("Fit Map", shortcut="F", icon=icons.CROSSHAIR):
+                bus.publish(events.MAP_FIT_REQUESTED)
+            if widgets.menu_item("Zoom 100%", shortcut="1", icon=icons.SEARCH):
+                bus.publish(events.MAP_ZOOM_ACTUAL_REQUESTED)
 
         imgui.separator()
         is_dark = project.global_.is_dark_theme

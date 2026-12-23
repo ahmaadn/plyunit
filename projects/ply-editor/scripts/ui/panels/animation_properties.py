@@ -506,11 +506,11 @@ class AnimationProperties(Panel):
                 self._end_gesture()
 
         assets = self._assets
-        if assets is None or not assets.is_asset_id_exists(frame.asset_id):
+        tex = assets.try_get_asset(frame.asset_id) if assets is not None else None
+        if tex is None:
             with theme.error_text():
                 imgui.text_wrapped(f"Missing asset_id: '{frame.asset_id}'")
         else:
-            tex = assets.get_asset(frame.asset_id)
             eff_rect = effective_source_rect(clip, frame) or tex.source_rect
             with theme.muted_text():
                 imgui.text_unformatted(
@@ -527,7 +527,9 @@ class AnimationProperties(Panel):
         if clip.default_source_rect is not None:
             return clip.default_source_rect
         assets = self._assets
-        if assets is not None and assets.is_asset_id_exists(frame.asset_id):
-            sx, sy, sw, sh = assets.get_asset(frame.asset_id).source_rect
-            return (int(sx), int(sy), int(sw), int(sh))
+        if assets is not None:
+            tex = assets.try_get_asset(frame.asset_id)
+            if tex is not None:
+                sx, sy, sw, sh = tex.source_rect
+                return (int(sx), int(sy), int(sw), int(sh))
         return (0, 0, 16, 16)

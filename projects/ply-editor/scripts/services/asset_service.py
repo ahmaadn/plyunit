@@ -78,6 +78,8 @@ class AssetService(plyunit.Assets):
         self.root: Path | None = None
         self.assets_root_rel: Path | None = None
         self._configs: dict[str, AssetEntry] = {}
+        self._missing_ids: set[str] = set()
+        self.generation: int = 0
 
     def build_image_document(self, asset_id: str) -> ImageDocument:
         """Create and texture-bind an :class:`ImageDocument` for ``asset_id``."""
@@ -96,6 +98,75 @@ class AssetService(plyunit.Assets):
         doc.bind_textures(self.get_asset(asset_id), self.get_regions(asset_id))
         return doc
 
+    def sync_image_document(self, doc: ImageDocument) -> None:
+        """Mirror a saved :class:`ImageDocument` back into the in-memory index.
+
+        Ensures closing and reopening the image in the same session preserves
+        its saved ``asset_type``, ``confg_path``, metadata, and regions (and
+        prevents duplicate ``name(1).json`` sidecars on subsequent saves).
+        """
+        asset_id = doc.asset_id
+        old_children = (
+            set(self._sheet_regions.pop(asset_id, ()))
+            | set(self._sheet_region_order.pop(asset_id, ()))
+            | set(self._regions.get(asset_id, ()))
+        )
+        for region_id in old_children:
+            self._textures.pop(region_id, None)
+            self._config_paths.pop(region_id, None)
+            self._region_sheets.pop(region_id, None)
+            self._missing_ids.discard(region_id)
+            self._missing_logged.discard(region_id)
+        if asset_id in self._regions:
+            self._regions[asset_id].difference_update(old_children)
+
+        self._configs[asset_id] = AssetEntry(
+            image_path=doc.image_path.resolve(),
+            config_path=doc.confg_path,
+            type=doc.asset_type,
+            texture=doc.texture_property.copy(),
+            name=doc.asset_name or asset_id,
+        )
+        if doc.confg_path is not None:
+            self._config_paths[asset_id] = doc.confg_path
+
+        if doc.asset_type == "spritesheet":
+            self._sheet_regions[asset_id] = set()
+            self._sheet_region_order[asset_id] = []
+            root = self._textures.get(asset_id)
+            if root is not None and root._is_root:
+                for region in doc.regions:
+                    region_id = str(region.texture_id)
+                    if not region_id or region_id == asset_id:
+                        continue
+                    rect = tuple(region.source_rect)
+                    if (
+                        region_id in self._textures
+                        and region_id not in self._sheet_regions[asset_id]
+                    ):
+                        logger.warning(
+                            "Skipping region '%s' while syncing '%s': ID already used",
+                            region_id,
+                            asset_id,
+                        )
+                        continue
+                    self._put(
+                        root.derive(
+                            texture_id=region_id,
+                            parent_id=asset_id,
+                            source_rect=rect,
+                        )
+                    )
+                    self._sheet_regions[asset_id].add(region_id)
+                    self._sheet_region_order[asset_id].append(region_id)
+                    self._region_sheets[region_id] = asset_id
+                    if doc.confg_path is not None:
+                        self._config_paths[region_id] = doc.confg_path
+                    self._missing_ids.discard(region_id)
+                    self._missing_logged.discard(region_id)
+
+        self.generation += 1
+
     def set_assets_root(self, assets_root: str) -> bool:
         if self.root is None:
             return False
@@ -106,13 +177,41 @@ class AssetService(plyunit.Assets):
         self.set_assets_path(assets_root)
         return True
 
+    def reset_missing_cache(self) -> None:
+        """Clear cached missing asset IDs so lookups warn once again."""
+        self._missing_ids.clear()
+        self._missing_logged.clear()
+
+    def try_get_asset(self, asset_id: str) -> Texture2D | None:
+        """Return the texture handle for ``asset_id``, or ``None`` if missing.
+
+        Logs a single warning the first time a missing ``asset_id`` is
+        requested and caches it until assets are refreshed, reloaded, or
+        cleared. Avoids per-frame ``ERROR`` log spam from
+        :meth:`plyunit.Assets.get_asset`.
+        """
+        if not asset_id:
+            return None
+        handle = self._textures.get(asset_id)
+        if handle is not None:
+            self._missing_ids.discard(asset_id)
+            return handle
+        if asset_id not in self._missing_ids:
+            self._missing_ids.add(asset_id)
+            logger.warning("Asset ID '%s' not found in cache", asset_id)
+        return None
+
     def clear_all(self) -> None:
         super().clear_all()
         self._configs.clear()
+        self._missing_ids.clear()
+        self.generation += 1
 
     def unload_asset(self, asset_id: str) -> None:
         super().unload_asset(asset_id)
         self._configs.pop(asset_id, None)
+        self._missing_ids.discard(asset_id)
+        self.generation += 1
 
     def get_config_for(self, asset_id: str) -> AssetEntry | None:
         return self._configs.get(asset_id)
@@ -188,6 +287,11 @@ class AssetService(plyunit.Assets):
             self._atlases.add(cleaned)
         if old_id in self._configs:
             self._configs[cleaned] = self._configs.pop(old_id)
+        self._missing_ids.discard(old_id)
+        self._missing_ids.discard(cleaned)
+        self._missing_logged.discard(old_id)
+        self._missing_logged.discard(cleaned)
+        self.generation += 1
 
         logger.info("Renamed asset ID '%s' -> '%s'", old_id, cleaned)
 
@@ -244,6 +348,9 @@ class AssetService(plyunit.Assets):
                 )
 
         entry.texture = texture_params_from_property(prop)
+        self._missing_ids.discard(asset_id)
+        self._missing_logged.discard(asset_id)
+        self.generation += 1
         logger.info("Reloaded texture for asset '%s'", asset_id)
         return new_root
 
@@ -316,6 +423,7 @@ class AssetService(plyunit.Assets):
         return [self._textures[rid] for rid in ids if rid in self._textures]
 
     def load_from_scan(self, scan: ScanResult) -> None:
+        self.reset_missing_cache()
         images = scan.images
         image_config = list(scan.image_configs)
 
@@ -330,6 +438,7 @@ class AssetService(plyunit.Assets):
             images,
             loaded_image_paths=loaded_image_paths,
         )
+        self.generation += 1
         logger.info(
             "Folder processed (%d config assets, %d standalone images)",
             len(loaded_image_paths),

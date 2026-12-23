@@ -513,7 +513,8 @@ class AnimationTimeline(Panel):
     ) -> None:
         frame = clip.frames[span.index]
         is_selected = span.index == doc.selected_frame_index
-        is_missing = assets is None or not assets.is_asset_id_exists(frame.asset_id)
+        tex = assets.try_get_asset(frame.asset_id) if assets is not None else None
+        is_missing = tex is None
 
         x0 = origin_x + span.x
         y0 = top_y
@@ -566,25 +567,21 @@ class AnimationTimeline(Panel):
                     + (" (inherited)" if frame.duration is None else "")
                 )
 
-            if not is_missing and assets is not None:
-                try:
-                    tex = assets.get_asset(frame.asset_id)
-                    rect_override = effective_source_rect(clip, frame)
-                    uv0, uv1, sw, sh = compute_texture_uvs(tex, rect_override)
-                    scale = min(THUMB_SIZE / sw, THUMB_SIZE / sh)
-                    tw = max(1.0, sw * scale)
-                    th = max(1.0, sh * scale)
-                    tx = x0 + (span.width - tw) * 0.5
-                    ty = y0 + 20.0 + (THUMB_SIZE - th) * 0.5
-                    draw_list.add_image(
-                        imgui.ImTextureRef(tex.raw_texture.id),
-                        imgui.ImVec2(tx, ty),
-                        imgui.ImVec2(tx + tw, ty + th),
-                        uv0,
-                        uv1,
-                    )
-                except KeyError:
-                    pass
+            if tex is not None:
+                rect_override = effective_source_rect(clip, frame)
+                uv0, uv1, sw, sh = compute_texture_uvs(tex, rect_override)
+                scale = min(THUMB_SIZE / sw, THUMB_SIZE / sh)
+                tw = max(1.0, sw * scale)
+                th = max(1.0, sh * scale)
+                tx = x0 + (span.width - tw) * 0.5
+                ty = y0 + 20.0 + (THUMB_SIZE - th) * 0.5
+                draw_list.add_image(
+                    imgui.ImTextureRef(tex.raw_texture.id),
+                    imgui.ImVec2(tx, ty),
+                    imgui.ImVec2(tx + tw, ty + th),
+                    uv0,
+                    uv1,
+                )
 
             text_col = imgui.get_color_u32(imgui.Col_.text)
             muted_col = imgui.get_color_u32(imgui.Col_.text_disabled)

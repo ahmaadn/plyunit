@@ -1,4 +1,4 @@
-"""Bottom status bar panel with console toggle and play-status indicator."""
+"""Bottom status bar panel with bake indicator, console toggle, and play status."""
 
 from __future__ import annotations
 
@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Final
 from imgui_bundle import imgui
 
 from scripts.core import events
+from scripts.core.models.map_document import MapDocument
 from scripts.core.models.ui import StatusType
 from scripts.ui import widgets
 from scripts.ui.framework import icons, theme
@@ -15,6 +16,7 @@ from scripts.ui.panels.base import Panel
 
 if TYPE_CHECKING:
     import plyunit
+    from scripts.services.job_service import JobService
     from scripts.services.play_service import PlayService
     from scripts.services.project_service import ProjectService
     from scripts.ui.framework.layout import DockLayout
@@ -39,10 +41,12 @@ class StatusBar(Panel):
         layout: DockLayout,
         *,
         play_service: PlayService | None = None,
+        jobs: JobService | None = None,
     ) -> None:
         super().__init__(ctx, bus)
         self._layout = layout
         self._play_service = play_service
+        self._jobs = jobs
 
     def draw(self) -> None:
         rect = self._layout.status_bar_rect()
@@ -62,6 +66,7 @@ class StatusBar(Panel):
             else:
                 imgui.text(text)
 
+            pending = self._jobs.pending_count if self._jobs is not None else 0
             is_playing = (
                 self._play_service is not None and self._play_service.is_running
             )
@@ -71,6 +76,39 @@ class StatusBar(Panel):
                 else "Console"
             )
             btn_w = widgets.button_width(right_label) + 12.0
+            is_map = isinstance(self.ctx.workspace.active, MapDocument)
+            assets_label = "Assets"
+            assets_w = (widgets.button_width(assets_label) + 12.0) if is_map else 0.0
+            gap = imgui.get_style().item_spacing.x if is_map else 0.0
+            bake_label = f"{icons.REFRESH} Baking ({pending})..." if pending > 0 else ""
+            bake_w = (widgets.button_width(bake_label) + 12.0) if bake_label else 0.0
+
+            right_cluster_w = btn_w + (assets_w + gap if is_map else 0.0)
+            if bake_label:
+                imgui.set_cursor_pos(
+                    imgui.ImVec2(
+                        max(pad_x, rect.width - right_cluster_w - bake_w - pad_x),
+                        pad_y,
+                    )
+                )
+                imgui.text_colored(imgui.ImVec4(0.22, 0.74, 0.97, 1.0), bake_label)
+
+            if is_map:
+                imgui.set_cursor_pos(
+                    imgui.ImVec2(
+                        max(pad_x, rect.width - right_cluster_w - pad_x),
+                        pad_y - 1.0,
+                    )
+                )
+                if self.ctx.editor.map_assets_visible:
+                    accent = imgui.get_style().color_(imgui.Col_.check_mark)
+                    with theme.style_color(text=accent):
+                        if widgets.button(assets_label, small=True, transparent=True):
+                            self.bus.publish(events.MAP_ASSETS_PANEL_TOGGLE)
+                elif widgets.button(assets_label, small=True, transparent=True):
+                    self.bus.publish(events.MAP_ASSETS_PANEL_TOGGLE)
+                set_tooltip("Toggle Map Assets drawer")
+
             imgui.set_cursor_pos(
                 imgui.ImVec2(max(pad_x, rect.width - btn_w - pad_x), pad_y - 1.0)
             )

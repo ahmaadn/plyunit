@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import math
 from dataclasses import dataclass, field
 from typing import Any, Self
 
@@ -73,6 +74,7 @@ _PROJECT_KNOWN = frozenset({
     "defaults",
     "exclude_folders",
     "exclude_override",
+    "auto_clear_empty_chunks",
 })
 
 
@@ -86,6 +88,7 @@ class ProjectConfig:
     defaults: MapDefaults = field(default_factory=MapDefaults)
     exclude_folders: list[str] = field(default_factory=list)
     exclude_override: bool = True
+    auto_clear_empty_chunks: bool = False
     extra: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -97,6 +100,7 @@ class ProjectConfig:
             "defaults": self.defaults.to_dict(),
             "exclude_folders": list(self.exclude_folders),
             "exclude_override": self.exclude_override,
+            "auto_clear_empty_chunks": self.auto_clear_empty_chunks,
         })
         return out
 
@@ -124,6 +128,8 @@ class ProjectConfig:
 
         if "exclude_override" in data:
             out.exclude_override = bool(data.get("exclude_override"))
+        if "auto_clear_empty_chunks" in data:
+            out.auto_clear_empty_chunks = bool(data.get("auto_clear_empty_chunks"))
         out.extra = {k: v for k, v in data.items() if k not in _PROJECT_KNOWN}
         return out
 
@@ -164,9 +170,24 @@ _EDITOR_KNOWN = frozenset({
     "grid",
     "active_layer",
     "explorer_relevant_only",
+    "map_assets_visible",
+    "map_assets_thumb_size",
     "panels",
     "sidebar",
 })
+
+
+def _clamp_thumb_size(value: object, default: float = 52.0) -> float:
+    """Parse and clamp ``map_assets_thumb_size`` into ``[32.0, 128.0]``."""
+    if isinstance(value, bool):
+        return default
+    try:
+        parsed = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return default
+    if not math.isfinite(parsed):
+        return default
+    return max(32.0, min(128.0, parsed))
 
 
 @dataclass(slots=True)
@@ -180,6 +201,8 @@ class EditorConfig:
     grid: GridToggles = field(default_factory=GridToggles)
     active_layer: str = limits.LAYER_BASE
     explorer_relevant_only: bool = False
+    map_assets_visible: bool = True
+    map_assets_thumb_size: float = 52.0
     panels: dict[str, bool] = field(default_factory=dict)
     sidebar: dict[str, float] = field(default_factory=dict)
     extra: dict[str, Any] = field(default_factory=dict)
@@ -194,6 +217,8 @@ class EditorConfig:
             "grid": self.grid.to_dict(),
             "active_layer": self.active_layer,
             "explorer_relevant_only": self.explorer_relevant_only,
+            "map_assets_visible": bool(self.map_assets_visible),
+            "map_assets_thumb_size": _clamp_thumb_size(self.map_assets_thumb_size),
             "panels": dict(self.panels),
             "sidebar": dict(self.sidebar),
         })
@@ -226,6 +251,10 @@ class EditorConfig:
             out.active_layer = layer.strip()
         if "explorer_relevant_only" in data:
             out.explorer_relevant_only = bool(data["explorer_relevant_only"])
+        if "map_assets_visible" in data:
+            out.map_assets_visible = bool(data["map_assets_visible"])
+        if "map_assets_thumb_size" in data:
+            out.map_assets_thumb_size = _clamp_thumb_size(data["map_assets_thumb_size"])
         raw_panels = data.get("panels")
         if isinstance(raw_panels, dict):
             out.panels = {

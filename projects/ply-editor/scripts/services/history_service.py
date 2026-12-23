@@ -12,7 +12,6 @@ from scripts.core.limits import DEFAULT_UNDO_LIMIT
 from scripts.core.models.document import Document
 
 if TYPE_CHECKING:
-    from scripts.core.engine_port import SceneAccess
     from scripts.services.project_service import ProjectService
 
 __all__ = ("HistoryService",)
@@ -23,7 +22,6 @@ class HistoryService(plyunit.ServiceUnit):
 
     def __init__(
         self,
-        scene: SceneAccess,
         *,
         project: ProjectService | None = None,
         limit: int = DEFAULT_UNDO_LIMIT,
@@ -32,7 +30,7 @@ class HistoryService(plyunit.ServiceUnit):
         super().__init__("HistoryService", tags={"service", "history"})
         self._project = project
         self._on_change = on_change
-        self._history = History(scene, listener=self._on_history, limit=limit)
+        self._history = History(listener=self._on_history, limit=limit)
 
     def bind_project(self, project: ProjectService) -> None:
         """Attach the owning ``ProjectService`` for dirty-flag propagation."""

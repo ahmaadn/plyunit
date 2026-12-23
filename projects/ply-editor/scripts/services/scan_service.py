@@ -57,10 +57,9 @@ def classify_json(path: Path, *, probe_bytes: int = limits.MAP_PROBE_BYTES) -> J
         return JSON_KIND_OTHER
 
     if (
-        '"settings"' in head
-        or '"tilesets"' in head
+        ('"tile_size"' in head and '"chunk_size"' in head)
         or '"map_type"' in head
-        or ('"version"' in head and '"nodes"' in head)
+        or ('"tilesets"' in head and '"chunks"' in head)
     ):
         return JSON_KIND_MAP
     if '"group"' in head or '"animations"' in head:
