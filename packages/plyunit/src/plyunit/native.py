@@ -302,9 +302,12 @@ class NativeTransformStore(Protocol):
 class NativeTransformModule(Protocol):
     """Typed surface of the ``plyunit._native.transform`` C submodule."""
 
-    def NativeTransformStore(self, capacity: int = 64) -> NativeTransformStore: ...
+    def NativeTransformStore(self, capacity: int = 64) -> _NativeTransformStore: ...
 
     def version(self) -> str: ...
+
+
+_NativeTransformStore = NativeTransformStore
 
 
 class NativeModule(Protocol):

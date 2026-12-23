@@ -419,7 +419,10 @@ class SceneUnit(Unit):
         for component in components.values():
             if component.is_destroyed or not component.enabled or not component.renders:
                 continue
-            component.render_submit_fast(
+            submit_fast = getattr(component, "render_submit_fast", None)
+            if submit_fast is None:
+                return False
+            submit_fast(
                 renderer,
                 render_transform,
                 pass_name=pass_name,

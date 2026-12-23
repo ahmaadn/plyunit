@@ -81,9 +81,9 @@ def _glyph_index(font: rl.Font, ch: str, glyph_index_cache: dict[int, int]) -> i
     codepoint = ord(ch)
     glyph_idx = glyph_index_cache.get(codepoint)
     if glyph_idx is None:
-        glyph_idx = int(rl.GetGlyphIndex(font, codepoint))
+        glyph_idx = rl.GetGlyphIndex(font, codepoint)
         glyph_index_cache[codepoint] = glyph_idx
-    if not 0 <= glyph_idx < int(font.glyphCount):
+    if not 0 <= glyph_idx < font.glyphCount:
         glyph_index_cache.pop(codepoint, None)
         raise ValueError(f"invalid glyph index {glyph_idx} for U+{codepoint:04X}")
     return glyph_idx
@@ -97,7 +97,7 @@ def _glyph_quad(
     glyph = font.glyphs[glyph_idx]
     tex_w = float(font.texture.width)
     tex_h = float(font.texture.height)
-    padding = int(font.glyphPadding)
+    padding = font.glyphPadding
     offset = (
         pen[0] + (glyph.offsetX - padding) * scale,
         pen[1] + (glyph.offsetY - padding) * scale,
@@ -303,9 +303,7 @@ class Text(ServiceUnit):
 
         raw = _load_font_resource(str(path), color_key, first_char)
         default = rl.GetFontDefault()
-        if int(default.texture.id) > 0 and int(raw.texture.id) == int(
-            default.texture.id
-        ):
+        if default.texture.id > 0 and raw.texture.id == default.texture.id:
             raise OSError(
                 f"failed to load font {name!r} from {str(path)!r}; "
                 "raylib returned the default font"

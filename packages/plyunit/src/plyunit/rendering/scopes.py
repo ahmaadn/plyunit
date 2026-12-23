@@ -149,10 +149,10 @@ class scissor_mode(ContextDecorator):
             )
         else:
             self.x, self.y, self.width, self.height = (
-                int(x),
-                int(y),
-                int(width),
-                int(height),
+                x,
+                y,
+                width,
+                height,
             )
         self.intersect = intersect
         self._active = False

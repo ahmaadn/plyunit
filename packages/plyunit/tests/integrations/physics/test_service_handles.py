@@ -43,7 +43,11 @@ def test_physics_service_implements_neutral_port():
     service: pu.ports.IPhysics[pu.PhysicsBody, pu.PhysicsArea] = _make_physics(
         enable_spatial_hash=False
     )
-    handle = service.create_body(shapes=[pu.CircleShape(radius=4, friction=0.5)])
+    handle = service.create_body(
+        shapes=[pu.CircleShape(radius=4, friction=0.5)],
+        mass=1.0,
+        gravity_scale=1.0,
+    )
     state = next(service.iter_body_states())
     assert state.handle == handle
     assert state.state() == (0.0, 0.0, 0.0)
@@ -239,7 +243,11 @@ def test_failed_shape_creation_leaves_no_native_or_query_ghosts(
     assert service.query_aabb_fast(pu.AABB(-10, -10, 10, 10)) == []
 
     if kind == "handle":
-        handle = service.create_body(shapes=[pu.CircleShape(radius=4, friction=0.5)])
+        handle = service.create_body(
+        shapes=[pu.CircleShape(radius=4, friction=0.5)],
+        mass=1.0,
+        gravity_scale=1.0,
+    )
         assert service.get_position(handle) == (0.0, 0.0)
         service.destroy_body(handle)
     elif kind == "static":

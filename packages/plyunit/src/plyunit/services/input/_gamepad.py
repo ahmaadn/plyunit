@@ -184,7 +184,7 @@ class Gamepad(_InputServiceBase):
         Returns:
             bool: ``True`` if a gamepad is connected and available.
         """
-        return bool(rl.IsGamepadAvailable(self.player))
+        return rl.IsGamepadAvailable(self.player)
 
     @property
     def name_on_device(self) -> str:
@@ -198,7 +198,10 @@ class Gamepad(_InputServiceBase):
             return raw
         if isinstance(raw, bytes):
             return raw.decode("utf-8", errors="replace")
-        return rl.ffi.string(raw).decode("utf-8", errors="replace")
+        decoded = rl.ffi.string(raw)
+        if isinstance(decoded, str):
+            return decoded
+        return decoded.decode("utf-8", errors="replace")
 
     def is_pressed(self, button: GamepadButton) -> bool:
         """Check whether a gamepad button was just pressed (edge).
@@ -212,7 +215,7 @@ class Gamepad(_InputServiceBase):
         """
         if not self._allow_edge() or not self.is_available():
             return False
-        return bool(rl.IsGamepadButtonPressed(self.player, _button(button)))
+        return rl.IsGamepadButtonPressed(self.player, _button(button))
 
     def is_down(self, button: GamepadButton) -> bool:
         """Check whether a gamepad button is currently held down.
@@ -226,7 +229,7 @@ class Gamepad(_InputServiceBase):
         """
         if not self.is_available():
             return False
-        return bool(rl.IsGamepadButtonDown(self.player, _button(button)))
+        return rl.IsGamepadButtonDown(self.player, _button(button))
 
     def is_released(self, button: GamepadButton) -> bool:
         """Check whether a gamepad button was just released (edge).
@@ -240,7 +243,7 @@ class Gamepad(_InputServiceBase):
         """
         if not self._allow_edge() or not self.is_available():
             return False
-        return bool(rl.IsGamepadButtonReleased(self.player, _button(button)))
+        return rl.IsGamepadButtonReleased(self.player, _button(button))
 
     def is_up(self, button: GamepadButton) -> bool:
         """Check whether a gamepad button is currently not pressed.
@@ -255,7 +258,7 @@ class Gamepad(_InputServiceBase):
         """
         if not self.is_available():
             return True
-        return bool(rl.IsGamepadButtonUp(self.player, _button(button)))
+        return rl.IsGamepadButtonUp(self.player, _button(button))
 
     def get_axis(self, axis: GamepadAxis, *, deadzone: float | None = None) -> float:
         """Get an analog axis value after applying the dead zone.

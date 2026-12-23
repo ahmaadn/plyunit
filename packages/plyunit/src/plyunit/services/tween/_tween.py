@@ -142,7 +142,7 @@ class Tween:
         Returns:
             Self, for chaining.
         """
-        self.yoyo_enabled = bool(enabled)
+        self.yoyo_enabled = enabled
         return self
 
     def loop(self, count: int = -1) -> Self:
@@ -157,7 +157,7 @@ class Tween:
         Raises:
             ValueError: If count < -1 or count == 0.
         """
-        n = int(count)
+        n = count
         if n < -1 or n == 0:
             raise ValueError("loop count must be -1 or >= 1")
         self.loops_left = n
@@ -481,7 +481,7 @@ def make_property_tween(
             setter=setter,
             start=None,
             end=end,
-            is_vector=bool(is_vector),
+            is_vector=is_vector,
         )
     )
     return tw

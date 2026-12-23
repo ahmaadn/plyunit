@@ -60,7 +60,7 @@ class TileMapNode(NodeUnit):
         self.tile_size_y: int = 0
         self.chunk_size: int = 0
         self._pass_name = pass_name
-        self._render_layer = int(render_layer)
+        self._render_layer = render_layer
 
         self._gid_map: dict[GID, _GidEntry] = {}
         self._baked_render: dict[tuple[ChunkKey, LayerID], RenderTexture] = {}
@@ -75,7 +75,7 @@ class TileMapNode(NodeUnit):
             self,
             max_loaded=self._max_loaded_chunks,
             margin=self.margin_chunks,
-            max_loads_per_update=int(self.max_loads_per_update or 0),
+            max_loads_per_update=self.max_loads_per_update or 0,
         )
 
         self._bridge: TileMapPhysicsBridge | None = None
@@ -98,10 +98,10 @@ class TileMapNode(NodeUnit):
     def tile_size(self, value: int | tuple[int, int]) -> None:
         """Set tile size from a square int or ``(w, h)`` tuple."""
         if isinstance(value, tuple):
-            self.tile_size_x = int(value[0])
-            self.tile_size_y = int(value[1])
+            self.tile_size_x = value[0]
+            self.tile_size_y = value[1]
         else:
-            ts = int(value)
+            ts = value
             self.tile_size_x = ts
             self.tile_size_y = ts
 
@@ -125,8 +125,8 @@ class TileMapNode(NodeUnit):
         Args:
             value: New capacity (``>= 1`` will be used).
         """
-        self._max_loaded_chunks = max(1, int(value))
-        self._chunk_tile._max_loaded = max(1, int(value))
+        self._max_loaded_chunks = max(1, value)
+        self._chunk_tile._max_loaded = max(1, value)
 
     @property
     def max_loads_per_update(self) -> int:
@@ -140,7 +140,7 @@ class TileMapNode(NodeUnit):
         Args:
             value: New limit (``>= 0`` will be used).
         """
-        clipped = max(0, int(value))
+        clipped = max(0, value)
         self._max_loads_per_update = clipped
         self._chunk_tile._max_loads_per_update = clipped
 
@@ -229,8 +229,8 @@ class TileMapNode(NodeUnit):
             raw: dict = json.load(f)
 
         self.config = parse_map_config(raw)
-        self.tile_size_x = int(self.config.settings.tile_size[0])
-        self.tile_size_y = int(self.config.settings.tile_size[1])
+        self.tile_size_x = self.config.settings.tile_size[0]
+        self.tile_size_y = self.config.settings.tile_size[1]
         self.chunk_size = self.config.settings.chunk_size
         self._ensure_baked_physics()
         logger.info("Map loaded from: %s", path.name)
@@ -513,7 +513,7 @@ class TileMapNode(NodeUnit):
         new_baked = bake_chunk_from_arrays(
             chunk,
             cfg.settings.chunk_size,
-            (int(cfg.settings.tile_size[0]), int(cfg.settings.tile_size[1])),
+            (cfg.settings.tile_size[0], cfg.settings.tile_size[1]),
             gid_physics,
             layers_meta=cfg.layers,
         )
@@ -599,7 +599,7 @@ class TileMapNode(NodeUnit):
 
         bodies: list[BakedStaticBody] = []
         for layer_id, baked_chunk in chunk.baked_physics.items():
-            if not bool(self._layer_meta(layer_id).get("physics_enabled", True)):
+            if not self._layer_meta(layer_id).get("physics_enabled", True):
                 continue
             bodies.extend(baked_chunk.get("bodies", []))
         if not bodies:
@@ -705,7 +705,7 @@ class TileMapNode(NodeUnit):
     def _effective_render_mode(self, layer_id: LayerID) -> str:
         """Determines the final render mode (``"baked"`` / ``"tiles"``) for a layer."""
         meta = self._layer_meta(layer_id)
-        y_sort = bool(meta.get("y_sort_enabled", False))
+        y_sort = meta.get("y_sort_enabled", False)
         if y_sort:
             mode = meta.get("render_mode", "tiles")
             if mode == "baked":
@@ -777,7 +777,7 @@ class TileMapNode(NodeUnit):
         if self.config is not None:
             layer_ids |= set(self.config.layers)
         for layer_id in layer_ids:
-            if not bool(self._layer_meta(layer_id).get("visible", True)):
+            if not self._layer_meta(layer_id).get("visible", True):
                 continue
             if self._effective_render_mode(layer_id) == "baked":
                 self._bake_chunk_layer(key, chunk, layer_id)
@@ -867,7 +867,7 @@ class TileMapNode(NodeUnit):
         px_h = self.chunk_size * self.tile_size_y
         if px_w <= 0 or px_h <= 0:
             return set(self.config.chunks)
-        margin = max(0, int(self.margin_chunks))
+        margin = max(0, self.margin_chunks)
 
         # Oversized tiles anchor bottom-left: their image spills upward and
         # to the right of the cell. The owning chunk can sit outside the
@@ -915,7 +915,7 @@ class TileMapNode(NodeUnit):
                 return (1, lid)
 
         for layer_id in sorted(layer_ids, key=_sort_key):
-            if not bool(self._layer_meta(layer_id).get("visible", True)):
+            if not self._layer_meta(layer_id).get("visible", True):
                 continue
             if self._effective_render_mode(layer_id) == "baked":
                 self._submit_baked_layer(
@@ -1044,7 +1044,7 @@ class TileMapNode(NodeUnit):
         cs = self.chunk_size
         meta = self._layer_meta(layer_id)
         z_offset = float(meta.get("z_offset", 0))
-        y_sort = bool(meta.get("y_sort_enabled", False))
+        y_sort = meta.get("y_sort_enabled", False)
         tint = self._layer_tint(meta)
 
         for i, gid in enumerate(gid_array):

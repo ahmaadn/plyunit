@@ -28,7 +28,7 @@ def is_depth_sorted_layer(layer: int, y_sort: bool) -> bool:
         ``True`` if ``y_sort`` is set or ``layer`` is a registered
         depth-sorted layer.
     """
-    return bool(y_sort) or int(layer) in _DEPTH_SORT_LAYERS
+    return y_sort or layer in _DEPTH_SORT_LAYERS
 
 
 def pass_name_hash(name: str) -> int:

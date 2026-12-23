@@ -155,7 +155,7 @@ class TileMapCollider:
             by = chunk.chunk_y * cs - origin_gy
             limit = min(len(arr), cs_sq)
             for idx in range(limit):
-                gid = int(arr[idx])
+                gid = arr[idx]
                 if gid == 0:
                     continue
                 solid = gid_solid.get(gid)

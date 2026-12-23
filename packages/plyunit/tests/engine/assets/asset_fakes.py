@@ -6,6 +6,7 @@ from copy import copy
 from dataclasses import dataclass, field
 from pathlib import Path
 from types import SimpleNamespace
+from typing import Any
 from unittest.mock import MagicMock
 
 from plyunit.handler import Image, Texture2D
@@ -52,45 +53,51 @@ class FakeImages:
         self.blit_error = False
 
     def _image(self, width: int, height: int, name: str) -> Image:
-        raw = RawImage(width, height, name)
+        raw: Any = RawImage(width, height, name)
         self.created.append(raw)
         return Image(raw)
 
     def load_image(self, path: str | Path) -> Image:
         self.loaded.append(Path(path))
         image = self._image(*self.dimensions, Path(path).name)
-        image.raw_image.valid = self.decode_valid
+        raw: Any = image.raw_image
+        raw.valid = self.decode_valid
         return image
 
     def load_image_from_memory(self, data: bytes, file_type: str) -> Image:
         self.memory.append((data, file_type))
         image = self._image(*self.dimensions, "memory")
-        image.raw_image.valid = self.decode_valid
+        raw: Any = image.raw_image
+        raw.valid = self.decode_valid
         return image
 
     def load_image_from_texture(self, texture: Texture2D) -> Image:
-        assert not texture.raw_texture.unloaded
-        image = self._image(texture.width, texture.height, texture.raw_texture.name)
-        image.raw_image.valid = self.readback_valid
+        tex_raw: Any = texture.raw_texture
+        assert not tex_raw.unloaded
+        image = self._image(texture.width, texture.height, tex_raw.name)
+        raw: Any = image.raw_image
+        raw.valid = self.readback_valid
         return image
 
     def gen_image_color(self, width: int, height: int, color=(0, 0, 0, 0)) -> Image:
         return self._image(width, height, f"canvas:{width}x{height}")
 
     def copy_image(self, image: Image) -> Image:
-        raw = copy(image.raw_image)
+        raw: Any = copy(image.raw_image)
         raw.unloaded = False
         self.created.append(raw)
         return Image(raw)
 
     def unload_image(self, image: Image | None) -> None:
         if image is not None:
-            assert not image.raw_image.unloaded, "CPU image unloaded twice"
-            image.raw_image.unloaded = True
-            self.unloaded.append(image.raw_image)
+            raw: Any = image.raw_image
+            assert not raw.unloaded, "CPU image unloaded twice"
+            raw.unloaded = True
+            self.unloaded.append(raw)
 
     def is_image_valid(self, image: Image) -> bool:
-        return image.raw_image.valid and not image.raw_image.unloaded
+        raw: Any = image.raw_image
+        return raw.valid and not raw.unloaded
 
     def get_color(self, image: Image, x: int, y: int):
         return (255, 255, 255, 255)
@@ -102,7 +109,8 @@ class FakeImages:
         assert self.is_image_valid(dst) and self.is_image_valid(src)
         if self.blit_error:
             raise RuntimeError("blit failed")
-        self.drawn.append((src.raw_image.name, pos))
+        src_raw: Any = src.raw_image
+        self.drawn.append((src_raw.name, pos))
 
     def transform(self, image: Image, *, crop_rect=None, **kwargs) -> None:
         if self.crop_error:
@@ -120,8 +128,9 @@ class FakeImages:
     def _raw_from_texture(self, raw_texture: RawTexture) -> RawImage:
         assert not raw_texture.unloaded
         image = self._image(raw_texture.width, raw_texture.height, raw_texture.name)
-        image.raw_image.valid = self.readback_valid
-        return image.raw_image
+        raw: Any = image.raw_image
+        raw.valid = self.readback_valid
+        return raw
 
     def native_module(self) -> MagicMock:
         native = MagicMock()
@@ -202,7 +211,7 @@ class FakeGPU:
     filter_error: bool = False
 
     def texture(self, name: str, width: int, height: int) -> Texture2D:
-        raw = RawTexture(len(self.textures) + 1, width, height, name)
+        raw: Any = RawTexture(len(self.textures) + 1, width, height, name)
         self.textures.append(raw)
         return Texture2D.from_raw(raw)
 
@@ -211,7 +220,7 @@ class FakeGPU:
         self.upload_count += 1
         if self.fail_upload_at == self.upload_count:
             raise RuntimeError("upload failed")
-        raw = self.texture(
+        raw: Any = self.texture(
             f"page:{image.width}x{image.height}", image.width, image.height
         ).raw_texture
         raw.valid = self.upload_valid

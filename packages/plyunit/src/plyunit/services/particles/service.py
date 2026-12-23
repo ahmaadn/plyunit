@@ -121,14 +121,14 @@ class ParticlePool(ServiceUnit):
 
         self._app: App | None = None
         self.physics_source = self._coerce_physics_source(physics_source)
-        self.max_alive = int(max_alive)
+        self.max_alive = max_alive
         self._count = 0
         self.spawn_rejected = 0
         self._rng = np.random.default_rng(seed)
-        self._auto_update = bool(auto_update)
+        self._auto_update = auto_update
         self._paused = False
         self._connected_fixed = False
-        self._center_sprites = bool(center_sprites)
+        self._center_sprites = center_sprites
 
         self._behavior_to_id: dict[str, int] = {}
         self._id_to_view: list[ParticleView] = []
@@ -147,7 +147,7 @@ class ParticlePool(ServiceUnit):
         ] = {}
         self._tex_meta_renderer_id: int = 0
 
-        self._alloc(min(int(initial_capacity), self.max_alive))
+        self._alloc(min(initial_capacity, self.max_alive))
         super().__init__(name or "ParticlePool", tags={"service", "particles"})
 
     def _alloc(self, capacity: int) -> None:
@@ -423,8 +423,8 @@ class ParticlePool(ServiceUnit):
         frame_size: tuple[float, float],
         frame_origin: tuple[float, float],
     ) -> SpriteSheetAnimation:
-        fc = int(frame_count)
-        cols = int(sheet_cols)
+        fc = frame_count
+        cols = sheet_cols
         w = float(frame_size[0])
         h = float(frame_size[1])
         if fc < 1:
@@ -469,8 +469,8 @@ class ParticlePool(ServiceUnit):
     ) -> tuple[int, SpriteSheetAnimation]:
         is_str = isinstance(texture, str)
         spec_key = (
-            int(frame_count),
-            int(sheet_cols),
+            frame_count,
+            sheet_cols,
             (float(frame_size[0]), float(frame_size[1])),
             (float(frame_origin[0]), float(frame_origin[1])),
         )
@@ -528,12 +528,12 @@ class ParticlePool(ServiceUnit):
                 existing_id,
                 self._anim_clips[existing_id],
                 default_fps,
-                bool(anim_clip.loop),
+                anim_clip.loop,
             )
 
         clip = self._build_animations_clip(anim_clip)
         clip_id, stored = self._register_anim_clip(clip, key)
-        return clip_id, stored, default_fps, bool(anim_clip.loop)
+        return clip_id, stored, default_fps, anim_clip.loop
 
     def refresh_asset_handles(self) -> None:
         """Re-resolve cached asset-backed clips and live handles from ``Assets``."""
@@ -940,7 +940,7 @@ class ParticlePool(ServiceUnit):
                 )
 
         # 4. Compaction (preserving child particles spawned during behave()) (C)
-        self._count = int(ext.compact(self._native_pool, n, self._count))
+        self._count = ext.compact(self._native_pool, n, self._count)
 
         # 5. Update Spritesheet Animations for all surviving particles (C)
         self._update_animations(self._count)
@@ -1005,19 +1005,17 @@ class ParticlePool(ServiceUnit):
         from plyunit._constants import Y_SORT_LAYERS
         from plyunit.utils.rendering import is_depth_sorted_layer, pass_name_hash
 
-        layer_int = int(layer)
-        use_y_sort = bool(y_sort) or layer_int in Y_SORT_LAYERS
+        layer_int = layer
+        use_y_sort = y_sort or layer_int in Y_SORT_LAYERS
         y_sort_origin = float(y_sort_origin)
 
         item_pass = pass_name
-        item_screen_space = bool(screen_space)
+        item_screen_space = screen_space
         item_state_id = (
-            int(state_id)
+            state_id
             if state_id is not None
-            else int(
-                renderer.intern_state(
-                    scissor=scissor, blend_mode=blend_mode, shader=shader
-                )
+            else renderer.intern_state(
+                scissor=scissor, blend_mode=blend_mode, shader=shader
             )
         )
         sort_key = float(y_sort_origin if use_y_sort else z)
@@ -1035,7 +1033,7 @@ class ParticlePool(ServiceUnit):
 
         if need_circles:
             circle_tex = self._get_or_create_circle_texture()
-            circle_tex_id = int(renderer._ubr.texture_id(circle_tex))
+            circle_tex_id = renderer._ubr.texture_id(circle_tex)
             idx = 0
             while idx < n:
                 if fb.remaining() <= 0:

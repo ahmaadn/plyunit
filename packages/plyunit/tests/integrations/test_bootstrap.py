@@ -177,6 +177,8 @@ def test_bootstrap_optional_services_use_configured_factories(
         ),
     )
 
+    assert config.physics is not None
+    assert config.imgui is not None
     bootstrap.init(app, config, scene_manager=None, animations=None)
 
     physics_factory.assert_called_once_with(

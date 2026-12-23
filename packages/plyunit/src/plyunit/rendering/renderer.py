@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
@@ -263,9 +263,9 @@ class Renderer(ServiceUnit):
         """Internal: enqueues an item into this frame's render queue."""
         self.ensure_not_flushing()
 
-        layer_int = int(layer)
+        layer_int = layer
         item_pass = pass_name
-        item_screen_space = bool(screen_space)
+        item_screen_space = screen_space
         item_state_id = state_id
         if item_state_id is None:
             item_state_id = self.intern_state(
@@ -347,10 +347,10 @@ class Renderer(ServiceUnit):
             return
         self.ensure_not_flushing()
 
-        layer_int = int(layer)
+        layer_int = layer
         use_y_sort = y_sort or layer_int in Y_SORT_LAYERS
         item_pass = pass_name
-        item_screen_space = bool(screen_space)
+        item_screen_space = screen_space
         item_state_id = state_id
         if item_state_id is None:
             item_state_id = self.intern_state(
@@ -381,11 +381,11 @@ class Renderer(ServiceUnit):
             tex_id=self._ubr.texture_id(texture),
             sort_key=sort_key,
             layer=layer_int,
-            state_id=int(item_state_id),
+            state_id=item_state_id,
             pass_hash=pass_name_hash(item_pass),
             submit_index=self._next_submit_index,
             depth_sorted=is_depth_sorted_layer(layer_int, use_y_sort),
-            screen_space=bool(item_screen_space),
+            screen_space=item_screen_space,
         )
         self._next_submit_index += 1
         if idx < 0:
@@ -445,10 +445,10 @@ class Renderer(ServiceUnit):
         if pos_xy is None and (positions is None or len(positions) == 0):
             return
 
-        layer_int = int(layer)
+        layer_int = layer
         use_y_sort = y_sort or layer_int in Y_SORT_LAYERS
         item_pass = pass_name
-        item_screen_space = bool(screen_space)
+        item_screen_space = screen_space
         item_state_id = state_id
         if item_state_id is None:
             item_state_id = self.intern_state(
@@ -484,11 +484,11 @@ class Renderer(ServiceUnit):
             tex_id=self._ubr.texture_id(texture),
             sort_key=sort_key,
             layer=layer_int,
-            state_id=int(item_state_id),
+            state_id=item_state_id,
             pass_hash=pass_name_hash(item_pass),
             submit_index_start=self._next_submit_index,
             depth_sorted=is_depth_sorted_layer(layer_int, use_y_sort),
-            screen_space=bool(item_screen_space),
+            screen_space=item_screen_space,
         )
         self._next_submit_index += written
         if self.profile_enabled and written:
@@ -629,10 +629,10 @@ class Renderer(ServiceUnit):
             if n == 0:
                 return
 
-        layer_int = int(layer)
+        layer_int = layer
         use_y_sort = y_sort or layer_int in Y_SORT_LAYERS
         item_pass = pass_name
-        item_screen_space = bool(screen_space)
+        item_screen_space = screen_space
         item_state_id = state_id
         if item_state_id is None:
             item_state_id = self.intern_state(
@@ -640,9 +640,9 @@ class Renderer(ServiceUnit):
             )
         sort_key = float(y_sort_origin if use_y_sort else z)
         p_hash = pass_name_hash(item_pass)
-        sid = int(item_state_id)
+        sid = item_state_id
         depth = is_depth_sorted_layer(layer_int, use_y_sort)
-        ss = bool(item_screen_space)
+        ss = item_screen_space
 
         fb = self._frame_buffer
         written = 0
@@ -813,9 +813,9 @@ class Renderer(ServiceUnit):
             return
         self.ensure_not_flushing()
 
-        layer_int = int(layer)
+        layer_int = layer
         item_pass = pass_name
-        item_screen_space = bool(screen_space)
+        item_screen_space = screen_space
         item_state_id = (
             state_id
             if state_id is not None
@@ -849,8 +849,8 @@ class Renderer(ServiceUnit):
         tex_id = self._ubr.texture_id(shaped.texture)
         p_hash = pass_name_hash(item_pass)
         depth = is_depth_sorted_layer(layer_int, False)
-        sid = int(item_state_id)
-        ss = bool(item_screen_space)
+        sid = item_state_id
+        ss = item_screen_space
 
         fb = self._frame_buffer
         written = 0
@@ -953,9 +953,9 @@ class Renderer(ServiceUnit):
             enabled: True to add to the set; False to remove.
         """
         if enabled:
-            Y_SORT_LAYERS.add(int(layer))
+            Y_SORT_LAYERS.add(layer)
         else:
-            Y_SORT_LAYERS.discard(int(layer))
+            Y_SORT_LAYERS.discard(layer)
 
     def create_pass(
         self,
@@ -1214,9 +1214,9 @@ class Renderer(ServiceUnit):
             hashes = [pass_name_hash(p) for p in names]
             m = np.isin(fb.pass_hash[:n], hashes)
         if render_pass.min_layer is not None:
-            m &= fb.layer[:n] >= int(render_pass.min_layer)
+            m &= fb.layer[:n] >= render_pass.min_layer
         if render_pass.max_layer is not None:
-            m &= fb.layer[:n] <= int(render_pass.max_layer)
+            m &= fb.layer[:n] <= render_pass.max_layer
         return np.flatnonzero(m).astype(np.int64, copy=False)
 
     def _dispatch_sprites_fast(
@@ -1227,7 +1227,7 @@ class Renderer(ServiceUnit):
     ) -> None:
         """Sprite-only flush: numpy lexsort, no per-sprite Python tuples."""
         fb = self._frame_buffer
-        n = int(sprite_indices.size)
+        n = sprite_indices.size
         if n <= 0:
             return
 
@@ -1242,22 +1242,16 @@ class Renderer(ServiceUnit):
         o_states = state_ids[order]
 
         if n == 1:
-            bounds = (0, 1)
-            group_starts = (0,)
+            starts_ends: Iterable[tuple[int, int]] = [(0, 1)]
         else:
             changed = (o_layers[1:] != o_layers[:-1]) | (o_states[1:] != o_states[:-1])
             split = np.flatnonzero(changed) + 1
             group_starts = np.concatenate(([0], split))
-            bounds = None
+            ends = np.concatenate((group_starts[1:], [n]))
+            starts_ends = zip(group_starts.tolist(), ends.tolist(), strict=True)
 
         active_state = 0
         viewport = render_pass.viewport_scissor
-        if bounds is not None:
-            starts_ends = [(0, 1)]
-        else:
-            starts = group_starts
-            ends = np.concatenate((group_starts[1:], [n]))
-            starts_ends = zip(starts.tolist(), ends.tolist(), strict=True)
 
         for start, end in starts_ends:
             state_id = int(o_states[start])
@@ -1355,7 +1349,7 @@ class Renderer(ServiceUnit):
             return
 
         fb = self._frame_buffer
-        n_idx = int(indices.size)
+        n_idx = indices.size
 
         # Zero-copy hot path: full opaque buffer in submit order, one texture.
         if (
@@ -1404,18 +1398,18 @@ class Renderer(ServiceUnit):
             depth_idx = indices[depth_mask]
             chunks: list[np.ndarray] = []
             if opaque_idx.size:
-                order, _ = build_runs(fb.tex_id[opaque_idx], int(opaque_idx.size))
+                order, _ = build_runs(fb.tex_id[opaque_idx], opaque_idx.size)
                 chunks.append(opaque_idx[order])
             if depth_idx.size:
                 order, _ = build_depth_runs(
                     fb.tex_id[depth_idx],
                     fb.sort_key[depth_idx],
-                    int(depth_idx.size),
+                    depth_idx.size,
                 )
                 chunks.append(depth_idx[order])
             ordered = np.concatenate(chunks)
 
-        n = int(ordered.size)
+        n = ordered.size
         # Gather into preallocated scratch (one alloc set per FrameBuffer life).
         pos = fb._g_pos[:n]
         size = fb._g_size[:n]

@@ -181,11 +181,11 @@ class TextureProperty:
         if "wrap" in data:
             base.wrap = _parse_texture_wrap(data["wrap"])
         if "mipmap" in data:
-            base.mipmap = bool(data["mipmap"])
+            base.mipmap = data["mipmap"]
         if "srgb" in data:
-            base.srgb = bool(data["srgb"])
+            base.srgb = data["srgb"]
         if "premultiply_alpha" in data:
-            base.premultiply_alpha = bool(data["premultiply_alpha"])
+            base.premultiply_alpha = data["premultiply_alpha"]
         if "color_key" in data:
             color_key = data["color_key"]
             if (

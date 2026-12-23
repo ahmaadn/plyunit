@@ -117,14 +117,14 @@ class Timer(ServiceUnit):
         period = float(seconds)
         if period <= 0.0:
             raise ValueError("interval period must be > 0")
-        if count is not None and int(count) < 1:
+        if count is not None and count < 1:
             raise ValueError("interval count must be >= 1 or None")
         return self._add(
             period,
             callback,
             time_base,
             interval=period,
-            count=None if count is None else int(count),
+            count=None if count is None else count,
         )
 
     def wait(self, seconds: float, *, time_base: TimeBase) -> WaitToken:

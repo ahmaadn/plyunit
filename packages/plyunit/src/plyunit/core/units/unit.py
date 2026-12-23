@@ -158,22 +158,6 @@ class Unit:
         if registry is not None and registry.contains(self):
             registry.remove_tag(self, tag)
 
-    @overload
-    def group[T: Unit](
-        self,
-        unit_ref: type[T],
-        *,
-        scope: QueryScope = "mixed",
-    ) -> list[T]: ...
-
-    @overload
-    def group(
-        self,
-        unit_ref: str,
-        *,
-        scope: QueryScope = "mixed",
-    ) -> list[Unit]: ...
-
     def _normalize_scope(self, scope: QueryScope) -> QueryScope:
         """Validate ``scope`` and restrict service units to ``global``."""
         if scope not in {"scene", "global", "mixed"}:
@@ -203,6 +187,22 @@ class Unit:
                 return scene_result
 
         return query_fn(self.global_units)
+
+    @overload
+    def group[T: Unit](
+        self,
+        unit_ref: type[T],
+        *,
+        scope: QueryScope = "mixed",
+    ) -> list[T]: ...
+
+    @overload
+    def group(
+        self,
+        unit_ref: str,
+        *,
+        scope: QueryScope = "mixed",
+    ) -> list[Unit]: ...
 
     def group[T: Unit](
         self,

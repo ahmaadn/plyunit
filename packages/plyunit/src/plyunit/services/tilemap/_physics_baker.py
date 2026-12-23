@@ -42,8 +42,8 @@ logger = logging.getLogger(__name__)
 def _tile_dims(tile_size: int | tuple[int, int]) -> tuple[int, int]:
     """Normalize a square int or ``(w, h)`` tuple into ``(tw, th)`` ints."""
     if isinstance(tile_size, tuple):
-        return (int(tile_size[0]), int(tile_size[1]))
-    ts = int(tile_size)
+        return (tile_size[0], tile_size[1])
+    ts = tile_size
     return (ts, ts)
 
 
@@ -56,7 +56,7 @@ def _layer_physics_enabled(
     meta = layers_meta.get(layer_id)
     if not isinstance(meta, dict):
         return True
-    return bool(meta.get("physics_enabled", True))
+    return meta.get("physics_enabled", True)
 
 
 def _physics_key(p: TilePhysicsData) -> tuple[object, ...]:
@@ -475,7 +475,7 @@ def bake_all_chunks_runtime(
         dict[ChunkKey, dict[LayerID, BakedPhysicsChunk]]: Baking per chunk,
         per layer. Chunks without any collision are skipped.
     """
-    tile_size = (int(config.settings.tile_size[0]), int(config.settings.tile_size[1]))
+    tile_size = (config.settings.tile_size[0], config.settings.tile_size[1])
     chunk_size = config.settings.chunk_size
     gid_physics = build_gid_physics_map_runtime(config.tilesets)
     if not gid_physics:

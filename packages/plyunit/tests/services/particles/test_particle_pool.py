@@ -516,7 +516,11 @@ def test_tilemap_collider_with_tilemap_node_like_and_inelastic_stop() -> None:
             1 if (16.0 <= x < 32.0 and 16.0 <= y < 32.0) else 2
         ),
     )
-    collider = TileMapCollider(fake_tilemap, layer_id="1", require_physics=True)
+    collider = TileMapCollider(
+        fake_tilemap,  # pyrefly: ignore [bad-argument-type]
+        layer_id="1",
+        require_physics=True,
+    )
     assert collider.query_solid_rect(20.0, 20.0) == (16.0, 16.0, 32.0, 32.0)
     assert collider.query_solid_rect(4.0, 4.0) is None
 

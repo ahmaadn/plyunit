@@ -100,7 +100,7 @@ def _bind_dispatch(ext: NativeBatchModule, *, sampler_loc: int) -> None:
         **{key: ffi.proc_address(name) for key, name in _GL_SYMBOLS.items()},
         "rl_float": _RL_FLOAT,
         "rl_unsigned_byte": _RL_UNSIGNED_BYTE,
-        "sampler_uniform_loc": int(sampler_loc),
+        "sampler_uniform_loc": sampler_loc,
         "gl_texture0": _GL_TEXTURE0,
         "gl_texture_2d": _GL_TEXTURE_2D,
         "gl_element_array_buffer": _GL_ELEMENT_ARRAY_BUFFER,
@@ -120,7 +120,7 @@ def _query_sampler_location(shader_id: int, default_locs: list[int]) -> int:
         )
         use_program = ffi.get_gl_func("glUseProgram", "void(*)(unsigned int)")
     except RuntimeError:
-        return int(default_locs[int(rl.SHADER_LOC_MAP_ALBEDO)])
+        return default_locs[rl.SHADER_LOC_MAP_ALBEDO]
     use_program(shader_id)
     location = ffi.to_int(get_location(shader_id, _SAMPLER_UNIFORM))
     use_program(0)
@@ -129,16 +129,16 @@ def _query_sampler_location(shader_id: int, default_locs: list[int]) -> int:
 
 def _resolve_shader_state() -> _ShaderState:
     """Resolve default shader id and uniform locations (needs a GL context)."""
-    shader_id = int(rl.rlGetShaderIdDefault())
+    shader_id = rl.rlGetShaderIdDefault()
     locs = [
         int(v) for v in rl.ffi.unpack(rl.rlGetShaderLocsDefault(), _SHADER_LOC_COUNT)
     ]
     return _ShaderState(
         shader_id=shader_id,
         sampler_loc=_query_sampler_location(shader_id, locs),
-        loc_mvp=locs[int(rl.SHADER_LOC_MATRIX_MVP)],
-        loc_diff=locs[int(rl.SHADER_LOC_COLOR_DIFFUSE)],
-        uniform_vec4=int(rl.SHADER_UNIFORM_VEC4),
+        loc_mvp=locs[rl.SHADER_LOC_MATRIX_MVP],
+        loc_diff=locs[rl.SHADER_LOC_COLOR_DIFFUSE],
+        uniform_vec4=rl.SHADER_UNIFORM_VEC4,
         white=ffi.new_float_buffer(_WHITE),
     )
 
@@ -207,7 +207,7 @@ class UnifiedBufferBatch:
         """
         if not isinstance(handle, (Texture2D, RenderTexture)):
             raise TypeError("UBR requires a raylib Texture2D or RenderTexture handle")
-        return int(handle.raw_texture.id)
+        return handle.raw_texture.id
 
     def init(self, max_sprites: int | None = None) -> None:
         """Resolve shader uniforms, bind the native dispatch, and allocate buffers.
@@ -300,12 +300,12 @@ class UnifiedBufferBatch:
         """
         if self._ext is None or self._shader is None:
             raise RuntimeError("UBR not initialized — call init() at startup")
-        n = int(n_sprites)
+        n = n_sprites
         if n < 0 or n > self._capacity:
             raise ValueError("n_sprites must be between zero and the UBR capacity")
         if n == 0:
             return
-        nr = int(n_runs)
+        nr = n_runs
         if nr <= 0 or nr > n:
             raise ValueError("n_runs must be between one and n_sprites")
         if any(

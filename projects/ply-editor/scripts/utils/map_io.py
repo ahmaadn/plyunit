@@ -76,7 +76,7 @@ def load_map_document(path: Path) -> MapDocument:
     tile_w = max(1, cfg.settings.tile_size[0])
     tile_h = max(1, cfg.settings.tile_size[1])
     chunk_size = max(1, cfg.settings.chunk_size)
-    default_encoding = str(cfg.settings.encoding)
+    default_encoding = cfg.settings.encoding
     if default_encoding not in DECODER_REGISTRY:
         raise MapSchemaError(
             f"Unsupported map encoding {default_encoding!r} in '{resolved}'"
@@ -96,7 +96,7 @@ def load_map_document(path: Path) -> MapDocument:
 
     tilesets: dict[int, TilesetEntryModel] = {}
     for gid, entry in cfg.tilesets.items():
-        asset_id = str(entry.asset_id) if entry.asset_id is not None else ""
+        asset_id = entry.asset_id if entry.asset_id is not None else ""
         physics_model: TilePhysicsModel | None = None
         if isinstance(entry.physics, dict) and entry.physics:
             physics_model = TilePhysicsModel.from_dict(
@@ -110,8 +110,8 @@ def load_map_document(path: Path) -> MapDocument:
 
     layers: dict[str, LayerMetaModel] = {}
     for layer_id, meta in cfg.layers.items():
-        layers[str(layer_id)] = LayerMetaModel.from_dict(
-            str(layer_id), dict(meta) if isinstance(meta, dict) else {}
+        layers[layer_id] = LayerMetaModel.from_dict(
+            layer_id, dict(meta) if isinstance(meta, dict) else {}
         )
 
     objects = [
@@ -142,15 +142,15 @@ def load_map_document(path: Path) -> MapDocument:
                 gids.extend([0] * (expected_len - len(gids)))
             elif len(gids) > expected_len:
                 gids = gids[:expected_len]
-            decoded_layers[str(layer_id)] = gids
+            decoded_layers[layer_id] = gids
 
-        chunks[str(key)] = ChunkModel(
+        chunks[key] = ChunkModel(
             chunk_x=cd.chunk_x,
             chunk_y=cd.chunk_y,
             encoding=cd.encoding if isinstance(cd.encoding, str) else None,
             layers=decoded_layers,
             baked_physics={
-                str(lid): dict(bdata)
+                lid: dict(bdata)
                 for lid, bdata in copy.deepcopy(cd.baked_physics).items()
             },
         )
@@ -158,8 +158,8 @@ def load_map_document(path: Path) -> MapDocument:
     doc = MapDocument(
         kind=doc_kind(),
         file_path=resolved,
-        version=str(cfg.version),
-        map_type=str(cfg.map_type),
+        version=cfg.version,
+        map_type=cfg.map_type,
         settings=settings,
         tilesets=tilesets,
         layers=layers,
@@ -291,6 +291,6 @@ def bake_and_write_map(
     if not write_json_atomic(resolved, payload):
         raise OSError(f"Failed to write map file: {resolved}")
     return {
-        str(k): {str(lid): dict(bdata) for lid, bdata in copy.deepcopy(v).items()}
+        k: {lid: dict(bdata) for lid, bdata in copy.deepcopy(v).items()}
         for k, v in baked_all.items()
     }

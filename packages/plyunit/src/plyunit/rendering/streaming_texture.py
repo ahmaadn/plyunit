@@ -123,7 +123,7 @@ def _load_blank_texture(width: int, height: int, channels: int) -> Texture2D | N
         raw = rl.LoadTextureFromImage(image.raw_image)
     finally:
         rl.UnloadImage(image.raw_image)
-    if int(raw.id) == 0:
+    if raw.id == 0:
         logger.error("Failed to create streaming texture")
         return None
     return Texture2D.from_raw(raw)
@@ -167,7 +167,7 @@ def create_streaming_texture(
         gl_buffer_data = ffi.get_gl_func("glBufferData", _SIG_BUFFER_DATA)
         pbo_names = ffi.new_uint_buffer(_PBO_COUNT)
         gl_gen_buffers(_PBO_COUNT, pbo_names)
-        pbo_ids = [int(pbo_names[i]) for i in range(_PBO_COUNT)]
+        pbo_ids = [pbo_names[i] for i in range(_PBO_COUNT)]
         if any(name == 0 for name in pbo_ids):
             raise RuntimeError("OpenGL did not allocate both pixel-unpack buffers")
         for name in pbo_ids:

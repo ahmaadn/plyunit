@@ -194,7 +194,7 @@ def test_unknown_button_raises() -> None:
     pad = Gamepad(deadzone=0.15)
     with pytest.raises(ValueError, match="Unknown gamepad button"):
         # will call rl — monkeypatch not needed if we raise before rl on unknown name
-        pad.is_down("not_a_button")
+        pad.is_down("not_a_button")  # pyrefly: ignore [bad-argument-type]
 
 
 def test_input_alias() -> None:

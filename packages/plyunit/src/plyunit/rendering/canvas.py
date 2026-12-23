@@ -149,8 +149,7 @@ def is_rect(value: object) -> TypeIs[rl.Rectangle]:
 def to_vec2(v: Vec2Like) -> Vec2Type:
     """Normalize a Vector2 or ``(x, y)`` sequence to a ``(x, y)`` float tuple."""
     if type(v) not in (tuple, list) and is_vec2(v):
-        vec = cast("rl.Vector2", v)
-        return (float(vec.x), float(vec.y))
+        return (float(v.x), float(v.y))
     try:
         seq = cast(Vec2Type, v)
         return (float(seq[0]), float(seq[1]))
@@ -163,12 +162,11 @@ def to_vec2(v: Vec2Like) -> Vec2Type:
 def to_rect(r: RectLike) -> RectType:
     """Normalize a Rectangle or ``(x, y, w, h)`` sequence to a 4-float tuple."""
     if type(r) not in (tuple, list) and is_rect(r):
-        rect = cast("rl.Rectangle", r)
         return (
-            float(rect.x),
-            float(rect.y),
-            float(rect.width),
-            float(rect.height),
+            float(r.x),
+            float(r.y),
+            float(r.width),
+            float(r.height),
         )
     try:
         seq = cast(RectType, r)
@@ -192,12 +190,10 @@ def _color_key(c: ColorLike) -> ColorType:
     ):
         return c
     if is_color(c):
-        col = cast("rl.Color", c)
-        return (int(col.r), int(col.g), int(col.b), int(col.a))
+        return (int(c.r), int(c.g), int(c.b), int(c.a))
     try:
-        seq = cast(ColorType, c)
-        r, g, b = int(seq[0]), int(seq[1]), int(seq[2])
-        a = int(seq[3]) if len(seq) > 3 else 255
+        r, g, b = c[0], c[1], c[2]
+        a = c[3] if len(c) > 3 else 255
         return (r, g, b, a)
     except (TypeError, IndexError, ValueError) as exc:
         raise TypeError(
@@ -232,10 +228,8 @@ def _apply_transform(
 def _xy(v: Vec2Like) -> Vec2Type:
     """Get (x, y) from a Vector2/cdata or sequence without allocating a struct."""
     if is_vec2(v):
-        vec = cast("rl.Vector2", v)
-        return (vec.x, vec.y)
-    seq = cast(Vec2Type, v)
-    return (seq[0], seq[1])
+        return (v.x, v.y)
+    return (v[0], v[1])
 
 
 def draw_pixel(*, pos: Vec2Like = (0, 0), color: ColorLike) -> None:
@@ -794,8 +788,7 @@ def _rect_values(rect: RectLike) -> RectType:
     """Read signed pixel bounds from a tuple or backend rectangle."""
     if is_rect(rect):
         return rect.x, rect.y, rect.width, rect.height
-    seq = cast(RectType, rect)
-    return seq[0], seq[1], seq[2], seq[3]
+    return rect[0], rect[1], rect[2], rect[3]
 
 
 def draw_texture(

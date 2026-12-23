@@ -189,7 +189,7 @@ def _normalize_rgba(value: Any, name: str) -> ColorType:
             raise ValueError(f"graphics.{name} channels must be integers")
         if c < 0 or c > 255:
             raise ValueError(f"graphics.{name} channels must be in [0, 255]")
-        channels.append(int(c))
+        channels.append(c)
     return (channels[0], channels[1], channels[2], channels[3])
 
 

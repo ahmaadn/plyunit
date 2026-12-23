@@ -9,7 +9,7 @@ from plyunit.utils.text import bstr
 
 if TYPE_CHECKING:
     # The native CFFI extension is installed but does not ship a type stub.
-    from _cffi_backend import FFI  # pyrefly: ignore [missing-import]
+    from _cffi_backend import FFI  # pyrefly: ignore [missing-import, untyped-import]
 
     from plyunit.handler import PixelBuffer
 
@@ -90,7 +90,7 @@ def _native(value: object) -> _CData:
 
 def is_null(pointer: object) -> bool:
     """Return ``True`` if ``pointer`` is ``None`` or a NULL cffi pointer."""
-    return pointer is None or bool(pointer == rl.ffi.NULL)
+    return pointer is None or (pointer == rl.ffi.NULL)
 
 
 def ctype_of(value: object) -> object:

@@ -260,7 +260,7 @@ class Mouse(_InputServiceBase):
                 or when the button is unrecognized.
         """
         code = self._button_code(button)
-        return code is not None and bool(rl.IsMouseButtonDown(code))
+        return code is not None and rl.IsMouseButtonDown(code)
 
     def is_pressed(self, button: MouseButton) -> bool:
         """Check whether the given mouse button was just pressed.
@@ -276,7 +276,7 @@ class Mouse(_InputServiceBase):
         code = self._button_code(button)
         if code is None or not self._allow_edge():
             return False
-        return bool(rl.IsMouseButtonPressed(code))
+        return rl.IsMouseButtonPressed(code)
 
     def is_released(self, button: MouseButton) -> bool:
         """Check whether the given mouse button was just released.
@@ -292,7 +292,7 @@ class Mouse(_InputServiceBase):
         code = self._button_code(button)
         if code is None or not self._allow_edge():
             return False
-        return bool(rl.IsMouseButtonReleased(code))
+        return rl.IsMouseButtonReleased(code)
 
     @staticmethod
     def _cursor_code(cursor: CursorShape) -> int | None:

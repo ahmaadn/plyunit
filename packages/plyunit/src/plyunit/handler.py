@@ -76,7 +76,7 @@ class Image:
         """Create a ``width x height`` image filled with a solid color."""
         if width <= 0 or height <= 0:
             raise ValueError(f"Image dimensions must be positive: {width}x{height}")
-        return cls(rl.GenImageColor(int(width), int(height), color))
+        return cls(rl.GenImageColor(width, height, color))
 
     @property
     def width(self) -> int:
@@ -103,11 +103,11 @@ class Image:
 
     def is_valid(self) -> bool:
         """Return ``True`` if the image holds usable pixels."""
-        return bool(rl.IsImageValid(self.raw_image))
+        return rl.IsImageValid(self.raw_image)
 
     def get_color(self, x: int, y: int) -> ColorType:
         """Return the RGBA color at pixel ``(x, y)``."""
-        c = rl.GetImageColor(self.raw_image, int(x), int(y))
+        c = rl.GetImageColor(self.raw_image, x, y)
         return int(c.r), int(c.g), int(c.b), int(c.a)
 
     def get_alpha_border(self, threshold: float) -> RectType:
@@ -289,17 +289,17 @@ class Texture2D:
     @property
     def width(self) -> int:
         """Width in pixels of the whole GPU texture."""
-        return int(self.raw_texture.width)
+        return self.raw_texture.width
 
     @property
     def height(self) -> int:
         """Height in pixels of the whole GPU texture."""
-        return int(self.raw_texture.height)
+        return self.raw_texture.height
 
     @property
     def format_id(self) -> int:
         """Raylib ``PixelFormat`` of the texture."""
-        return int(self.raw_texture.format)
+        return self.raw_texture.format
 
     def derive(
         self, *, texture_id: TextureID, parent_id: TextureID, source_rect: RectType
@@ -366,12 +366,12 @@ class RenderTexture:
     @property
     def width(self) -> int:
         """Render target width in pixels."""
-        return int(self.texture.width)
+        return self.texture.width
 
     @property
     def height(self) -> int:
         """Render target height in pixels."""
-        return int(self.texture.height)
+        return self.texture.height
 
 
 class StreamingTexture:
@@ -445,7 +445,7 @@ class StreamingTexture:
     @property
     def texture_id(self) -> int:
         """Return the native GPU texture ID."""
-        return int(self.texture.raw_texture.id)
+        return self.texture.raw_texture.id
 
     def update(self, pixels: PixelBuffer) -> bool:
         """Upload a frame, showing the first frame without uninitialized pixels.
@@ -510,12 +510,12 @@ class Font:
     @property
     def base_size(self) -> int:
         """Return the atlas generation size, rejecting released handles."""
-        return int(self._resource().baseSize)
+        return self._resource().baseSize
 
     @property
     def glyph_count(self) -> int:
         """Return the glyph count, rejecting released handles."""
-        return int(self._resource().glyphCount)
+        return self._resource().glyphCount
 
     @property
     def texture(self) -> Texture2D:

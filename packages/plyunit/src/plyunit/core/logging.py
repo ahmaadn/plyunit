@@ -42,7 +42,7 @@ def configure_logging(log_level: str, log_file_path: str | Path) -> None:
             show_time=False,
             show_level=False,
         )
-    except (Exception, ImportError):
+    except Exception:
         # Console log format matches raylib
         console_handler = logging.StreamHandler()
 

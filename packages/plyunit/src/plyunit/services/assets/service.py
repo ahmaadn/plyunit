@@ -188,7 +188,7 @@ class Assets(ServiceUnit):
     def is_valid(self, asset_id: str) -> bool:
         """Return ``True`` if the asset exists and its GPU texture is valid."""
         handle = self._textures.get(asset_id)
-        return handle is not None and bool(rl.IsTextureValid(handle.raw_texture))
+        return handle is not None and rl.IsTextureValid(handle.raw_texture)
 
     def clear_all(self) -> None:
         """Unload all assets and clear configuration data."""
@@ -256,7 +256,7 @@ class Assets(ServiceUnit):
     @staticmethod
     def _texture_key(raw_texture: rl.Texture) -> int:
         """Identify GPU ownership even when raylib returns another struct wrapper."""
-        return int(raw_texture.id)
+        return raw_texture.id
 
     def _put(self, handle: Texture2D) -> None:
         """Cache a handle without creating duplicate GPU owners."""

@@ -201,6 +201,7 @@ def test_noninstant_teleport_keeps_current_position(
     camera.setup(640, 480)
     camera.teleport((100.0, 50.0), instant=False)
     assert camera.pos == [0.0, 0.0]
+    assert camera._camera is not None
     assert camera._camera.target.x == 0.0
     assert camera._camera.target.y == 0.0
     camera.update(0.5)

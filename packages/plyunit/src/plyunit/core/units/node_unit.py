@@ -292,11 +292,11 @@ class NodeUnit(Unit):
 
     def set_active(self, value: bool) -> None:
         """Set the local ``active`` flag (update is processed)."""
-        self.active = bool(value)
+        self.active = value
 
     def set_visible(self, value: bool) -> None:
         """Set the local ``visible`` flag (draw is called)."""
-        self.visible = bool(value)
+        self.visible = value
 
     @property
     def render_alpha(self) -> float:
@@ -481,7 +481,7 @@ class NodeUnit(Unit):
         Args:
             enabled: ``True`` to enable, ``False`` to disable.
         """
-        self.custom_draw_enabled = bool(enabled)
+        self.custom_draw_enabled = enabled
 
     def _should_submit_custom_draw(self) -> bool:
         """Whether the node must perform an explicit :meth:`render_submit`.

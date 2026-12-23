@@ -280,7 +280,7 @@ class Audio(ServiceUnit):
             if not rl.IsAudioDeviceReady():
                 self._owns_device = True
                 rl.InitAudioDevice()
-            self._active = bool(rl.IsAudioDeviceReady())
+            self._active = rl.IsAudioDeviceReady()
             if not self._active:
                 self._owns_device = False
                 logger.warning("Audio device is not ready after initialization")
@@ -966,7 +966,7 @@ class Audio(ServiceUnit):
         rec = self._voices.get(voice_id)
         if rec is None or not self.active:
             return False
-        return bool(rl.IsSoundPlaying(rec.voice_raw))
+        return rl.IsSoundPlaying(rec.voice_raw)
 
     def set_voice_position(self, voice_id: VoiceId, x: float, y: float) -> None:
         """Update the world position of a ``tracked`` voice (re-applies spatial).
@@ -1132,7 +1132,7 @@ class Audio(ServiceUnit):
             self.active
             and entry is not None
             and not self._music_paused
-            and bool(rl.IsMusicStreamPlaying(entry.raw))
+            and rl.IsMusicStreamPlaying(entry.raw)
         )
 
     @property

@@ -265,7 +265,7 @@ def wire_bindings(unit: Unit) -> list[tuple[Signal, Callable[..., Any]]]:
                     connected.append((s, bound_callback))
 
     if not hasattr(unit, "_plyunit_on_bindings"):
-        unit._plyunit_on_bindings = []
+        setattr(unit, "_plyunit_on_bindings", [])  # noqa: B010
     setters = getattr(unit, "_plyunit_on_bindings", [])
     for signal, value in setters:
         signal.set(value)

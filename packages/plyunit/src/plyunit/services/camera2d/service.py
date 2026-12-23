@@ -273,7 +273,7 @@ class Camera2D(ServiceUnit):
         """Set the virtual size (world units) for letterboxing."""
         if width <= 0 or height <= 0:
             raise ValueError("camera size must have positive width and height")
-        self.size = (int(width), int(height))
+        self.size = (width, height)
         self._recalc_zoom_and_viewport()
 
     def teleport(

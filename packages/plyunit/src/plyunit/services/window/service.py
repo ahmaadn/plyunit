@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections import deque
-from collections.abc import Iterator
+from collections.abc import Generator
 from contextlib import contextmanager
 from math import isfinite
 from pathlib import Path
@@ -170,7 +170,7 @@ class Window(ServiceUnit):
         """
         if width <= 0 or height <= 0:
             raise ValueError("width and height must be > 0")
-        if int(target_fps) < 0:
+        if target_fps < 0:
             raise ValueError("target_fps must be >= 0")
 
         cfg = graphics
@@ -182,7 +182,7 @@ class Window(ServiceUnit):
         self._always_run = cfg.always_run
         self._transparent = cfg.transparent
         self._resizable = cfg.resizable
-        self._target_fps = int(target_fps)
+        self._target_fps = target_fps
 
         self._display_mode = DisplayMode.WINDOWED
         self._scale_mode = ScaleMode(cfg.scale_mode)
@@ -193,13 +193,13 @@ class Window(ServiceUnit):
         self._map_mouse = cfg.map_mouse
 
         rl.SetConfigFlags(self._build_config_flags(cfg))
-        rl.InitWindow(int(width), int(height), bstr(title))
+        rl.InitWindow(width, height, bstr(title))
         self._window_open = True
 
         if cfg.min_window_size is not None:
             rl.SetWindowMinSize(cfg.min_window_size[0], cfg.min_window_size[1])
 
-        initial_size = (int(width), int(height))
+        initial_size = (width, height)
         self._windowed_size = initial_size
         self._window_size = initial_size
 
@@ -248,7 +248,7 @@ class Window(ServiceUnit):
 
     def window_should_close(self) -> bool:
         """Return True if the OS or user has requested the window close."""
-        return bool(rl.WindowShouldClose())
+        return rl.WindowShouldClose()
 
     def set_target_fps(self, fps: int) -> None:
         """Set the render FPS cap; zero disables the limit.
@@ -259,10 +259,10 @@ class Window(ServiceUnit):
         Raises:
             ValueError: If the requested frame rate is negative.
         """
-        if int(fps) < 0:
+        if fps < 0:
             raise ValueError("fps must be >= 0")
-        self._target_fps = int(fps)
-        rl.SetTargetFPS(int(fps))
+        self._target_fps = fps
+        rl.SetTargetFPS(fps)
 
     def is_vsync(self) -> bool:
         """Return True if VSync is enabled."""
@@ -270,8 +270,8 @@ class Window(ServiceUnit):
 
     def set_vsync(self, enabled: bool) -> None:
         """Enable or disable VSync and adjust FPS capping to prevent judder."""
-        self._vsync = bool(enabled)
-        self._set_window_flag(int(rl.FLAG_VSYNC_HINT), self._vsync)
+        self._vsync = enabled
+        self._set_window_flag(rl.FLAG_VSYNC_HINT, self._vsync)
         if self._window_open:
             rl.SetTargetFPS(0 if self._vsync else self._target_fps)
 
@@ -281,8 +281,8 @@ class Window(ServiceUnit):
 
     def set_always_run(self, enabled: bool) -> None:
         """Enable or disable running while unfocused or minimized."""
-        self._always_run = bool(enabled)
-        self._set_window_flag(int(rl.FLAG_WINDOW_ALWAYS_RUN), self._always_run)
+        self._always_run = enabled
+        self._set_window_flag(rl.FLAG_WINDOW_ALWAYS_RUN, self._always_run)
 
     def is_resizable(self) -> bool:
         """Return True if the window can be resized interactively."""
@@ -290,8 +290,8 @@ class Window(ServiceUnit):
 
     def set_resizable(self, enabled: bool) -> None:
         """Enable or disable interactive window resizing."""
-        self._resizable = bool(enabled)
-        self._set_window_flag(int(rl.FLAG_WINDOW_RESIZABLE), self._resizable)
+        self._resizable = enabled
+        self._set_window_flag(rl.FLAG_WINDOW_RESIZABLE, self._resizable)
 
     def set_texture_filter(self, mode: TextureFilter | int | None) -> None:
         """Set the sampling filter used when presenting the virtual canvas."""
@@ -336,11 +336,11 @@ class Window(ServiceUnit):
         """Set the base virtual canvas dimensions ``(width, height)``."""
         if width <= 0 or height <= 0:
             raise ValueError("virtual width and height must be > 0")
-        self._base_virtual_size = (int(width), int(height))
+        self._base_virtual_size = (width, height)
         self._sync_layout(force=True)
 
     @contextmanager
-    def virtual_frame(self) -> Iterator[None]:
+    def virtual_frame(self) -> Generator[None]:
         """Route draw calls into the virtual canvas ``RenderTexture``."""
         if not self._window_open:
             raise RuntimeError("Window must be initialized before virtual_frame()")
@@ -385,33 +385,33 @@ class Window(ServiceUnit):
 
     def get_screen_width(self) -> int:
         """Return the current physical window width in pixels."""
-        return int(rl.GetScreenWidth())
+        return rl.GetScreenWidth()
 
     def get_screen_height(self) -> int:
         """Return the current physical window height in pixels."""
-        return int(rl.GetScreenHeight())
+        return rl.GetScreenHeight()
 
     def get_current_monitor(self) -> int:
         """Return the index of the monitor containing the window."""
-        return int(rl.GetCurrentMonitor())
+        return rl.GetCurrentMonitor()
 
     def get_monitor_count(self) -> int:
         """Return the number of connected physical monitors."""
-        return int(rl.GetMonitorCount())
+        return rl.GetMonitorCount()
 
     def get_monitor_size(self, monitor: int | None = None) -> tuple[int, int]:
         """Return ``(width, height)`` in pixels for ``monitor``."""
-        target = self.get_current_monitor() if monitor is None else int(monitor)
-        return int(rl.GetMonitorWidth(target)), int(rl.GetMonitorHeight(target))
+        target = self.get_current_monitor() if monitor is None else monitor
+        return rl.GetMonitorWidth(target), rl.GetMonitorHeight(target)
 
     def get_monitor_refresh_rate(self, monitor: int | None = None) -> int:
         """Return the refresh rate (Hz) for ``monitor`` (defaults to current)."""
-        target = self.get_current_monitor() if monitor is None else int(monitor)
-        return int(rl.GetMonitorRefreshRate(target))
+        target = self.get_current_monitor() if monitor is None else monitor
+        return rl.GetMonitorRefreshRate(target)
 
     def center_window(self, monitor: int | None = None) -> None:
         """Center the window on ``monitor`` (defaults to current monitor)."""
-        target = self.get_current_monitor() if monitor is None else int(monitor)
+        target = self.get_current_monitor() if monitor is None else monitor
         origin = rl.GetMonitorPosition(target)
         mon_w, mon_h = self.get_monitor_size(target)
         win_w, win_h = self.get_screen_width(), self.get_screen_height()
@@ -423,7 +423,7 @@ class Window(ServiceUnit):
         """Resize windowed bounds; non-windowed modes store the size for restore."""
         if width <= 0 or height <= 0:
             raise ValueError("width and height must be > 0")
-        size = (int(width), int(height))
+        size = (width, height)
         self._windowed_size = size
         if self._display_mode is DisplayMode.WINDOWED:
             rl.SetWindowSize(size[0], size[1])
@@ -433,14 +433,12 @@ class Window(ServiceUnit):
 
     def is_fullscreen(self) -> bool:
         """Return True if the window is currently in exclusive fullscreen mode."""
-        return self._display_mode is DisplayMode.FULLSCREEN or bool(
-            rl.IsWindowFullscreen()
-        )
+        return self._display_mode is DisplayMode.FULLSCREEN or rl.IsWindowFullscreen()
 
     def is_borderless(self) -> bool:
         """Return True if the window is currently in borderless windowed mode."""
-        return self._display_mode is DisplayMode.BORDERLESS or bool(
-            rl.IsWindowState(int(rl.FLAG_BORDERLESS_WINDOWED_MODE))
+        return self._display_mode is DisplayMode.BORDERLESS or rl.IsWindowState(
+            rl.FLAG_BORDERLESS_WINDOWED_MODE
         )
 
     def set_display_mode(self, mode: DisplayMode | str) -> None:
@@ -469,11 +467,11 @@ class Window(ServiceUnit):
 
     def is_focused(self) -> bool:
         """Return True if the window currently has input focus."""
-        return bool(rl.IsWindowFocused())
+        return rl.IsWindowFocused()
 
     def is_resized(self) -> bool:
         """Return True if the window was resized on the last frame."""
-        return bool(rl.IsWindowResized())
+        return rl.IsWindowResized()
 
     def get_frame_time(self) -> float:
         """Return the raw, unclamped delta time reported by the backend."""
@@ -481,7 +479,7 @@ class Window(ServiceUnit):
 
     def get_fps(self) -> int:
         """Return the backend-reported instantaneous FPS."""
-        return int(rl.GetFPS())
+        return rl.GetFPS()
 
     @property
     def average_fps(self) -> float:
@@ -510,15 +508,15 @@ class Window(ServiceUnit):
 
     def consume_fixed_steps(self, max_steps: int) -> int:
         """Consume at most ``max_steps`` fixed updates from the accumulator."""
-        if int(max_steps) <= 0:
+        if max_steps <= 0:
             raise ValueError("max_steps must be > 0")
 
         steps = 0
-        while self.accumulator >= self.fixed_delta_time and steps < int(max_steps):
+        while self.accumulator >= self.fixed_delta_time and steps < max_steps:
             self.accumulator -= self.fixed_delta_time
             steps += 1
 
-        if steps == int(max_steps) and self.accumulator >= self.fixed_delta_time:
+        if steps == max_steps and self.accumulator >= self.fixed_delta_time:
             self.accumulator = 0.0
 
         self.alpha = self.accumulator / self.fixed_delta_time
@@ -534,7 +532,7 @@ class Window(ServiceUnit):
 
     def set_fixed_timestep_hz(self, hz: int) -> None:
         """Set the fixed-update rate in hertz (e.g. 60 -> 1/60s steps)."""
-        if int(hz) <= 0:
+        if hz <= 0:
             raise ValueError("fixed timestep hz must be > 0")
         self.fixed_delta_time = 1.0 / float(hz)
 
@@ -574,17 +572,17 @@ class Window(ServiceUnit):
         """Build the raylib ``ConfigFlags`` bitmask from ``GraphicsConfig``."""
         flags = 0
         if cfg.resizable:
-            flags |= int(rl.FLAG_WINDOW_RESIZABLE)
+            flags |= rl.FLAG_WINDOW_RESIZABLE
         if cfg.vsync:
-            flags |= int(rl.FLAG_VSYNC_HINT)
+            flags |= rl.FLAG_VSYNC_HINT
         if cfg.msaa_4x:
-            flags |= int(rl.FLAG_MSAA_4X_HINT)
+            flags |= rl.FLAG_MSAA_4X_HINT
         if cfg.high_dpi:
-            flags |= int(rl.FLAG_WINDOW_HIGHDPI)
+            flags |= rl.FLAG_WINDOW_HIGHDPI
         if cfg.always_run:
-            flags |= int(rl.FLAG_WINDOW_ALWAYS_RUN)
+            flags |= rl.FLAG_WINDOW_ALWAYS_RUN
         if cfg.transparent:
-            flags |= int(rl.FLAG_WINDOW_TRANSPARENT)
+            flags |= rl.FLAG_WINDOW_TRANSPARENT
         return flags
 
     def _set_window_flag(self, flag: int, enabled: bool) -> None:
@@ -600,8 +598,8 @@ class Window(ServiceUnit):
         """Detect window size changes and recompute virtual canvas/viewport layout."""
         if not self._window_open:
             return
-        width = int(rl.GetScreenWidth())
-        height = int(rl.GetScreenHeight())
+        width = rl.GetScreenWidth()
+        height = rl.GetScreenHeight()
         if width <= 0 or height <= 0:
             return
         size = (width, height)
@@ -634,8 +632,8 @@ class Window(ServiceUnit):
         vw, vh = self._virtual_size
         if (
             self._virtual_target is not None
-            and int(self._virtual_target.texture.width) == vw
-            and int(self._virtual_target.texture.height) == vh
+            and self._virtual_target.texture.width == vw
+            and self._virtual_target.texture.height == vh
         ):
             return self._virtual_target
         self._rebuild_virtual_target()
@@ -657,9 +655,9 @@ class Window(ServiceUnit):
         if self._texture_filter is not None:
             rl_filter = int(self._texture_filter)
         elif self._scale_mode in (ScaleMode.INTEGER, ScaleMode.EXPAND):
-            rl_filter = int(rl.TEXTURE_FILTER_POINT)
+            rl_filter = rl.TEXTURE_FILTER_POINT
         else:
-            rl_filter = int(rl.TEXTURE_FILTER_BILINEAR)
+            rl_filter = rl.TEXTURE_FILTER_BILINEAR
         rl.SetTextureFilter(self._virtual_target.texture, rl_filter)
 
     def _apply_mouse_mapping(self) -> None:

@@ -147,7 +147,7 @@ class Shaders(ServiceUnit):
         if handle is None or self._handles.get(id(handle)) is not handle:
             return False
         raw = handle.raw_shader
-        return bool(
+        return (
             handle._valid and raw is not None and raw.id > 0 and rl.IsShaderValid(raw)
         )
 
@@ -205,8 +205,8 @@ class Shaders(ServiceUnit):
         self, raw: rl.Shader | None, *, stages_requested: bool, source: str
     ) -> Shader:
         """Validate a load result and track only resources this service may own."""
-        default_id = int(rl.rlGetShaderIdDefault())
-        borrowed = default_id > 0 and raw is not None and int(raw.id) == default_id
+        default_id = rl.rlGetShaderIdDefault()
+        borrowed = default_id > 0 and raw is not None and raw.id == default_id
         if raw is None or raw.id <= 0 or not rl.IsShaderValid(raw):
             if raw is not None and not borrowed:
                 rl.UnloadShader(raw)
@@ -235,7 +235,7 @@ class Shaders(ServiceUnit):
         raw = handle.raw_shader
         if raw is None:
             return -1
-        loc = int(rl.GetShaderLocation(raw, bstr(name)))
+        loc = rl.GetShaderLocation(raw, bstr(name))
         handle.locations[name] = loc
         return loc
 

@@ -42,9 +42,9 @@ class ChunkTile:
             max_loads_per_update: Load limit per ``update`` call (``>= 0``).
         """
         self._tilemap = tilemap
-        self._max_loaded = max(1, int(max_loaded))
-        self._margin = max(0, int(margin))
-        self._max_loads_per_update = max(0, int(max_loads_per_update))
+        self._max_loaded = max(1, max_loaded)
+        self._margin = max(0, margin)
+        self._max_loads_per_update = max(0, max_loads_per_update)
         self._loaded: OrderedDict[ChunkKey, None] = OrderedDict()
 
     @property

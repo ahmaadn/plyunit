@@ -206,7 +206,7 @@ class ShapesBenchmarkScene(pu.SceneUnit):
 
     @property
     def entity_count(self) -> int:
-        return int(self.pos_xy.shape[0])
+        return self.pos_xy.shape[0]
 
     def on_load(self) -> None:
         if self.config.seed is not None:

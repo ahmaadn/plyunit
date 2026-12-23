@@ -79,7 +79,7 @@ class PymunkBodyRecord:
     @property
     def is_sleeping(self) -> bool:
         """Whether the underlying pymunk body is sleeping."""
-        return bool(self.pm_body.is_sleeping)
+        return self.pm_body.is_sleeping
 
     @property
     def shape_bounds(self) -> Iterator[AABB]:
@@ -188,14 +188,14 @@ class Physics(ServiceUnit):
         # --- pymunk space ---------------------------------------------
         self._space = pymunk.Space()
         self._space.gravity = gravity
-        self._space.iterations = max(1, int(iterations))
+        self._space.iterations = max(1, iterations)
         self._space.damping = max(0.0, float(damping))
         if collision_slop is not None:
             self._space.collision_slop = max(0.0, float(collision_slop))
         if collision_bias is not None:
             self._space.collision_bias = float(collision_bias)
 
-        self.spatial_hash_enabled = bool(enable_spatial_hash)
+        self.spatial_hash_enabled = enable_spatial_hash
         if self.spatial_hash_enabled:
             self._space.use_spatial_hash(spatial_hash_dim, spatial_hash_count)
 
@@ -557,7 +557,7 @@ class Physics(ServiceUnit):
                 contact_points.append((cp.point_a.x, cp.point_a.y))
             total_impulse = arbiter.total_impulse.length
 
-        if a_listens:
+        if a_listens and isinstance(a, PhysicsBody):
             a.on_collision_enter.emit(
                 CollisionInfo(
                     other=b,
@@ -567,7 +567,7 @@ class Physics(ServiceUnit):
                 )
             )
 
-        if b_listens:
+        if b_listens and isinstance(b, PhysicsBody):
             b.on_collision_enter.emit(
                 CollisionInfo(
                     other=a,
@@ -1566,7 +1566,7 @@ class Physics(ServiceUnit):
 
     def set_iterations(self, iterations: int) -> None:
         """Set the solver's iteration count (higher = more accurate)."""
-        self._space.iterations = max(1, int(iterations))
+        self._space.iterations = max(1, iterations)
 
     def set_damping(self, damping: float) -> None:
         """Set the global velocity damping (1.0 = none)."""
@@ -1593,7 +1593,7 @@ class Physics(ServiceUnit):
         if collision_bias is not None:
             self._space.collision_bias = float(collision_bias)
         if enable_spatial_hash is not None:
-            self.spatial_hash_enabled = bool(enable_spatial_hash)
+            self.spatial_hash_enabled = enable_spatial_hash
             if (
                 self.spatial_hash_enabled
                 and spatial_hash_dim is not None

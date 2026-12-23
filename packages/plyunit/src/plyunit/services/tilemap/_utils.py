@@ -43,21 +43,21 @@ def decode_array(data: RawLayerData) -> list[int]:
     """Array decoder — passthrough when data is already a list of ints."""
     if isinstance(data, list):
         return data
-    return [int(x) for x in str(data).split(",") if x.strip()]
+    return [int(x) for x in data.split(",") if x.strip()]
 
 
 def decode_csv(data: RawLayerData) -> list[int]:
     """Decode a CSV string (comma-separated) into a list of integers."""
     if isinstance(data, list):
         return data
-    return [int(x) for x in str(data).split(",") if x.strip()]
+    return [int(x) for x in data.split(",") if x.strip()]
 
 
 def decode_base64_zlib(data: RawLayerData) -> list[int]:
     """Decode base64+zlib (little-endian uint32) into a list of integers."""
     if isinstance(data, list):
         return data
-    compressed = base64.b64decode(str(data))
+    compressed = base64.b64decode(data)
     binary_data = zlib.decompress(compressed)
     count = len(binary_data) // 4
     return list(struct.unpack(f"<{count}I", binary_data))

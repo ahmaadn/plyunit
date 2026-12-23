@@ -443,7 +443,7 @@ class TransformState:
 
     @dirty.setter
     def dirty(self, value: bool) -> None:
-        flag = bool(value)
+        flag = value
         if self._store is not None and self._store_index >= 0:
             self._store._native.set_dirty(self._store_index, flag)
             return

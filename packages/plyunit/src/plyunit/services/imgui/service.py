@@ -246,7 +246,7 @@ class ImGui(ServiceUnit):
         if self._context is None:
             return False
         imgui.set_current_context(self._context)
-        return bool(imgui.get_io().want_capture_mouse)
+        return imgui.get_io().want_capture_mouse
 
     def want_capture_keyboard(self) -> bool:
         """Return ``True`` if ImGui wants to capture keyboard events.
@@ -258,7 +258,7 @@ class ImGui(ServiceUnit):
         if self._context is None:
             return False
         imgui.set_current_context(self._context)
-        return bool(imgui.get_io().want_capture_keyboard)
+        return imgui.get_io().want_capture_keyboard
 
     def on_attach(self, app: App) -> None:
         """Registry hook — set up the ImGui context and OpenGL renderer.
@@ -321,7 +321,7 @@ class ImGui(ServiceUnit):
         # Creates GL objects + sets RendererHasTextures (official path).
         self._renderer = ProgrammablePipelineRenderer()
         self._configure_io(imgui.get_io())
-        self._last_focused = bool(rl.IsWindowFocused())
+        self._last_focused = rl.IsWindowFocused()
 
     def _configure_io(self, io: imgui.IO) -> None:
         """Set backend flags, ini persistence and initial display metrics.
@@ -404,7 +404,7 @@ class ImGui(ServiceUnit):
         Args:
             io: The active ``imgui.IO`` object.
         """
-        focused = bool(rl.IsWindowFocused())
+        focused = rl.IsWindowFocused()
         self._sync_focus(io, focused)
         self._sync_modifiers(io)
         self._sync_keys(io)

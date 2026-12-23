@@ -85,7 +85,7 @@ class EventBus(ServiceUnit):
         self._compact_dead(event_name)
         entry = _ListenerEntry(
             ref=_ListenerRef(listener),
-            priority=int(priority),
+            priority=priority,
             seq=self._seq,
         )
         self._seq += 1

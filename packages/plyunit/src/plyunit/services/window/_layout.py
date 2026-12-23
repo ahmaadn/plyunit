@@ -16,7 +16,7 @@ __all__ = (
 
 def _validate_positive_size(size: tuple[int, int], label: str) -> tuple[int, int]:
     """Validate and normalize a ``(width, height)`` pair to positive ints."""
-    width, height = int(size[0]), int(size[1])
+    width, height = size[0], size[1]
     if width <= 0 or height <= 0:
         raise ValueError(f"{label} dimensions must be > 0, got {width}x{height}")
     return width, height

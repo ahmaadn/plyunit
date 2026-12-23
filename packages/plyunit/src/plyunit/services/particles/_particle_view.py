@@ -50,7 +50,7 @@ class ParticleView:
             start = 0 if idx.start is None else idx.start
             stop = 0 if idx.stop is None else idx.stop
             return max(0, stop - start)
-        return int(idx.size)
+        return idx.size
 
     @property
     def life_progress(self):
@@ -347,7 +347,7 @@ class ParticleView:
         self._pool.has_source[idx] = True
         self._pool.anim_id[idx] = clip_id
         self._pool.anim_fps[idx] = 0.0 if fps is None else float(fps)
-        self._pool.anim_loop[idx] = bool(loop)
+        self._pool.anim_loop[idx] = loop
         self._pool.anim_phase[idx] = phase
 
     def set_spritesheet(
