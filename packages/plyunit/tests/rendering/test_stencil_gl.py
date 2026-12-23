@@ -40,10 +40,9 @@ def gl_env(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setattr(ffi, "_gl_funcs", dict(funcs))
     monkeypatch.setattr(ffi, "get_gl_func", lambda name, sig: funcs[name])
     monkeypatch.setattr(
-        stencil_mod.rl,
-        "rlDrawRenderBatchActive",
-        lambda: calls.append(("flush", ())),
-        raising=False,
+        stencil_mod,
+        "rl",
+        SimpleNamespace(rlDrawRenderBatchActive=lambda: calls.append(("flush", ()))),
     )
     stencil_mod.reset_stencil()
     try:
@@ -148,15 +147,16 @@ def test_gl_ffi_reset_and_has(monkeypatch: pytest.MonkeyPatch) -> None:
     ffi.reset_gl_funcs()
     assert ffi.has_gl_func("glEnable") is False
     fake = object()
-    monkeypatch.setattr(ffi.rl, "rlGetProcAddress", lambda n: fake, raising=False)
     monkeypatch.setattr(
-        ffi.rl,
-        "ffi",
+        ffi,
+        "rl",
         SimpleNamespace(
-            NULL=None,
-            cast=lambda s, a: 1234 if s == "uintptr_t" else lambda *x: None,
+            rlGetProcAddress=lambda n: fake,
+            ffi=SimpleNamespace(
+                NULL=None,
+                cast=lambda s, a: 1234 if s == "uintptr_t" else lambda *x: None,
+            ),
         ),
-        raising=False,
     )
     ffi.get_gl_func("glEnable", "void(*)(unsigned int)")
     assert ffi.has_gl_func("glEnable") is True

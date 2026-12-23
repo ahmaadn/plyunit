@@ -594,7 +594,11 @@ def test_ysort_held_key_motion_stays_continuous_across_fixed_steps(
         "move_up": 87,
         "move_down": 83,
     }
-    monkeypatch.setattr(input_module.rl, "IsKeyDown", lambda key: key == keys[action])
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(
+        input_module, "rl", SimpleNamespace(IsKeyDown=lambda key: key == keys[action])
+    )
     monkeypatch.setattr(Character, "on_enter_tree", lambda self: None)
     controls = Input()
     for name, key in keys.items():

@@ -141,7 +141,10 @@ def test_image_canvas_missing_asset_submits_placeholder_and_warns_once(
         draw_text=draw_text,
         Color=lambda r, g, b, a: (r, g, b, a),
     )
+    import scripts.canvases._canvas_input as canvas_input_mod
+
     monkeypatch.setattr(image_canvas_mod, "pr", fake_pr)
+    monkeypatch.setattr(canvas_input_mod, "pr", fake_pr)
 
     canvas = make_image_canvas()
     canvas.assets = assets

@@ -271,28 +271,19 @@ def test_image_canvas_region_labels_draw_in_screen_space(
     drawn_texts: list[tuple[str, int, int, int]] = []
     scissor_events: list[str] = []
 
-    monkeypatch.setattr(canvas_mod.pr, "rl_set_texture", lambda _id: None)
-    monkeypatch.setattr(
-        canvas_mod.pr,
-        "measure_text",
-        lambda text, size: len(text) * (size * 0.6),
+    import scripts.canvases._canvas_input as canvas_input_mod
+
+    fake_pr = SimpleNamespace(
+        Color=lambda r, g, b, a: (r, g, b, a),
+        rl_set_texture=lambda _id: None,
+        measure_text=lambda text, size: len(text) * (size * 0.6),
+        draw_rectangle=lambda *_a, **_kw: None,
+        draw_text=lambda text, x, y, size, _col: drawn_texts.append((text, x, y, size)),
+        begin_scissor_mode=lambda *_a: scissor_events.append("begin"),
+        end_scissor_mode=lambda: scissor_events.append("end"),
     )
-    monkeypatch.setattr(
-        canvas_mod.pr, "draw_rectangle", lambda *_a, **_kw: None
-    )
-    monkeypatch.setattr(
-        canvas_mod.pr,
-        "draw_text",
-        lambda text, x, y, size, _col: drawn_texts.append((text, x, y, size)),
-    )
-    monkeypatch.setattr(
-        canvas_mod.pr,
-        "begin_scissor_mode",
-        lambda *_a: scissor_events.append("begin"),
-    )
-    monkeypatch.setattr(
-        canvas_mod.pr, "end_scissor_mode", lambda: scissor_events.append("end")
-    )
+    monkeypatch.setattr(canvas_mod, "pr", fake_pr)
+    monkeypatch.setattr(canvas_input_mod, "pr", fake_pr)
 
     # At zoom=1x (16x16 screen px): unselected "field" is hidden, selected shows full
     # name above the region box.

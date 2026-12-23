@@ -50,8 +50,11 @@ def gl(monkeypatch: pytest.MonkeyPatch) -> Iterator[SimpleNamespace]:
         lambda size, values=None: list(values) if values is not None else [0] * size,
     )
     monkeypatch.setattr(ffi, "copy_to_native", copy)
-    monkeypatch.setattr(module.rl, "rlDrawRenderBatchActive", flush, raising=False)
-    monkeypatch.setattr(module.rl, "UnloadTexture", unload, raising=False)
+    monkeypatch.setattr(
+        module,
+        "rl",
+        SimpleNamespace(rlDrawRenderBatchActive=flush, UnloadTexture=unload),
+    )
     try:
         yield SimpleNamespace(
             functions=functions, copy=copy, unload=unload, flush=flush

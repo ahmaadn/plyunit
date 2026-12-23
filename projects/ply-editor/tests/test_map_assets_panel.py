@@ -6,7 +6,8 @@ import ast
 import json
 import sys
 from pathlib import Path
-from unittest.mock import patch
+from types import SimpleNamespace
+from unittest.mock import MagicMock, patch
 
 from imgui_bundle import imgui
 
@@ -397,12 +398,17 @@ def test_map_canvas_rect_preview_draws_pending_ghosts(tmp_path: Path) -> None:
     canvas.hovered_cell = (2, 1)
 
     drawn: list[tuple[int, int]] = []
+    fake_pr = SimpleNamespace(
+        Color=lambda r, g, b, a: (r, g, b, a),
+        Rectangle=lambda x, y, w, h: (x, y, w, h),
+        draw_rectangle_lines_ex=MagicMock(),
+    )
     with (
         patch(
             "scripts.canvases.map_canvas._render._draw_texture_ghost",
             side_effect=lambda _mc, _tex, gx, gy, *_a: drawn.append((gx, gy)),
         ),
-        patch("scripts.canvases.map_canvas._render.pr.draw_rectangle_lines_ex"),
+        patch("scripts.canvases.map_canvas._render.pr", fake_pr),
     ):
         canvas._draw_tool_preview(doc, 16, 16, 1.0)
     assert set(drawn) == {(0, 0), (1, 0), (2, 0), (0, 1), (1, 1), (2, 1)}

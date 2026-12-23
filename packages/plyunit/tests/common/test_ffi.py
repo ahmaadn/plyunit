@@ -23,7 +23,7 @@ def test_ptr_returns_addressof_or_falls_back_on_non_cdata(
 ) -> None:
     sentinel = object()
     addressof = MagicMock(return_value=sentinel)
-    monkeypatch.setattr(ffi.rl, "ffi", SimpleNamespace(addressof=addressof), raising=False)
+    monkeypatch.setattr(ffi, "rl", SimpleNamespace(ffi=SimpleNamespace(addressof=addressof)))
     value = SimpleNamespace(x=1)
     assert ffi.ptr(value) is sentinel
     addressof.assert_called_once_with(value)
@@ -39,7 +39,7 @@ def test_is_null_detects_none_and_cffi_null(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     null_sentinel = object()
-    monkeypatch.setattr(ffi.rl, "ffi", SimpleNamespace(NULL=null_sentinel), raising=False)
+    monkeypatch.setattr(ffi, "rl", SimpleNamespace(ffi=SimpleNamespace(NULL=null_sentinel)))
     assert ffi.is_null(None) is True
     assert ffi.is_null(null_sentinel) is True
     assert ffi.is_null(0) is False
@@ -51,7 +51,7 @@ def test_ctype_of_and_address_of(monkeypatch: pytest.MonkeyPatch) -> None:
     typeof = MagicMock(return_value=ctype_sentinel)
     cast = MagicMock(return_value=0xDEADBEEF)
     monkeypatch.setattr(
-        ffi.rl, "ffi", SimpleNamespace(typeof=typeof, cast=cast), raising=False
+        ffi, "rl", SimpleNamespace(ffi=SimpleNamespace(typeof=typeof, cast=cast))
     )
 
     obj = object()
@@ -70,7 +70,7 @@ def test_to_int_handles_python_int_and_signed_or_unsigned_cdata(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     cast = MagicMock(side_effect=lambda ctype, val: (1 << 64) - 1 if ctype == "uint64_t" else -1)
-    monkeypatch.setattr(ffi.rl, "ffi", SimpleNamespace(cast=cast), raising=False)
+    monkeypatch.setattr(ffi, "rl", SimpleNamespace(ffi=SimpleNamespace(cast=cast)))
 
     assert ffi.to_int(42) == 42
     cast.assert_not_called()
@@ -87,16 +87,19 @@ def test_proc_address_and_get_gl_func_fallback_and_cache(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     glfw_sym = object()
-    monkeypatch.setattr(ffi.rl, "rlGetProcAddress", lambda name: 0, raising=False)
-    monkeypatch.setattr(ffi.rl, "glfwGetProcAddress", lambda name: glfw_sym, raising=False)
     monkeypatch.setattr(
-        ffi.rl,
-        "ffi",
+        ffi,
+        "rl",
         SimpleNamespace(
-            NULL=None,
-            cast=lambda sig, val: 4096 if sig == "uintptr_t" else (lambda *a: (sig, val, a)),
+            rlGetProcAddress=lambda name: 0,
+            glfwGetProcAddress=lambda name: glfw_sym,
+            ffi=SimpleNamespace(
+                NULL=None,
+                cast=lambda sig, val: (
+                    4096 if sig == "uintptr_t" else (lambda *a: (sig, val, a))
+                ),
+            ),
         ),
-        raising=False,
     )
 
     assert ffi.proc_address("glDrawElements") == 4096
@@ -113,13 +116,14 @@ def test_proc_address_raises_when_all_loaders_fail(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     monkeypatch.setattr(
-        ffi.rl,
-        "rlGetProcAddress",
-        MagicMock(side_effect=RuntimeError("unavailable")),
-        raising=False,
+        ffi,
+        "rl",
+        SimpleNamespace(
+            rlGetProcAddress=MagicMock(side_effect=RuntimeError("unavailable")),
+            glfwGetProcAddress=lambda name: None,
+            ffi=SimpleNamespace(NULL=None),
+        ),
     )
-    monkeypatch.setattr(ffi.rl, "glfwGetProcAddress", lambda name: None, raising=False)
-    monkeypatch.setattr(ffi.rl, "ffi", SimpleNamespace(NULL=None), raising=False)
 
     with pytest.raises(RuntimeError, match="glMissing"):
         ffi.proc_address("glMissing")
@@ -127,7 +131,7 @@ def test_proc_address_raises_when_all_loaders_fail(
 
 def test_new_uint_and_float_buffers(monkeypatch: pytest.MonkeyPatch) -> None:
     new_mock = MagicMock(side_effect=lambda decl, init: (decl, init))
-    monkeypatch.setattr(ffi.rl, "ffi", SimpleNamespace(new=new_mock), raising=False)
+    monkeypatch.setattr(ffi, "rl", SimpleNamespace(ffi=SimpleNamespace(new=new_mock)))
 
     assert ffi.new_uint_buffer(2) == ("unsigned int[2]", None)
     assert ffi.new_uint_buffer(3, (10, 20, 30)) == ("unsigned int[3]", [10, 20, 30])
@@ -162,7 +166,7 @@ def test_copy_to_native_zero_copy_and_non_contiguous_fallback(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     memmove = MagicMock()
-    monkeypatch.setattr(ffi.rl, "ffi", SimpleNamespace(memmove=memmove), raising=False)
+    monkeypatch.setattr(ffi, "rl", SimpleNamespace(ffi=SimpleNamespace(memmove=memmove)))
     dst = object()
 
     raw_bytes = b"abcd"

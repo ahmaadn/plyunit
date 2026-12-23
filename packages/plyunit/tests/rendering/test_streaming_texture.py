@@ -75,7 +75,9 @@ def test_update_rejects_uninitialized_or_dead() -> None:
 def test_update_size_mismatch(monkeypatch: pytest.MonkeyPatch) -> None:
     stream_mod._initialized = True
     flush = MagicMock()
-    monkeypatch.setattr(stream_mod.rl, "rlDrawRenderBatchActive", flush, raising=False)
+    monkeypatch.setattr(
+        stream_mod, "rl", SimpleNamespace(rlDrawRenderBatchActive=flush)
+    )
 
     tex = _fake_tex(1, 2, 2)
     st = StreamingTexture(texture=tex, width=2, height=2, channels=4, pbo_ids=[10, 11])
@@ -95,7 +97,7 @@ def test_update_map_failure(monkeypatch: pytest.MonkeyPatch) -> None:
 
     monkeypatch.setattr(ffi, "get_gl_func", fake_get)
     monkeypatch.setattr(
-        stream_mod.rl, "rlDrawRenderBatchActive", lambda: None, raising=False
+        stream_mod, "rl", SimpleNamespace(rlDrawRenderBatchActive=lambda: None)
     )
 
     tex = _fake_tex(7, 2, 2)
@@ -129,19 +131,19 @@ def test_update_success_swaps_pbo(
 
     monkeypatch.setattr(ffi, "get_gl_func", fake_get)
     monkeypatch.setattr(
-        stream_mod.rl,
-        "rlDrawRenderBatchActive",
-        lambda: flushes.append("flush"),
-        raising=False,
+        stream_mod,
+        "rl",
+        SimpleNamespace(rlDrawRenderBatchActive=lambda: flushes.append("flush")),
     )
     monkeypatch.setattr(
-        ffi.rl,
-        "ffi",
+        ffi,
+        "rl",
         SimpleNamespace(
-            NULL=None,
-            memmove=lambda ptr, data, size: moves.append((ptr, data, size)),
+            ffi=SimpleNamespace(
+                NULL=None,
+                memmove=lambda ptr, data, size: moves.append((ptr, data, size)),
+            )
         ),
-        raising=False,
     )
 
     tex = _fake_tex(3, 2, 2)
@@ -173,13 +175,12 @@ def test_destroy_marks_dead_and_handles_none(
         lambda size, values=None: list(values) if values is not None else [0] * size,
     )
     monkeypatch.setattr(
-        stream_mod.rl, "rlDrawRenderBatchActive", lambda: None, raising=False
-    )
-    monkeypatch.setattr(
-        stream_mod.rl,
-        "UnloadTexture",
-        lambda t: unloaded.append(t),
-        raising=False,
+        stream_mod,
+        "rl",
+        SimpleNamespace(
+            rlDrawRenderBatchActive=lambda: None,
+            UnloadTexture=lambda t: unloaded.append(t),
+        ),
     )
 
     tex = _fake_tex(5, 4, 4)
@@ -197,18 +198,17 @@ def test_init_streaming_idempotent_and_failure(
 ) -> None:
     fake_addr = object()
     monkeypatch.setattr(
-        ffi.rl, "rlGetProcAddress", lambda name: fake_addr, raising=False
-    )
-    monkeypatch.setattr(
-        ffi.rl,
-        "ffi",
+        ffi,
+        "rl",
         SimpleNamespace(
-            NULL=None,
-            cast=lambda signature, addr: (
-                1234 if signature == "uintptr_t" else lambda *a, **k: None
+            rlGetProcAddress=lambda name: fake_addr,
+            ffi=SimpleNamespace(
+                NULL=None,
+                cast=lambda signature, addr: (
+                    1234 if signature == "uintptr_t" else lambda *a, **k: None
+                ),
             ),
         ),
-        raising=False,
     )
     assert init_streaming() is True
     assert is_streaming_available() is True
@@ -217,10 +217,13 @@ def test_init_streaming_idempotent_and_failure(
     reset_streaming()
     assert is_streaming_available() is False
     monkeypatch.setattr(
-        ffi.rl, "rlGetProcAddress", lambda name: None, raising=False
-    )
-    monkeypatch.setattr(
-        ffi.rl, "glfwGetProcAddress", lambda name: None, raising=False
+        ffi,
+        "rl",
+        SimpleNamespace(
+            rlGetProcAddress=lambda name: None,
+            glfwGetProcAddress=lambda name: None,
+            ffi=SimpleNamespace(NULL=None),
+        ),
     )
     assert init_streaming() is False
     assert is_streaming_available() is False

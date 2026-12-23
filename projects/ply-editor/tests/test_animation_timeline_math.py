@@ -196,7 +196,10 @@ def test_draw_origin_and_bounds_scales_crosshair_and_bounds_with_zoom(
             thickness,
         )),
     )
+    import scripts.canvases._canvas_input as canvas_input_mod
+
     monkeypatch.setattr(anim_canvas_mod, "pr", fake_pr)
+    monkeypatch.setattr(canvas_input_mod, "pr", fake_pr)
 
     for zoom in (0.25, 16.0):
         line_calls.clear()

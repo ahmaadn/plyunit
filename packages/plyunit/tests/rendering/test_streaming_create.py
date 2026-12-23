@@ -43,42 +43,34 @@ def _patch_raylib_upload(
     texture = SimpleNamespace(id=texture_id, width=width, height=height, format=7)
 
     monkeypatch.setattr(
-        stream_mod.rl,
-        "rlDrawRenderBatchActive",
-        lambda: calls.append(("flush",)) if calls is not None else None,
-        raising=False,
+        stream_mod,
+        "rl",
+        SimpleNamespace(
+            rlDrawRenderBatchActive=(
+                lambda: calls.append(("flush",)) if calls is not None else None
+            ),
+            GenImageColor=lambda w, h, c: image,
+            ImageFormat=(
+                lambda img, fmt: calls.append(("format", fmt))
+                if calls is not None
+                else None
+            ),
+            LoadTextureFromImage=lambda img: texture,
+            UnloadImage=(
+                lambda img: calls.append(("unload_image",))
+                if calls is not None
+                else None
+            ),
+            UnloadTexture=(
+                lambda tex: calls.append(("unload", tex.id))
+                if calls is not None
+                else None
+            ),
+            PIXELFORMAT_UNCOMPRESSED_R8G8B8A8=7,
+            PIXELFORMAT_UNCOMPRESSED_R8G8B8=4,
+            BLANK=(0, 0, 0, 0),
+        ),
     )
-    monkeypatch.setattr(
-        stream_mod.rl, "GenImageColor", lambda w, h, c: image, raising=False
-    )
-    monkeypatch.setattr(
-        stream_mod.rl,
-        "ImageFormat",
-        lambda img, fmt: calls.append(("format", fmt)) if calls is not None else None,
-        raising=False,
-    )
-    monkeypatch.setattr(
-        stream_mod.rl, "LoadTextureFromImage", lambda img: texture, raising=False
-    )
-    monkeypatch.setattr(
-        stream_mod.rl,
-        "UnloadImage",
-        lambda img: calls.append(("unload_image",)) if calls is not None else None,
-        raising=False,
-    )
-    monkeypatch.setattr(
-        stream_mod.rl,
-        "UnloadTexture",
-        lambda tex: calls.append(("unload", tex.id)) if calls is not None else None,
-        raising=False,
-    )
-    monkeypatch.setattr(
-        stream_mod.rl, "PIXELFORMAT_UNCOMPRESSED_R8G8B8A8", 7, raising=False
-    )
-    monkeypatch.setattr(
-        stream_mod.rl, "PIXELFORMAT_UNCOMPRESSED_R8G8B8", 4, raising=False
-    )
-    monkeypatch.setattr(stream_mod.rl, "BLANK", (0, 0, 0, 0), raising=False)
     return texture
 
 
