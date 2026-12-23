@@ -9,7 +9,7 @@ Desktop project explorer, 2D **tilemap map** editor, and asset/spritesheet/anima
 Run from the monorepo root:
 
 ```bash
-uv run python projects/ply-editor/scripts/main.py
+uv run python projects/ply-editor/main.py
 ```
 
 On first launch, open any folder via **Open Folder...** (or `File > ...`). `ply-editor` creates a `.ply-editor/` directory inside that folder, scans assets in a background thread, and remembers the project for the next launch.

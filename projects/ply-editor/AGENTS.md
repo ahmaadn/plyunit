@@ -10,7 +10,7 @@ Instructions for coding agents working in `projects/ply-editor`. Inherits root m
 
 Run all commands from the monorepo root (`d:\Dev\!Project-Me\plyunit`):
 
-- Run editor: `uv run python projects/ply-editor/scripts/main.py`
+- Run editor: `uv run python projects/ply-editor/main.py`
 - Run tests: `uv run pytest projects/ply-editor/tests --no-cov`
 - Lint: `uv run ruff check projects/ply-editor`
 - Typecheck: `uv run pyrefly check projects/ply-editor`
@@ -22,7 +22,7 @@ Run all commands from the monorepo root (`d:\Dev\!Project-Me\plyunit`):
 Dependencies flow strictly one way (enforced by `.importlinter`):
 `app -> ui -> services -> utils -> core -> engine` (and `canvases -> {services, utils, core, engine}`, zero `imgui_bundle` outside `ui/`).
 
-- `scripts/main.py` — Sole entry point calling `scripts.app.editor_app.main()`.
+- `main.py` — Sole entry point calling `scripts.app.editor_app.main()`.
 - `scripts/app/` — Composition root (`editor_app.py`) and filesystem paths (`paths.py`).
 - `scripts/core/` — Pure Python domain layer (zero `plyunit`, `raylib`, `pyray`, or `imgui_bundle`):
   - `errors.py` (`EditorError`, `ProjectError`, `AssetError`, `MapSchemaError`), `limits.py`, `events.py`, `exclude.py`.

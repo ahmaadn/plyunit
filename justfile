@@ -56,6 +56,29 @@ typecheck:
 # Run lint, typecheck, and full test suite
 check: lint typecheck test
 
+# Launch ply-editor
+editor:
+    {{uv_run}} python projects/ply-editor/main.py
+
+# Run ply-editor pytest suite
+editor-test *args:
+    {{uv_run}} pytest projects/ply-editor/tests --no-cov {{args}}
+
+# Run ruff check on ply-editor
+editor-lint:
+    {{uv_run}} ruff check projects/ply-editor
+
+# Run pyrefly check on ply-editor
+editor-typecheck:
+    {{uv_run}} pyrefly check projects/ply-editor
+
+# Run import-linter architecture check on ply-editor
+editor-arch:
+    $env:PYTHONPATH = "projects/ply-editor"; {{uv_run}} lint-imports --no-cache projects/ply-editor/.importlinter
+
+# Run ply-editor lint, typecheck, arch, and test suite
+editor-check: editor-lint editor-typecheck editor-arch editor-test
+
 # Run examples CLI (defaults to --list)
 example *args="--list":
     {{uv_run}} python examples/cli.py {{args}}
