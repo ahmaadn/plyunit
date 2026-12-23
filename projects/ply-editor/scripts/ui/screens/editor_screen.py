@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 from imgui_bundle import imgui
 
-from scripts.core import events, limits
+from scripts.core import events
 from scripts.core.commands.animation_commands import DeleteFrameCommand
 from scripts.core.models.animation_document import AnimationDocument
 from scripts.core.models.document import DocumentKind
@@ -26,13 +26,10 @@ from scripts.ui.panels.base import Panel
 from scripts.ui.panels.console import ConsolePanel
 from scripts.ui.panels.explorer import ExplorerPanel
 from scripts.ui.panels.map_assets import MapAssetsPanel
-from scripts.ui.panels.map_inspector import (
-    MapInspectorPanel,
-    draw_auto_clear_empty_chunks_toggle,
-    draw_clear_empty_chunks_button,
-)
+from scripts.ui.panels.map_inspector import MapInspectorPanel
 from scripts.ui.panels.map_layers import MapLayersPanel
 from scripts.ui.panels.map_objects import MapObjectsPanel
+from scripts.ui.panels.settings import SettingsPanel
 from scripts.ui.panels.status_bar import StatusBar
 from scripts.ui.panels.tabs import TabBar
 from scripts.ui.panels.tileset_palette import TilesetPalettePanel
@@ -49,7 +46,7 @@ if TYPE_CHECKING:
     from scripts.services.play import PlayService
     from scripts.services.project import ProjectService
     from scripts.utils.clipboard import ClipboardService
-    from scripts.utils.file_tree import FileTree
+from scripts.utils.file_tree import FileTree
 
 __all__ = ("EditorScreen",)
 
@@ -125,6 +122,7 @@ class EditorScreen(Panel):
             bus=bus,
             file_tree=file_tree,
         )
+        self.settings_panel = SettingsPanel(project=ctx, history=history)
         self.viewport_panel = ViewportPanel(
             project=ctx,
             bus=bus,
@@ -378,34 +376,7 @@ class EditorScreen(Panel):
                         self.asset_browser_panel.draw_content()
                 with widgets.tab_item(icons.SETTINGS, tooltip="Settings") as opened:
                     if opened:
-                        self._draw_settings_tab()
-
-    def _draw_settings_tab(self) -> None:
-        widgets.vspace(6.0)
-        proj_name = self.ctx.project.name or "(No Project)"
-        imgui.text_unformatted(f"Project: {proj_name}")
-        widgets.disabled_text(f"{limits.APP_NAME} v{limits.APP_VERSION}")
-        imgui.separator()
-        widgets.vspace(4.0)
-
-        draw_auto_clear_empty_chunks_toggle(
-            self.ctx,
-            id_suffix="settings_auto_clear_empty_chunks",
-        )
-
-        widgets.vspace(6.0)
-        doc = self.ctx.workspace.active
-        if isinstance(doc, MapDocument):
-            empty_count = doc.empty_chunk_count()
-            widgets.disabled_text(f"Empty chunks in active map: {empty_count}")
-            draw_clear_empty_chunks_button(
-                doc,
-                project=self.ctx,
-                history=self._history,
-                id_suffix="settings_clear_empty_chunks",
-            )
-        else:
-            widgets.disabled_text("Open a map to clear empty chunks.", wrapped=True)
+                        self.settings_panel.draw_content()
 
     def _draw_viewport_overlay(self) -> None:
         vp = self.layout.viewport

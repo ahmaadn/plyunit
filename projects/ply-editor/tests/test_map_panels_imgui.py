@@ -404,7 +404,7 @@ def test_map_inspector_empty_chunk_controls_render_with_empty_chunks(tmp_path: P
         )
         imgui.new_frame()
         imgui.begin("settings_tab_test")
-        screen._draw_settings_tab()
+        screen.settings_panel.draw_content()
         imgui.end()
         imgui.render()
     finally:

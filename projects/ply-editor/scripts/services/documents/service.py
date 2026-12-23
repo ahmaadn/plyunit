@@ -388,7 +388,13 @@ class DocumentService(plyunit.ServiceUnit):
 
         was_created = isinstance(doc, ImageDocument) and doc.is_created
         try:
-            saved_path = doc.save()
+            if isinstance(doc, ImageDocument):
+                base_dir = self.project.project.resolve_assets_dir(
+                    self.project.project_root
+                )
+                saved_path = doc.save(base_dir=base_dir)
+            else:
+                saved_path = doc.save()
         except Exception as exc:
             logger.exception("Failed to save document %s", doc.title)
             self.project.ui.set_status(f"Save failed: {exc}", StatusType.ERROR)

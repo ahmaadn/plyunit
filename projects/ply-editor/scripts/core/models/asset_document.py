@@ -216,8 +216,23 @@ class ImageDocument(Document):
     def title(self) -> str:
         return self.path.name
 
-    def save(self, path: Path | None = None) -> Path:
+    def _serialize_image_path(self, *, base_dir: Path | None) -> str:
+        """Return ``image_path`` as a POSIX relative path when possible."""
+        resolved_image = self.image_path.resolve()
+        assert self.config_path is not None
+        candidates: list[Path] = []
+        if base_dir is not None:
+            candidates.append(base_dir.resolve())
+        candidates.append(self.config_path.resolve().parent)
+
+        for root in candidates:
+            if resolved_image.is_relative_to(root):
+                return resolved_image.relative_to(root).as_posix()
+        return self.image_path.as_posix()
+
+    def save(self, path: Path | None = None, *, base_dir: Path | None = None) -> Path:
         """Write the image or spritesheet sidecar next to the image."""
+        _ = path
         if not self.is_created:
             base_name = self.image_path.stem
             candidate = self.image_path.with_name(f"{base_name}.json")
@@ -231,8 +246,7 @@ class ImageDocument(Document):
         payload: dict[str, Any] = {
             "id": self.asset_id,
             "type": self.asset_type,
-            "image_path": str(self.image_path),
-            "config_path": str(self.config_path),
+            "image_path": self._serialize_image_path(base_dir=base_dir),
             "texture": self.texture_property.to_dict(),
         }
         if self.asset_type == "spritesheet":

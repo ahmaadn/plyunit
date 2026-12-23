@@ -6,6 +6,7 @@ import contextlib
 import logging
 import math
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any, Self
 
 from scripts.core import limits
@@ -19,7 +20,30 @@ __all__ = (
     "GridToggles",
     "MapDefaults",
     "ProjectConfig",
+    "normalize_assets_root",
 )
+
+
+def normalize_assets_root(raw: str, project_root: Path) -> str | None:
+    """Normalize an ``assets_root`` string inside ``project_root``.
+
+    Returns ``None`` if the path escapes ``project_root``. Empty input resets
+    to ``"/data"``.
+    """
+    raw_clean = raw.replace("\\", "/").strip()
+    if raw_clean == "/":
+        normalized = "/"
+    else:
+        cleaned = raw_clean.strip("/")
+        normalized = f"/{cleaned}" if cleaned else "/data"
+
+    base = project_root.resolve()
+    rel = normalized.strip("/")
+    candidate = (base / rel).resolve() if rel else base
+    if not candidate.is_relative_to(base):
+        return None
+    return normalized
+
 
 logger = logging.getLogger(__name__)
 
@@ -90,6 +114,12 @@ class ProjectConfig:
     exclude_override: bool = True
     auto_clear_empty_chunks: bool = False
     extra: dict[str, Any] = field(default_factory=dict)
+
+    def resolve_assets_dir(self, project_root: Path) -> Path:
+        """Return the resolved assets base directory under ``project_root``."""
+        rel = self.assets_root.replace("\\", "/").strip().strip("/")
+        base = project_root.resolve()
+        return (base / rel).resolve() if rel else base
 
     def to_dict(self) -> dict[str, Any]:
         out: dict[str, Any] = dict(self.extra)

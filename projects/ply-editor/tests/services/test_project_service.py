@@ -107,3 +107,48 @@ def test_project_auto_clear_empty_chunks_persistence_and_backward_compat(
     reopen_legacy.open_project(proj_legacy)
     assert reopen_legacy.project.name == "Legacy"
     assert reopen_legacy.project.auto_clear_empty_chunks is False
+
+
+def test_project_config_resolve_assets_dir_and_settings_apply(
+    tmp_path: Path,
+) -> None:
+    import plyunit
+    from scripts.core.models.project import ProjectConfig, normalize_assets_root
+    from tests.conftest import make_editor_screen
+
+    proj = tmp_path / "game"
+    proj.mkdir()
+
+    cfg = ProjectConfig(name="game")
+    assert cfg.assets_root == "/data"
+    assert cfg.resolve_assets_dir(proj) == (proj / "data").resolve()
+
+    cfg.assets_root = "assets\\sprites/"
+    assert cfg.resolve_assets_dir(proj) == (proj / "assets" / "sprites").resolve()
+
+    cfg.assets_root = "/"
+    assert cfg.resolve_assets_dir(proj) == proj.resolve()
+
+    assert normalize_assets_root("", proj) == "/data"
+    assert normalize_assets_root("assets\\sprites/", proj) == "/assets/sprites"
+    assert normalize_assets_root("/", proj) == "/"
+    assert normalize_assets_root("../outside", proj) is None
+
+    project = ProjectService(global_config_path=tmp_path / "settings.json")
+    project.open_project(proj, initial_assets_root="/assets")
+    assert project.project.assets_root == "/assets"
+
+    screen = make_editor_screen(project, plyunit.EventBus())
+    screen.settings_panel.apply_assets_root("assets/sprites")
+    assert project.project.assets_root == "/assets/sprites"
+
+    screen.settings_panel.apply_assets_root("")
+    assert project.project.assets_root == "/data"
+
+    screen.settings_panel.apply_assets_root("/")
+    assert project.project.assets_root == "/"
+
+    screen.settings_panel.apply_assets_root("../outside")
+    assert project.project.assets_root == "/"
+    assert screen.settings_panel._assets_root_buf == "/"
+

@@ -43,7 +43,10 @@ def ask_open_json(
                 root.destroy()
 
 
-def ask_project_folder(title: str = "Open Project") -> str | None:
+def ask_project_folder(
+    title: str = "Open Project",
+    initial_dir: Path | None = None,
+) -> str | None:
     """Prompt the user to pick an existing project folder."""
     try:
         import tkinter as tk
@@ -57,7 +60,10 @@ def ask_project_folder(title: str = "Open Project") -> str | None:
         root = tk.Tk()
         root.withdraw()
         root.attributes("-topmost", True)
-        chosen = filedialog.askdirectory(title=title)
+        chosen = filedialog.askdirectory(
+            title=title,
+            initialdir=str(initial_dir) if initial_dir is not None else None,
+        )
         return chosen or None
     except Exception:
         logger.exception("File dialog '%s' failed", title)

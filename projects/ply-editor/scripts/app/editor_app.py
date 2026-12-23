@@ -37,6 +37,7 @@ from scripts.services.project import ProjectService
 from scripts.services.region_overlay import RegionOverlay
 from scripts.services.scan import ScanWorker
 from scripts.ui.framework.theme import apply_theme, load_font
+from scripts.ui.modals.assets_root import AssetsRootModal
 from scripts.ui.screens.editor_screen import EditorScreen
 from scripts.ui.screens.start_screen import StartScreen
 from scripts.utils.clipboard import ClipboardService
@@ -141,6 +142,7 @@ class EditorApp(plyunit.App):
 
         # UI screens
         self.start_screen = StartScreen(self.project_service, self.bus)
+        self._assets_root_modal = AssetsRootModal()
         self.editor_screen = EditorScreen(
             self.project_service,
             self.bus,
@@ -296,16 +298,13 @@ class EditorApp(plyunit.App):
         self.input.update(dt)
 
     def _draw_ui(self) -> None:
-        if (
-            not self.project_service.project_active
-            and self.project_service.global_.last_project is None
-        ):
+        if not self.project_service.project_active:
             self.start_screen.draw()
             self._sync_project = False
-            return
-
-        if self._sync_project and self.project_service.project_active:
+        elif self._sync_project and self.project_service.project_active:
             self.editor_screen.draw()
+
+        self._assets_root_modal.draw()
 
     @property
     def ui(self) -> plyunit.ImGui:
@@ -342,23 +341,58 @@ class EditorApp(plyunit.App):
         if self.project_service.project_active:
             self.project_service.save()
 
-    def on_open_project_folder(self) -> None:
-        path = ask_project_folder()
-        if not path:
-            return
-        self.open_project(Path(path))
-        self.project_service.ui.set_status(
-            f"Project '{self.project_service.project.name}' opened; scanning assets..."
-            + (
+    def _finish_open_project(
+        self,
+        path: Path,
+        *,
+        initial_assets_root: str | None = None,
+        status_message: str | None = None,
+    ) -> None:
+        self.open_project(path, initial_assets_root=initial_assets_root)
+        if status_message is not None:
+            self.project_service.ui.set_status(status_message)
+        else:
+            proj_name = self.project_service.project.name
+            suffix = (
                 " (.ply-editor scaffold created)"
                 if self.project_service.project_created_at
                 else ""
             )
+            self.project_service.ui.set_status(
+                f"Project '{proj_name}' opened; scanning assets...{suffix}"
+            )
+
+    def _request_open_project(
+        self,
+        path: Path,
+        *,
+        status_message: str | None = None,
+    ) -> None:
+        target = Path(path).expanduser()
+        is_new = (
+            target.is_dir()
+            and not (target.resolve() / limits.PROJECT_DIR_NAME).is_dir()
         )
+        if is_new:
+            self.project_service.workspace.scanning = False
+            self._assets_root_modal.open(
+                target,
+                lambda root, assets_root: self._finish_open_project(
+                    root,
+                    initial_assets_root=assets_root,
+                ),
+            )
+            return
+        self._finish_open_project(target, status_message=status_message)
+
+    def on_open_project_folder(self) -> None:
+        path = ask_project_folder()
+        if not path:
+            return
+        self._request_open_project(Path(path))
 
     def on_open_project_by_path(self, path: str) -> None:
-        self.open_project(Path(path))
-        self.project_service.ui.set_status("Open last project")
+        self._request_open_project(Path(path), status_message="Open last project")
 
     def on_save(self) -> None:
         """Single APP_SAVE handler: saves active document and project configs."""
@@ -593,10 +627,15 @@ class EditorApp(plyunit.App):
         )
         self.project_service.save_global_config()
 
-    def open_project(self, path: Path) -> None:
+    def open_project(
+        self,
+        path: Path,
+        *,
+        initial_assets_root: str | None = None,
+    ) -> None:
         self.play_service.stop()
         self.scanner.cancel()
-        self.project_service.open_project(path)
+        self.project_service.open_project(path, initial_assets_root=initial_assets_root)
         root = self.project_service.project_root
 
         self.image_canvas.clear_preview()

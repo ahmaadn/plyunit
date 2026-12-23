@@ -127,7 +127,12 @@ class ProjectService(plyunit.ServiceUnit):
             self.project_dir / limits.EDITOR_CONFIG_NAME, self.editor.to_dict()
         )
 
-    def open_project(self, path: Path) -> bool:
+    def open_project(
+        self,
+        path: Path,
+        *,
+        initial_assets_root: str | None = None,
+    ) -> bool:
         """Validate, scaffold, load configs, and activate ``path`` as the project."""
         root = Path(path).expanduser()
         try:
@@ -153,6 +158,8 @@ class ProjectService(plyunit.ServiceUnit):
             self.load_editor_config(project_dir / limits.EDITOR_CONFIG_NAME)
 
             if created:
+                if initial_assets_root is not None:
+                    self.project.assets_root = initial_assets_root
                 self.save_project_config()
                 self.save_editor_config()
                 logger.info("Project scaffold created at %s", project_dir)
