@@ -22,3 +22,4 @@ logs/*
 site/
 
 .ply-editor/
+imgui.ini
