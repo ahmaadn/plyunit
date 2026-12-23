@@ -633,7 +633,7 @@ def main() -> None:
     app = plyunit.init(
         EditorApp(),
         plyunit.AppConfig(
-            title=limits.APP_NAME,
+            title=f"{limits.APP_NAME} v{limits.APP_VERSION}",
             assets_path=paths.DATA_PATH,
             window_width=global_cfg.window_width,
             window_height=global_cfg.window_height,

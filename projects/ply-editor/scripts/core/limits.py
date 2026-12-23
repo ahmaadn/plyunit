@@ -4,8 +4,11 @@ from __future__ import annotations
 
 from typing import Final
 
+from scripts.__version__ import __version__
+
 # Application identity
 APP_NAME: Final[str] = "ply-editor"
+APP_VERSION: Final[str] = __version__
 PROJECT_DIR_NAME: Final[str] = ".ply-editor"
 PROJECT_CONFIG_NAME: Final[str] = "project.json"
 EDITOR_CONFIG_NAME: Final[str] = "editor.json"

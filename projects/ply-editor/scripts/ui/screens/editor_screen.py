@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 from imgui_bundle import imgui
 
-from scripts.core import events
+from scripts.core import events, limits
 from scripts.core.commands.animation_commands import DeleteFrameCommand
 from scripts.core.models.animation_document import AnimationDocument
 from scripts.core.models.document import DocumentKind
@@ -384,6 +384,7 @@ class EditorScreen(Panel):
         widgets.vspace(6.0)
         proj_name = self.ctx.project.name or "(No Project)"
         imgui.text_unformatted(f"Project: {proj_name}")
+        widgets.disabled_text(f"{limits.APP_NAME} v{limits.APP_VERSION}")
         imgui.separator()
         widgets.vspace(4.0)
 

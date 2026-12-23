@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from imgui_bundle import imgui
 
-from scripts.core import events
+from scripts.core import events, limits
 from scripts.ui import widgets
 from scripts.ui.framework import icons, theme
 from scripts.ui.panels.base import Panel
@@ -48,6 +48,8 @@ class StartScreen(Panel):
         with widgets.viewport_window("##start_screen"):
             widgets.vspace(24)
             imgui.text("Plyunit Editor")
+            imgui.same_line()
+            imgui.text_disabled(f"v{limits.APP_VERSION}")
             is_dark = self.ctx.global_.is_dark_theme
             widgets.align_right(
                 widgets.theme_toggle_width(is_dark=is_dark, show_label=True),
