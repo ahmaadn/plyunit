@@ -1,9 +1,10 @@
 """Neighbor-rule engine for the tilemap autotile system."""
 
-import json
 import random
 from pathlib import Path
 from typing import Any
+
+from plyunit.utils.io import read_json
 
 
 class AutotileProcessor:
@@ -48,8 +49,7 @@ class AutotileProcessor:
                 RNG is unseeded (non-deterministic).
         """
         if isinstance(config, (str, Path)):
-            with open(config, encoding="utf-8") as f:
-                self.config = json.load(f)
+            self.config = read_json(config)
         elif isinstance(config, dict):
             self.config = config
         else:

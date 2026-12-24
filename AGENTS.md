@@ -170,4 +170,32 @@ user, in their own project code (`projects/*`, `examples/`).
   defaults that encode a game's policy.
  
 This applies to every service and every module in the engine, with no exceptions.
+
+## Uniform memory loading & `load_disk()`
+
+All asset loading in `packages/plyunit` must go through `plyunit.utils.io`
+(`load_disk`, `read_bytes`, `read_text`, `read_json`, `is_file`, `is_dir`,
+`list_dir`, `glob`) so dev mode (`.py` / `FolderVFS`) and built mode (`.exe` /
+`PakVFS`) share the exact same memory-loading code path:
+
+- Do not call `rl.LoadImage`, `rl.LoadSound`, `rl.LoadMusicStream`,
+  `rl.LoadShader`, `rl.LoadFont`, or raw `open()` directly for game assets.
+  (Writable OS outputs such as logs and screenshots stay on the real
+  filesystem.)
+- Do not add `vfs_*` prefixes in service code or `if is_pak_vfs():` branches
+  outside `plyunit/utils/io.py`.
+- For any asset decoded synchronously into C memory (`Image.from_memory`,
+  `rl.LoadWaveFromMemory`, `rl.LoadFontFromMemory`, `load_from_memory`), wrap
+  the raw byte read in `with load_disk(path, base_dir=...) as data:` and
+  explicitly release the caller's local binding (`del data`) immediately after
+  decode, **before** uploading to GPU or creating the owning handle.
+  This prevents raw bytes, decoded CPU buffers, and GPU copies from overlapping
+  in RAM.
+- Exception (use-after-free prevention): streaming resources where Raylib
+  continues reading from the encoded buffer pointer after load (e.g.
+  `rl.LoadMusicStreamFromMemory`) **must not** use `load_disk()` / early
+  `del data`. Retain the buffer on the owner record (e.g. `_Music.buffer`) for
+  the stream's lifetime and clear it (`self.buffer = None`) only **after** the
+  corresponding `rl.Unload*` call succeeds in `release()`.
+
  

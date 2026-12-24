@@ -37,6 +37,7 @@ def env(monkeypatch: pytest.MonkeyPatch):
             new=Mock(side_effect=lambda kind, values: (kind, tuple(values))),
         ),
     )
+    monkeypatch.setattr(shader_mod, "read_text", lambda path, **_: str(path))
     monkeypatch.setattr(shader_mod, "rl", fake_rl)
     service = Shaders()
     yield SimpleNamespace(service=service, rl=fake_rl, disk=disk, memory=memory)
@@ -47,17 +48,17 @@ def env(monkeypatch: pytest.MonkeyPatch):
 def test_shader_service_delegates_loading_and_uniforms_to_raylib(env) -> None:
     disk = env.service.load("sprite.vs", "sprite.fs")
     memory = env.service.load_from_memory("vs-code", "fs-code")
-    assert disk.raw_shader is env.disk
+    assert disk.raw_shader is env.memory
     assert memory.raw_shader is env.memory
-    env.rl.LoadShader.assert_called_once_with(b"sprite.vs", b"sprite.fs")
-    env.rl.LoadShaderFromMemory.assert_called_once_with(b"vs-code", b"fs-code")
+    env.rl.LoadShaderFromMemory.assert_any_call(b"sprite.vs", b"sprite.fs")
+    env.rl.LoadShaderFromMemory.assert_any_call(b"vs-code", b"fs-code")
     env.service.set_value(
         disk, "u_time", 1.5, ShaderUniformDataType.SHADER_UNIFORM_FLOAT
     )
-    env.rl.GetShaderLocation.assert_called_once_with(env.disk, b"u_time")
-    env.rl.SetShaderValue.assert_called_once_with(env.disk, 3, ("float[]", (1.5,)), 0)
+    env.rl.GetShaderLocation.assert_called_once_with(env.memory, b"u_time")
+    env.rl.SetShaderValue.assert_called_once_with(env.memory, 3, ("float[]", (1.5,)), 0)
     env.service.unload(disk)
-    env.rl.UnloadShader.assert_called_once_with(env.disk)
+    env.rl.UnloadShader.assert_called_once_with(env.memory)
 
 
 @pytest.mark.parametrize("loader", ["load", "load_from_memory"])
@@ -65,9 +66,7 @@ def test_default_shader_is_borrowed_and_its_struct_is_never_modified(
     env, loader
 ) -> None:
     default = SimpleNamespace(id=1, locs=object())
-    getattr(
-        env.rl, "LoadShader" if loader == "load" else "LoadShaderFromMemory"
-    ).return_value = default
+    env.rl.LoadShaderFromMemory.return_value = default
     handle = getattr(env.service, loader)()
     assert env.service.is_valid(handle)
     handle.locations["time"] = 3
@@ -86,9 +85,7 @@ def test_compile_failure_returning_default_does_not_own_or_unload_it(
     env, loader
 ) -> None:
     default = SimpleNamespace(id=1, locs=object())
-    getattr(
-        env.rl, "LoadShader" if loader == "load" else "LoadShaderFromMemory"
-    ).return_value = default
+    env.rl.LoadShaderFromMemory.return_value = default
     with pytest.raises(RuntimeError, match="raylib returned its default shader"):
         getattr(env.service, loader)("bad-vs", "bad-fs")
     assert env.service._handles == {}
@@ -101,7 +98,7 @@ def test_compile_failure_returning_default_does_not_own_or_unload_it(
 def test_invalid_load_results_are_rejected_and_partial_resources_released(
     env, raw
 ) -> None:
-    env.rl.LoadShader.return_value = raw
+    env.rl.LoadShaderFromMemory.return_value = raw
     with pytest.raises(RuntimeError, match="failed to load shader"):
         env.service.load("v", "f")
     assert env.service._handles == {}
@@ -113,7 +110,7 @@ def test_invalid_load_results_are_rejected_and_partial_resources_released(
 
 def test_zero_id_shader_is_released_when_no_default_program_exists(env) -> None:
     partial = SimpleNamespace(id=0, locs=object())
-    env.rl.LoadShader.return_value = partial
+    env.rl.LoadShaderFromMemory.return_value = partial
     env.rl.rlGetShaderIdDefault.return_value = 0
     with pytest.raises(RuntimeError, match="failed to load shader"):
         env.service.load("v", "f")
@@ -127,7 +124,7 @@ def test_handle_creation_failure_releases_owned_shader(env, monkeypatch) -> None
     )
     with pytest.raises(RuntimeError, match="wrap failed"):
         env.service.load("v", "f")
-    env.rl.UnloadShader.assert_called_once_with(env.disk)
+    env.rl.UnloadShader.assert_called_once_with(env.memory)
     assert env.service._handles == {}
 
 
@@ -186,7 +183,7 @@ def test_uniform_values_are_converted_to_correctly_sized_buffers(
     env.service.set_value(handle, "value", value, int(kind))
     env.rl.ffi.new.assert_called_once_with(storage, expected)
     env.rl.SetShaderValue.assert_called_once_with(
-        env.disk, 3, (storage, expected), int(kind)
+        env.memory, 3, (storage, expected), int(kind)
     )
 
 
@@ -199,7 +196,7 @@ def test_general_numeric_sequence_is_supported(env) -> None:
         ShaderUniformDataType.SHADER_UNIFORM_VEC3,
     )
     env.rl.SetShaderValue.assert_called_once_with(
-        env.disk, 3, ("float[]", (1.0, 2.0, 3.0)), 2
+        env.memory, 3, ("float[]", (1.0, 2.0, 3.0)), 2
     )
 
 

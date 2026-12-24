@@ -14,7 +14,7 @@ from plyunit.core.schema_config import AudioConfig
 from plyunit.core.units.service_unit import ServiceUnit
 from plyunit.services.audio._spatial import compute_spatial
 from plyunit.services.audio._types import VoiceId
-from plyunit.utils.io import read_json
+from plyunit.utils.io import is_file, load_disk, read_bytes, read_json
 from plyunit.utils.math import clamp, finite_float
 from plyunit.utils.text import bstr
 
@@ -60,6 +60,7 @@ class _Music:
     default_volume: float = 1.0
     default_loop: bool = True
     group: str | None = None
+    buffer: bytes | None = field(default=None, repr=False)
     _released: bool = field(default=False, init=False, repr=False)
 
     def stop(self) -> None:
@@ -80,6 +81,7 @@ class _Music:
                 logger.warning("Failed to unload music %s", self.path, exc_info=True)
                 return False
         self._released = True
+        self.buffer = None
         return True
 
 
@@ -609,12 +611,19 @@ class Audio(ServiceUnit):
             RuntimeError: If the audio device is not ready.
             FileNotFoundError: If the sound file does not exist.
         """
+
         self._require_active()
         resolved = self._resolve_under_base(path)
-        if not resolved.is_file():
+        if not is_file(resolved, self._asset_base_path):
             raise FileNotFoundError(f"Sound file not found: {resolved}")
         default_volume = finite_float(default_volume, "default_volume")
-        raw = rl.LoadSound(bstr(str(resolved)))
+        with load_disk(resolved, base_dir=self._asset_base_path) as data:
+            wave = rl.LoadWaveFromMemory(bstr(resolved.suffix.lower()), data, len(data))
+        del data
+        try:
+            raw = rl.LoadSoundFromWave(wave)
+        finally:
+            rl.UnloadWave(wave)
         owner = _Sound(raw, resolved, default_volume, group)
         try:
             if not rl.IsSoundValid(raw):
@@ -656,13 +665,17 @@ class Audio(ServiceUnit):
             RuntimeError: If the audio device is not ready.
             FileNotFoundError: If the music file does not exist.
         """
+
         self._require_active()
         resolved = self._resolve_under_base(path)
-        if not resolved.is_file():
+        if not is_file(resolved, self._asset_base_path):
             raise FileNotFoundError(f"Music file not found: {resolved}")
         default_volume = finite_float(default_volume, "default_volume")
-        raw = rl.LoadMusicStream(bstr(str(resolved)))
-        owner = _Music(raw, resolved, default_volume, default_loop, group)
+        buffer = read_bytes(resolved, base_dir=self._asset_base_path)
+        raw = rl.LoadMusicStreamFromMemory(
+            bstr(resolved.suffix.lower()), buffer, len(buffer)
+        )
+        owner = _Music(raw, resolved, default_volume, default_loop, group, buffer)
         try:
             if not rl.IsMusicValid(raw):
                 raise RuntimeError(f"Failed to load music: {resolved}")
@@ -749,11 +762,13 @@ class Audio(ServiceUnit):
             FileNotFoundError: If the bank file is not found.
             ValueError: If a bank entry is invalid.
         """
+        from plyunit.utils.io import is_file
+
         self._require_active()
         bank_path = self._resolve_under_base(path)
-        if not bank_path.is_file():
+        if not is_file(bank_path, self._asset_base_path):
             raise FileNotFoundError(f"Sound bank not found: {bank_path}")
-        data = read_json(str(bank_path))
+        data = read_json(bank_path, base_dir=self._asset_base_path)
         bank_id = str(data.get("id") or bank_path.stem)
         base_rel = str(data.get("base_path") or ".")
         for item in data.get("entries") or []:
