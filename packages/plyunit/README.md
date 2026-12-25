@@ -1,20 +1,21 @@
 # plyunit
 
-A 2D game engine for Python (`>=3.13`) built on `raylib` and a native C sprite-batching extension (`plyunit-native`), with optional switchable `pymunk` physics and `ImGui` support.
+A 2D game engine for Python (`>=3.13`) built on `raylib` and a unified native Rust extension (`plyunit-native`, PyO3 `abi3-py313`), with optional switchable `pymunk` physics and `ImGui` support.
 
 **Status:** Active development (`v0.1.0`, not yet published to PyPI).  
 **License:** [GPL-3.0](https://github.com/ahmaadn/plyunit/blob/main/LICENSE) (copyleft — distributed games and forks must comply with GPL-3.0).
 
 ## Why plyunit
 
-- **C-backed rendering:** Sprite batching, framebuffers, particles, and transforms run in the compiled `plyunit._native` extension on top of `raylib` rather than pure-Python draw loops.
+- **Rust-backed rendering:** Sprite batching, framebuffers, particles, transforms, and contiguous buffers run in the compiled `plyunit._native` extension on top of `raylib` rather than pure-Python draw loops.
+- **No mandatory NumPy dependency, full Buffer interop:** The engine does not depend on NumPy; user code can freely pass NumPy `ndarray`s (any numeric dtype or strided view) or any Python `Buffer` (`NativeBuffer`, `array.array`, `memoryview`).
 - **Explicit lifecycle:** Games compose `App`, `SceneUnit`, `NodeUnit`, and `Component` and drive stepping and rendering explicitly in `fixed_update(dt, step)` and `update(dt)`.
 - **Lazy optional extras:** `pymunk` (`physics` extra) and `imgui-bundle` (`imgui` extra) are not imported by `import plyunit` unless used.
 - **What it does not do:** There is no visual editor and no pure-Python draw fallback — `Renderer` fails fast if `plyunit._native` cannot be loaded.
 
 ## Install
 
-`plyunit` is currently installed from the [monorepo](https://github.com/ahmaadn/plyunit) using [uv](https://docs.astral.sh/uv/) and requires Python `>=3.13` plus a C compiler (MSVC Build Tools or MinGW-w64 `gcc`) to build `plyunit-native`:
+`plyunit` is currently installed from the [monorepo](https://github.com/ahmaadn/plyunit) using [uv](https://docs.astral.sh/uv/) and requires Python `>=3.13` (plus WSL Debian with `cargo-xwin`, `lld`, and `clang` when rebuilding `plyunit._native.pyd`):
 
 ```bash
 git clone https://github.com/ahmaadn/plyunit.git
@@ -65,7 +66,7 @@ The engine owns frame timing and fixed-step scheduling; your `update(dt)` hook o
 
 ## Native extension & platform notes
 
-- `plyunit-native` compiles `plyunit._native` from C sources (`batch`, `fb`, `particle`, `transform`) during `uv sync` when a C compiler is available (auto-selecting MinGW `gcc` on Windows when MSVC is absent). See [plyunit-native](https://github.com/ahmaadn/plyunit/blob/main/packages/plyunit-native/README.md).
+- `plyunit-native` builds `plyunit._native` from Rust sources (`buffer`, `batch`, `fb`, `particle`, `transform`) via PyO3 `abi3-py313` using `./scripts/build_native_wsl.sh` inside WSL Debian (keeping Windows disk free of Rust toolchains and `target/` directories). See [plyunit-native](https://github.com/ahmaadn/plyunit/blob/main/packages/plyunit-native/README.md).
 - Regression benchmarks in [`benchmarks/bunny_benchmark.py`](https://github.com/ahmaadn/plyunit/blob/main/benchmarks/bunny_benchmark.py) (`uv run --no-sync python -m benchmarks.bunny_benchmark`) target 8,000 sprites at >=60 FPS and 10,000 sprites at >=30 FPS.
 
 ## Documentation & development

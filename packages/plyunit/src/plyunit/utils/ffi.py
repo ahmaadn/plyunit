@@ -206,12 +206,18 @@ def get_gl_integer(parameter: int) -> int:
 
 def copy_to_native(destination: object, source: PixelBuffer, size: int) -> None:
     """Copy ``size`` bytes of ``source`` into a native pointer (``memmove``)."""
-    data: PixelBuffer = (
-        source.tobytes()
-        if isinstance(source, memoryview) and not source.c_contiguous
-        else source
-    )
-    rl.ffi.memmove(_native(destination), data, size)
+    if isinstance(source, (bytes, bytearray)):
+        rl.ffi.memmove(_native(destination), source, size)
+    elif isinstance(source, memoryview):
+        data: bytes | memoryview = source if source.c_contiguous else source.tobytes()
+        rl.ffi.memmove(_native(destination), data, size)
+    else:
+        with memoryview(source) as mv:
+            if mv.c_contiguous:
+                with mv.cast("B") as raw:
+                    rl.ffi.memmove(_native(destination), raw, size)
+            else:
+                rl.ffi.memmove(_native(destination), mv.tobytes(), size)
 
 
 def reset_gl_funcs() -> None:

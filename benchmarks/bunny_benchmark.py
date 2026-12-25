@@ -8,11 +8,11 @@ import time
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-import numpy as np
 import raylib as rl
 
 import plyunit as pu
 from benchmarks.report_paths import resolve_report_path, write_text_report
+from plyunit.native import NativeBuffer, load_buffer
 
 LAYER_WORLD = 100
 LAYER_UI = 800
@@ -160,9 +160,10 @@ class BunnyBenchmarkScene(pu.SceneUnit):
         self.app = app
         self.config = config
 
-        # Contiguous float32 SoA — sim + draw share the same buffers (zero-copy pack).
-        self.pos_xy = np.empty((0, 2), dtype=np.float32)
-        self.vel_xy = np.empty((0, 2), dtype=np.float32)
+        # Contiguous Rust f32 NativeBuffer SoA — sim + draw share the same buffers.
+        nb = load_buffer().NativeBuffer
+        self.pos_xy: NativeBuffer = nb.zeros("f32", (0, 2))
+        self.vel_xy: NativeBuffer = nb.zeros("f32", (0, 2))
         self._texture: Texture2D | None = None
         self._text: pu.Text | None = None
 
@@ -195,7 +196,7 @@ class BunnyBenchmarkScene(pu.SceneUnit):
 
     @property
     def bunny_count(self) -> int:
-        return self.pos_xy.shape[0]
+        return self.pos_xy.rows
 
     def on_load(self) -> None:
         if self.config.seed is not None:
@@ -261,7 +262,6 @@ class BunnyBenchmarkScene(pu.SceneUnit):
         renderer.render_batch(
             texture=self._texture,
             pass_name="world",
-            positions=self.pos_xy,
             pos_xy=self.pos_xy,
             z=0,
             layer=LAYER_WORLD,
@@ -337,21 +337,20 @@ class BunnyBenchmarkScene(pu.SceneUnit):
         max_x = max(0.0, self.config.window_width - self.config.sprite_size)
         max_y = max(0.0, self.config.window_height - self.config.sprite_size)
 
-        new_pos = np.empty((to_add, 2), dtype=np.float32)
-        new_vel = np.empty((to_add, 2), dtype=np.float32)
+        nb = load_buffer().NativeBuffer
+        new_pos = nb.zeros("f32", (to_add, 2))
+        new_vel = nb.zeros("f32", (to_add, 2))
         for i in range(to_add):
-            new_pos[i, 0] = random.uniform(0.0, max_x)
-            new_pos[i, 1] = random.uniform(0.0, max_y)
+            new_pos.set_row_2(i, random.uniform(0.0, max_x), random.uniform(0.0, max_y))
             vx, vy = _random_velocity(self.config.speed_min, self.config.speed_max)
-            new_vel[i, 0] = vx
-            new_vel[i, 1] = vy
+            new_vel.set_row_2(i, vx, vy)
 
-        if self.pos_xy.shape[0] == 0:
+        if self.pos_xy.rows == 0:
             self.pos_xy = new_pos
             self.vel_xy = new_vel
         else:
-            self.pos_xy = np.vstack((self.pos_xy, new_pos))
-            self.vel_xy = np.vstack((self.vel_xy, new_vel))
+            self.pos_xy = self.pos_xy.concat_rows(new_pos)
+            self.vel_xy = self.vel_xy.concat_rows(new_vel)
 
         if source == "keyboard":
             self._keyboard_added += to_add
@@ -365,8 +364,8 @@ class BunnyBenchmarkScene(pu.SceneUnit):
 
         to_remove = min(count, self.bunny_count)
         keep = self.bunny_count - to_remove
-        self.pos_xy = self.pos_xy[:keep].copy()
-        self.vel_xy = self.vel_xy[:keep].copy()
+        self.pos_xy = self.pos_xy.slice_rows(0, keep)
+        self.vel_xy = self.vel_xy.slice_rows(0, keep)
         self._keyboard_removed += to_remove
         return to_remove
 
@@ -534,40 +533,15 @@ class BunnyBenchmarkApp(pu.App):
 
 
 def _simulate_bunnies(
-    pos_xy: np.ndarray,
-    vel_xy: np.ndarray,
+    pos_xy: NativeBuffer,
+    vel_xy: NativeBuffer,
     width_limit: float,
     height_limit: float,
 ) -> None:
-    """Vectorized bounce sim on contiguous float32 (n,2) arrays."""
-    n = int(pos_xy.shape[0])
-    if n <= 0:
+    """Native Rust bounce sim on contiguous f32 (n, 2) NativeBuffers."""
+    if pos_xy.rows <= 0:
         return
-
-    pos_xy += vel_xy
-
-    x = pos_xy[:, 0]
-    y = pos_xy[:, 1]
-    vx = vel_xy[:, 0]
-    vy = vel_xy[:, 1]
-
-    hit_left = x < 0.0
-    hit_right = x > width_limit
-    hit_top = y < 0.0
-    hit_bottom = y > height_limit
-
-    if hit_left.any():
-        x[hit_left] = 0.0
-        vx[hit_left] = np.abs(vx[hit_left])
-    if hit_right.any():
-        x[hit_right] = width_limit
-        vx[hit_right] = -np.abs(vx[hit_right])
-    if hit_top.any():
-        y[hit_top] = 0.0
-        vy[hit_top] = np.abs(vy[hit_top])
-    if hit_bottom.any():
-        y[hit_bottom] = height_limit
-        vy[hit_bottom] = -np.abs(vy[hit_bottom])
+    pos_xy.clamp_reflect_2d(vel_xy, 0.0, width_limit, 0.0, height_limit)
 
 
 def _random_velocity(speed_min: float, speed_max: float) -> tuple[float, float]:
@@ -620,7 +594,7 @@ def _build_parser() -> argparse.ArgumentParser:
         default=8000,
         help="Target bunny count used for stability pass/fail metrics.",
     )
-    parser.add_argument("--max-bunnies", type=int, default=50000)
+    parser.add_argument("--max-bunnies", type=int, default=1000000)
     parser.add_argument("--add-step", type=int, default=250)
     parser.add_argument("--remove-step", type=int, default=250)
     parser.add_argument("--auto-add-per-second", type=float, default=0.0)

@@ -8,7 +8,7 @@ Semua dokumen engine: [../index.md](../index.md).
 
 | Dokumen | Isi |
 | --- | --- |
-| [ubr.md](ubr.md) | Pipeline native C Unified Buffer Renderer (UBR) |
+| [ubr.md](ubr.md) | Pipeline native Rust Unified Buffer Renderer (UBR) |
 | [best-practices.md](best-practices.md) | Decision tree dan performa |
 | [queued-submit.md](queued-submit.md) | `render_sprite`, `render_batch`, `render_sprites`, shape, text, dan sorting |
 | [layers-sort-cull.md](layers-sort-cull.md) | Pass, layer, `z_index`, Y-sort, dan frustum culling |
@@ -33,7 +33,7 @@ Logika game (App.fixed_update / NodeUnit.update)
          -> Custom render queue (callback render_custom)
   -> renderer.flush_all(camera)
        -> Sort run berdasarkan pass, layer, serta texture atau depth/Y-sort
-       -> ubr_submit_frame(...) di C (expand, upload VBO, draw)
+       -> ubr_submit_frame(...) di Rust (expand, upload VBO, draw)
        -> eksekusi callback Canvas2D dari render_custom
 ```
 

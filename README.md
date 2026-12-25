@@ -1,13 +1,14 @@
 # plyunit
 
-A 2D game engine for Python (`>=3.13`) built on `raylib` and a native C sprite-batching extension (`plyunit-native`), with optional switchable `pymunk` physics and `ImGui` support.
+A 2D game engine for Python (`>=3.13`) built on `raylib` and a unified native Rust extension (`plyunit-native`, PyO3 `abi3-py313`), with optional switchable `pymunk` physics and `ImGui` support.
 
 **Status:** Active development (`v0.1.0`, pre-PyPI — install from source).  
 **License:** [GPL-3.0](LICENSE) (copyleft — requires compatible open-source licensing for distributed games/forks).
 
 ## Why plyunit
 
-- **C-backed 2D rendering, not a pure-Python loop:** Bulk sprite batching, framebuffers, particles, and transforms run in `plyunit._native` (C extension) on top of `raylib`. Regression targets in [`benchmarks/bunny_benchmark.py`](benchmarks/bunny_benchmark.py) are 8,000 sprites at >=60 FPS and 10,000 sprites at >=30 FPS.
+- **Rust-backed 2D rendering, not a pure-Python loop:** Bulk sprite batching, framebuffers, particles, transforms, and contiguous buffers run in `plyunit._native` (Rust PyO3 `abi3-py313`) on top of `raylib`. Regression targets in [`benchmarks/bunny_benchmark.py`](benchmarks/bunny_benchmark.py) are 8,000 sprites at >=60 FPS and 10,000 sprites at >=30 FPS.
+- **No mandatory NumPy dependency, full Buffer interop:** The engine itself does not depend on NumPy, while user code is free to use NumPy `ndarray`s (any numeric dtype or strided view) or any Python `Buffer` (`NativeBuffer`, `array.array`, `memoryview`) directly with engine buffer APIs.
 - **Explicit frame & scene control:** You structure games with `App`, `SceneUnit`, `NodeUnit`, and `Component`, and own the render/step loop directly inside `fixed_update(dt, step)` and `update(dt)`.
 - **Optional dependencies stay lazy:** `import plyunit` does not load `pymunk` or `imgui` unless you use them; physics sits behind an `IPhysics` port so backends can be swapped.
 - **What it does not do:** There is no visual scene editor, no PyPI wheel yet, and no pure-Python draw fallback (`Renderer` fails fast if `plyunit._native` is not compiled).
@@ -17,12 +18,12 @@ A 2D game engine for Python (`>=3.13`) built on `raylib` and a native C sprite-b
 Prerequisites:
 - [uv](https://docs.astral.sh/uv/)
 - Python `>=3.13`
-- A C compiler for `plyunit-native`: MSVC Build Tools or MinGW-w64 (`gcc` on `PATH`)
+- When rebuilding `plyunit._native.pyd`: WSL Debian with `cargo-xwin`, `lld`, and `clang` (`./scripts/build_native_wsl.sh`)
 
 ```bash
 git clone https://github.com/ahmaadn/plyunit.git
 cd plyunit
-./init.sh          # sync workspace, compile plyunit._native, configure git hooks, verify
+./init.sh          # sync workspace, configure git hooks, verify
 ./init.sh --shapes # ...and run the shapes example
 ```
 
@@ -34,10 +35,11 @@ uv run --no-sync python scripts/verify_install.py
 uv run --no-sync python examples/cli.py --shapes
 ```
 
-If a C compiler was installed after your first `uv sync`, force a native rebuild:
+To rebuild `plyunit._native.pyd` inside WSL Debian (keeping all Rust artifacts off Windows storage):
 
 ```bash
-uv sync --reinstall-package plyunit-native
+sudo apt update && sudo apt install -y lld clang   # one-time in WSL Debian
+./scripts/build_native_wsl.sh
 ```
 
 ## Monorepo packages
@@ -45,7 +47,7 @@ uv sync --reinstall-package plyunit-native
 | Package | Role | README |
 | --- | --- | --- |
 | `plyunit` | Core 2D engine, unit/component tree, rendering, services | [packages/plyunit/README.md](packages/plyunit/README.md) |
-| `plyunit-native` | Unified C extension (`plyunit._native`: `batch`, `fb`, `particle`, `transform`) | [packages/plyunit-native/README.md](packages/plyunit-native/README.md) |
+| `plyunit-native` | Unified Rust extension (`plyunit._native`: `buffer`, `batch`, `fb`, `particle`, `transform`) | [packages/plyunit-native/README.md](packages/plyunit-native/README.md) |
 
 ## Create a game project
 

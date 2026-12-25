@@ -193,10 +193,10 @@ def test_tilemap_leaves_native_id_conversion_to_renderer_adapter() -> None:
 
     assert ubr.texture_id.call_args_list == [call(attachment), call(region)]
     assert frame.count == 2
-    assert frame.tex_id[:2].tolist() == [61, 37]
-    assert frame.uv_rect[0].tolist() == pytest.approx([0.0, 1.0, 1.0, 0.0])
-    assert frame.uv_rect[1].tolist() == pytest.approx([0.125, 0.125, 0.1875, 0.25])
-    assert frame.size_wh[:2].tolist() == [[32.0, 32.0], [16.0, 16.0]]
+    assert list(frame.tex_id[:2]) == [61, 37]
+    assert list(frame.uv_rect[0]) == pytest.approx([0.0, 1.0, 1.0, 0.0])
+    assert list(frame.uv_rect[1]) == pytest.approx([0.125, 0.125, 0.1875, 0.25])
+    assert list(frame.size_wh[:2]) == [(32.0, 32.0), (16.0, 16.0)]
     ubr.init.assert_not_called()
     ubr.submit_frame.assert_not_called()
     node.destroy()

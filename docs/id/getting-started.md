@@ -8,7 +8,7 @@ Panduan memasang `plyunit`, membuat project baru, dan menjalankan scene pertama.
 
 - [uv](https://docs.astral.sh/uv/)
 - Python 3.13 atau lebih baru
-- Compiler C untuk native sprite-batching extension (`plyunit._native`): MSVC Build Tools atau MinGW-w64 (`gcc` di `PATH`, misalnya lewat [MSYS2](https://www.msys2.org/))
+- Saat membangun ulang `plyunit._native.pyd` dari source: WSL Debian dengan `cargo-xwin`, `lld`, dan `clang` (`./scripts/build_native_wsl.sh`)
 
 ## 2. Instalasi
 
@@ -20,7 +20,7 @@ cd plyunit
 ./init.sh
 ```
 
-`init.sh` menjalankan `uv sync` (memasang `plyunit[all]`, dev tools, dan mengompilasi `plyunit-native`) lalu memverifikasi instalasi. Jalankan `./verify.sh` kapan saja untuk mengecek ulang environment.
+`init.sh` menjalankan `uv sync` (memasang `plyunit[all]` dan dev tools) lalu memverifikasi instalasi (termasuk `plyunit._native.pyd`). Jalankan `./verify.sh` kapan saja untuk mengecek ulang environment.
 
 Jika tidak memakai bash:
 
@@ -29,7 +29,7 @@ uv sync
 uv run python scripts/verify_install.py
 ```
 
-Dependensi inti adalah `numpy`, `raylib`, dan `plyunit-native`. Fitur opsional (`physics` via `pymunk`, `imgui` via `imgui-bundle` dan `PyOpenGL`) tersedia melalui extras:
+Dependensi inti adalah `raylib` dan `plyunit-native` (ekstensi Rust PyO3 `abi3-py313` yang dibuild lewat WSL Debian `./scripts/build_native_wsl.sh`). Engine sendiri tidak bergantung pada NumPy, namun kode game Anda bebas menggunakan NumPy `ndarray` (berbagai dtype numerik maupun view ber-stride) atau objek `Buffer` Python apa pun secara langsung dengan API buffer engine. Fitur opsional (`physics` via `pymunk`, `imgui` via `imgui-bundle` dan `PyOpenGL`) tersedia melalui extras:
 
 ```bash
 uv sync --package plyunit --extra all

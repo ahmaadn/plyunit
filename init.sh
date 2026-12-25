@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Bootstrap the plyunit workspace after cloning: sync all deps (builds the
-# native C extension), verify the install, then optionally run an example.
+# Bootstrap the plyunit workspace after cloning: sync Python deps and verify
+# the install (including the WSL-built Rust plyunit._native extension).
 #
 # Usage:
 #   ./init.sh                # setup + verify, print how to run examples
@@ -15,16 +15,13 @@ if git rev-parse --git-dir >/dev/null 2>&1; then
 fi
 
 echo "==> Syncing workspace (uv sync)"
-# Root project pulls in plyunit[all] (incl. plyunit-native) + dev group.
-# plyunit-native compiles plyunit._native (with batch/fb/particle/transform
-# submodules) when a C compiler is present and copies the .pyd/.so into packages/plyunit/src.
 uv sync
 
-# If the C extension is still missing (uv cache hit from a toolchain-less
-# build), force a rebuild of plyunit-native.
 if ! uv run --no-sync python -c "import plyunit._native" 2>/dev/null; then
-    echo "==> Native extension missing; rebuilding plyunit-native"
-    uv sync --reinstall-package plyunit-native
+    echo "==> WARNING: plyunit._native.pyd is missing."
+    echo "    Build it inside WSL Debian (zero Rust artifacts on Windows):"
+    echo "      sudo apt update && sudo apt install -y lld clang   # one-time"
+    echo "      ./scripts/build_native_wsl.sh"
 fi
 
 echo "==> Verifying install"

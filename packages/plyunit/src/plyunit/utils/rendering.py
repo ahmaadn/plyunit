@@ -45,6 +45,8 @@ def pass_name_hash(name: str) -> int:
     for ch in name.encode("utf-8"):
         h ^= ch
         h = (h * 16777619) & 0xFFFFFFFF
+    if h >= 0x80000000:
+        h -= 0x100000000
     if len(_PASS_HASH_CACHE) < _PASS_HASH_CACHE_LIMIT:
         _PASS_HASH_CACHE[name] = h
     return h

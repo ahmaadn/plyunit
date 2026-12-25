@@ -8,7 +8,7 @@ How to install `plyunit`, scaffold a project, and run your first scene.
 
 - [uv](https://docs.astral.sh/uv/)
 - Python 3.13 or newer
-- A C compiler for the native sprite-batching extension (`plyunit._native`): MSVC Build Tools or MinGW-w64 (`gcc` on `PATH`, such as [MSYS2](https://www.msys2.org/))
+- When rebuilding `plyunit._native.pyd` from source: WSL Debian with `cargo-xwin`, `lld`, and `clang` (`./scripts/build_native_wsl.sh`)
 
 ## 2. Install
 
@@ -20,7 +20,7 @@ cd plyunit
 ./init.sh
 ```
 
-`init.sh` runs `uv sync` (which installs `plyunit[all]`, dev tools, and compiles `plyunit-native`) and verifies the installation. You can re-run `./verify.sh` anytime to check the environment.
+`init.sh` runs `uv sync` (which installs `plyunit[all]` and dev tools) and verifies the installation (including `plyunit._native.pyd`). You can re-run `./verify.sh` anytime to check the environment.
 
 If you are not using bash:
 
@@ -29,7 +29,7 @@ uv sync
 uv run python scripts/verify_install.py
 ```
 
-Core dependencies are `numpy`, `raylib`, and `plyunit-native`. Optional features (`physics` via `pymunk`, `imgui` via `imgui-bundle` and `PyOpenGL`) are available as extras:
+Core dependencies are `raylib` and `plyunit-native` (Rust PyO3 `abi3-py313` extension built via WSL Debian `./scripts/build_native_wsl.sh`). The engine itself does not require NumPy as a dependency, and user game code is completely free to use NumPy `ndarray`s (any numeric dtype or strided view) or any Python `Buffer` seamlessly with engine buffer APIs. Optional features (`physics` via `pymunk`, `imgui` via `imgui-bundle` and `PyOpenGL`) are available as extras:
 
 ```bash
 uv sync --package plyunit --extra all

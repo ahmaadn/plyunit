@@ -1,21 +1,23 @@
 # plyunit
 
 uv workspace monorepo for a 2D game engine (Python >=3.13; raylib core +
-optional switchable pymunk physics backend) plus a native C sprite-batching
-extension. Windows is a first-class dev platform (MSVC or MinGW-w64 gcc);
-bootstrap scripts are bash.
+optional switchable pymunk physics backend) plus a unified native Rust
+extension (`plyunit._native`, PyO3 `abi3-py313`). Windows is a first-class dev
+platform; bootstrap scripts are bash and Rust cross-compilation runs in WSL
+Debian via `cargo-xwin`.
 
 ## Layout
 
 - `packages/plyunit` — the engine, src layout. `plyunit/__init__.py` is a lazy
   facade (`__getattr__`): optional deps (`pymunk`, `imgui`) are not loaded
   by a plain `import plyunit`.
-- `packages/plyunit-native` — builds a single unified native module
-  `plyunit._native` (exposing `batch`, `fb`, `particle`, and `transform`
-  submodules), loaded centrally via `packages/plyunit/src/plyunit/native.py`.
-  Its setup.py copies the built `.pyd`/`.so` into `packages/plyunit/src/plyunit/`
-  (workspace installs are editable, so they must land there; the binaries are
-  gitignored).
+- `packages/plyunit-native` — Rust PyO3 `abi3-py313` crate that builds a single
+  unified native module `plyunit._native` (exposing `buffer`, `batch`, `fb`,
+  `particle`, and `transform` submodules), loaded centrally via
+  `packages/plyunit/src/plyunit/native.py`. Cross-compiled in WSL Debian by
+  `./scripts/build_native_wsl.sh`, which copies the built `_native.pyd` into
+  `packages/plyunit/src/plyunit/` (workspace installs are editable, so the
+  binary must land there; binaries are gitignored).
 - `projects/*` — scaffolded games (`./new_project.sh <name> [--isolated]`),
   gitignored. Run from repo root: `uv run python projects/<name>/main.py`.
 - `docs/en` + `docs/id` — bilingual MkDocs (mkdocs-static-i18n). Keep both
@@ -25,13 +27,17 @@ bootstrap scripts are bash.
 
 ## Native extension (critical)
 
-- Compiles by default during `uv sync` when a compiler exists. On Windows,
-  setup.py auto-picks MinGW gcc when MSVC is absent.
+- `uv sync` on Windows installs `plyunit-native` as a lightweight metadata
+  package; it does not compile Rust on Windows.
+- Build/rebuild `_native.pyd` inside WSL Debian (keeping `CARGO_TARGET_DIR` and
+  `XWIN_CACHE_DIR` under WSL `$HOME/.cache/`): `./scripts/build_native_wsl.sh`
+  (one-time prereq in WSL: `sudo apt update && sudo apt install -y lld clang`).
 - `Renderer` fail-fasts at init without the `.pyd` — there is intentionally no
   pure-Python draw fallback. Do not add one.
-- If a sync left the extension missing (e.g. a compiler was installed later):
-  `uv sync --reinstall-package plyunit-native`.
-- Bootstrap: `./init.sh` (sync + build + verify); re-check anytime: `./verify.sh`.
+- The engine itself does not depend on NumPy, while user code is free to pass
+  NumPy `ndarray`s or any PEP 3118 `Buffer` (`NativeBuffer`, `array.array`,
+  `memoryview`) to engine buffer APIs.
+- Bootstrap: `./init.sh` (sync + verify); re-check anytime: `./verify.sh`.
 
 ## Commands
 

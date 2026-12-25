@@ -35,15 +35,15 @@ class SparkView(pu.ParticleView):
     __slots__ = ()
 
     def init(self) -> None:
-        self.acc_y = 450.0
-        self.norm_x = 45.0
-        self.bounce = 0.45
-        self.size = self.rand_uniform(1.5, 3.5)
-        self.tint = (255, 200, 60, 255)
+        self.set_acc_y(450.0)
+        self.set_norm_x(45.0)
+        self.set_bounce(0.45)
+        self.set_size_random(1.5, 3.5)
+        self.set_tint(255, 200, 60, 255)
 
     def behave(self, dt: float) -> None:
         _ = dt
-        self.alpha = self.life_ratio * 255.0
+        self.set_alpha_from_life(255.0)
 
 
 @pu.register_particle("ember")
@@ -54,13 +54,13 @@ class EmberView(SparkView):
 
     def init(self) -> None:
         super().init()
-        self.acc_y = -85.0
-        self.bounce = 0.0
-        self.tint = (255, 110, 40, 255)
+        self.set_acc_y(-85.0)
+        self.set_bounce(0.0)
+        self.set_tint(255, 110, 40, 255)
 
     def behave(self, dt: float) -> None:
         super().behave(dt)
-        self.vel_x += self.rand_uniform(-20.0, 20.0) * dt
+        self.add_vel_x_random(-20.0, 20.0, scale=dt)
 
 
 @pu.register_particle("smoke")
@@ -70,15 +70,14 @@ class SmokeView(pu.ParticleView):
     __slots__ = ()
 
     def init(self) -> None:
-        self.acc_y = -65.0
-        self.norm_x = 130.0
-        self.norm_y = 130.0
-        self.size = self.rand_uniform(6.0, 12.0)
-        self.tint = (90, 90, 95, 180)
+        self.set_acc_y(-65.0)
+        self.set_drag(130.0, 130.0)
+        self.set_size_random(6.0, 12.0)
+        self.set_tint(90, 90, 95, 180)
 
     def behave(self, dt: float) -> None:
-        self.size += 12.0 * dt
-        self.alpha = self.life_ratio * 180.0
+        self.add_size(12.0 * dt)
+        self.set_alpha_from_life(180.0)
 
 
 @pu.particle_effect("explosion")
@@ -122,10 +121,10 @@ class SparkleSheetView(pu.ParticleView):
     __slots__ = ()
 
     def init(self) -> None:
-        self.acc_y = 260.0
-        self.bounce = 0.6
-        self.size = self.rand_uniform(0.9, 1.8)
-        self.angular_velocity = self.rand_uniform(-160.0, 160.0)
+        self.set_acc_y(260.0)
+        self.set_bounce(0.6)
+        self.set_size_random(0.9, 1.8)
+        self.set_angular_velocity_random(-160.0, 160.0)
         self.set_spritesheet_grid(
             "sparkle_sheet",
             frame_count=4,
@@ -133,12 +132,12 @@ class SparkleSheetView(pu.ParticleView):
             frame_size=(16.0, 16.0),
             fps=10.0,
             loop=True,
-            phase=self.rand_uniform(0.0, 4.0),
+            phase_range=(0.0, 4.0),
         )
 
     def behave(self, dt: float) -> None:
         _ = dt
-        self.alpha = self.life_ratio * 255.0
+        self.set_alpha_from_life(255.0)
 
 
 def _register_tile_textures(assets: pu.Assets) -> None:

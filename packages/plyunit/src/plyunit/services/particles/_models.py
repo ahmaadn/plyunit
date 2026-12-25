@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    import numpy as np
+    from plyunit.native import NativeBuffer
 
 
 @dataclass(frozen=True, slots=True)
@@ -15,8 +15,7 @@ class SpriteSheetAnimation:
 
     Attributes:
         frames: Ordered ``Texture2D`` handles for each animation frame.
-        rects: Contiguous ``(num_frames, 4)`` float32 source rectangles.
-        frame_array: Object array of handles used when frames span multiple textures.
+        rects: Read-only contiguous ``(num_frames, 4)`` f32 ``NativeBuffer``.
         multi_texture: ``True`` when frames do not share one GPU texture handle.
         asset_id: Registered spritesheet or root asset ID in ``Assets``, if any.
         region_ids: Ordered region/asset IDs in ``Assets``, if resolved by ID.
@@ -25,8 +24,7 @@ class SpriteSheetAnimation:
     """
 
     frames: tuple[Any, ...]
-    rects: np.ndarray
-    frame_array: np.ndarray
+    rects: NativeBuffer
     multi_texture: bool
     asset_id: str | None = None
     region_ids: tuple[str, ...] | None = None

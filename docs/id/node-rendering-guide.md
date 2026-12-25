@@ -1,7 +1,7 @@
 # Panduan Node dan Rendering Efisien
 
 > **Panduan rendering lengkap:** [rendering/index.md](rendering/index.md)  
-> (pilih jalur gambar, batch, native C, layer, culling).
+> (pilih jalur gambar, batch, native UBR, layer, culling).
 
 Dokumen ini menjelaskan cara membuat `NodeUnit` yang benar dan cara menggambar objek secara single maupun batch di plyunit.
 

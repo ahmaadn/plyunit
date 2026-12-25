@@ -358,7 +358,7 @@ class TransformState:
 
     @property
     def local(self) -> Transform2D:
-        """Local transform (live C SoA view when bound, Transform2D off-tree)."""
+        """Local transform (live native SoA view when bound, Transform2D off-tree)."""
         if self._store is not None and self._store_index >= 0:
             view = self._local_view
             if view is None:
@@ -384,7 +384,7 @@ class TransformState:
 
     @property
     def world(self) -> Transform2D:
-        """World transform (live C SoA view when bound, Transform2D off-tree)."""
+        """World transform (live native SoA view when bound, Transform2D off-tree)."""
         if self._store is not None and self._store_index >= 0:
             view = self._world_view
             if view is None:
@@ -410,7 +410,7 @@ class TransformState:
 
     @property
     def previous_world(self) -> Transform2D:
-        """Previous world transform (live C SoA view when bound, or off-tree)."""
+        """Previous world transform (live native SoA view when bound, or off-tree)."""
         if self._store is not None and self._store_index >= 0:
             view = self._prev_world_view
             if view is None:
@@ -436,7 +436,7 @@ class TransformState:
 
     @property
     def dirty(self) -> bool:
-        """Whether world transform is stale (live C SoA flag when bound)."""
+        """Whether world transform is stale (live native SoA flag when bound)."""
         if self._store is not None and self._store_index >= 0:
             return self._store._native.get_dirty(self._store_index)
         return self._dirty

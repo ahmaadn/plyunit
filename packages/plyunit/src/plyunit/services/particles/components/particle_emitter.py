@@ -3,10 +3,14 @@
 from __future__ import annotations
 
 from collections.abc import Mapping
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from plyunit.core.components.component import Component
 from plyunit.services.particles import ParticlePool
+
+if TYPE_CHECKING:
+    from plyunit.core.types import RectType
+    from plyunit.handler import Texture2D
 
 
 class ParticleEmitter(Component):
@@ -22,7 +26,7 @@ class ParticleEmitter(Component):
         offset: tuple[float, float] = (0.0, 0.0),
         rate: float = 0.0,
         playing: bool = False,
-        emit_kwargs: dict[str, Any] | None = None,
+        effect_params: Mapping[str, Any] | None = None,
     ) -> None:
         """Initialize the emitter attached to a behavior or composite effect.
 
@@ -33,10 +37,7 @@ class ParticleEmitter(Component):
             offset: Local offset added to the owning unit's world position.
             rate: Continuous emission rate (particles or effect triggers per second).
             playing: Whether continuous emission runs during :meth:`update`.
-            pool: Optional explicit ``ParticlePool``; resolves ``@ParticlePool``
-                from the unit's registry when ``None``.
-            emit_kwargs: Default keyword arguments forwarded to ``emit`` /
-                ``emit_burst`` / ``play_effect``.
+            effect_params: Default parameters passed to :meth:`play_effect`.
         """
         super().__init__("ParticleEmitter")
         self.behavior = behavior
@@ -44,7 +45,9 @@ class ParticleEmitter(Component):
         self.offset = (float(offset[0]), float(offset[1]))
         self.rate = float(rate)
         self.playing = playing
-        self.emit_kwargs: dict[str, Any] = dict(emit_kwargs) if emit_kwargs else {}
+        self.effect_params: dict[str, Any] = (
+            dict(effect_params) if effect_params else {}
+        )
         self._emit_accum = 0.0
 
     def start(self) -> None:
@@ -70,17 +73,28 @@ class ParticleEmitter(Component):
         velocity: tuple[float, float] = (0.0, 0.0),
         advance: float = 0.0,
         decay_rate: float = 1.0,
-        overrides: Mapping[str, Any] | None = None,
+        lifetime: float | None = None,
+        size: float | None = None,
+        tint: tuple[float, float, float, float] | None = None,
+        alpha: float | None = None,
+        rotation: float | None = None,
+        texture: Texture2D | None = None,
+        source_rect: RectType | None = None,
     ) -> bool:
         """Emit a single particle at :meth:`world_origin`."""
-        merged = {**self.emit_kwargs, **(overrides or {})}
         return self.unit.one(ParticlePool).emit(
             behavior=behavior or self.behavior,
             position=self.world_origin(),
             velocity=velocity,
             advance=advance,
             decay_rate=decay_rate,
-            **merged,
+            lifetime=lifetime,
+            size=size,
+            tint=tint,
+            alpha=alpha,
+            rotation=rotation,
+            texture=texture,
+            source_rect=source_rect,
         )
 
     def emit_burst(
@@ -94,10 +108,15 @@ class ParticleEmitter(Component):
         lifetime_range: tuple[float, float] | None = None,
         advance: float = 0.0,
         decay_rate: float = 1.0,
-        overrides: Mapping[str, Any] | None = None,
+        lifetime: float | None = None,
+        size: float | None = None,
+        tint: tuple[float, float, float, float] | None = None,
+        alpha: float | None = None,
+        rotation: float | None = None,
+        texture: Texture2D | None = None,
+        source_rect: RectType | None = None,
     ) -> int:
         """Emit a burst of ``count`` particles at :meth:`world_origin`."""
-        merged = {**self.emit_kwargs, **(overrides or {})}
         return self.unit.one(ParticlePool).emit_burst(
             count=count,
             behavior=behavior or self.behavior,
@@ -108,7 +127,13 @@ class ParticleEmitter(Component):
             lifetime_range=lifetime_range,
             advance=advance,
             decay_rate=decay_rate,
-            **merged,
+            lifetime=lifetime,
+            size=size,
+            tint=tint,
+            alpha=alpha,
+            rotation=rotation,
+            texture=texture,
+            source_rect=source_rect,
         )
 
     def play_effect(
@@ -121,7 +146,7 @@ class ParticleEmitter(Component):
         name = effect_name if effect_name is not None else self.effect
         if not name:
             raise ValueError("ParticleEmitter has no effect name configured")
-        merged = {**self.emit_kwargs, **(params or {})}
+        merged = {**self.effect_params, **(params or {})}
         self.unit.one(ParticlePool).play_effect(
             name, self.world_origin(), params=merged or None
         )

@@ -1,37 +1,56 @@
-"""Flyweight ParticleView and built-in particle view components."""
+"""Flyweight ParticleView with explicit native Rust batch methods."""
 
 from __future__ import annotations
 
 from collections.abc import Sequence
-from typing import TYPE_CHECKING, Any
-
-import numpy as np
+from typing import TYPE_CHECKING
 
 from ._models import SpriteSheetAnimation
 from ._registry import register_particle
-from ._utils import _clip_u8_array
 
 if TYPE_CHECKING:
     from plyunit.handler import Texture2D
 
     from .service import ParticlePool
 
+_TARGET_SINGLE = 0
+_TARGET_RANGE = 1
+_TARGET_GROUP = 2
+
 
 class ParticleView:
-    """Flyweight view mapping particle properties directly onto SoA arrays.
+    """Flyweight view executing explicit batch operations directly in Rust.
 
-    Subclass this class and override :meth:`init` and :meth:`behave` to define
-    vectorized particle behaviors without per-particle object allocations.
+    Subclass this class and override :meth:`init` and :meth:`behave` using
+    explicit batch methods (``set_acc_y``, ``set_size_random``,
+    ``set_alpha_from_life``, ``add_vel_x_random``, etc.). Executes directly
+    on native SoA storage without per-step Python index-list allocations.
     """
 
-    __slots__ = ("_idx", "_pool")
+    __slots__ = ("_a", "_b", "_pool", "_tk")
 
     def __init__(self, pool: ParticlePool) -> None:
         self._pool = pool
-        self._idx: int | slice | np.ndarray = 0
+        self._tk = _TARGET_SINGLE
+        self._a = 0
+        self._b = 0
 
-    def _bind(self, idx: int | slice | np.ndarray) -> ParticleView:
-        self._idx = idx
+    def _bind_single(self, index: int) -> ParticleView:
+        self._tk = _TARGET_SINGLE
+        self._a = index
+        self._b = 0
+        return self
+
+    def _bind_range(self, start: int, stop: int) -> ParticleView:
+        self._tk = _TARGET_RANGE
+        self._a = start
+        self._b = stop
+        return self
+
+    def _bind_group(self, group_slot: int) -> ParticleView:
+        self._tk = _TARGET_GROUP
+        self._a = group_slot
+        self._b = 0
         return self
 
     def init(self) -> None:
@@ -43,294 +62,233 @@ class ParticleView:
     @property
     def count(self) -> int:
         """Number of particle slots currently bound to this view."""
-        idx = self._idx
-        if isinstance(idx, (int, np.integer)):
-            return 1
-        if isinstance(idx, slice):
-            start = 0 if idx.start is None else idx.start
-            stop = 0 if idx.stop is None else idx.stop
-            return max(0, stop - start)
-        return idx.size
+        return self._pool._native.target_count(self._tk, self._a, self._b)
 
-    @property
-    def life_progress(self):
-        """Normalized elapsed age from ``0.0`` (spawn) to ``1.0`` (death)."""
-        safe_lt = np.maximum(self._pool.lifetime[self._idx], np.float32(1e-6))
-        return np.clip(
-            self._pool.age[self._idx] / safe_lt,
-            np.float32(0.0),
-            np.float32(1.0),
-        )
+    def rand_uniform(self, low: float, high: float) -> float:
+        """Generate a scalar uniform float using the pool's native RNG."""
+        return self._pool._native.rand_uniform_scalar(low, high)
 
-    @property
-    def life_ratio(self):
-        """Remaining lifetime ratio from ``1.0`` (spawn) down to ``0.0`` (death)."""
-        return np.float32(1.0) - self.life_progress
-
-    def rand_uniform(self, low: float, high: float):
-        """Generate uniform float samples (scalar for single, float32 for batch)."""
-        if isinstance(self._idx, (int, np.integer)):
-            return float(self._pool._rng.uniform(low, high))
-        return self._pool._rng.uniform(low, high, size=self.count).astype(np.float32)
-
-    def rand_int(self, low: int, high: int):
-        """Generate integer samples in ``[low, high)`` (scalar or int32 array)."""
-        if isinstance(self._idx, (int, np.integer)):
-            return int(self._pool._rng.integers(low, high))
-        return self._pool._rng.integers(low, high, size=self.count, dtype=np.int32)
+    def rand_int(self, low: int, high: int) -> int:
+        """Generate a scalar integer in ``[low, high)`` using the native RNG."""
+        return self._pool._native.rand_int_scalar(low, high)
 
     # --- Kinematics ---
-    @property
-    def pos_x(self):
-        return self._pool.pos_x[self._idx]
+    def set_pos(self, x: float, y: float) -> None:
+        self._pool._native.set_pos(self._tk, self._a, self._b, x, y)
 
-    @pos_x.setter
-    def pos_x(self, val: Any) -> None:
-        self._pool.pos_x[self._idx] = val
+    def add_pos(self, dx: float, dy: float) -> None:
+        self._pool._native.add_pos(self._tk, self._a, self._b, dx, dy)
 
-    @property
-    def pos_y(self):
-        return self._pool.pos_y[self._idx]
+    def set_vel(self, vx: float, vy: float) -> None:
+        self._pool._native.set_vel(self._tk, self._a, self._b, vx, vy)
 
-    @pos_y.setter
-    def pos_y(self, val: Any) -> None:
-        self._pool.pos_y[self._idx] = val
+    def set_vel_x(self, value: float) -> None:
+        self._pool._native.set_vel_x(self._tk, self._a, self._b, value)
 
-    @property
-    def vel_x(self):
-        return self._pool.vel_x[self._idx]
+    def set_vel_y(self, value: float) -> None:
+        self._pool._native.set_vel_y(self._tk, self._a, self._b, value)
 
-    @vel_x.setter
-    def vel_x(self, val: Any) -> None:
-        self._pool.vel_x[self._idx] = val
+    def add_vel(self, dvx: float, dvy: float) -> None:
+        self._pool._native.add_vel(self._tk, self._a, self._b, dvx, dvy)
 
-    @property
-    def vel_y(self):
-        return self._pool.vel_y[self._idx]
+    def add_vel_x(self, dv: float) -> None:
+        self._pool._native.add_vel_x(self._tk, self._a, self._b, dv)
 
-    @vel_y.setter
-    def vel_y(self, val: Any) -> None:
-        self._pool.vel_y[self._idx] = val
+    def add_vel_y(self, dv: float) -> None:
+        self._pool._native.add_vel_y(self._tk, self._a, self._b, dv)
+
+    def mul_vel(self, sx: float, sy: float) -> None:
+        self._pool._native.mul_vel(self._tk, self._a, self._b, sx, sy)
 
     # --- Physics ---
-    @property
-    def acc_x(self):
-        return self._pool.acc_x[self._idx]
+    def set_acc(self, ax: float, ay: float) -> None:
+        self._pool._native.set_acc(self._tk, self._a, self._b, ax, ay)
 
-    @acc_x.setter
-    def acc_x(self, val: Any) -> None:
-        self._pool.acc_x[self._idx] = val
+    def set_acc_x(self, ax: float) -> None:
+        self._pool._native.set_acc_x(self._tk, self._a, self._b, ax)
 
-    @property
-    def acc_y(self):
-        return self._pool.acc_y[self._idx]
+    def set_acc_y(self, ay: float) -> None:
+        self._pool._native.set_acc_y(self._tk, self._a, self._b, ay)
 
-    @acc_y.setter
-    def acc_y(self, val: Any) -> None:
-        self._pool.acc_y[self._idx] = val
+    def set_vel_cap(self, cx: float, cy: float) -> None:
+        self._pool._native.set_vel_cap(self._tk, self._a, self._b, cx, cy)
 
-    @property
-    def vel_cap_x(self):
-        return self._pool.vel_cap_x[self._idx]
+    def set_vel_cap_x(self, cx: float) -> None:
+        self._pool._native.set_vel_cap_x(self._tk, self._a, self._b, cx)
 
-    @vel_cap_x.setter
-    def vel_cap_x(self, val: Any) -> None:
-        self._pool.vel_cap_x[self._idx] = val
+    def set_vel_cap_y(self, cy: float) -> None:
+        self._pool._native.set_vel_cap_y(self._tk, self._a, self._b, cy)
 
-    @property
-    def vel_cap_y(self):
-        return self._pool.vel_cap_y[self._idx]
+    def set_drag(self, nx: float, ny: float) -> None:
+        self._pool._native.set_drag(self._tk, self._a, self._b, nx, ny)
 
-    @vel_cap_y.setter
-    def vel_cap_y(self, val: Any) -> None:
-        self._pool.vel_cap_y[self._idx] = val
+    def set_norm_x(self, nx: float) -> None:
+        self._pool._native.set_norm_x(self._tk, self._a, self._b, nx)
 
-    @property
-    def norm_x(self):
-        return self._pool.norm_x[self._idx]
+    def set_norm_y(self, ny: float) -> None:
+        self._pool._native.set_norm_y(self._tk, self._a, self._b, ny)
 
-    @norm_x.setter
-    def norm_x(self, val: Any) -> None:
-        self._pool.norm_x[self._idx] = val
+    def set_bounce(self, value: float) -> None:
+        self._pool._native.set_bounce(self._tk, self._a, self._b, value)
 
-    @property
-    def norm_y(self):
-        return self._pool.norm_y[self._idx]
-
-    @norm_y.setter
-    def norm_y(self, val: Any) -> None:
-        self._pool.norm_y[self._idx] = val
-
-    @property
-    def bounce(self):
-        return self._pool.bounce[self._idx]
-
-    @bounce.setter
-    def bounce(self, val: Any) -> None:
-        self._pool.bounce[self._idx] = val
-        self._pool.collides[self._idx] = np.asarray(val) > 0
-
-    @property
-    def collides(self):
-        return self._pool.collides[self._idx]
-
-    @collides.setter
-    def collides(self, val: Any) -> None:
-        self._pool.collides[self._idx] = val
+    def set_collides(self, enabled: bool) -> None:
+        self._pool._native.set_collides(self._tk, self._a, self._b, enabled)
 
     # --- Visual & Lifecycle ---
-    @property
-    def age(self):
-        return self._pool.age[self._idx]
+    def set_age(self, value: float) -> None:
+        self._pool._native.set_age(self._tk, self._a, self._b, value)
 
-    @age.setter
-    def age(self, val: Any) -> None:
-        self._pool.age[self._idx] = val
+    def set_lifetime(self, value: float) -> None:
+        self._pool._native.set_lifetime(self._tk, self._a, self._b, value)
 
-    @property
-    def lifetime(self):
-        return self._pool.lifetime[self._idx]
+    def set_decay_rate(self, value: float) -> None:
+        self._pool._native.set_decay_rate(self._tk, self._a, self._b, value)
 
-    @lifetime.setter
-    def lifetime(self, val: Any) -> None:
-        self._pool.lifetime[self._idx] = val
+    def set_size(self, value: float) -> None:
+        self._pool._native.set_size(self._tk, self._a, self._b, value)
 
-    @property
-    def decay_rate(self):
-        return self._pool.decay_rate[self._idx]
+    def add_size(self, delta: float) -> None:
+        self._pool._native.add_size(self._tk, self._a, self._b, delta)
 
-    @decay_rate.setter
-    def decay_rate(self, val: Any) -> None:
-        self._pool.decay_rate[self._idx] = val
+    def mul_size(self, scale: float) -> None:
+        self._pool._native.mul_size(self._tk, self._a, self._b, scale)
 
-    @property
-    def size(self):
-        return self._pool.size[self._idx]
+    def set_rotation(self, deg: float) -> None:
+        self._pool._native.set_rotation(self._tk, self._a, self._b, deg)
 
-    @size.setter
-    def size(self, val: Any) -> None:
-        self._pool.size[self._idx] = val
+    def add_rotation(self, delta_deg: float) -> None:
+        self._pool._native.add_rotation(self._tk, self._a, self._b, delta_deg)
 
-    @property
-    def rotation(self):
-        return self._pool.rotation[self._idx]
+    def set_angular_velocity(self, deg_per_sec: float) -> None:
+        self._pool._native.set_angular_velocity(self._tk, self._a, self._b, deg_per_sec)
 
-    @rotation.setter
-    def rotation(self, val: Any) -> None:
-        self._pool.rotation[self._idx] = val
+    def set_tint(self, r: float, g: float, b: float, a: float = 255.0) -> None:
+        self._pool._native.set_tint(self._tk, self._a, self._b, r, g, b, a)
 
-    @property
-    def angular_velocity(self):
-        return self._pool.angular_velocity[self._idx]
+    def set_alpha(self, alpha: float) -> None:
+        self._pool._native.set_alpha(self._tk, self._a, self._b, alpha)
 
-    @angular_velocity.setter
-    def angular_velocity(self, val: Any) -> None:
-        self._pool.angular_velocity[self._idx] = val
+    # --- Batch Random & Life Curves ---
+    def set_size_random(self, low: float, high: float) -> None:
+        self._pool._native.set_size_random(self._tk, self._a, self._b, low, high)
 
-    @property
-    def tint(self):
-        return self._pool.tint[self._idx]
+    def set_lifetime_random(self, low: float, high: float) -> None:
+        self._pool._native.set_lifetime_random(self._tk, self._a, self._b, low, high)
 
-    @tint.setter
-    def tint(self, val: Any) -> None:
-        self._pool.tint[self._idx] = _clip_u8_array(val)
+    def set_rotation_random(self, low: float, high: float) -> None:
+        self._pool._native.set_rotation_random(self._tk, self._a, self._b, low, high)
 
-    @property
-    def alpha(self):
-        return self._pool.tint[self._idx, 3]
+    def set_angular_velocity_random(self, low: float, high: float) -> None:
+        self._pool._native.set_angular_velocity_random(
+            self._tk, self._a, self._b, low, high
+        )
 
-    @alpha.setter
-    def alpha(self, val: Any) -> None:
-        self._pool.tint[self._idx, 3] = _clip_u8_array(val)
-
-    @property
-    def texture(self):
-        return self._pool.textures[self._idx]
-
-    @texture.setter
-    def texture(self, val: Any) -> None:
-        idx = self._idx
-        self._pool.anim_id[idx] = 0
-        if val is None:
-            self._pool.textures[idx] = None
-            self._pool.has_texture[idx] = False
-            self._pool.has_source[idx] = False
-            return
-        if isinstance(val, (Sequence, np.ndarray)) and not isinstance(
-            val, (str, bytes)
-        ):
-            items = list(val)
-            obj_arr = np.empty(len(items), dtype=object)
-            obj_arr[:] = items
-            self._pool.textures[idx] = obj_arr
-            self._pool.has_texture[idx] = np.fromiter(
-                (t is not None for t in items), dtype=np.bool_, count=len(items)
-            )
-            return
-        self._pool.textures[idx] = val
-        self._pool.has_texture[idx] = True
-
-    @property
-    def source_rect(self):
-        return self._pool.source_rect[self._idx]
-
-    @source_rect.setter
-    def source_rect(
-        self, val: tuple[float, float, float, float] | np.ndarray | None
+    def set_vel_random(
+        self, vx_range: tuple[float, float], vy_range: tuple[float, float]
     ) -> None:
-        idx = self._idx
-        self._pool.anim_id[idx] = 0
-        if val is None:
-            self._pool.has_source[idx] = False
-            self._pool.source_rect[idx] = 0.0
-        else:
-            self._pool.has_source[idx] = True
-            self._pool.source_rect[idx] = val
+        self._pool._native.set_vel_random(
+            self._tk,
+            self._a,
+            self._b,
+            vx_range[0],
+            vx_range[1],
+            vy_range[0],
+            vy_range[1],
+        )
+
+    def add_vel_random(
+        self,
+        vx_range: tuple[float, float],
+        vy_range: tuple[float, float],
+        *,
+        scale: float = 1.0,
+    ) -> None:
+        self._pool._native.add_vel_random(
+            self._tk,
+            self._a,
+            self._b,
+            vx_range[0],
+            vx_range[1],
+            vy_range[0],
+            vy_range[1],
+            scale,
+        )
+
+    def add_vel_x_random(self, low: float, high: float, *, scale: float = 1.0) -> None:
+        self._pool._native.add_vel_x_random(
+            self._tk, self._a, self._b, low, high, scale
+        )
+
+    def add_vel_y_random(self, low: float, high: float, *, scale: float = 1.0) -> None:
+        self._pool._native.add_vel_y_random(
+            self._tk, self._a, self._b, low, high, scale
+        )
+
+    def set_alpha_from_life(
+        self, max_alpha: float = 255.0, *, invert: bool = True
+    ) -> None:
+        self._pool._native.set_alpha_from_life(
+            self._tk, self._a, self._b, max_alpha, invert
+        )
+
+    def lerp_size_by_life(self, start_size: float, end_size: float) -> None:
+        self._pool._native.lerp_size_by_life(
+            self._tk, self._a, self._b, start_size, end_size
+        )
+
+    def lerp_tint_by_life(
+        self,
+        start_rgba: tuple[float, float, float, float],
+        end_rgba: tuple[float, float, float, float],
+    ) -> None:
+        self._pool._native.lerp_tint_by_life(
+            self._tk,
+            self._a,
+            self._b,
+            start_rgba[0],
+            start_rgba[1],
+            start_rgba[2],
+            start_rgba[3],
+            end_rgba[0],
+            end_rgba[1],
+            end_rgba[2],
+            end_rgba[3],
+        )
+
+    def set_anim_phase_random(self, low: float, high: float) -> None:
+        self._pool._native.set_anim_phase_random(self._tk, self._a, self._b, low, high)
+
+    # --- Textures & Animation ---
+    def set_texture(self, texture: Texture2D | None) -> None:
+        self._pool._native.set_texture(self._tk, self._a, self._b, texture)
+
+    def set_source_rect(self, rect: tuple[float, float, float, float] | None) -> None:
+        self._pool._native.set_source_rect(self._tk, self._a, self._b, rect)
 
     @property
     def asset_id(self) -> str | None:
         """Logical asset ID of the first bound particle, if any."""
-        idx = self._idx
-        if isinstance(idx, (int, np.integer)):
-            tex = self._pool.textures[idx]
-            return getattr(tex, "texture_id", None) if tex is not None else None
-        textures = self._pool.textures[idx]
-        if len(textures) == 0 or textures[0] is None:
+        idx = self._pool._native.first_index(self._tk, self._a, self._b)
+        if idx is None:
             return None
-        return getattr(textures[0], "texture_id", None)
-
-    @asset_id.setter
-    def asset_id(self, val: str | None) -> None:
-        if val is None:
-            self.texture = None
-        else:
-            self.set_asset(val)
+        tex = self._pool._native.get_texture(idx)
+        return getattr(tex, "texture_id", None) if tex is not None else None
 
     @property
-    def spritesheet(self) -> str | SpriteSheetAnimation | None:
+    def spritesheet(self) -> SpriteSheetAnimation | None:
         """Registered spritesheet animation bound to the first slot, if any."""
-        idx = self._idx
-        aid = (
-            int(self._pool.anim_id[idx])
-            if isinstance(idx, (int, np.integer))
-            else (int(self._pool.anim_id[idx][0]) if self.count > 0 else 0)
-        )
+        idx = self._pool._native.first_index(self._tk, self._a, self._b)
+        if idx is None:
+            return None
+        aid = self._pool._native.anim_id[idx]
         if aid <= 0:
             return None
         return self._pool._anim_clips.get(aid)
 
-    @spritesheet.setter
-    def spritesheet(self, val: str | SpriteSheetAnimation) -> None:
-        self.set_spritesheet(val)
-
     def set_asset(self, asset_id: str) -> None:
         """Assign a static texture or spritesheet region registered in ``Assets``."""
         handle = self._pool.one("@Assets").get_asset(asset_id)
-        idx = self._idx
-        self._pool.textures[idx] = handle
-        self._pool.has_texture[idx] = True
-        self._pool.has_source[idx] = False
-        self._pool.anim_id[idx] = 0
+        self._pool._native.set_asset_handle(self._tk, self._a, self._b, handle)
 
     def _bind_animation_clip(
         self,
@@ -339,16 +297,20 @@ class ParticleView:
         *,
         fps: float | None,
         loop: bool,
-        phase: float | np.ndarray,
+        phase: float,
+        phase_range: tuple[float, float] | None,
     ) -> None:
-        idx = self._idx
-        self._pool.textures[idx] = clip.frames[0]
-        self._pool.has_texture[idx] = True
-        self._pool.has_source[idx] = True
-        self._pool.anim_id[idx] = clip_id
-        self._pool.anim_fps[idx] = 0.0 if fps is None else float(fps)
-        self._pool.anim_loop[idx] = loop
-        self._pool.anim_phase[idx] = phase
+        self._pool._native.bind_animation(
+            self._tk,
+            self._a,
+            self._b,
+            clip.frames[0],
+            clip_id,
+            0.0 if fps is None else float(fps),
+            loop,
+            float(phase),
+            phase_range,
+        )
 
     def set_spritesheet(
         self,
@@ -357,27 +319,19 @@ class ParticleView:
         regions: Sequence[str] | None = None,
         fps: float | None = None,
         loop: bool = False,
-        phase: float | np.ndarray = 0.0,
+        phase: float = 0.0,
+        phase_range: tuple[float, float] | None = None,
     ) -> None:
-        """Bind an ``Assets`` spritesheet (or cached clip) to these particles.
-
-        Args:
-            sheet: Spritesheet ID loaded in ``Assets`` or a
-                :class:`SpriteSheetAnimation` instance.
-            regions: Optional ordered subset of region IDs in ``sheet``.
-            fps: Playback frame rate. ``None`` or ``<= 0`` maps animation
-                progress across each particle's lifetime.
-            loop: Whether the animation wraps around when reaching the end.
-            phase: Optional per-particle phase offset (frames when ``fps > 0``,
-                normalized progress in ``[0, 1)`` when lifetime-mapped).
-        """
+        """Bind an ``Assets`` spritesheet (or cached clip) to these particles."""
         if isinstance(sheet, SpriteSheetAnimation):
             clip_id, clip = self._pool._register_anim_clip(sheet)
         else:
             clip_id, clip = self._pool._get_or_create_sheet_clip(
                 sheet, tuple(regions) if regions is not None else None
             )
-        self._bind_animation_clip(clip_id, clip, fps=fps, loop=loop, phase=phase)
+        self._bind_animation_clip(
+            clip_id, clip, fps=fps, loop=loop, phase=phase, phase_range=phase_range
+        )
 
     def set_frames(
         self,
@@ -385,11 +339,14 @@ class ParticleView:
         *,
         fps: float | None = None,
         loop: bool = False,
-        phase: float | np.ndarray = 0.0,
+        phase: float = 0.0,
+        phase_range: tuple[float, float] | None = None,
     ) -> None:
         """Bind an ordered list of ``Assets`` IDs or ``Texture2D`` handles as frames."""
         clip_id, clip = self._pool._get_or_create_frames_clip(tuple(frames))
-        self._bind_animation_clip(clip_id, clip, fps=fps, loop=loop, phase=phase)
+        self._bind_animation_clip(
+            clip_id, clip, fps=fps, loop=loop, phase=phase, phase_range=phase_range
+        )
 
     def set_spritesheet_grid(
         self,
@@ -401,7 +358,8 @@ class ParticleView:
         *,
         fps: float | None = None,
         loop: bool = False,
-        phase: float | np.ndarray = 0.0,
+        phase: float = 0.0,
+        phase_range: tuple[float, float] | None = None,
     ) -> None:
         """Bind a uniform grid spritesheet sliced from an asset ID or ``Texture2D``."""
         clip_id, clip = self._pool._get_or_create_grid_clip(
@@ -411,7 +369,9 @@ class ParticleView:
             frame_size=frame_size,
             frame_origin=frame_origin,
         )
-        self._bind_animation_clip(clip_id, clip, fps=fps, loop=loop, phase=phase)
+        self._bind_animation_clip(
+            clip_id, clip, fps=fps, loop=loop, phase=phase, phase_range=phase_range
+        )
 
     def set_animation_clip(
         self,
@@ -419,7 +379,8 @@ class ParticleView:
         *,
         fps: float | None = None,
         loop: bool | None = None,
-        phase: float | np.ndarray = 0.0,
+        phase: float = 0.0,
+        phase_range: tuple[float, float] | None = None,
     ) -> None:
         """Bind a clip registered in the ``Animations`` service."""
         clip_id, clip, default_fps, default_loop = (
@@ -431,6 +392,7 @@ class ParticleView:
             fps=default_fps if fps is None else fps,
             loop=default_loop if loop is None else loop,
             phase=phase,
+            phase_range=phase_range,
         )
 
 

@@ -1,96 +1,50 @@
 # plyunit-native
 
-Unified C extension for [plyunit](../plyunit) (`plyunit._native`, exposing submodules
-`batch`, `fb`, `particle`, and `transform`).
+Unified Rust (PyO3 `0.30.1`, `abi3-py313`) extension for [plyunit](../plyunit)
+(`plyunit._native`, exposing submodules `buffer`, `batch`, `fb`, `particle`, and
+`transform`).
 
-Sprite draw is **C-only**. Installing this package should produce the extension
-whenever a compiler is present — **no env var required**.
+The engine itself has no NumPy dependency and no pure-Python draw fallback. User
+code is free to pass NumPy `ndarray`s (any numeric dtype or strided view) or any
+PEP 3118 `Buffer` (`NativeBuffer`, `array.array`, `memoryview`) directly to
+engine buffer APIs. `uv sync` on Windows only
+installs this package as a lightweight metadata package — Rust compilation runs
+inside WSL Debian via `cargo-xwin`, keeping Windows disk completely free of Rust
+toolchains and `target/` directories.
 
-## Install (builds by default)
+## Build (WSL Debian -> Windows `_native.pyd`)
 
-plyunit is **not published to PyPI** — use the monorepo workspace:
+One-time prerequisite in WSL Debian:
 
 ```bash
-# one-liner from a fresh clone (setup + native build + verify):
-./init.sh
-# or target the plyunit package directly (plyunit-native is a core dependency):
-uv sync --package plyunit
+sudo apt update && sudo apt install -y lld clang
 ```
 
-On install, `setup.py` **attempts to compile** `plyunit._native` if
-`cl` / `gcc` / `clang` (or VS Build Tools) is available.
+Build and install the single final binary into `packages/plyunit/src/plyunit/_native.pyd`:
 
-**Compiler selection (Windows):** setuptools defaults to MSVC; when MSVC is
-absent but a MinGW-w64 `gcc` is on `PATH`, the build automatically uses
-`--compiler=mingw32` instead (no manual flags needed).
-
-**Editable installs (uv workspace):** after a successful build, `setup.py`
-copies the built `plyunit/*.pyd`/`*.so` into the sibling editable tree
-`../plyunit/src/plyunit/`, where `import plyunit._native`
-resolves. Without this step the artifacts would stay in `build/lib.*` and
-never be importable.
-
-| Result | Meaning |
-|--------|---------|
-| `.pyd` / `.so` present | Unified `plyunit._native` works at runtime |
-| Meta-only (no compiler / build error) | `pip`/`uv` may still succeed; **engine fail-fasts at runtime** |
-
-### Windows MinGW (manual fallback)
-
-Usually not needed — the build auto-selects `mingw32` when MSVC is missing
-and `gcc` is on `PATH`. If you need to force it:
-
-```powershell
-cd packages/plyunit-native
-python setup.py build_ext --inplace --compiler=mingw32
-# artifacts are copied into ../plyunit/src/plyunit/ automatically
+```bash
+cd /mnt/d/Dev/\!Project-Me/plyunit
+./scripts/build_native_wsl.sh
 ```
 
-## Runtime — no `app.use_native_rendering()`
-
-Native is **not** an optional toggle. Composition root already wires UBR:
-
-```text
-_bootstrap.init → UnifiedBufferBatch() → Renderer(canvas=…, ubr=…) → ubr.init()
-```
-
-- Extension missing → **fail-fast** `RuntimeError` at init (clear message).
-- Extension present → used automatically; game code only calls `submit_*`.
-
-Do **not** add a public `use_native_rendering()` API — it would imply Python
-draw is still available.
+The script puts `CARGO_TARGET_DIR` and `XWIN_CACHE_DIR` inside WSL `$HOME/.cache/`
+and removes any stale `_native.*.pyd` binary (CPython 3.13 prioritizes
+`_native.cp313-win_amd64.pyd` over `abi3` `_native.pyd`).
 
 ## Verify
 
 From the monorepo root: `./verify.sh` (or `uv run python scripts/verify_install.py`).
-Minimal manual check:
-
-```python
-import plyunit_native
-
-assert plyunit_native.is_extension_available(), "rebuild plyunit-native"
-print(plyunit_native.extension_version())
-
-from plyunit.native import load_native
-
-native = load_native()
-print(native.version(), native.batch.version())
-```
 
 ## Layout
 
+```text
+Cargo.toml                # PyO3 0.30.1 cdylib (abi3-py313)
+pyproject.toml            # Pure hatchling meta-package for Windows uv sync
+src/lib.rs                # Root plyunit._native module aggregator
+src/buffer.rs             # Polymorphic NativeBuffer + NativeArrayView + PyBufferGuard
+src/batch.rs              # plyunit._native.batch (UBR expand/upload/glDrawElements)
+src/fb.rs                 # plyunit._native.fb (native-owned FrameBuffer SoA + sort/gather/runs)
+src/particle.rs           # plyunit._native.particle (native-owned ParticlePool SoA + RNG + batch ops)
+src/transform.rs          # plyunit._native.transform (native-owned TransformStore SoA + topo sync)
+python/plyunit_native/    # Meta helper package
 ```
-include/plyunit_batch.h
-include/plyunit_native_internal.h
-src/native_init.c         # PyInit__native aggregator
-src/ubr.c                 # expand + VBO + draw
-src/module.c              # plyunit._native.batch submodule
-src/fb_fast.c             # plyunit._native.fb submodule
-src/particle_fast.c       # plyunit._native.particle submodule
-src/transform_fast.c      # plyunit._native.transform submodule
-python/plyunit_native/    # meta helpers
-setup.py                  # build-by-default single Extension (plyunit._native)
-```
-
-Never links a second raylib — rlgl function pointers are bound from the
-same pyray process at `ubr.init()`.

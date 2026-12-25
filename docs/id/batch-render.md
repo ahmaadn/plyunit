@@ -58,13 +58,12 @@ Laporan hasil tersimpan di `benchmarks/reports/*_<YYYYMMDD_HHMMSS>.txt`.
 
 ## Pola hot path
 
-Kirim array `numpy.float32` yang contiguous ke parameter `pos_xy=` untuk menghindari loop Python per sprite:
+Kirim objek `Buffer` Python `(n, 2)` apa pun — seperti `NativeBuffer("f32", (n, 2))`, NumPy `ndarray`, `array.array`, atau `memoryview` — langsung ke parameter `pos_xy=` untuk menghindari loop Python per sprite (`float32` contiguous memakai jalur baca zero-copy; dtype numerik lain atau view ber-stride dikonversi otomatis):
 
 ```python
 renderer.render_batch(
     texture=tex,
     pass_name="world",
-    positions=pos_xy,
     pos_xy=pos_xy,
     scale=1.0,
     rotation=0.0,

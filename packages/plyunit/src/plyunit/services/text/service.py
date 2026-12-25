@@ -3,17 +3,17 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass, field
+from collections.abc import Callable, Mapping
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Self, cast
 
-import numpy as np
 import raylib as rl
 
 from plyunit.core.types import ColorType
 from plyunit.core.units.service_unit import ServiceUnit
 from plyunit.handler import Font, Image
+from plyunit.native import load_buffer
 from plyunit.utils.io import read_json
 from plyunit.utils.text import bstr
 
@@ -55,25 +55,28 @@ def _font_is_valid(font: rl.Font | None) -> bool:
 
 @dataclass(slots=True)
 class _QuadBuffer:
-    """Accumulates per-glyph offsets, sizes and UVs while shaping."""
+    """Accumulates per-glyph offsets, sizes and UVs directly into NativeBuffers."""
 
-    offsets: list[tuple[float, float]] = field(default_factory=list)
-    sizes: list[tuple[float, float]] = field(default_factory=list)
-    uvs: list[tuple[float, float, float, float]] = field(default_factory=list)
+    offsets: object
+    sizes: object
+    uvs: object
+
+    @classmethod
+    def create(cls, capacity: int) -> _QuadBuffer:
+        nb = load_buffer().NativeBuffer
+        cap = max(capacity, 8)
+        return cls(
+            offsets=nb.empty_resizable("f32", cols=2, capacity=cap),
+            sizes=nb.empty_resizable("f32", cols=2, capacity=cap),
+            uvs=nb.empty_resizable("f32", cols=4, capacity=cap),
+        )
 
     def add(self, quad: Quad) -> None:
-        """Append one glyph quad."""
+        """Append one glyph quad directly into Rust backing storage."""
         offset, size, uv = quad
-        self.offsets.append(offset)
-        self.sizes.append(size)
-        self.uvs.append(uv)
-
-
-def _to_array(rows: Sequence[Sequence[float]], columns: int) -> np.ndarray:
-    """Convert rows to a read-only float32 array, including empty arrays."""
-    array = np.asarray(rows, dtype=np.float32).reshape(-1, columns)
-    array.setflags(write=False)
-    return array
+        self.offsets.push_2(offset[0], offset[1])  # type: ignore[attr-defined]
+        self.sizes.push_2(size[0], size[1])  # type: ignore[attr-defined]
+        self.uvs.push_4(uv[0], uv[1], uv[2], uv[3])  # type: ignore[attr-defined]
 
 
 def _glyph_index(font: rl.Font, ch: str, glyph_index_cache: dict[int, int]) -> int:
@@ -152,7 +155,7 @@ def shape_glyphs(
     line_height = float(font_size)
     pen_x, pen_y, max_width = 0.0, 0.0, 0.0
     line_has_character = False
-    quads = _QuadBuffer()
+    quads = _QuadBuffer.create(len(text))
 
     for ch in text.replace("\r\n", "\n").replace("\r", "\n"):
         if ch == "\n":
@@ -170,9 +173,9 @@ def shape_glyphs(
         line_has_character = True
 
     return ShapedText(
-        offsets_xy=_to_array(quads.offsets, 2),
-        sizes_wh=_to_array(quads.sizes, 2),
-        uv_rects=_to_array(quads.uvs, 4),
+        offsets_xy=quads.offsets.freeze(),  # type: ignore[attr-defined]
+        sizes_wh=quads.sizes.freeze(),  # type: ignore[attr-defined]
+        uv_rects=quads.uvs.freeze(),  # type: ignore[attr-defined]
         texture=font.texture,
         total_width=max(max_width, pen_x),
         total_height=pen_y + line_height,

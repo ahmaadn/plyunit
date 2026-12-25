@@ -1,14 +1,15 @@
-"""Meta package for plyunit unified C extension (required at runtime).
+"""Meta package for plyunit unified Rust extension (required at runtime).
 
 Compiled module: ``plyunit._native`` exposing submodules
-(``batch``, ``fb``, ``particle``, ``transform``).
+(``buffer``, ``batch``, ``fb``, ``particle``, ``transform``).
+Build on WSL Debian via ``./scripts/build_native_wsl.sh``.
 """
 
 from __future__ import annotations
 
-__version__ = "0.3.0"
+__version__ = "0.4.0"
 
-_SUBMODULES = ("batch", "fb", "particle", "transform")
+_SUBMODULES = ("buffer", "batch", "fb", "particle", "transform")
 
 
 def _load_ext():
@@ -23,12 +24,12 @@ def _load_ext():
 
 
 def is_extension_available() -> bool:
-    """True if the unified native C extension can be imported."""
+    """True if the unified native Rust extension can be imported."""
     return _load_ext() is not None
 
 
 def extension_version() -> str | None:
-    """Return the version reported by the C extension, if available.
+    """Return the version reported by the Rust extension, if available.
 
     Returns:
         The extension version string, or ``None`` when the extension is

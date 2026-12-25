@@ -189,3 +189,32 @@ def test_copy_to_native_zero_copy_and_non_contiguous_fallback(
     copied = memmove.call_args.args[1]
     assert isinstance(copied, bytes)
     assert copied == b"aceg"
+
+    # Non-memoryview 3D uint8 Buffer (contiguous and strided), e.g. NumPy (H, W, 4).
+    from plyunit.native import load_buffer
+
+    nb = load_buffer().NativeBuffer
+    nb_buf = nb.from_sequence("u8", [1, 2, 3, 4])
+    ffi.copy_to_native(dst, nb_buf, 4)
+    assert memmove.call_args.args[2] == 4
+
+    captured: list[bytes] = []
+    memmove.side_effect = lambda _dst, src, size: captured.append(bytes(src)[:size])
+
+    class _Buf3D:
+        def __init__(self, mv: memoryview) -> None:
+            self._mv = mv
+
+        def __buffer__(self, flags: int) -> memoryview:
+            return self._mv
+
+    mv_3d = memoryview(bytearray(range(16))).cast("B", shape=(2, 2, 4))
+    ffi.copy_to_native(dst, _Buf3D(mv_3d), 16)
+    assert captured[-1] == bytes(range(16))
+
+    mv_3d_strided = memoryview(bytearray(range(16))).cast("B", shape=(4, 1, 4))[::2]
+    expected_3d = mv_3d_strided.tobytes()
+    assert mv_3d_strided.c_contiguous is False
+    ffi.copy_to_native(dst, _Buf3D(mv_3d_strided), 8)
+    assert captured[-1] == expected_3d
+    assert len(captured[-1]) == 8

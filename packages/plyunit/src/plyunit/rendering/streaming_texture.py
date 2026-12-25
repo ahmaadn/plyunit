@@ -273,7 +273,8 @@ def update_streaming_texture(streaming: StreamingTexture, pixels: PixelBuffer) -
     """
     if not _initialized or not streaming.alive:
         return False
-    received = memoryview(pixels).nbytes
+    with memoryview(pixels) as mv:
+        received = mv.nbytes
     if received != streaming.buffer_size:
         logger.warning(
             "Streaming pixel size mismatch: expected %s, got %s",

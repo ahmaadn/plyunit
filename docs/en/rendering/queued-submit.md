@@ -84,19 +84,18 @@ renderer.render_batch(
 )
 ```
 
-For a NumPy hot path:
+For a `Buffer` / `NativeBuffer` / NumPy hot path:
 
 ```python
 renderer.render_batch(
     texture=texture,
-    pos_xy=pos_xy,  # contiguous numpy.float32 array with shape (n, 2)
+    pos_xy=pos_xy,  # (n, 2) NativeBuffer or any Python Buffer (NumPy ndarray, array.array, memoryview)
     pass_name="world",
     layer=1,
 )
 ```
 
-`positions` can be omitted when `pos_xy` is supplied. `pos_xy` avoids a Python
-loop and avoids normalization allocation when already contiguous `float32`.
+`positions` can be omitted when `pos_xy` is supplied (and passing a `Buffer` directly to `positions=` also takes the bulk path). Contiguous `float32` buffers take the zero-copy read path; other numeric dtypes or strided views are converted automatically.
 The renderer still copies positions into its FrameBuffer;
 this is a vectorized bulk append, not zero-copy simulation-to-GPU storage.
 
