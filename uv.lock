@@ -899,7 +899,7 @@ dependencies = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "plyunit", extras = ["raylib", "native", "imgui"], editable = "packages/plyunit" }]
+requires-dist = [{ name = "plyunit", extras = ["imgui"], editable = "packages/plyunit" }]
 
 [[package]]
 name = "plyunit"
@@ -1028,8 +1028,9 @@ version = "1.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "plyunit", extra = ["all"] },
-    { name = "raylib" },
-    { name = "typing-extensions" },
+    { name = "plyunit-build" },
+    { name = "plyunit-native" },
+    { name = "plyunit-vfs" },
 ]
 
 [package.dev-dependencies]
@@ -1051,8 +1052,9 @@ docs = [
 [package.metadata]
 requires-dist = [
     { name = "plyunit", extras = ["all"], editable = "packages/plyunit" },
-    { name = "raylib", specifier = ">=5.5.0.4" },
-    { name = "typing-extensions", specifier = ">=4.16.0" },
+    { name = "plyunit-build", editable = "packages/plyunit-build" },
+    { name = "plyunit-native", editable = "packages/plyunit-native" },
+    { name = "plyunit-vfs", editable = "packages/plyunit-vfs" },
 ]
 
 [package.metadata.requires-dev]
