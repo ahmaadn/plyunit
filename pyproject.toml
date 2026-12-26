@@ -4,7 +4,7 @@ version = "1.0.0"
 description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.13"
-dependencies = ["plyunit[all]", "plyunit-build", "plyunit-native", "plyunit-vfs"]
+dependencies = ["plyunit[all]", "plyunit-build[all]", "plyunit-native", "plyunit-vfs[all]"]
 
 [project.scripts]
 plyunit-example = "examples.cli:main"

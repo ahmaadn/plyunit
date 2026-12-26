@@ -1028,9 +1028,9 @@ version = "1.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "plyunit", extra = ["all"] },
-    { name = "plyunit-build" },
+    { name = "plyunit-build", extra = ["all"] },
     { name = "plyunit-native" },
-    { name = "plyunit-vfs" },
+    { name = "plyunit-vfs", extra = ["all"] },
 ]
 
 [package.dev-dependencies]
@@ -1052,9 +1052,9 @@ docs = [
 [package.metadata]
 requires-dist = [
     { name = "plyunit", extras = ["all"], editable = "packages/plyunit" },
-    { name = "plyunit-build", editable = "packages/plyunit-build" },
+    { name = "plyunit-build", extras = ["all"], editable = "packages/plyunit-build" },
     { name = "plyunit-native", editable = "packages/plyunit-native" },
-    { name = "plyunit-vfs", editable = "packages/plyunit-vfs" },
+    { name = "plyunit-vfs", extras = ["all"], editable = "packages/plyunit-vfs" },
 ]
 
 [package.metadata.requires-dev]

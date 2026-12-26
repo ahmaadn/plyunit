@@ -160,7 +160,10 @@ def test_pak_aes256gcm_optional_roundtrip_and_tamper(tmp_path: Path) -> None:
     pak = tmp_path / "aes.pak"
     pack_directory(src, pak, compression="zlib", encryption="aes256gcm", key=b"secret")
 
-    with PakVFS(pak, key=b"wrong") as bad:
+    with pytest.raises(PakIntegrityError, match="TOC digest"):
+        PakVFS(pak, key=b"wrong")
+
+    with PakVFS(pak, key=b"wrong", verify_toc_hash=False) as bad:
         with pytest.raises(PakIntegrityError):
             bad.read_bytes("config.json")
 
