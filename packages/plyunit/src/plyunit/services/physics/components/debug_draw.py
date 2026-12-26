@@ -3,20 +3,23 @@
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
-from plyunit.backends.ports.physics import IPhysics
 from plyunit.core.components.component import Component
 from plyunit.rendering.enum import BlendMode
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
 
-    from plyunit.backends.ports.physics import AreaStateView, BodyStateView
     from plyunit.rendering.canvas import Canvas2D
     from plyunit.rendering.render_state import RenderContext
     from plyunit.rendering.renderer import Renderer
     from plyunit.services.physics._types import AABB, PhysicsShape, StaticBody
+    from plyunit.services.physics.service import (
+        Physics,
+        RapierAreaRecord,
+        RapierBodyRecord,
+    )
 
 _COLOR_DYNAMIC = (0, 200, 50, 180)
 _COLOR_DYNAMIC_SLEEPING = (80, 80, 80, 140)
@@ -74,16 +77,14 @@ class PhysicsDebugDraw(Component):
         self.max_debug_shapes = max_debug_shapes
         self.max_contact_points = max_contact_points
         self._debug_shapes_submitted = 0
-        self._physics_service: IPhysics | None = None
+        self._physics_service: Physics | None = None
 
     def on_start(self) -> None:
         """Resolve the global physics service on component start."""
         if self.unit is None:
             return
 
-        self._physics_service = cast(
-            IPhysics, self.unit.one("@Physics", scope="global")
-        )
+        self._physics_service = self.unit.one("@Physics", scope="global")
 
     def render_submit(
         self, renderer: Renderer, context: RenderContext | None = None
@@ -149,6 +150,7 @@ class PhysicsDebugDraw(Component):
         if root is None:
             return
 
+        from plyunit.services.physics._types import BoxShape, CircleShape
         from plyunit.services.physics.nodes.raycast2d import RayCast2D
         from plyunit.services.physics.nodes.shapecast2d import ShapeCast2D
 
@@ -172,7 +174,14 @@ class PhysicsDebugDraw(Component):
                 )
             elif isinstance(node, ShapeCast2D) and node.enabled:
                 start = node._last_start
-                end = node._last_end
+                hit_frac = node.get_collision_fraction(0)
+                if node.is_colliding() and hit_frac is not None:
+                    end = (
+                        start[0] + (node._last_end[0] - start[0]) * hit_frac,
+                        start[1] + (node._last_end[1] - start[1]) * hit_frac,
+                    )
+                else:
+                    end = node._last_end
                 color = _COLOR_RAY_HIT if node.is_colliding() else _COLOR_RAY_CLEAR
                 self._submit_custom(
                     renderer,
@@ -180,6 +189,49 @@ class PhysicsDebugDraw(Component):
                         start=s, end=e, color=c, thickness=2.0
                     ),
                 )
+                cast_shape = node.shape
+                if isinstance(cast_shape, CircleShape):
+                    r = cast_shape.radius
+                    self._submit_custom(
+                        renderer,
+                        lambda canvas, center=end, radius=r, c=color: (
+                            canvas.draw_circle(
+                                center=center,
+                                radius=radius,
+                                border_color=c,
+                                outline_only=True,
+                                thickness=1.5,
+                            )
+                        ),
+                    )
+                elif isinstance(cast_shape, BoxShape):
+                    w, h = cast_shape.width, cast_shape.height
+                    min_dim = min(w, h)
+                    roundness = (
+                        min(1.0, (cast_shape.radius * 2.0) / min_dim)
+                        if cast_shape.radius > 0.0 and min_dim > 0.0
+                        else 0.0
+                    )
+                    rect = (end[0], end[1], w, h)
+                    origin = (w * 0.5, h * 0.5)
+
+                    def _draw_box_cast(
+                        canvas: Canvas2D,
+                        r: tuple[float, float, float, float] = rect,
+                        o: tuple[float, float] = origin,
+                        rd: float = roundness,
+                        c: tuple[int, int, int, int] = color,
+                    ) -> None:
+                        canvas.draw_rectangle(
+                            rect=r,
+                            border_color=c,
+                            outline_only=True,
+                            thickness=1.5,
+                            roundness=rd,
+                            origin=o,
+                        )
+
+                    self._submit_custom(renderer, _draw_box_cast)
             children = getattr(node, "children", None)
             if children:
                 stack.extend(children)
@@ -243,7 +295,7 @@ class PhysicsDebugDraw(Component):
         return False
 
     def _submit_body_record(
-        self, renderer: Renderer, record: BodyStateView, bounds: Iterable[AABB]
+        self, renderer: Renderer, record: RapierBodyRecord, bounds: Iterable[AABB]
     ) -> None:
         from plyunit.services.physics._types import BodyType
 
@@ -284,7 +336,7 @@ class PhysicsDebugDraw(Component):
             self._submit_aabb(renderer, bounds, _COLOR_STATIC)
 
     def _submit_area_record(
-        self, renderer: Renderer, record: AreaStateView, bounds: Iterable[AABB]
+        self, renderer: Renderer, record: RapierAreaRecord, bounds: Iterable[AABB]
     ) -> None:
         pos_x, pos_y, angle = self._record_transform(record)
         self._submit_shapes(
@@ -357,18 +409,27 @@ class PhysicsDebugDraw(Component):
             if isinstance(shape, BoxShape):
                 rect = (shape_x, shape_y, shape.width, shape.height)
                 origin = (shape.width / 2.0, shape.height / 2.0)
+                min_dim = min(shape.width, shape.height)
+                roundness = (
+                    min(1.0, (shape.radius * 2.0) / min_dim)
+                    if shape.radius > 0.0 and min_dim > 0.0
+                    else 0.0
+                )
                 self._submit_custom(
                     renderer,
-                    lambda canvas, rect=rect, origin=origin: canvas.draw_rectangle(
-                        rect=rect,
-                        color=(color[0], color[1], color[2], 40)
-                        if sensor_fill
-                        else None,
-                        border_color=color,
-                        outline_only=not sensor_fill,
-                        thickness=2.0,
-                        rotation=angle_deg,
-                        origin=origin,
+                    lambda canvas, rect=rect, origin=origin, rd=roundness: (
+                        canvas.draw_rectangle(
+                            rect=rect,
+                            color=(color[0], color[1], color[2], 40)
+                            if sensor_fill
+                            else None,
+                            border_color=color,
+                            outline_only=not sensor_fill,
+                            thickness=2.0,
+                            roundness=rd,
+                            rotation=angle_deg,
+                            origin=origin,
+                        )
                     ),
                 )
                 continue
@@ -478,7 +539,7 @@ class PhysicsDebugDraw(Component):
             submitted += 1
 
     def _record_transform(
-        self, record: BodyStateView | AreaStateView
+        self, record: RapierBodyRecord | RapierAreaRecord
     ) -> tuple[float, float, float]:
         return record.interpolated(self._render_alpha())
 

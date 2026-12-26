@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from plyunit.events.signal import Signal
 from plyunit.services.physics._types import CollisionFilter, PhysicsHandle, PhysicsShape
@@ -10,7 +10,7 @@ from plyunit.services.physics._types import CollisionFilter, PhysicsHandle, Phys
 from ._node_component import _PhysicsNodeComponent
 
 if TYPE_CHECKING:
-    from plyunit.backends.ports.physics import IPhysics
+    from plyunit.services.physics.service import Physics
 
     from .physics_body import PhysicsBody
 
@@ -29,7 +29,7 @@ class PhysicsArea(_PhysicsNodeComponent):
         self.shapes: list[PhysicsShape] = []
         self.filter = CollisionFilter()
 
-        self.monitoring: bool = True
+        self._monitoring: bool = True
         self.monitorable: bool = True
 
         self.on_body_entered = Signal("on_body_entered")
@@ -40,24 +40,40 @@ class PhysicsArea(_PhysicsNodeComponent):
         self._overlapping_bodies: set[PhysicsBody] = set()
         self._overlapping_areas: set[PhysicsArea] = set()
 
-        self._pm_body: Any = None
-        self._pm_shapes: list[Any] = []
-        self._physics_service: IPhysics | None = None
+        self._physics_service: Physics | None = None
         self._physics_handle: PhysicsHandle | None = None
         self._registered = False
+
+    @property
+    def monitoring(self) -> bool:
+        """Whether this area actively tracks and emits enter signals."""
+        return self._monitoring
+
+    @monitoring.setter
+    def monitoring(self, value: bool) -> None:
+        new_val = bool(value)
+        was = self._monitoring
+        self._monitoring = new_val
+        if (
+            (not was)
+            and new_val
+            and self._registered
+            and self._physics_service is not None
+        ):
+            self._physics_service._sync_area_monitoring(self)
 
     @property
     def name(self) -> str:
         """Return the component name."""
         return self._name
 
-    def _sync_shapes(self, service: IPhysics) -> None:
+    def _sync_shapes(self, service: Physics) -> None:
         service.sync_area_shapes(self)
 
-    def _register_with_physics(self, service: IPhysics) -> None:
+    def _register_with_physics(self, service: Physics) -> None:
         service.register_area(self)
 
-    def _unregister_from_physics(self, service: IPhysics) -> None:
+    def _unregister_from_physics(self, service: Physics) -> None:
         service.unregister_area(self)
 
     def add_shape(self, shape: PhysicsShape) -> PhysicsShape:

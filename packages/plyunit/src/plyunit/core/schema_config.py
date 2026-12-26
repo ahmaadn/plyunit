@@ -7,6 +7,7 @@ Defines ``AppConfig`` plus its nested ``PhysicsConfig``, ``ImGuiConfig``, and
 from __future__ import annotations
 
 import logging
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Self
@@ -52,14 +53,42 @@ class PhysicsConfig:
 
     def validate(self) -> None:
         """Validates the physics fields and raises ``ValueError`` if invalid."""
+        from plyunit.services.physics.exceptions import PhysicsValidationError
+
         if len(self.gravity) != 2:
-            raise ValueError("physics.gravity must be a (gx, gy) tuple")
-        if self.length_unit <= 0:
-            raise ValueError("physics.length_unit must be > 0")
-        if self.iterations <= 0:
-            raise ValueError("physics.iterations must be > 0")
-        if self.damping < 0:
-            raise ValueError("physics.damping must be >= 0")
+            raise PhysicsValidationError("physics.gravity must be a (gx, gy) tuple")
+        if not (math.isfinite(self.gravity[0]) and math.isfinite(self.gravity[1])):
+            raise PhysicsValidationError(
+                f"physics.gravity must be finite, got {self.gravity!r}"
+            )
+        if not math.isfinite(self.length_unit) or self.length_unit <= 0:
+            raise PhysicsValidationError(
+                f"physics.length_unit must be finite and > 0, got {self.length_unit!r}"
+            )
+        if (
+            not math.isfinite(self.sleep_time_threshold)
+            or self.sleep_time_threshold < 0
+        ):
+            raise PhysicsValidationError(
+                "physics.sleep_time_threshold must be finite and >= 0, "
+                f"got {self.sleep_time_threshold!r}"
+            )
+        if (
+            not math.isfinite(self.idle_speed_threshold)
+            or self.idle_speed_threshold < 0
+        ):
+            raise PhysicsValidationError(
+                "physics.idle_speed_threshold must be finite and >= 0, "
+                f"got {self.idle_speed_threshold!r}"
+            )
+        if isinstance(self.iterations, bool) or self.iterations <= 0:
+            raise PhysicsValidationError(
+                f"physics.iterations must be > 0, got {self.iterations!r}"
+            )
+        if not math.isfinite(self.damping) or not (0.0 <= self.damping <= 1.0):
+            raise PhysicsValidationError(
+                f"physics.damping must be finite and in [0, 1], got {self.damping!r}"
+            )
 
 
 @dataclass(slots=True)
@@ -390,9 +419,7 @@ class AppConfig:
             data = dict(config_dict)
             physics = data.get("physics")
             if isinstance(physics, dict):
-                pdict = dict(physics)
-                pdict.pop("backend", None)
-                data["physics"] = PhysicsConfig(**pdict)
+                data["physics"] = PhysicsConfig(**dict(physics))
             imgui = data.get("imgui")
             if isinstance(imgui, dict):
                 data["imgui"] = ImGuiConfig(**imgui)

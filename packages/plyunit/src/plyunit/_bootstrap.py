@@ -78,7 +78,7 @@ def init[T: App](
 ) -> T:
     """Wire an application to raylib services and initialize its window.
 
-    Optional physics (switchable via ``plyunit.backends.physics``), audio, and
+    Optional physics (``plyunit.services.physics``), audio, and
     ImGui services are retained by the application service registry when enabled.
 
     Args:

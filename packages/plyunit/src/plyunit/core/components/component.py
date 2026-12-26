@@ -58,6 +58,14 @@ class Component:
         """Called once when the unit first enters the scene."""
         pass
 
+    def on_enter_tree(self) -> None:
+        """Called when a started component's unit re-enters a scene tree."""
+        pass
+
+    def on_exit_tree(self) -> None:
+        """Called when a started component's unit is detached without destruction."""
+        pass
+
     def update(self, dt: float) -> None:
         """Called every fixed timestep (dt in seconds)."""
         pass

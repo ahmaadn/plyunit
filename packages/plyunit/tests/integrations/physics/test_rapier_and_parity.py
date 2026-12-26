@@ -7,7 +7,6 @@ from collections.abc import Generator
 
 import pytest
 
-from plyunit.backends.ports.physics import IPhysics
 from plyunit.core.schema_config import (
     AppConfig,
     GraphicsConfig,
@@ -22,6 +21,7 @@ from plyunit.services.physics import (
     BoxShape,
     CircleShape,
     CollisionFilter,
+    CombineRule,
     Physics,
     PhysicsArea,
     PhysicsBody,
@@ -58,13 +58,13 @@ def isolated_registry(monkeypatch: pytest.MonkeyPatch):
 
 
 @pytest.fixture()
-def physics() -> Generator[IPhysics]:
+def physics() -> Generator[Physics]:
     svc = _make_physics()
     yield svc
     svc.destroy()
 
 
-def test_dynamic_fall_and_static_collision(physics: IPhysics) -> None:
+def test_dynamic_fall_and_static_collision(physics: Physics) -> None:
     floor = StaticBody(
         position=(0.0, 200.0),
         shapes=[BoxShape(width=400.0, height=20.0, friction=0.8)],
@@ -94,7 +94,7 @@ def test_dynamic_fall_and_static_collision(physics: IPhysics) -> None:
     assert physics.static_count == 0
 
 
-def test_shapes_and_queries_parity(physics: IPhysics) -> None:
+def test_shapes_and_queries_parity(physics: Physics) -> None:
     box_static = StaticBody(
         position=(100.0, 0.0),
         shapes=[
@@ -142,7 +142,7 @@ def test_shapes_and_queries_parity(physics: IPhysics) -> None:
     assert b_hits[0].collider is box_static
 
 
-def test_raycast2d_and_shapecast2d_multiple_on_same_parent(physics: IPhysics) -> None:
+def test_raycast2d_and_shapecast2d_multiple_on_same_parent(physics: Physics) -> None:
     floor = StaticBody(
         position=(0.0, 100.0),
         shapes=[BoxShape(width=400.0, height=20.0, friction=0.5)],
@@ -182,7 +182,7 @@ def test_raycast2d_and_shapecast2d_multiple_on_same_parent(physics: IPhysics) ->
     assert ground_cast.get_collider(0) is floor
 
 
-def test_kinematic_move_and_slide_and_floor_detection(physics: IPhysics) -> None:
+def test_kinematic_move_and_slide_and_floor_detection(physics: Physics) -> None:
     floor = StaticBody(
         position=(0.0, 100.0),
         shapes=[BoxShape(width=400.0, height=20.0, friction=0.5)],
@@ -205,7 +205,7 @@ def test_kinematic_move_and_slide_and_floor_detection(physics: IPhysics) -> None
     assert player.transform.world.position[1] < 90.0
 
 
-def test_area_overlap_and_joints_parity(physics: IPhysics) -> None:
+def test_area_overlap_and_joints_parity(physics: Physics) -> None:
     entered: list[object] = []
     exited: list[object] = []
 
@@ -280,7 +280,7 @@ def test_physics_config_validation() -> None:
     assert app_cfg.physics.iterations == 4
 
 
-def test_angle_wraparound_interpolation_no_flip(physics: IPhysics) -> None:
+def test_angle_wraparound_interpolation_no_flip(physics: Physics) -> None:
     """Crossing ±180 deg must not cause a 360-deg interpolation flip."""
     physics.set_gravity(0.0, 0.0)
     handle = physics.create_body(
@@ -302,7 +302,7 @@ def test_angle_wraparound_interpolation_no_flip(physics: IPhysics) -> None:
     assert wrapped_dist < 5.0, f"Unexpected wraparound flip: mid_angle={mid_angle}"
 
 
-def test_one_sided_mask_zero_collision_parity(physics: IPhysics) -> None:
+def test_one_sided_mask_zero_collision_parity(physics: Physics) -> None:
     """Godot/plyunit OR-filter: platform with mask=0 still blocks bodies masking its layer."""
     platform_filter = CollisionFilter(layer=1 << 0, mask=0)
     box_filter = CollisionFilter(layer=1 << 1, mask=(1 << 0) | (1 << 1))
@@ -333,8 +333,8 @@ def test_one_sided_mask_zero_collision_parity(physics: IPhysics) -> None:
     assert 60.0 < pos[1] < 95.0, f"Box passed through platform: y={pos[1]}"
 
 
-def test_ramp_slide_friction_combine_parity(physics: IPhysics) -> None:
-    """Ramp (tan=0.25) with box friction=0.6 & ramp friction=0.4 (0.6*0.4=0.24 < 0.25) slides."""
+def test_ramp_slide_friction_combine_parity(physics: Physics) -> None:
+    """Explicit CombineRule.MULTIPLY (0.6*0.4=0.24 < 0.25) slides; default AVERAGE (0.50) grips."""
     ramp = StaticBody(
         position=(0.0, 0.0),
         shapes=[
@@ -344,6 +344,7 @@ def test_ramp_slide_friction_combine_parity(physics: IPhysics) -> None:
                 radius=3.0,
                 friction=0.4,
                 elasticity=0.0,
+                friction_combine=CombineRule.MULTIPLY,
             )
         ],
     )
@@ -351,7 +352,15 @@ def test_ramp_slide_friction_combine_parity(physics: IPhysics) -> None:
     box = physics.create_body(
         position=(100.0, 80.0),
         body_type=BodyType.DYNAMIC,
-        shapes=[BoxShape(width=24.0, height=24.0, friction=0.6, elasticity=0.0)],
+        shapes=[
+            BoxShape(
+                width=24.0,
+                height=24.0,
+                friction=0.6,
+                elasticity=0.0,
+                friction_combine=CombineRule.MULTIPLY,
+            )
+        ],
         mass=1.0,
         gravity_scale=1.0,
     )
@@ -364,7 +373,7 @@ def test_ramp_slide_friction_combine_parity(physics: IPhysics) -> None:
     assert pos[0] > 115.0, f"Box failed to slide down ramp: x={pos[0]}"
 
 
-def test_move_and_slide_jump_when_touching_floor_no_freeze(physics: IPhysics) -> None:
+def test_move_and_slide_jump_when_touching_floor_no_freeze(physics: Physics) -> None:
     """Jumping upward while touching the floor at dist=0 must never freeze the body."""
     floor = StaticBody(
         position=(0.0, 110.0),
@@ -395,7 +404,7 @@ def test_move_and_slide_jump_when_touching_floor_no_freeze(physics: IPhysics) ->
 # ---------------------------------------------------------------------------
 
 
-def test_free_fall_kinematics_accuracy(physics: IPhysics) -> None:
+def test_free_fall_kinematics_accuracy(physics: Physics) -> None:
     """y(t) ≈ y0 + 0.5 * g * t^2 under constant gravity g=900."""
     physics.set_gravity(0.0, 900.0)
     h = physics.create_body(
@@ -419,7 +428,7 @@ def test_free_fall_kinematics_accuracy(physics: IPhysics) -> None:
     assert abs(vel[1] - expected_vy) < 25.0, f"vy={vel[1]}, expected~{expected_vy}"
 
 
-def test_gravity_scale_and_fixed_rotation_parity(physics: IPhysics) -> None:
+def test_gravity_scale_and_fixed_rotation_parity(physics: Physics) -> None:
     physics.set_gravity(0.0, 900.0)
     zero_g = physics.create_body(
         position=(0.0, 0.0),
@@ -458,7 +467,7 @@ def test_gravity_scale_and_fixed_rotation_parity(physics: IPhysics) -> None:
     assert abs(r1) < 1e-3, f"fixed_rotation body rotated: {r1}"
 
 
-def test_impulse_and_linear_damping_parity(physics: IPhysics) -> None:
+def test_impulse_and_linear_damping_parity(physics: Physics) -> None:
     physics.set_gravity(0.0, 0.0)
     mass = 2.0
     h = physics.create_body(
@@ -491,7 +500,7 @@ def test_impulse_and_linear_damping_parity(physics: IPhysics) -> None:
     assert dvx < 50.0, f"Linear damping did not slow body: dvx={dvx}"
 
 
-def test_sleep_and_wake_lifecycle(physics: IPhysics) -> None:
+def test_sleep_and_wake_lifecycle(physics: Physics) -> None:
     h = physics.create_body(
         position=(0.0, 0.0),
         body_type=BodyType.DYNAMIC,
@@ -505,7 +514,7 @@ def test_sleep_and_wake_lifecycle(physics: IPhysics) -> None:
     assert not physics.is_body_sleeping(h)
 
 
-def test_collision_group_and_mismatch_filter_parity(physics: IPhysics) -> None:
+def test_collision_group_and_mismatch_filter_parity(physics: Physics) -> None:
     physics.set_gravity(0.0, 900.0)
     # Two bodies sharing non-zero group must pass through each other
     same_group = CollisionFilter(layer=1, mask=1, group=7)
@@ -550,7 +559,7 @@ def test_collision_group_and_mismatch_filter_parity(physics: IPhysics) -> None:
     assert pp[1] > 140.0, f"Disjoint-filter body should pass through: y={pp[1]}"
 
 
-def test_collision_enter_and_exit_events(physics: IPhysics) -> None:
+def test_collision_enter_and_exit_events(physics: Physics) -> None:
     entered: list[object] = []
     exited: list[object] = []
 
@@ -581,7 +590,7 @@ def test_collision_enter_and_exit_events(physics: IPhysics) -> None:
     assert len(exited) == 1
 
 
-def test_spatial_queries_filter_and_exclude(physics: IPhysics) -> None:
+def test_spatial_queries_filter_and_exclude(physics: Physics) -> None:
     f_a = CollisionFilter(layer=1 << 0, mask=0xFFFFFFFF)
     f_b = CollisionFilter(layer=1 << 1, mask=0xFFFFFFFF)
     st_a = StaticBody(
@@ -625,7 +634,7 @@ def test_spatial_queries_filter_and_exclude(physics: IPhysics) -> None:
     assert all(h.collider is st_a for h in hits_ex)
 
 
-def test_shape_sync_updates_queries(physics: IPhysics) -> None:
+def test_shape_sync_updates_queries(physics: Physics) -> None:
     scene = SceneUnit(name="SyncScene")
     node = NodeUnit(name="Grower")
     node.transform.set_position(0.0, 0.0)
@@ -641,7 +650,7 @@ def test_shape_sync_updates_queries(physics: IPhysics) -> None:
     assert body in physics.point_query(25.0, 0.0, max_distance=0.0)
 
 
-def test_zero_and_negative_dt_noop(physics: IPhysics) -> None:
+def test_zero_and_negative_dt_noop(physics: Physics) -> None:
     h = physics.create_body(
         position=(10.0, 20.0),
         body_type=BodyType.DYNAMIC,
@@ -771,3 +780,255 @@ def test_rapier_destroy_inside_sensor_callback_reentrant() -> None:
     assert len(svc._active_overlaps) == 0
     assert len(svc._overlap_keys_by_handle) == 0
     svc.destroy()
+
+
+# ---------------------------------------------------------------------------
+# Audit & Suite Regression Tests (2026-12 fixes)
+# ---------------------------------------------------------------------------
+
+
+def test_combine_rules_average_default_and_overrides(physics: Physics) -> None:
+    """Default combine rule is AVERAGE; explicit MULTIPLY yields zero bounce on e=0 floor."""
+    physics.add_static(
+        StaticBody(
+            position=(0.0, 200.0),
+            shapes=[BoxShape(width=200.0, height=20.0, friction=0.0, elasticity=0.0)],
+        )
+    )
+    ball_avg = physics.create_body(
+        position=(-40.0, 40.0),
+        body_type=BodyType.DYNAMIC,
+        shapes=[CircleShape(radius=12.0, friction=0.0, elasticity=1.0)],
+        mass=1.0,
+    )
+    ball_mul = physics.create_body(
+        position=(40.0, 40.0),
+        body_type=BodyType.DYNAMIC,
+        shapes=[
+            CircleShape(
+                radius=12.0,
+                friction=0.0,
+                elasticity=1.0,
+                elasticity_combine=CombineRule.MULTIPLY,
+            )
+        ],
+        mass=1.0,
+    )
+    floor_top = 178.0
+    min_avg = floor_top
+    min_mul = floor_top
+    hit_avg = False
+    hit_mul = False
+    for _ in range(120):
+        physics.step(1.0 / 60.0)
+        pa = physics.get_position(ball_avg)
+        pm = physics.get_position(ball_mul)
+        if pa is not None:
+            if pa[1] >= floor_top - 4.0:
+                hit_avg = True
+            if hit_avg:
+                min_avg = min(min_avg, pa[1])
+        if pm is not None:
+            if pm[1] >= floor_top - 4.0:
+                hit_mul = True
+            if hit_mul:
+                min_mul = min(min_mul, pm[1])
+    assert floor_top - min_avg > 20.0
+    assert floor_top - min_mul < 5.0
+
+
+def test_filter_group_u16_validation_and_python_parity() -> None:
+    from plyunit.services.physics import PhysicsValidationError
+
+    with pytest.raises(PhysicsValidationError):
+        CollisionFilter(layer=1, mask=1, group=-1)
+    with pytest.raises(PhysicsValidationError):
+        CollisionFilter(layer=1, mask=1, group=65536)
+    a = CollisionFilter(layer=1, mask=1, group=5)
+    b = CollisionFilter(layer=1, mask=1, group=5)
+    c = CollisionFilter(layer=1, mask=1, group=6)
+    assert not a.can_collide_with(b)
+    assert a.can_collide_with(c)
+
+
+def test_polygon_and_geometry_validation_no_panic(physics: Physics) -> None:
+    from plyunit.services.physics import PhysicsValidationError
+
+    bad_shapes = [
+        CircleShape(radius=float("nan"), friction=0.0),
+        BoxShape(width=20.0, height=20.0, radius=15.0, friction=0.0),
+        BoxShape(width=-1.0, height=10.0, friction=0.0),
+        SegmentShape(a=(0.0, 0.0), b=(0.0, 0.0), radius=2.0, friction=0.0),
+        SegmentShape(a=(0.0, 0.0), b=(10.0, 0.0), radius=-1.0, friction=0.0),
+        PolygonShape(vertices=[(0.0, 0.0), (0.0, 0.0), (0.0, 0.0)], friction=0.0),
+        PolygonShape(
+            vertices=[
+                (0.0, 0.0),
+                (40.0, 0.0),
+                (40.0, 10.0),
+                (10.0, 10.0),
+                (10.0, 40.0),
+                (0.0, 40.0),
+            ],
+            friction=0.0,
+        ),
+        PolygonShape(
+            vertices=[(0.0, 0.0), (40.0, 40.0), (40.0, 0.0), (0.0, 40.0)],
+            friction=0.0,
+        ),
+    ]
+    for shp in bad_shapes:
+        with pytest.raises(PhysicsValidationError):
+            physics.create_body(
+                position=(0.0, 0.0),
+                body_type=BodyType.DYNAMIC,
+                shapes=[shp],
+                mass=1.0,
+            )
+
+
+def test_transform_store_swap_unbind_and_reparent_bindings(physics: Physics) -> None:
+    scene = SceneUnit(name="SlotSafety")
+    scene.load()
+    a = NodeUnit(name="A")
+    a.transform.set_position(0.0, 10.0)
+    b = NodeUnit(name="B")
+    b.transform.set_position(50.0, 50.0)
+    c = NodeUnit(name="C")
+    c.transform.set_position(100.0, 0.0)
+    child = NodeUnit(name="Child")
+    child.transform.set_position(0.0, 20.0)
+    cb = c.add_component(PhysicsBody(body_type=BodyType.DYNAMIC, mass=1.0))
+    cb.add_shape(CircleShape(radius=10.0, friction=0.5))
+    c.attach(child)
+    scene.root.attach(a)
+    scene.root.attach(b)
+    scene.root.attach(c)
+    scene.sync_hierarchy_and_world_transforms()
+    scene._dispatch_update(0.0)
+
+    # Destroy A (swap-with-last shifts C into slot 0)
+    a.destroy()
+    for _ in range(20):
+        physics.step(1.0 / 60.0)
+        scene.sync_hierarchy_and_world_transforms()
+
+    phys_pos = physics.get_position(cb._physics_handle)  # type: ignore[arg-type]
+    assert phys_pos is not None
+    assert abs(b.transform.world.position[1] - 50.0) < 1e-3
+    assert abs(c.transform.world.position[1] - phys_pos[1]) < 1e-2
+    assert abs(child.transform.world.position[1] - (phys_pos[1] + 20.0)) < 1e-2
+
+
+def test_replace_shapes_atomic_and_orphan_joint_cleanup(physics: Physics) -> None:
+    scene = SceneUnit(name="AtomicSwap")
+    n = NodeUnit(name="Actor")
+    b = n.add_component(PhysicsBody(body_type=BodyType.KINEMATIC, mass=1.0))
+    b.add_shape(BoxShape(width=40.0, height=40.0, friction=0.0))
+    scene.root.attach(n)
+    b.on_start()
+    physics.step(1.0 / 60.0)
+
+    b.shapes = [
+        BoxShape(width=40.0, height=40.0, offset=(500.0, 0.0), friction=0.0),
+        CircleShape(radius=0.0, friction=0.0),
+    ]
+    with pytest.raises(ValueError):
+        physics.sync_body_shapes(b)
+    physics.step(1.0 / 60.0)
+    assert physics.point_query(0.0, 0.0)
+    assert not physics.point_query(500.0, 0.0)
+
+    other = physics.create_body(
+        position=(60.0, 0.0),
+        body_type=BodyType.DYNAMIC,
+        shapes=[CircleShape(radius=8.0, friction=0.0)],
+        mass=1.0,
+    )
+    physics.add_pin_joint(b, other)
+    assert physics._world.joint_count() == 1  # type: ignore[attr-defined]
+    physics.destroy_body(other)
+    assert physics._world.joint_count() == 0  # type: ignore[attr-defined]
+
+
+def test_distance_joint_strict_stiffness_and_rotated_auto_len(physics: Physics) -> None:
+    physics.set_gravity(0.0, 0.0)
+    a = physics.create_body(
+        position=(0.0, 0.0),
+        rotation=90.0,
+        body_type=BodyType.KINEMATIC,
+        shapes=[CircleShape(radius=8.0, friction=0.0)],
+    )
+    b = physics.create_body(
+        position=(100.0, 0.0),
+        body_type=BodyType.DYNAMIC,
+        shapes=[CircleShape(radius=8.0, friction=0.0)],
+        mass=1.0,
+        gravity_scale=0.0,
+    )
+    with pytest.raises(ValueError):
+        physics.add_distance_joint(a, b, stiffness=0.0)
+    with pytest.raises(ValueError):
+        physics.add_distance_joint(a, b, stiffness=-10.0)
+
+    physics.add_distance_joint(a, b, anchor_a=(40.0, 0.0), stiffness=1000.0, damping=1.0)
+    for _ in range(30):
+        physics.step(1.0 / 60.0)
+    pb = physics.get_position(b)
+    assert pb is not None
+    # True world anchor of A is (0, 40) -> initial distance hypot(100, 40) = 107.7
+    assert abs(((pb[0] - 0.0) ** 2 + (pb[1] - 40.0) ** 2) ** 0.5 - 107.703) < 2.0
+
+
+def test_area_query_exact_and_query_aabb_fast_zero_filter(physics: Physics) -> None:
+    circle = StaticBody(
+        position=(100.0, 100.0),
+        shapes=[CircleShape(radius=50.0, friction=0.0)],
+    )
+    physics.add_static(circle)
+    assert circle not in physics.area_query(AABB(140.0, 140.0, 155.0, 155.0))
+    assert circle in physics.area_query(AABB(130.0, 90.0, 155.0, 110.0))
+
+    zero_h = physics.create_body(
+        position=(400.0, 100.0),
+        body_type=BodyType.KINEMATIC,
+        shapes=[BoxShape(width=20.0, height=20.0, friction=0.0)],
+        filter=CollisionFilter(layer=0, mask=0, group=0),
+    )
+    physics.step(1.0 / 60.0)
+    hits = physics.query_aabb_fast(AABB(380.0, 80.0, 420.0, 120.0))
+    assert any(getattr(x, "handle", None) == zero_h for x in hits)
+
+
+def test_config_strict_and_damping_bounds() -> None:
+    from plyunit.services.physics import PhysicsValidationError
+
+    with pytest.raises(PhysicsValidationError):
+        PhysicsConfig(gravity=(float("nan"), 0.0)).validate()
+    with pytest.raises(PhysicsValidationError):
+        PhysicsConfig(gravity=(0.0, 900.0), damping=1.5).validate()
+    with pytest.raises(PhysicsValidationError):
+        PhysicsConfig(gravity=(0.0, 900.0), sleep_time_threshold=-1.0).validate()
+    with pytest.raises(ValueError):
+        AppConfig.from_dict(
+            {
+                "title": "Bad",
+                "window_width": 800,
+                "window_height": 600,
+                "assets_path": "./data",
+                "target_fps": 60,
+                "fixed_update_hz": 60,
+                "max_frame_delta_time": 0.25,
+                "max_substeps_per_frame": 4,
+                "log_level": "INFO",
+                "graphics": GraphicsConfig(
+                    display_mode="windowed",
+                    scale_mode="letterbox",
+                    vsync=False,
+                    resizable=False,
+                    letterbox_color=(0, 0, 0, 255),
+                    map_mouse=False,
+                ),
+                "physics": {"gravity": (0.0, 900.0), "enable_spatial_hash": True},
+            }
+        )

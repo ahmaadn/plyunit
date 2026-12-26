@@ -7,7 +7,7 @@ each carries its own local transform offset and rotation.
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING, Any, cast
+from typing import TYPE_CHECKING, Any
 
 from plyunit.core.units.node_unit import NodeUnit
 from plyunit.services.physics._types import (
@@ -18,7 +18,7 @@ from plyunit.services.physics._types import (
 )
 
 if TYPE_CHECKING:
-    from plyunit.backends.ports.physics import IPhysics
+    from plyunit.services.physics.service import Physics
 
 
 class ShapeCast2D(NodeUnit):
@@ -47,13 +47,13 @@ class ShapeCast2D(NodeUnit):
         self.max_results = max(1, int(max_results))
         self.enabled = enabled
 
-        self._physics_service: IPhysics | None = None
+        self._physics_service: Physics | None = None
         self._hits: list[ShapeCastHit] = []
         self._last_start: tuple[float, float] = (0.0, 0.0)
         self._last_end: tuple[float, float] = (0.0, 0.0)
 
     def on_ready(self) -> None:
-        self._physics_service = cast("IPhysics", self.one("@Physics", scope="global"))
+        self._physics_service = self.one("@Physics", scope="global")
         self.force_shapecast_update()
 
     def update(self, dt: float) -> None:
@@ -63,18 +63,39 @@ class ShapeCast2D(NodeUnit):
         else:
             self._hits.clear()
 
+    def _read_world_pose(
+        self,
+    ) -> tuple[tuple[float, float], float, tuple[float, float]]:
+        chain: list[Any] = []
+        node: Any = self
+        while node is not None:
+            chain.append(node)
+            node = getattr(node, "parent", None)
+        wx, wy, wrot, wsx, wsy = 0.0, 0.0, 0.0, 1.0, 1.0
+        for item in reversed(chain):
+            local = item.transform.local
+            lx, ly = local.position
+            sx = lx * wsx
+            sy = ly * wsy
+            rad = math.radians(wrot)
+            cos_r, sin_r = math.cos(rad), math.sin(rad)
+            wx += sx * cos_r - sy * sin_r
+            wy += sx * sin_r + sy * cos_r
+            wrot += local.rotation
+            wsx *= local.scale[0]
+            wsy *= local.scale[1]
+        return ((wx, wy), wrot, (wsx, wsy))
+
     def _world_endpoints(
         self,
     ) -> tuple[tuple[float, float], tuple[float, float], float]:
-        if self.transform.dirty:
-            parent_world = self.parent.transform.world if self.parent else None
-            self.transform.recalc_world(parent_world)
-        wx, wy = self.transform.world.position
-        wrot = self.transform.world.rotation
+        (wx, wy), wrot, (wsx, wsy) = self._read_world_pose()
         rot = math.radians(wrot)
         cos_r, sin_r = math.cos(rot), math.sin(rot)
-        tx, ty = self.target_position
-        ox, oy = self.shape.offset
+        tx = self.target_position[0] * wsx
+        ty = self.target_position[1] * wsy
+        ox = self.shape.offset[0] * wsx
+        oy = self.shape.offset[1] * wsy
         sx = wx + ox * cos_r - oy * sin_r
         sy = wy + ox * sin_r + oy * cos_r
         ex = sx + tx * cos_r - ty * sin_r
@@ -95,7 +116,7 @@ class ShapeCast2D(NodeUnit):
             svc = self.one_or_none("@Physics", scope="global")
             if svc is None:
                 return
-            self._physics_service = cast("IPhysics", svc)
+            self._physics_service = svc
 
         start, end, wrot = self._world_endpoints()
         self._last_start = start
@@ -103,11 +124,15 @@ class ShapeCast2D(NodeUnit):
 
         exclude_handle = None
         if self.exclude_parent and self.parent is not None:
-            for comp in self.parent.components.values():
-                h = getattr(comp, "_physics_handle", None)
-                if h is not None:
-                    exclude_handle = h
-                    break
+            parent_handles = [
+                h
+                for comp in self.parent.components.values()
+                if (h := getattr(comp, "_physics_handle", None)) is not None
+            ]
+            # Fast-path single handle exclusion in Rust; multi-component parents are
+            # filtered cleanly below via _is_parent_collider().
+            if len(parent_handles) == 1:
+                exclude_handle = parent_handles[0]
 
         raw_hits = self._physics_service.shape_cast(
             self.shape,

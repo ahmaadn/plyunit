@@ -1,6 +1,6 @@
 # Dokumentasi plyunit
 
-`plyunit` adalah game engine 2D berbasis Python dan raylib, dilengkapi ekstensi native Rust terpadu (`plyunit-native`, PyO3 `abi3-py313`) serta dukungan opsional untuk `pymunk` physics dan `ImGui`.
+`plyunit` adalah game engine 2D berbasis Python dan raylib, dilengkapi ekstensi native Rust terpadu (`plyunit-native`, PyO3 `abi3-py313`) dengan dukungan opsional fisika Rapier2D (`--rapier`) dan `ImGui`.
 
 ## Mulai di sini
 

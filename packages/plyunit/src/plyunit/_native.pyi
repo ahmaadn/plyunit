@@ -731,6 +731,7 @@ class NativePhysicsWorld:
     def set_damping(self, damping: float) -> None: ...
     def set_sleeping(self, enabled: bool, threshold: float) -> None: ...
     def set_one_way_enabled(self, enabled: bool) -> None: ...
+    def set_body_active(self, handle: int, enabled: bool) -> None: ...
     def add_body(
         self,
         handle: int,
@@ -752,6 +753,9 @@ class NativePhysicsWorld:
         mass: float,
         fixed_rotation: bool,
         shapes: list[tuple[Any, ...]],
+        gravity_scale: float | None = None,
+        linear_damping: float | None = None,
+        angular_damping: float | None = None,
     ) -> None: ...
     def clear_statics(self) -> None: ...
     def apply_force(self, handle: int, fx: float, fy: float) -> None: ...
@@ -802,13 +806,6 @@ class NativePhysicsWorld:
         self,
         store: NativeTransformStore,
     ) -> NativeBuffer: ...
-    def sync_kinematics_from_store(
-        self,
-        store: NativeTransformStore,
-        handles_buf: Buffer,
-        slots_buf: Buffer,
-        dt: float,
-    ) -> None: ...
     def step(
         self, dt: float
     ) -> tuple[
@@ -818,12 +815,6 @@ class NativePhysicsWorld:
         int,
         list[tuple[bool, bool, int, int, float, float, float, float, float]],
     ]: ...
-    def sync_dynamics_to_store(
-        self,
-        store: NativeTransformStore,
-        handles_buf: Buffer,
-        slots_buf: Buffer,
-    ) -> NativeBuffer: ...
     def get_shape_bounds(
         self, handle: int
     ) -> list[tuple[float, float, float, float]]: ...
@@ -837,6 +828,18 @@ class NativePhysicsWorld:
         mask: int,
         group: int,
     ) -> list[int]: ...
+    def ray_cast_detailed(
+        self,
+        sx: float,
+        sy: float,
+        ex: float,
+        ey: float,
+        radius: float,
+        layer: int,
+        mask: int,
+        group: int,
+        exclude_one_way: bool = False,
+    ) -> list[tuple[int, float, float, float, float, float]]: ...
     def ray_cast(
         self,
         sx: float,
@@ -847,6 +850,7 @@ class NativePhysicsWorld:
         layer: int,
         mask: int,
         group: int,
+        exclude_one_way: bool = False,
     ) -> list[tuple[int, float, float, float]]: ...
     def shape_cast(
         self,
@@ -862,6 +866,10 @@ class NativePhysicsWorld:
         mask: int,
         group: int,
         exclude_handle: int = 0,
+        p2: float = 0.0,
+        stop_at_penetration: bool = True,
+        exclude_one_way: bool = False,
+        exclude_sensors: bool = False,
     ) -> list[tuple[int, float, float, float, float, float]]: ...
     def area_query(
         self,
@@ -898,6 +906,7 @@ class NativePhysicsWorld:
         damping: float,
     ) -> int: ...
     def remove_joint(self, joint_id: int) -> None: ...
+    def joint_count(self) -> int: ...
 
 class NativePhysicsModule(Protocol):
     """Typed surface of the optional ``plyunit._native.physics`` Rust submodule."""
@@ -923,7 +932,7 @@ class NativeModule(Protocol):
     @property
     def particle(self) -> NativeParticleModule: ...
     @property
-    def physics(self) -> NativePhysicsModule: ...
+    def physics(self) -> NativePhysicsModule | None: ...
     @property
     def transform(self) -> NativeTransformModule: ...
     def version(self) -> str: ...
@@ -932,7 +941,7 @@ buffer: NativeBufferModule
 batch: NativeBatchModule
 fb: NativeFrameBufferModule
 particle: NativeParticleModule
-physics: NativePhysicsModule
+physics: NativePhysicsModule | None
 transform: NativeTransformModule
 
 def version() -> str: ...

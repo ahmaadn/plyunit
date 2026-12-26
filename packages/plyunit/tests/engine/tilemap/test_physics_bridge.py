@@ -8,7 +8,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
-# pymunk is a real (non-mocked) dependency in the venv.
+# Rapier2D physics service (via plyunit._native.physics).
 from plyunit.services.physics.service import Physics
 from plyunit.services.physics._types import (
     BodyType,
@@ -414,7 +414,8 @@ class TestChunkTileStreaming:
         tm = _make_tilemap(self._grid_map(n=2))
         physics = _make_physics((0, 0))
 
-        def _one(ref):
+        def _one(ref, scope="mixed"):
+            _ = scope
             return physics if ref == "@Physics" else None
 
         tm.one_or_none = MagicMock(side_effect=_one)

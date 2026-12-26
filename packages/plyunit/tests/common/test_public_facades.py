@@ -11,19 +11,21 @@ from unittest.mock import Mock
 import pytest
 
 import plyunit
-import plyunit.backends.ports as ports
 import plyunit.services.imgui as imgui_facade
 
 
-def test_ports_export_physics_contracts() -> None:
-    from plyunit.backends.ports.physics import AreaStateView, BodyStateView, IPhysics
+def test_physics_facade_exports_service() -> None:
+    import plyunit.services.physics as physics_facade
+    from plyunit.services.physics.service import Physics
 
-    assert ports.__all__ == ("AreaStateView", "BodyStateView", "IPhysics")
-    assert ports.IPhysics is IPhysics
-    assert ports.BodyStateView is BodyStateView
-    assert ports.AreaStateView is AreaStateView
-    assert plyunit.ports is ports
-    assert plyunit.IPhysics is IPhysics
+    assert physics_facade.Physics is Physics
+    assert plyunit.Physics is Physics
+    for removed in ("ports", "IPhysics", "AreaStateView", "BodyStateView"):
+        assert removed not in plyunit.__all__
+        assert not hasattr(plyunit, removed)
+    for removed in ("IPhysics", "AreaStateView", "BodyStateView"):
+        assert removed not in physics_facade.__all__
+        assert not hasattr(physics_facade, removed)
 
 
 def test_services_and_handles_resolve_to_concrete_modules() -> None:
@@ -175,11 +177,16 @@ def test_removed_api_is_not_reintroduced(name: str) -> None:
         "plyunit._enums",
         "plyunit.assets",
         "plyunit.audio",
+        "plyunit.backends",
         "plyunit.backends.interfaces",
         "plyunit.backends.imgui",
         "plyunit.backends.imgui.raylib_integration",
         "plyunit.backends.integrations",
         "plyunit.backends.integrations.raylib",
+        "plyunit.backends.ports",
+        "plyunit.backends.ports._unit",
+        "plyunit.backends.ports.physics",
+        "plyunit.services.physics._protocols",
         "plyunit.backends.ports.assets",
         "plyunit.backends.ports.audio",
         "plyunit.backends.ports.camera2d",
@@ -273,12 +280,13 @@ class BlockOptional(importlib.abc.MetaPathFinder):
 
 sys.meta_path.insert(0, BlockOptional())
 import plyunit
-from plyunit import App, Animations, Shader, SpatialIndex, TemplateText, ports
+from plyunit import App, Animations, Shader, SpatialIndex, TemplateText
 from plyunit import AABB, BoxShape, CollisionFilter, PhysicsHandle, StaticBody
-from plyunit.backends.ports.physics import IPhysics
+from plyunit.services.physics.service import Physics
 import plyunit.services.physics
 import plyunit.services.imgui as imgui_facade
-assert ports.IPhysics is IPhysics
+assert plyunit.Physics is Physics
+assert plyunit.services.physics.Physics is Physics
 assert imgui_facade.__all__ == ('DrawCallback', 'ImGui')
 assert 'ImGui' in dir(imgui_facade)
 assert 'plyunit.services.imgui.service' not in sys.modules

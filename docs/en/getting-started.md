@@ -29,7 +29,7 @@ uv sync
 uv run python scripts/verify_install.py
 ```
 
-Core dependencies are `raylib` and `plyunit-native` (Rust PyO3 `abi3-py313` extension built via WSL Debian `./scripts/build_native_wsl.sh`). The engine itself does not require NumPy as a dependency, and user game code is completely free to use NumPy `ndarray`s (any numeric dtype or strided view) or any Python `Buffer` seamlessly with engine buffer APIs. Optional features (`physics` via `pymunk`, `imgui` via `imgui-bundle` and `PyOpenGL`) are available as extras:
+Core dependencies are `raylib` and `plyunit-native` (Rust PyO3 `abi3-py313` extension built via WSL Debian `./scripts/build_native_wsl.sh`). The engine itself does not require NumPy as a dependency, and user game code is completely free to use NumPy `ndarray`s (any numeric dtype or strided view) or any Python `Buffer` seamlessly with engine buffer APIs. Physics uses the built-in Rust + Rapier2D feature (`./scripts/build_native_wsl.sh --rapier`), and optional `ImGui` (`imgui-bundle` and `PyOpenGL`) is available as an extra:
 
 ```bash
 uv sync --package plyunit --extra all
@@ -158,7 +158,7 @@ Never call `app.run()` before `pu.init(...)`.
 | `fixed_update_hz` | Fixed timestep frequency in Hz for simulation and physics |
 | `max_frame_delta_time` | Clamps large frame spikes (in seconds) |
 | `max_substeps_per_frame` | Maximum fixed steps per frame to avoid a spiral of death |
-| `physics` | Optional `RapierConfig` (default) or `PymunkConfig` (auto-creates `Physics` and steps it on `on_fixed_update`) |
+| `physics` | Optional `PhysicsConfig` (auto-creates Rapier2D `Physics` and steps it on `on_fixed_update`) |
 | `imgui` | Optional `ImGuiConfig` (auto-creates `ImGui`; call `ImGui.frame(dt)` in `update`) |
 | `audio` | Optional `AudioConfig` (auto-creates `Audio`) |
 
@@ -223,10 +223,10 @@ See [input-and-events.md](input-and-events.md) for `Mouse`, `Gamepad`, `Touch`, 
 
 ## 9. Optional physics and ImGui
 
-Enable physics by passing `RapierConfig` (default, requires `./scripts/build_native_wsl.sh --rapier`) or `PymunkConfig` (requires `--extra physics`) to `AppConfig`:
+Enable physics by passing `PhysicsConfig` (requires `./scripts/build_native_wsl.sh --rapier`) to `AppConfig`:
 
 ```python
-physics = pu.RapierConfig(
+physics = pu.PhysicsConfig(
     enabled=True,
     gravity=(0.0, 900.0),
     length_unit=100.0,

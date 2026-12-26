@@ -1,34 +1,28 @@
 # Fisika (Physics)
 
-`plyunit` mendukung dua backend fisika 2D yang bisa dipilih di balik kontrak `IPhysics` dan komponen yang sama:
+`plyunit` menyediakan satu layanan fisika 2D bawaan berbasis Rust + **Rapier2D** (`plyunit._native.physics`, dikompilasi lewat Cargo feature opsional `rapier`). Game pure-render tidak perlu mengaktifkan fisika.
 
-| Backend | Class konfigurasi | Prasyarat | Cocok untuk |
-| --- | --- | --- | --- |
-| **Rapier** *(default)* | `pu.RapierConfig` | `./scripts/build_native_wsl.sh --rapier` | Banyak body, solver Rust paralel + SIMD, `ShapeCast2D` native, tanpa dependensi Python tambahan |
-| **Pymunk** *(opsional)* | `pu.PymunkConfig` | `uv sync --package plyunit --extra physics` | Instalasi wheel Python biasa tanpa kompilasi `--rapier` di `_native.pyd` |
-
-Game pure-render tidak perlu mengaktifkan fisika.
-
-Jalankan contoh bawaan dengan salah satu backend:
+Jalankan menu fisika interaktif ImGui, buka satu contoh `SceneUnit` tertentu, jalankan suite pytest, atau jalankan benchmark headless:
 
 ```bash
-uv run python examples/example_physics.py --backend rapier
-uv run python examples/example_physics.py --backend pymunk
+uv run plyunit-example --physics
+uv run plyunit-example --physics shapes-gallery
+uv run plyunit-example --physics --list
+uv run pytest packages/plyunit/tests/integrations/physics --no-cov
+uv run python benchmarks/physics_suite_benchmark.py
 ```
 
 ---
 
 ## 1. Mengaktifkan Fisika
 
-### Opsi A: Rapier (`RapierConfig`, default)
-
-Build ekstensi native dengan Cargo feature opsional `rapier` (di WSL Debian):
+Build ekstensi native dengan Cargo feature `rapier` (di WSL Debian):
 
 ```bash
 ./scripts/build_native_wsl.sh --rapier
 ```
 
-Lalu pasang `RapierConfig` di `AppConfig`:
+Lalu pasang `PhysicsConfig` di `AppConfig`:
 
 ```python
 app = pu.init(
@@ -51,57 +45,20 @@ app = pu.init(
             letterbox_color=(0, 0, 0, 255),
             map_mouse=True,
         ),
-        physics=pu.RapierConfig(
+        physics=pu.PhysicsConfig(
             enabled=True,
             gravity=(0.0, 900.0),
             length_unit=100.0,  # piksel per meter (skala toleransi solver)
-            sleep_time_threshold=0.5,
+            sleep_time_threshold=0.5,  # 0.0 mematikan sleep
             idle_speed_threshold=10.0,
             iterations=4,
-            damping=1.0,
+            damping=1.0,  # wajib dalam [0.0, 1.0]
         ),
     ),
 )
 ```
 
-### Opsi B: Pymunk (`PymunkConfig`)
-
-Install extra opsional `physics`:
-
-```bash
-uv sync --package plyunit --extra physics
-```
-
-Lalu pasang `PymunkConfig`:
-
-```python
-physics = pu.PymunkConfig(
-    enabled=True,
-    gravity=(0.0, 900.0),
-    world_bounds=(-1000.0, -1000.0, 3000.0, 3000.0),
-    spatial_hash_dim=100.0,
-    spatial_hash_count=1024,
-    sleep_time_threshold=0.5,
-    idle_speed_threshold=10.0,
-    iterations=10,
-    damping=1.0,
-    enable_spatial_hash=True,
-)
-```
-
-### Konfigurasi JSON (`AppConfig.from_file`)
-
-Tambahkan `"backend": "rapier"` (default) atau `"backend": "pymunk"` di dalam objek `"physics"`.
-
-### Build Frozen / Nuitka (`_build_lock.py`)
-
-Untuk build statis Nuitka atau proyek terisolasi, kunci backend secara eksplisit:
-
-```bash
-uv run python scripts/lock_physics_backend.py --backend rapier   # atau pymunk
-uv run python scripts/lock_physics_backend.py --clear            # kembali ke mode dev
-./new_project.sh my_game --isolated --physics rapier
-```
+Pada konfigurasi JSON (`AppConfig.from_file`), key yang tidak dikenal atau sudah dihapus (seperti `backend`, `world_bounds`, `spatial_hash_dim`, `spatial_hash_count`, `enable_spatial_hash`) ditolak secara ketat dengan `ValueError`.
 
 ---
 
@@ -111,19 +68,19 @@ uv run python scripts/lock_physics_backend.py --clear            # kembali ke mo
 SceneManager.update(dt)        # update node, RayCast2D/ShapeCast2D, ubah transform
 TransformStore.sync()
 on_fixed_update -> Physics.step:
-  pre_sync                     # kinematic body & area baca transform (batch Rust di Rapier)
-  backend.step(dt)             # Rapier (GIL dilepas, Rayon paralel) atau Pymunk
-  post_sync                    # dynamic body tulis pose kembali ke transform
+  pre_sync                     # kinematic body & area baca transform (batch Rust)
+  world.step(dt)               # Rapier2D (GIL dilepas, Rayon paralel)
+  post_sync                    # dynamic body tulis pose kembali & tandai child dirty
 update(dt) -> render           # pakai world_transform_lerp() untuk gerakan halus
 ```
 
 `Physics` otomatis terhubung ke `App.on_fixed_update`. Jangan memanggil `physics.step()` secara manual di `update()` atau `fixed_update()`.
 
+Melepas node `PhysicsBody` / `PhysicsArea` tanpa menghancurkannya (`on_exit_tree`) melepas slot `TransformStore` dan menjeda simulasi sambil mempertahankan handle, kecepatan, bentuk, dan joint. Memasangnya kembali (`on_enter_tree`) mengikat slot baru dan melanjutkan simulasi (atau mendaftarkan ulang secara bersih bila dipindahkan ke scene dengan layanan `Physics` berbeda).
+
 ---
 
 ## 3. Body, Area, dan Geometri Statis
-
-Seluruh komponen berikut bersifat backend-agnostic dan berjalan sama persis di Rapier maupun Pymunk.
 
 | Jenis | API | Terpasang di scene tree |
 | --- | --- | --- |
@@ -137,14 +94,23 @@ Seluruh komponen berikut bersifat backend-agnostic dan berjalan sama persis di R
 
 ```python
 body = pu.PhysicsBody(body_type=pu.BodyType.DYNAMIC, mass=1.0)
-body.add_shape(pu.BoxShape(width=32, height=32, friction=0.6, elasticity=0.3))
+body.add_shape(
+    pu.BoxShape(
+        width=32,
+        height=32,
+        friction=0.6,
+        elasticity=0.3,
+        friction_combine=pu.CombineRule.AVERAGE,
+        elasticity_combine=pu.CombineRule.AVERAGE,
+    )
+)
 node = pu.NodeUnit(name="Box")
 node.transform.set_position(100, 50)
 node.add_component(body)
 scene.root.attach(node)
 ```
 
-Helper gerak kinematik bergaya Godot (jalan di Rapier & Pymunk):
+Helper gerak kinematik bergaya Godot:
 
 ```python
 hit = body.move_and_collide(dx, dy)
@@ -152,6 +118,10 @@ vel = body.move_and_slide(vel, dt, up_direction=(0.0, -1.0), floor_max_angle_deg
 if body.is_on_floor():
     ...
 ```
+
+### Platform satu arah (one-way)
+
+Perilaku satu arah aktif otomatis per collider baik pada `StaticBody` maupun `KINEMATIC` `PhysicsBody` saat `is_one_way=True` (`StaticBody.user_data={"is_one_way": True}` tetap didukung). Kontak dievaluasi menggunakan normal atas lokal platform `(0, -1)` pada koordinat Y-down (sadar rotasi melalui `update_as_oneway_platform` Rapier), dan event `on_collision_enter` / `on_collision_exit` ditekan saat pass-through. `install_one_way_handler()` dipertahankan sebagai no-op idempoten untuk kompatibilitas.
 
 ### Zona sensor (`PhysicsArea`)
 
@@ -163,15 +133,20 @@ area.on_body_exited.connect(on_exit)
 node.add_component(area)
 ```
 
+- `area.monitoring = False` menjeda emisi enter sambil tetap melacak overlap aktif mentah; mengubah `False -> True` langsung memancarkan enter untuk target hidup yang sedang overlap.
+- `area.monitorable = False` menyembunyikan area ini dari deteksi `PhysicsArea` lain.
+- Shape sensor pada `PhysicsBody` memancarkan `on_collision_enter` / `on_collision_exit` pada `PhysicsBody` tersebut dengan `total_impulse=0.0`.
+
 ### StaticBody (lantai dan dinding)
 
 ```python
-physics: pu.IPhysics = scene.one("@Physics", scope="global")
+physics: pu.Physics = scene.one("@Physics", scope="global")
 physics.add_static(
     pu.StaticBody(
         position=(400.0, 560.0),
         shapes=[pu.BoxShape(width=760, height=32, friction=0.8)],
         filter=pu.CollisionFilter(layer=1, mask=0xFFFFFFFF),
+        is_one_way=False,
     )
 )
 ```
@@ -180,74 +155,75 @@ physics.add_static(
 
 ## 4. Node `RayCast2D` dan `ShapeCast2D`
 
-Karena `NodeUnit.components` hanya menyimpan satu instance per class komponen, `RayCast2D` dan `ShapeCast2D` dibuat sebagai **subclass `NodeUnit`**. Anda bisa menempelkan sebanyak mungkin ray/cast ke parent node, masing-masing dengan offset dan rotasi lokal sendiri:
+Karena `NodeUnit.components` hanya menyimpan satu instance per class komponen, `RayCast2D` dan `ShapeCast2D` dibuat sebagai **subclass `NodeUnit`**. Keduanya membaca rantai transform leluhur lengkap (termasuk skala) tanpa merusak `previous_world` atau menghapus flag dirty.
 
 ```python
 left_ray = pu.RayCast2D(name="LeftFloorRay", target_position=(0.0, 24.0))
 left_ray.transform.set_position(-10.0, 16.0)
 player.attach(left_ray)
 
-right_ray = pu.RayCast2D(name="RightFloorRay", target_position=(0.0, 24.0))
-right_ray.transform.set_position(10.0, 16.0)
-player.attach(right_ray)
-
 if left_ray.is_colliding():
     hit_obj = left_ray.get_collider()
-    hit_pt = left_ray.get_collision_point()
+    hit_pt = left_ray.get_collision_point()  # titik permukaan akurat meski radius > 0
     hit_normal = left_ray.get_collision_normal()
 ```
 
 ```python
 ground_cast = pu.ShapeCast2D(
-    shape=pu.BoxShape(width=24.0, height=6.0, friction=0.0),
+    shape=pu.BoxShape(width=24.0, height=6.0, radius=4.0, friction=0.0),
     target_position=(0.0, 18.0),
 )
 player.attach(ground_cast)
-if ground_cast.is_colliding():
-    collider = ground_cast.get_collider(0)
 ```
 
 ---
 
-## 5. Bentuk, Filter Tabrakan, Gaya, dan Joint Dasar
+## 5. Bentuk, Combine Rule, Filter Tabrakan, Gaya, dan Joint Dasar
 
-- **Bentuk**: `BoxShape`, `CircleShape`, `SegmentShape`, `PolygonShape`. Semua sudut dalam derajat.
-- **Filter**: `CollisionFilter(layer=..., mask=..., group=...)` — bitmask 32-bit bergaya Godot (`(A.layer & B.mask) != 0 or (B.layer & A.mask) != 0`; `group` non-nol yang sama tidak pernah bertabrakan).
-- **Gaya & sleep**: `apply_force`, `apply_force_at_point`, `apply_impulse`, `apply_impulse_at_point`, `velocity`, `angular_velocity`, `wake()`, `sleep()`, `is_sleeping`.
-- **Sinyal**: `body.on_collision_enter` (`CollisionInfo`), `body.on_collision_exit`.
+- **Bentuk**: `BoxShape` (`0 <= radius <= min(width, height) / 2`), `CircleShape` (`radius > 0`), `SegmentShape` (panjang non-nol, `radius >= 0`), `PolygonShape` (wajib convex sederhana; winding CW dinormalisasi ke CCW; vertex duplikat-degenerat, kolinear, concave, dan self-intersecting melempar `PhysicsValidationError`). Semua sudut dalam derajat.
+- **Combine rule**: `CombineRule` (`AVERAGE` default, `MIN`, `MAX`, `MULTIPLY`, `CLAMPED_SUM`, `GEOMETRIC_MEAN`), diatur per shape lewat `friction_combine` dan `elasticity_combine`.
+- **Distribusi massa**: `mass` pada body dinamis dibagi proporsional terhadap luas tiap shape padat.
+- **Filter**: `CollisionFilter(layer=..., mask=..., group=...)` — bitmask 32-bit bergaya Godot (`(A.layer & B.mask) != 0 or (B.layer & A.mask) != 0`; `group` wajib di `[0, 65535]`, dan `group` non-nol yang sama tidak pernah bertabrakan). `CollisionFilter.can_collide_with()` selaras dengan Rust.
+- **Validasi**: Nilai non-finite (`NaN`/`Inf`), damping di luar `[0, 1]`, `mass`/`stiffness`/dimensi non-positif, dan `group` di luar rentang melempar `PhysicsValidationError` (turunan `PhysicsError` dan `ValueError`).
+- **Sinyal**: `body.on_collision_enter` (`CollisionInfo`), `body.on_collision_exit`. Penggantian shape (`sync_body_shapes` / `sync_area_shapes`) bersifat atomik.
 - **Joint 2D dasar**:
   ```python
   pin = physics.add_pin_joint(body_a, body_b, anchor_a=(0.0, 0.0), anchor_b=(0.0, 0.0))
   dist = physics.add_distance_joint(
-      body_a, body_b, rest_length=64.0, stiffness=200.0, damping=10.0
+      body_a,
+      body_b,
+      rest_length=64.0,
+      stiffness=200.0,
+      damping=10.0,  # stiffness wajib > 0
   )
   physics.remove_joint(pin)
   ```
+  Jika `rest_length` bernilai `None`, anchor diputar sesuai rotasi masing-masing body.
 
 ---
 
 ## 6. Query Spasial & Debug Draw
 
 ```python
-physics: pu.IPhysics = self.one("@Physics", scope="global")
+physics: pu.Physics = self.one("@Physics", scope="global")
 physics.point_query(x, y, max_distance=0.0, filter=None)
-physics.ray_cast(start, end, radius=0.0, filter=None)
-physics.shape_cast(shape, start, end, rotation=0.0, filter=None)
-physics.area_query(aabb, filter=None)
-physics.query_aabb_fast(aabb)
+physics.ray_cast(start, end, radius=0.0, filter=None, exclude_one_way=False)
+physics.ray_cast_detailed(start, end, radius=0.0, filter=None, exclude_one_way=False)
+physics.shape_cast(
+    shape,
+    start,
+    end,
+    rotation=0.0,
+    filter=None,
+    stop_at_penetration=True,
+    exclude_one_way=False,
+    exclude_sensors=False,
+)
+physics.area_query(aabb, filter=None)  # irisan shape-vs-AABB eksak
+physics.query_aabb_fast(aabb)  # broad-phase AABB cepat (termasuk layer=0, mask=0)
 ```
 
-```python
-node.add_component(
-    pu.PhysicsDebugDraw(
-        draw_bodies=True,
-        draw_statics=True,
-        draw_areas=True,
-        draw_contacts=True,
-        draw_raycasts=True,
-    )
-)
-```
+`PhysicsDebugDraw` menggambar sudut membulat `BoxShape` dan menghentikan garis `ShapeCast2D` pada titik benturan lengkap dengan outline shape cast.
 
 ---
 
@@ -255,8 +231,10 @@ node.add_component(
 
 | Masalah | Solusi |
 | --- | --- |
-| `RuntimeError: Rust physics module plyunit._native.physics is not built` | Rebuild di WSL dengan `./scripts/build_native_wsl.sh --rapier`, atau gunakan `PymunkConfig` |
-| Simulasi Rapier terasa bergetar di koordinat piksel | Pastikan `RapierConfig(length_unit=100.0)` sesuai skala piksel-per-meter game Anda |
-| Body saling menembus | Set bit `layer` dan `mask` pada `CollisionFilter` |
+| `RuntimeError: Rust physics module plyunit._native.physics is not built` | Rebuild di WSL dengan `./scripts/build_native_wsl.sh --rapier` |
+| Simulasi terasa bergetar di koordinat piksel | Pastikan `PhysicsConfig(length_unit=100.0)` sesuai skala piksel-per-meter game Anda |
+| `PhysicsValidationError` pada `PolygonShape` | Berikan vertex convex sederhana, atau susun geometri concave dari beberapa shape convex |
+| `PhysicsValidationError` pada `add_distance_joint` | Isi parameter `stiffness > 0.0` yang finite secara eksplisit |
+| `damping > 1.0` ditolak | Jaga `damping` dunia di `[0.0, 1.0]` (`1.0` = tanpa redaman) |
 | Fisika berjalan 2x lebih cepat | Jangan panggil `physics.step()` manual di `update()` atau `fixed_update()` |
 | Collider tersisa saat ganti scene | Panggil `physics.clear_statics()` atau destroy node dinamis di `on_unload()` |

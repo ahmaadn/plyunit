@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING
 
 from plyunit.events.signal import Signal
 from plyunit.services.physics._types import (
@@ -15,18 +15,19 @@ from plyunit.services.physics._types import (
     PhysicsHandle,
     PhysicsShape,
 )
+from plyunit.services.physics.exceptions import PhysicsValidationError
 
 from ._node_component import _PhysicsNodeComponent
 
 if TYPE_CHECKING:
-    from plyunit.backends.ports.physics import IPhysics
+    from plyunit.services.physics.service import Physics
 
 
 class PhysicsBody(_PhysicsNodeComponent):
-    """Physics body with collision response (backend-agnostic).
+    """Physics body with collision response.
 
     Automatically registers with ``@Physics`` when attached to the scene tree
-    and unregisters when destroyed. Works identically on Rapier and Pymunk.
+    and unregisters when destroyed.
     """
 
     def __init__(
@@ -34,12 +35,21 @@ class PhysicsBody(_PhysicsNodeComponent):
         body_type: BodyType = BodyType.DYNAMIC,
         mass: float = 1.0,
         name: str | None = None,
+        is_one_way: bool = False,
     ) -> None:
         """Initialize a body with its type, mass, default filter, and signals."""
         super().__init__(name=name)
 
+        mass_f = float(mass)
+        if (
+            not math.isfinite(mass_f)
+            or (body_type == BodyType.DYNAMIC and mass_f <= 0.0)
+            or mass_f < 0.0
+        ):
+            raise PhysicsValidationError(f"PhysicsBody mass is invalid: {mass!r}")
+
         self.body_type = body_type
-        self.mass = max(mass, 0.01)
+        self.mass = mass_f
 
         self.shapes: list[PhysicsShape] = []
         self.filter = CollisionFilter()
@@ -48,16 +58,15 @@ class PhysicsBody(_PhysicsNodeComponent):
         self.linear_damping: float = 0.0
         self.angular_damping: float = 0.0
         self.fixed_rotation: bool = False
+        self.is_one_way: bool = bool(is_one_way)
 
         # --- Signals ---
         self.on_collision_enter = Signal("on_collision_enter")
         self.on_collision_exit = Signal("on_collision_exit")
 
         # Internal backend references — managed by the active Physics service
-        self._physics_service: IPhysics | None = None
+        self._physics_service: Physics | None = None
         self._physics_handle: PhysicsHandle | None = None
-        self._pm_body: Any = None
-        self._pm_shapes: list[Any] = []
         self._registered = False
 
         # Kinematic slide state (updated by move_and_slide)
@@ -71,13 +80,13 @@ class PhysicsBody(_PhysicsNodeComponent):
         """Return the component name."""
         return self._name
 
-    def _sync_shapes(self, service: IPhysics) -> None:
+    def _sync_shapes(self, service: Physics) -> None:
         service.sync_body_shapes(self)
 
-    def _register_with_physics(self, service: IPhysics) -> None:
+    def _register_with_physics(self, service: Physics) -> None:
         service.register_body(self)
 
-    def _unregister_from_physics(self, service: IPhysics) -> None:
+    def _unregister_from_physics(self, service: Physics) -> None:
         service.unregister_body(self)
 
     def add_shape(self, shape: PhysicsShape) -> PhysicsShape:
@@ -170,15 +179,29 @@ class PhysicsBody(_PhysicsNodeComponent):
     def _apply_world_delta(self, dx: float, dy: float) -> None:
         if self.unit is None:
             return
-        lx, ly = self.transform.local.position
-        self.transform.set_position(lx + dx, ly + dy)
         parent_world = self.parent.transform.world if self.parent else None
+        wx, wy = self.transform.world.position
+        target_wx = wx + dx
+        target_wy = wy + dy
+        if parent_world is None:
+            lx, ly = target_wx, target_wy
+        else:
+            rx = target_wx - parent_world.position[0]
+            ry = target_wy - parent_world.position[1]
+            parent_rad = math.radians(-parent_world.rotation)
+            cos_r = math.cos(parent_rad)
+            sin_r = math.sin(parent_rad)
+            sx = parent_world.scale[0] if parent_world.scale[0] != 0.0 else 1e-6
+            sy = parent_world.scale[1] if parent_world.scale[1] != 0.0 else 1e-6
+            lx = (rx * cos_r - ry * sin_r) / sx
+            ly = (rx * sin_r + ry * cos_r) / sy
+        self.transform.set_position(lx, ly)
         self.transform.recalc_world(parent_world)
         if self._physics_service is not None and self._physics_handle is not None:
-            wx, wy = self.transform.world.position
+            new_wx, new_wy = self.transform.world.position
             self._physics_service.set_body_state(
                 self._physics_handle,
-                position=(wx, wy),
+                position=(new_wx, new_wy),
             )
 
     def move_and_collide(
@@ -189,10 +212,7 @@ class PhysicsBody(_PhysicsNodeComponent):
         test_only: bool = False,
         safe_margin: float = 0.08,
     ) -> KinematicCollision | None:
-        """Move the body by ``(dx, dy)`` stopping at the first solid collision.
-
-        Works on both Rapier and Pymunk via :meth:`IPhysics.shape_cast`.
-        """
+        """Move the body by ``(dx, dy)`` stopping at the first solid collision."""
         if self._physics_service is None or self.unit is None:
             return None
         shape = self._primary_cast_shape()
@@ -211,15 +231,19 @@ class PhysicsBody(_PhysicsNodeComponent):
             rotation=wrot,
             filter=shape.filter if shape.filter is not None else self.filter,
             exclude=self._physics_handle,
+            stop_at_penetration=False,
+            exclude_sensors=True,
         )
-        # Ignore sensors and separating/tangential contacts (no parallel stalls)
+        # Ignore sensors and separating/tangential contacts (no parallel stalls).
         dist = math.hypot(dx, dy)
+        dir_x = (dx / dist) if dist > 1e-9 else 0.0
+        dir_y = (dy / dist) if dist > 1e-9 else 0.0
         solid_hit = None
         for hit in hits:
             if getattr(hit.collider, "monitoring", None) is not None:
                 continue
             nx, ny = hit.normal
-            if dx * nx + dy * ny >= -1e-5:
+            if dir_x * nx + dir_y * ny >= -1e-5:
                 continue
             solid_hit = hit
             break
@@ -276,7 +300,8 @@ class PhysicsBody(_PhysicsNodeComponent):
         if has_up:
             ux /= ulen
             uy /= ulen
-        floor_cos = math.cos(math.radians(floor_max_angle_deg))
+        clamped_angle = max(0.0, min(90.0, float(floor_max_angle_deg)))
+        floor_cos = math.cos(math.radians(clamped_angle))
 
         rem_x = vx * dt
         rem_y = vy * dt

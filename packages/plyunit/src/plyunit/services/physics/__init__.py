@@ -9,6 +9,7 @@ from ._types import (
     CircleShape,
     CollisionFilter,
     CollisionInfo,
+    CombineRule,
     JointHandle,
     KinematicCollision,
     PhysicsBodyCreateInfo,
@@ -20,13 +21,9 @@ from ._types import (
     ShapeCastHit,
     StaticBody,
 )
+from .exceptions import PhysicsError, PhysicsValidationError
 
 if TYPE_CHECKING:
-    from plyunit.backends.ports.physics import (
-        AreaStateView,
-        BodyStateView,
-        IPhysics,
-    )
     from plyunit.services.physics.components import (
         PhysicsArea,
         PhysicsBody,
@@ -40,14 +37,12 @@ if TYPE_CHECKING:
 
 __all__ = (
     "AABB",
-    "AreaStateView",
-    "BodyStateView",
     "BodyType",
     "BoxShape",
     "CircleShape",
     "CollisionFilter",
     "CollisionInfo",
-    "IPhysics",
+    "CombineRule",
     "JointHandle",
     "KinematicCollision",
     "Physics",
@@ -55,9 +50,11 @@ __all__ = (
     "PhysicsBody",
     "PhysicsBodyCreateInfo",
     "PhysicsDebugDraw",
+    "PhysicsError",
     "PhysicsHandle",
     "PhysicsShape",
     "PhysicsStepProfile",
+    "PhysicsValidationError",
     "PolygonShape",
     "RayCast2D",
     "SegmentShape",
@@ -70,9 +67,6 @@ __all__ = (
 __getattr__, __dir__ = create_lazy_loader(
     package_name=__name__,
     lazy_modules={
-        "AreaStateView": "plyunit.backends.ports.physics",
-        "BodyStateView": "plyunit.backends.ports.physics",
-        "IPhysics": "plyunit.backends.ports.physics",
         "Physics": "plyunit.services.physics.service",
         "PhysicsArea": "plyunit.services.physics.components.physics_area",
         "PhysicsBody": "plyunit.services.physics.components.physics_body",
