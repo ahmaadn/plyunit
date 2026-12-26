@@ -33,6 +33,7 @@ plyunit-build = { workspace = true }
 dev = [
     "import-linter>=2.3",
     "isort>=8.0.1",
+    "plyunit-build",
     "pyrefly>=1.1.1",
     "pytest>=9.0.2",
     "pytest-cov>=7.1.0",

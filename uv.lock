@@ -3,10 +3,10 @@ revision = 5
 requires-python = ">=3.13"
 resolution-markers = [
     "python_full_version >= '3.15' and platform_python_implementation != 'PyPy' and sys_platform != 'emscripten'",
+    "python_full_version >= '3.15' and platform_python_implementation != 'PyPy' and sys_platform == 'emscripten'",
     "python_full_version == '3.14.*' and platform_python_implementation != 'PyPy' and sys_platform != 'emscripten'",
     "python_full_version >= '3.14' and platform_python_implementation == 'PyPy' and sys_platform != 'emscripten'",
     "python_full_version < '3.14' and sys_platform != 'emscripten'",
-    "python_full_version >= '3.15' and platform_python_implementation != 'PyPy' and sys_platform == 'emscripten'",
     "python_full_version < '3.15' and platform_python_implementation != 'PyPy' and sys_platform == 'emscripten'",
     "platform_python_implementation == 'PyPy' and sys_platform == 'emscripten'",
 ]
@@ -1036,6 +1036,7 @@ dependencies = [
 dev = [
     { name = "import-linter" },
     { name = "isort" },
+    { name = "plyunit-build" },
     { name = "pyrefly" },
     { name = "pytest" },
     { name = "pytest-cov" },
@@ -1058,6 +1059,7 @@ requires-dist = [
 dev = [
     { name = "import-linter", specifier = ">=2.3" },
     { name = "isort", specifier = ">=8.0.1" },
+    { name = "plyunit-build", editable = "packages/plyunit-build" },
     { name = "pyrefly", specifier = ">=1.1.1" },
     { name = "pytest", specifier = ">=9.0.2" },
     { name = "pytest-cov", specifier = ">=7.1.0" },
