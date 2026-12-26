@@ -23,12 +23,15 @@ __all__ = (
     "CircleShape",
     "CollisionFilter",
     "CollisionInfo",
+    "JointHandle",
+    "KinematicCollision",
     "PhysicsBodyCreateInfo",
     "PhysicsHandle",
     "PhysicsShape",
     "PhysicsStepProfile",
     "PolygonShape",
     "SegmentShape",
+    "ShapeCastHit",
     "StaticBody",
 )
 
@@ -50,6 +53,30 @@ class BodyType(Enum):
 
 PhysicsHandle = NewType("PhysicsHandle", int)
 """Opaque handle to a physics body or area managed by the physics backend."""
+
+JointHandle = NewType("JointHandle", int)
+"""Opaque handle to a physics joint managed by the physics backend."""
+
+
+@dataclass(slots=True)
+class ShapeCastHit:
+    """Single hit returned by :meth:`IPhysics.shape_cast`."""
+
+    collider: Any
+    fraction: float
+    point: tuple[float, float]
+    normal: tuple[float, float]
+
+
+@dataclass(slots=True)
+class KinematicCollision:
+    """Collision report returned by :meth:`PhysicsBody.move_and_collide`."""
+
+    collider: Any
+    position: tuple[float, float]
+    normal: tuple[float, float]
+    travel: tuple[float, float]
+    remainder: tuple[float, float]
 
 
 @dataclass(slots=True)

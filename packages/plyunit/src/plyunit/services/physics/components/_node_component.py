@@ -1,4 +1,4 @@
-"""Shared base class for pymunk node-attached components (PhysicsBody, PhysicsArea)."""
+"""Shared base class for node-attached physics components (PhysicsBody, PhysicsArea)."""
 
 from __future__ import annotations
 
@@ -11,8 +11,8 @@ if TYPE_CHECKING:
     from plyunit.services.physics._types import PhysicsShape
 
 
-class _PymunkNodeComponent(Component):
-    """Common lifecycle, transform delegation, and shape syncing for pymunk."""
+class _PhysicsNodeComponent(Component):
+    """Common lifecycle, transform delegation, and shape syncing for physics."""
 
     shapes: list[PhysicsShape]
     _registered: bool
@@ -49,14 +49,7 @@ class _PymunkNodeComponent(Component):
         return None if self.unit is None else self.unit.parent
 
     def world_transform_lerp(self, alpha: float | None = None) -> Any:
-        """Return the owning unit's world transform, optionally interpolated.
-
-        Args:
-            alpha: Interpolation alpha; ``None`` uses the unit's default.
-
-        Raises:
-            RuntimeError: If the component is not attached to a NodeUnit.
-        """
+        """Return the owning unit's world transform, optionally interpolated."""
         if self.unit is None:
             raise RuntimeError(
                 f"{self._require_unit_label()} must be attached to a NodeUnit"

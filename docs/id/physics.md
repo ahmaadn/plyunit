@@ -1,16 +1,34 @@
-# Physics
+# Fisika (Physics)
 
-`plyunit` mengintegrasikan `pymunk` melalui service opsional `Physics`. Game yang hanya melakukan rendering tidak perlu mengaktifkannya.
+`plyunit` mendukung dua backend fisika 2D yang bisa dipilih di balik kontrak `IPhysics` dan komponen yang sama:
 
-Pasang extra `physics`:
+| Backend | Class konfigurasi | Prasyarat | Cocok untuk |
+| --- | --- | --- | --- |
+| **Rapier** *(default)* | `pu.RapierConfig` | `./scripts/build_native_wsl.sh --rapier` | Banyak body, solver Rust paralel + SIMD, `ShapeCast2D` native, tanpa dependensi Python tambahan |
+| **Pymunk** *(opsional)* | `pu.PymunkConfig` | `uv sync --package plyunit --extra physics` | Instalasi wheel Python biasa tanpa kompilasi `--rapier` di `_native.pyd` |
+
+Game pure-render tidak perlu mengaktifkan fisika.
+
+Jalankan contoh bawaan dengan salah satu backend:
 
 ```bash
-uv sync --package plyunit --extra physics
+uv run python examples/example_physics.py --backend rapier
+uv run python examples/example_physics.py --backend pymunk
 ```
 
-Jalankan example bawaan: `uv run plyunit-example --physics` (`examples/example_physics.py`).
+---
 
-## 1. Mengaktifkan Physics
+## 1. Mengaktifkan Fisika
+
+### Opsi A: Rapier (`RapierConfig`, default)
+
+Build ekstensi native dengan Cargo feature opsional `rapier` (di WSL Debian):
+
+```bash
+./scripts/build_native_wsl.sh --rapier
+```
+
+Lalu pasang `RapierConfig` di `AppConfig`:
 
 ```python
 app = pu.init(
@@ -33,86 +51,109 @@ app = pu.init(
             letterbox_color=(0, 0, 0, 255),
             map_mouse=True,
         ),
-        physics=pu.PhysicsConfig(
+        physics=pu.RapierConfig(
             enabled=True,
             gravity=(0.0, 900.0),
-            world_bounds=(-1000.0, -1000.0, 3000.0, 3000.0),
-            spatial_hash_dim=100.0,
-            spatial_hash_count=1024,
+            length_unit=100.0,  # piksel per meter (skala toleransi solver)
             sleep_time_threshold=0.5,
-            idle_speed_threshold=0.5,
-            iterations=10,
+            idle_speed_threshold=10.0,
+            iterations=4,
             damping=1.0,
-            enable_spatial_hash=True,
         ),
     ),
 )
 ```
 
-Saat `physics.enabled` bernilai `True`, `pu.init()` membuat `Physics` dan mendaftarkannya ke service registry global. `Physics` otomatis terhubung ke `App.on_fixed_update`, jadi jangan memanggil `Physics.step()` secara manual di `update()` atau `fixed_update()`.
+### Opsi B: Pymunk (`PymunkConfig`)
 
-## 2. Urutan frame
+Install extra opsional `physics`:
+
+```bash
+uv sync --package plyunit --extra physics
+```
+
+Lalu pasang `PymunkConfig`:
+
+```python
+physics = pu.PymunkConfig(
+    enabled=True,
+    gravity=(0.0, 900.0),
+    world_bounds=(-1000.0, -1000.0, 3000.0, 3000.0),
+    spatial_hash_dim=100.0,
+    spatial_hash_count=1024,
+    sleep_time_threshold=0.5,
+    idle_speed_threshold=10.0,
+    iterations=10,
+    damping=1.0,
+    enable_spatial_hash=True,
+)
+```
+
+### Konfigurasi JSON (`AppConfig.from_file`)
+
+Tambahkan `"backend": "rapier"` (default) atau `"backend": "pymunk"` di dalam objek `"physics"`.
+
+### Build Frozen / Nuitka (`_build_lock.py`)
+
+Untuk build statis Nuitka atau proyek terisolasi, kunci backend secara eksplisit:
+
+```bash
+uv run python scripts/lock_physics_backend.py --backend rapier   # atau pymunk
+uv run python scripts/lock_physics_backend.py --clear            # kembali ke mode dev
+./new_project.sh my_game --isolated --physics rapier
+```
+
+---
+
+## 2. Urutan Eksekusi Frame
 
 ```text
-SceneManager.update(dt)        # update node dan ubah transform
+SceneManager.update(dt)        # update node, RayCast2D/ShapeCast2D, ubah transform
 TransformStore.sync()
 on_fixed_update -> Physics.step:
-  pre_sync                     # kinematic body dan area membaca transform
-  pymunk.step
-  post_sync                    # dynamic body menulis posisi balik ke transform
+  pre_sync                     # kinematic body & area baca transform (batch Rust di Rapier)
+  backend.step(dt)             # Rapier (GIL dilepas, Rayon paralel) atau Pymunk
+  post_sync                    # dynamic body tulis pose kembali ke transform
 update(dt) -> render           # pakai world_transform_lerp() untuk gerakan halus
 ```
 
-Detail: [frame-execution-order.md](frame-execution-order.md).
+`Physics` otomatis terhubung ke `App.on_fixed_update`. Jangan memanggil `physics.step()` secara manual di `update()` atau `fixed_update()`.
 
-## 3. Jenis body
+---
 
-| Jenis | API | Masuk scene tree |
+## 3. Body, Area, dan Geometri Statis
+
+Seluruh komponen berikut bersifat backend-agnostic dan berjalan sama persis di Rapier maupun Pymunk.
+
+| Jenis | API | Terpasang di scene tree |
 | --- | --- | --- |
-| Dynamic atau kinematic body | Component `PhysicsBody` di `NodeUnit` | Ya |
-| Sensor area | Component `PhysicsArea` di `NodeUnit` | Ya |
-| Geometri statis | `StaticBody` lewat `physics.add_static` | Tidak |
+| Body dinamis / kinematik | Komponen `pu.PhysicsBody` pada `NodeUnit` | Ya |
+| Zona sensor / trigger | Komponen `pu.PhysicsArea` pada `NodeUnit` | Ya |
+| Geometri statis | `pu.StaticBody` lewat `physics.add_static` | Tidak |
+| Node raycast | `pu.RayCast2D` (subclass `NodeUnit`) | Ya (bisa pasang banyak per parent) |
+| Node shape cast | `pu.ShapeCast2D` (subclass `NodeUnit`) | Ya (bisa pasang banyak per parent) |
 
-### Dynamic body
+### Body dinamis & kinematik
 
 ```python
 body = pu.PhysicsBody(body_type=pu.BodyType.DYNAMIC, mass=1.0)
 body.add_shape(pu.BoxShape(width=32, height=32, friction=0.6, elasticity=0.3))
-body.filter.set_layer_bit(1, True)  # berada di layer 1
-body.filter.set_mask_bit(0, True)  # bertabrakan dengan layer 0
-
 node = pu.NodeUnit(name="Box")
 node.transform.set_position(100, 50)
 node.add_component(body)
 scene.root.attach(node)
 ```
 
-`PhysicsBody` terdaftar ke `Physics` saat node masuk ke scene tree.
-
-### Kinematic body
+Helper gerak kinematik bergaya Godot (jalan di Rapier & Pymunk):
 
 ```python
-body = pu.PhysicsBody(body_type=pu.BodyType.KINEMATIC)
-body.add_shape(pu.BoxShape(width=120, height=16, friction=0.5))
-# Gerakkan transform NodeUnit; engine menghitung velocity menuju target tiap step.
+hit = body.move_and_collide(dx, dy)
+vel = body.move_and_slide(vel, dt, up_direction=(0.0, -1.0), floor_max_angle_deg=45.0)
+if body.is_on_floor():
+    ...
 ```
 
-### StaticBody (lantai dan dinding)
-
-```python
-physics: pu.Physics = scene.one("@Physics", scope="global")
-physics.add_static(
-    pu.StaticBody(
-        position=(400.0, 560.0),
-        shapes=[pu.BoxShape(width=760, height=32, friction=0.8)],
-        filter=pu.CollisionFilter(layer=1, mask=0xFFFFFFFF),
-    )
-)
-# Batch: physics.add_static_batch([...])
-# Hapus: physics.remove_static(handle) / physics.clear_statics()
-```
-
-### Sensor area
+### Zona sensor (`PhysicsArea`)
 
 ```python
 area = pu.PhysicsArea()
@@ -122,64 +163,79 @@ area.on_body_exited.connect(on_exit)
 node.add_component(area)
 ```
 
-## 4. Shape
-
-| Class | Kegunaan |
-| --- | --- |
-| `BoxShape(width, height, friction, ...)` | Kotak axis-aligned (mendukung `offset`, `elasticity`, `is_sensor`) |
-| `CircleShape(radius, friction, ...)` | Lingkaran |
-| `SegmentShape(b, radius, friction, ...)` | Garis / dinding tipis |
-| `PolygonShape(vertices, ...)` | Poligon cembung (convex) |
-
-Semua sudut pada public API memakai satuan derajat (degrees).
-
-## 5. Collision layer
+### StaticBody (lantai dan dinding)
 
 ```python
-LAYER_WORLD = 0
-LAYER_PLAYER = 1
-LAYER_ENEMY = 2
-
-filt = pu.CollisionFilter()
-filt.set_layer_bit(LAYER_PLAYER, True)  # identitas layer body ini
-filt.set_mask_bit(LAYER_WORLD, True)  # layer yang bisa ditabrak
-filt.set_mask_bit(LAYER_ENEMY, True)
-
-body.filter = filt
+physics: pu.IPhysics = scene.one("@Physics", scope="global")
+physics.add_static(
+    pu.StaticBody(
+        position=(400.0, 560.0),
+        shapes=[pu.BoxShape(width=760, height=32, friction=0.8)],
+        filter=pu.CollisionFilter(layer=1, mask=0xFFFFFFFF),
+    )
+)
 ```
 
-Definisikan konstanta bitmask Anda sendiri di kode game. `plyunit` tidak menyediakan preset collision layer bawaan.
+---
 
-## 6. Force, velocity, dan collision signal
+## 4. Node `RayCast2D` dan `ShapeCast2D`
+
+Karena `NodeUnit.components` hanya menyimpan satu instance per class komponen, `RayCast2D` dan `ShapeCast2D` dibuat sebagai **subclass `NodeUnit`**. Anda bisa menempelkan sebanyak mungkin ray/cast ke parent node, masing-masing dengan offset dan rotasi lokal sendiri:
 
 ```python
-body.apply_force(fx, fy)
-body.apply_impulse(ix, iy)
-body.velocity = (vx, vy)
-body.angular_velocity = deg_per_sec
-body.wake()
-body.sleep()
-is_asleep = body.is_sleeping
+left_ray = pu.RayCast2D(name="LeftFloorRay", target_position=(0.0, 24.0))
+left_ray.transform.set_position(-10.0, 16.0)
+player.attach(left_ray)
+
+right_ray = pu.RayCast2D(name="RightFloorRay", target_position=(0.0, 24.0))
+right_ray.transform.set_position(10.0, 16.0)
+player.attach(right_ray)
+
+if left_ray.is_colliding():
+    hit_obj = left_ray.get_collider()
+    hit_pt = left_ray.get_collision_point()
+    hit_normal = left_ray.get_collision_normal()
 ```
 
-Collision signal pada `PhysicsBody`:
-
 ```python
-body.on_collision_enter.connect(handler)  # menerima CollisionInfo
-body.on_collision_exit.connect(handler)
+ground_cast = pu.ShapeCast2D(
+    shape=pu.BoxShape(width=24.0, height=6.0, friction=0.0),
+    target_position=(0.0, 18.0),
+)
+player.attach(ground_cast)
+if ground_cast.is_colliding():
+    collider = ground_cast.get_collider(0)
 ```
 
-## 7. Spatial query
+---
+
+## 5. Bentuk, Filter Tabrakan, Gaya, dan Joint Dasar
+
+- **Bentuk**: `BoxShape`, `CircleShape`, `SegmentShape`, `PolygonShape`. Semua sudut dalam derajat.
+- **Filter**: `CollisionFilter(layer=..., mask=..., group=...)` — bitmask 32-bit bergaya Godot (`(A.layer & B.mask) != 0 or (B.layer & A.mask) != 0`; `group` non-nol yang sama tidak pernah bertabrakan).
+- **Gaya & sleep**: `apply_force`, `apply_force_at_point`, `apply_impulse`, `apply_impulse_at_point`, `velocity`, `angular_velocity`, `wake()`, `sleep()`, `is_sleeping`.
+- **Sinyal**: `body.on_collision_enter` (`CollisionInfo`), `body.on_collision_exit`.
+- **Joint 2D dasar**:
+  ```python
+  pin = physics.add_pin_joint(body_a, body_b, anchor_a=(0.0, 0.0), anchor_b=(0.0, 0.0))
+  dist = physics.add_distance_joint(
+      body_a, body_b, rest_length=64.0, stiffness=200.0, damping=10.0
+  )
+  physics.remove_joint(pin)
+  ```
+
+---
+
+## 6. Query Spasial & Debug Draw
 
 ```python
-physics: pu.Physics = self.one("@Physics", scope="global")
-physics.point_query(x, y, max_distance=0, filter=None)
-physics.ray_cast(start, end, radius=0, filter=None)
+physics: pu.IPhysics = self.one("@Physics", scope="global")
+physics.point_query(x, y, max_distance=0.0, filter=None)
+physics.ray_cast(start, end, radius=0.0, filter=None)
+physics.shape_cast(shape, start, end, rotation=0.0, filter=None)
 physics.area_query(aabb, filter=None)
 physics.query_aabb_fast(aabb)
 ```
-
-## 8. Debug draw
 
 ```python
 node.add_component(
@@ -188,32 +244,19 @@ node.add_component(
         draw_statics=True,
         draw_areas=True,
         draw_contacts=True,
+        draw_raycasts=True,
     )
 )
-# Matikan saat runtime: component.enabled = False
 ```
 
-`PhysicsDebugDraw` menggambar ke debug pass dengan z-index tinggi.
+---
 
-## 9. Rendering dengan physics
-
-Posisi dynamic body ditulis kembali ke transform setelah `Physics.step()`. Agar gerakan terlihat halus di antara fixed step, gunakan `world_transform_lerp()` saat rendering:
-
-```python
-world = node.world_transform_lerp()  # interpolasi memakai Window.alpha
-```
-
-## 10. Tilemap physics
-
-`TileMapNode` bisa membuat static collider otomatis dari layer collision tilemap. Lihat [assets-tilemap-particles.md](assets-tilemap-particles.md) dan [tilemap-system.md](tilemap-system.md).
-
-## 11. Masalah umum
+## 7. Masalah Umum
 
 | Masalah | Solusi |
 | --- | --- |
-| Body saling tembus | Pastikan `layer` dan `mask` bit sudah diatur di `CollisionFilter` |
-| Body tidak terdaftar | Pastikan `NodeUnit` dan `PhysicsBody` sudah di-attach ke scene tree aktif |
-| Memakai `NodeUnit` kosong untuk dinding | Gunakan `StaticBody` lewat `physics.add_static(...)` |
-| Double-stepping physics | Jangan memanggil `physics.step()` di dalam `update()` atau `fixed_update()` |
-| Sisa collider setelah reload scene | Panggil `physics.clear_statics()` atau hapus dynamic node di `on_unload()` |
-| Body tertidur tidak mau bergerak | Panggil `body.wake()` setelah memberi impulse atau mengubah gravity |
+| `RuntimeError: Rust physics module plyunit._native.physics is not built` | Rebuild di WSL dengan `./scripts/build_native_wsl.sh --rapier`, atau gunakan `PymunkConfig` |
+| Simulasi Rapier terasa bergetar di koordinat piksel | Pastikan `RapierConfig(length_unit=100.0)` sesuai skala piksel-per-meter game Anda |
+| Body saling menembus | Set bit `layer` dan `mask` pada `CollisionFilter` |
+| Fisika berjalan 2x lebih cepat | Jangan panggil `physics.step()` manual di `update()` atau `fixed_update()` |
+| Collider tersisa saat ganti scene | Panggil `physics.clear_statics()` atau destroy node dinamis di `on_unload()` |

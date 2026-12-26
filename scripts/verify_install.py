@@ -4,10 +4,10 @@ Run from the monorepo root::
 
     uv run python scripts/verify_install.py   # or ./verify.sh
 
-Checks that the Python env, raylib, and compiled unified Rust
-extension module (``plyunit._native`` with submodules ``buffer``, ``batch``,
-``fb``, ``particle``, ``transform``) are importable, then prints versions.
-Exits non-zero with actionable hints on failure.
+Checks that the Python env, raylib, and compiled unified Rust extension module
+(``plyunit._native`` with required submodules ``buffer``, ``batch``, ``fb``,
+``particle``, ``transform``) are importable, plus reports the Rust Rapier 2D
+physics submodule (``_native.physics``).
 """
 
 from __future__ import annotations
@@ -19,12 +19,17 @@ _FIX_HINTS = """Fix (build Rust extension in WSL Debian -> Windows _native.pyd):
   1) One-time in WSL Debian:
        sudo apt update && sudo apt install -y lld clang
   2) Build & install plyunit._native.pyd:
-       ./scripts/build_native_wsl.sh
+       ./scripts/build_native_wsl.sh           # core only
+       ./scripts/build_native_wsl.sh --rapier  # core + Rapier 2D physics
   3) Re-run: ./verify.sh"""
 
 
 def _ok(label: str, detail: str) -> None:
     print(f"  [ok]   {label:<18} {detail}")
+
+
+def _skip(label: str, detail: str) -> None:
+    print(f"  [skip] {label:<18} {detail}")
 
 
 def _fail(label: str, detail: str) -> None:
@@ -75,6 +80,15 @@ def main() -> int:
                 _fail(f"_native.{sub}", "missing submodule")
             else:
                 _ok(f"_native.{sub}", _ext_version(submod))
+
+        phys = getattr(native, "physics", None)
+        if phys is not None:
+            _ok("_native.physics", _ext_version(phys))
+        else:
+            _skip(
+                "_native.physics",
+                "optional (rebuild with ./scripts/build_native_wsl.sh --rapier)",
+            )
 
     if failures:
         print(_FIX_HINTS)

@@ -13,6 +13,7 @@ members = [
     "plyunit",
     "plyunit-native",
     "plyunit-workspace",
+    "rapier-demo",
 ]
 
 [[package]]
@@ -835,15 +836,11 @@ dependencies = [
 [package.optional-dependencies]
 all = [
     { name = "imgui-bundle" },
-    { name = "pymunk" },
     { name = "pyopengl" },
 ]
 imgui = [
     { name = "imgui-bundle" },
     { name = "pyopengl" },
-]
-physics = [
-    { name = "pymunk" },
 ]
 
 [package.dev-dependencies]
@@ -858,14 +855,12 @@ requires-dist = [
     { name = "imgui-bundle", marker = "extra == 'all'", specifier = ">=1.92.0" },
     { name = "imgui-bundle", marker = "extra == 'imgui'", specifier = ">=1.92.0" },
     { name = "plyunit-native", editable = "packages/plyunit-native" },
-    { name = "pymunk", marker = "extra == 'all'", specifier = ">=6.0.0" },
-    { name = "pymunk", marker = "extra == 'physics'", specifier = ">=6.0.0" },
     { name = "pyopengl", marker = "extra == 'all'", specifier = ">=3.1.0" },
     { name = "pyopengl", marker = "extra == 'imgui'", specifier = ">=3.1.0" },
     { name = "raylib", specifier = ">=6.2.0.0" },
     { name = "typing-extensions", specifier = ">=4.16.0" },
 ]
-provides-extras = ["physics", "imgui", "all"]
+provides-extras = ["imgui", "all"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -955,62 +950,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/fc/68/6da10ec6620ea74b621437f2d20df2e96f1c44dc3976c7136de4ebd0cc68/pymdown_extensions-13.1.2.tar.gz", hash = "sha256:724701395585d027fb18a6ad3377636570bac4f2917ed809f06cbc811d7e60bb", size = 902399, upload-time = "2026-11-20T18:44:39.775Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/d4/4d/bef5fe206736149372215c13663d95eb13a377dca8bf95d4043afe088322/pymdown_extensions-13.1.2-py3-none-any.whl", hash = "sha256:20eec6babdadcdb47b5a91b3e69ff9f846d506e887125dcb027518c47d412693", size = 286286, upload-time = "2026-11-20T18:44:38.081Z" },
-]
-
-[[package]]
-name = "pymunk"
-version = "7.4.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "cffi" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/35/39/8df79e80833da962f841c0025896367c7c558b06329b8ad9b7f3fc456906/pymunk-7.4.0.tar.gz", hash = "sha256:55cae33c60523e9120ac9004a074ea472af36f7a0be72bc4f4b93b25787c5689", size = 3624164, upload-time = "2026-11-24T20:28:13.667Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/bb/25/6b064b8906c38d6d4469db5344c2088429edbba532df1d376c989724482a/pymunk-7.4.0-cp313-cp313-macosx_10_13_x86_64.whl", hash = "sha256:7882a80c50e7588521659ed0697beda1706dae8938fb4b66bfca25d94a217edc", size = 399554, upload-time = "2026-11-24T20:26:00.337Z" },
-    { url = "https://files.pythonhosted.org/packages/94/4f/af82dfdc85ef4d5d232f2f0e54e03b65cce7a494f7de8aa42c93d81ebfd5/pymunk-7.4.0-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:78eab57b6fd1d52fb78c9c07aa8a278797ea5791447d2439abed196ab63403b0", size = 381278, upload-time = "2026-11-24T20:26:02.188Z" },
-    { url = "https://files.pythonhosted.org/packages/4e/49/8228cd055b67a2f5cd207ad915cb0efbe90115be220be8873bb4cae7885a/pymunk-7.4.0-cp313-cp313-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:9a6f5ec844b30c9b67a7fcefba0600a163d6aa3ce2906dd2498cf012f61f146a", size = 1089759, upload-time = "2026-11-24T20:26:04.571Z" },
-    { url = "https://files.pythonhosted.org/packages/17/49/56c4caa9487ab10a525045a0e48990d570e2b93badc00fe4454b339b3571/pymunk-7.4.0-cp313-cp313-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:9c43706bf2a99c19aaec677b2f3ce91baf41e7516687e7c1af69f5d1d153c617", size = 1136400, upload-time = "2026-11-24T20:26:07.673Z" },
-    { url = "https://files.pythonhosted.org/packages/12/7d/14fa34fb0215b196934b7c7da35502557cdfe02f42433463e579fecb95ca/pymunk-7.4.0-cp313-cp313-musllinux_1_2_aarch64.whl", hash = "sha256:248c8fbcccde701aefc64390ea9f040f2f4224a74285fa9f58646157bb58694a", size = 1087529, upload-time = "2026-11-24T20:26:10.753Z" },
-    { url = "https://files.pythonhosted.org/packages/1b/09/afd331487cf781226db3ff7ba471201709b3b899ca4ea9669705a72b6bc4/pymunk-7.4.0-cp313-cp313-musllinux_1_2_x86_64.whl", hash = "sha256:8105e3b389ac657e3718fefc0163eb126b506b7cc648903d9dde35578d5a53a9", size = 1133303, upload-time = "2026-11-24T20:26:13.796Z" },
-    { url = "https://files.pythonhosted.org/packages/f8/0f/011c87a93a133b5160913f4197ce6e381342c00a3e7820e21193d77f2a2c/pymunk-7.4.0-cp313-cp313-pyemscripten_2025_0_wasm32.whl", hash = "sha256:0601e17056f7c1b9ccfdf33a0fec32874b2be5f8b1b5b06539a122f7f71be682", size = 240202, upload-time = "2026-11-24T20:26:15.649Z" },
-    { url = "https://files.pythonhosted.org/packages/2e/79/4f6fc29f29d1bbaa35dfc42cdf594549cd7a78b0def150df91ea933effa0/pymunk-7.4.0-cp313-cp313-win32.whl", hash = "sha256:14c0c81161f284104dbb2005a7f83c21344583bb20c289678010fa8edc0ea2b9", size = 339865, upload-time = "2026-11-24T20:26:17.509Z" },
-    { url = "https://files.pythonhosted.org/packages/7a/b5/399440b71164e588255478dd045bb4983648cd9caa91bfca30a070caf43e/pymunk-7.4.0-cp313-cp313-win_amd64.whl", hash = "sha256:25ea9ce80eec43f5e0367d5415c0ede0bcd2a8acf9d2f40d4f32cdf60911af14", size = 400486, upload-time = "2026-11-24T20:26:19.431Z" },
-    { url = "https://files.pythonhosted.org/packages/87/e1/d3e6c3a550e77fd5763e3aae35d13adaa3756b641d493f73e5e7fe1f4b25/pymunk-7.4.0-cp314-cp314-macosx_10_15_x86_64.whl", hash = "sha256:db48d74b995b5a12f5764612295b01d7899c12239ceadf398e8e4c9ba2d4b917", size = 401962, upload-time = "2026-11-24T20:26:21.683Z" },
-    { url = "https://files.pythonhosted.org/packages/ec/8d/fd74c3608a21f384da532563c744c91fbbc37b38fad448f39d7ad058abdf/pymunk-7.4.0-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:a2d22471fe00ae770ec0b1f8b52bbc586ac772d92e80e3626daac2f48de34ed0", size = 381286, upload-time = "2026-11-24T20:26:23.605Z" },
-    { url = "https://files.pythonhosted.org/packages/54/56/f0714a04c044f296f2cd19a40acbc0fed30a60b4be0e5e169e019ae4939e/pymunk-7.4.0-cp314-cp314-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:77074f92501f59eaf16b1b7a9745e7506dbfbf0746a657ac00a5d46a4cd63369", size = 1088161, upload-time = "2026-11-24T20:26:26.329Z" },
-    { url = "https://files.pythonhosted.org/packages/14/7d/9c6494016a3e5ebb5be22d3cef8a4403439d33a4669e62149de234effc23/pymunk-7.4.0-cp314-cp314-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:00eba9986bcc954334e5e9465fff379fbee8a398ca76c645185859eb8196107c", size = 1133235, upload-time = "2026-11-24T20:26:29.304Z" },
-    { url = "https://files.pythonhosted.org/packages/55/e9/682d884409c90a1bd374dff1ad08e33dcdd8b0a65d3468199d6805a2cb07/pymunk-7.4.0-cp314-cp314-musllinux_1_2_aarch64.whl", hash = "sha256:b24ede814bf6d0f69a60a14aef7da651de2681ebc61cae7917e4294cff337dc2", size = 1085884, upload-time = "2026-11-24T20:26:32.383Z" },
-    { url = "https://files.pythonhosted.org/packages/c5/99/806daa5f572169624eb1535cdc0eb808219fab65be3df924d749d144a16c/pymunk-7.4.0-cp314-cp314-musllinux_1_2_x86_64.whl", hash = "sha256:050c81eb5afa90b7e9c3263702b038eccd2876dc7a6e501aa87f173d49ca66b9", size = 1131322, upload-time = "2026-11-24T20:26:35.296Z" },
-    { url = "https://files.pythonhosted.org/packages/fe/a4/1ff1fb54397818e769a0fa67b9cf04d983105e35b0c2088f9be1b4dd48cb/pymunk-7.4.0-cp314-cp314-pyemscripten_2026_0_wasm32.whl", hash = "sha256:d8f36df8d680d67ec2662b011e575f6a9ee2c816432e98c069adaa2d714b2586", size = 240078, upload-time = "2026-11-24T20:26:37.476Z" },
-    { url = "https://files.pythonhosted.org/packages/a2/f4/e3fba7e971bb2054368ebcce12cd15fd445f938408cd1ec4186ddaeeca79/pymunk-7.4.0-cp314-cp314-win32.whl", hash = "sha256:d6614a1774cf20e2ba96a68e33facfe01f9bddedf9c1fc83799146c0d5203c94", size = 342602, upload-time = "2026-11-24T20:26:39.274Z" },
-    { url = "https://files.pythonhosted.org/packages/ae/26/84b8e192eeeeab38c16573a9b009fc18e999da0b62d4547d4d4f2d75d144/pymunk-7.4.0-cp314-cp314-win_amd64.whl", hash = "sha256:3d49908d78f45b50289e8b11422b35ce9e60306ba4fe248a08231080c2a0ade8", size = 405212, upload-time = "2026-11-24T20:26:41.143Z" },
-    { url = "https://files.pythonhosted.org/packages/94/ac/741dc62421d1e0b6e9955ba3d44170f3bc9bf3380479422e3ba647762b56/pymunk-7.4.0-cp314-cp314t-macosx_10_15_x86_64.whl", hash = "sha256:83cf4ed25339e31f448960f2fe249b8b986d8243dea01ed8ba91f86e8366a407", size = 403035, upload-time = "2026-11-24T20:26:43.245Z" },
-    { url = "https://files.pythonhosted.org/packages/dd/51/f94a2afda342058e767e92c26d946bfea37bb852e0bd8a48d1a2d1f04ed7/pymunk-7.4.0-cp314-cp314t-macosx_11_0_arm64.whl", hash = "sha256:640d368f4323fa2cac8a31a9ff431be2b41e79fa0dfc154448e7e4d6755bc2e6", size = 382005, upload-time = "2026-11-24T20:26:44.938Z" },
-    { url = "https://files.pythonhosted.org/packages/7d/1a/8988edb51ce4db9885829bd3b197e0f20cfa72d72dba230bfed753a775f5/pymunk-7.4.0-cp314-cp314t-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:bee0c5dd8b06a7b8b39aff2a0c579aa0c03d81f506337c5704f2cfb41b57811e", size = 1119932, upload-time = "2026-11-24T20:26:47.925Z" },
-    { url = "https://files.pythonhosted.org/packages/31/51/5fbbccba8ca0ccef3a041f296a45bc2c490a72cc0ef5781504d1b0792b1e/pymunk-7.4.0-cp314-cp314t-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:8ab873b28e43c9516a7f664aaf2e63bd67c4c3c74d05b3ea8d57555873b30604", size = 1161844, upload-time = "2026-11-24T20:26:50.982Z" },
-    { url = "https://files.pythonhosted.org/packages/6b/a5/792ca20624012cd9a0a35dd8c3cf6901336a57d00d8292287f48c3c75689/pymunk-7.4.0-cp314-cp314t-musllinux_1_2_aarch64.whl", hash = "sha256:1070036bc8d8352261ef88f758894e2ee0f40e2fc2b409fce59f12fbcd0d7457", size = 1118400, upload-time = "2026-11-24T20:26:54.302Z" },
-    { url = "https://files.pythonhosted.org/packages/9b/c1/14e59e730fd64f55ff23beaaed4940970ff6826889dd5a621b92d2eda718/pymunk-7.4.0-cp314-cp314t-musllinux_1_2_x86_64.whl", hash = "sha256:9d66ee7ca599d8d75c0517108b37521ce947360d90356678e671e7c418c45a8d", size = 1158348, upload-time = "2026-11-24T20:26:57.485Z" },
-    { url = "https://files.pythonhosted.org/packages/92/1d/7e303a937b3e1993a4db06105248aedfa0b0324dba2edd01acd58a527e5a/pymunk-7.4.0-cp314-cp314t-win32.whl", hash = "sha256:00a78d693cff7386947795fbbfb6b08204a34231307956206403ad72f33bb563", size = 343692, upload-time = "2026-11-24T20:26:59.883Z" },
-    { url = "https://files.pythonhosted.org/packages/03/df/5c785a0844093728e69d19936112c1b53c423beade142ddf0de8a05d9c3f/pymunk-7.4.0-cp314-cp314t-win_amd64.whl", hash = "sha256:88ff154d09682ff3c4bdc16e6c018b8c1d77078288de28ce4b264f4e5f47ee4e", size = 405991, upload-time = "2026-11-24T20:27:02.137Z" },
-    { url = "https://files.pythonhosted.org/packages/d7/52/e22a05d36e33b7fb77672a90afe2650196e356bdc51c9d47bb0206c37aaf/pymunk-7.4.0-cp315-cp315-ios_13_0_arm64_iphoneos.whl", hash = "sha256:d9eff849f20024a3d58cac8ff688395205d58a7569fad14cc982ff196a84f679", size = 317115, upload-time = "2026-11-24T20:27:04.008Z" },
-    { url = "https://files.pythonhosted.org/packages/05/af/852ee5c6055f5947de48fa7874e37da52989c785fb2010b7d21e42c81e56/pymunk-7.4.0-cp315-cp315-ios_13_0_arm64_iphonesimulator.whl", hash = "sha256:1349e559f194312dd163c3127aaa636b3dd93293ef20f2ac234f885c476c4ac3", size = 320749, upload-time = "2026-11-24T20:27:06.629Z" },
-    { url = "https://files.pythonhosted.org/packages/3d/75/1a326cc819429d513f9c3a0a381ce4b204d08994d01bd114cc6226420aef/pymunk-7.4.0-cp315-cp315-ios_13_0_x86_64_iphonesimulator.whl", hash = "sha256:635f79258344c2ebe59f07386a86e5daca70eaa41a2d1508519d384852622456", size = 339876, upload-time = "2026-11-24T20:27:08.675Z" },
-    { url = "https://files.pythonhosted.org/packages/61/5d/8e784f739a713fd449bcf154645f206f4261b394a917632e7bd91af8f3b2/pymunk-7.4.0-cp315-cp315-macosx_10_15_x86_64.whl", hash = "sha256:e32792f34f45e5312c3c78416ca89e7663e8f35ee2301e28f1cc474594c30ee2", size = 401943, upload-time = "2026-11-24T20:27:10.502Z" },
-    { url = "https://files.pythonhosted.org/packages/a5/12/cf42202cb6b122d2c79a8027df6aaee5dd55fa821a1dd9dc4feb2d0727c9/pymunk-7.4.0-cp315-cp315-macosx_11_0_arm64.whl", hash = "sha256:737bee5c3765886fd549d5aeadc6b3c5782c6562c73c73c765ecc1e6d1559c76", size = 382589, upload-time = "2026-11-24T20:27:12.576Z" },
-    { url = "https://files.pythonhosted.org/packages/92/91/95f56d794f120cfda06d54a5e01eea255d36533271758722910578f6efaf/pymunk-7.4.0-cp315-cp315-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:3ce1e47793dd0d53cfd0436ee9e972826f0dfe336e5e6dc01514b31f1c36f85b", size = 1090095, upload-time = "2026-11-24T20:27:15.321Z" },
-    { url = "https://files.pythonhosted.org/packages/16/cd/60bfa0c148ea489399b56dee1942c30d0b17b675a2f490b20d741913f305/pymunk-7.4.0-cp315-cp315-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:9b7bbddb8562b9a4aff512a6ca46e3a01e2b5d7df14664433aebfcf3a90a0b6d", size = 1135542, upload-time = "2026-11-24T20:27:17.983Z" },
-    { url = "https://files.pythonhosted.org/packages/cc/f1/908870423d2adc8655bf0508d2b3a855584fa72fe743e18fd4a1613534c3/pymunk-7.4.0-cp315-cp315-musllinux_1_2_aarch64.whl", hash = "sha256:a6a7c10c422f30a46cf80173eb71cc9044621f4d9e99d28b4438eb1da29ae116", size = 1088316, upload-time = "2026-11-24T20:27:20.504Z" },
-    { url = "https://files.pythonhosted.org/packages/1e/d1/17ffbb0b421f1d0b9a0ba8c81169305b9f4232d76e67e5bcd2f50ee55f4d/pymunk-7.4.0-cp315-cp315-musllinux_1_2_x86_64.whl", hash = "sha256:a2febf9743491ac282cc1b589a923d137163943774c8622c7fb251a7ef83a439", size = 1132956, upload-time = "2026-11-24T20:27:23.206Z" },
-    { url = "https://files.pythonhosted.org/packages/b7/59/5dc72f4137d285a5462b458f345c82be7cb24d281d5b3ccc6ed4f1da64d5/pymunk-7.4.0-cp315-cp315-win32.whl", hash = "sha256:a369a71d1eadd45debdf0cf0743f611f0da619a8452c8d312cd5359730f1b5b9", size = 342603, upload-time = "2026-11-24T20:27:25.247Z" },
-    { url = "https://files.pythonhosted.org/packages/c1/f6/fbf31c19b5c04f3d525f10a15329a605cc712a26422badd258ecec582934/pymunk-7.4.0-cp315-cp315-win_amd64.whl", hash = "sha256:e135523f8c2dced374f065d77b5ab8950215c28964a460c05c918af6fc07f8f6", size = 405213, upload-time = "2026-11-24T20:27:27.166Z" },
-    { url = "https://files.pythonhosted.org/packages/95/67/60a55d52281578d438afe732ca5c437e737790eb01d8e1826ce9720bf136/pymunk-7.4.0-cp315-cp315t-macosx_10_15_x86_64.whl", hash = "sha256:d42303fa1c57c3e0e700a22c18c6a6592a1d92cf3a4f6e48e16acc66fd939d87", size = 402481, upload-time = "2026-11-24T20:27:29.547Z" },
-    { url = "https://files.pythonhosted.org/packages/67/83/72500406f8e4573a3596f7622d6bdb8d19c0b4201c7945bd6ffd2d6887ab/pymunk-7.4.0-cp315-cp315t-macosx_11_0_arm64.whl", hash = "sha256:934053825a9a11e318e3827dbd6a1f513f096c3254be4af0115104211c79366b", size = 383766, upload-time = "2026-11-24T20:27:31.664Z" },
-    { url = "https://files.pythonhosted.org/packages/af/7c/3e9ad3fcd62949cbba9d29e9c936a9f41b654e336d3b40a5c5c5cb7af585/pymunk-7.4.0-cp315-cp315t-manylinux2014_aarch64.manylinux_2_17_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:d10e592db45c4d5c35f1d4687b7d0a7cc8cf9eca6c5fbab3b9685b88b56dd5b7", size = 1092074, upload-time = "2026-11-24T20:27:34.479Z" },
-    { url = "https://files.pythonhosted.org/packages/4f/d1/366ffad7ff1f8dc91dd5ec1c80a220e083da7a5f0bd520261029730d78cb/pymunk-7.4.0-cp315-cp315t-manylinux2014_x86_64.manylinux_2_17_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:ddd49e16d4a2832459a129c8782973101679404476bb70225f78227fba1d7c55", size = 1137835, upload-time = "2026-11-24T20:27:37.231Z" },
-    { url = "https://files.pythonhosted.org/packages/0f/e5/1ab50d93324d28071f31f6653ea45e3d339069d692c75185b42959d34c79/pymunk-7.4.0-cp315-cp315t-musllinux_1_2_aarch64.whl", hash = "sha256:b6522cf85e8b384e2469487c146e4a07831736fbd3564e562804665e5a058986", size = 1090758, upload-time = "2026-11-24T20:27:40.392Z" },
-    { url = "https://files.pythonhosted.org/packages/70/38/3a42367cf0c2fd35dc1a33708f15e659bc459782d6017ae964127950e1ff/pymunk-7.4.0-cp315-cp315t-musllinux_1_2_x86_64.whl", hash = "sha256:a82b7bc22eec92224a5df9ff9121491043c618802bfe13cd0ecdbc2f654c0deb", size = 1135437, upload-time = "2026-11-24T20:27:43.041Z" },
-    { url = "https://files.pythonhosted.org/packages/9d/f2/a7cefd6f0ddeb6b880e3889f3823d4bc882214ed6e473378011c4657d020/pymunk-7.4.0-cp315-cp315t-win32.whl", hash = "sha256:3b9f0c566ef1ed0c6e8213a5a10658130cb9ac95c50dfe2a2f9b4865ff72df36", size = 342818, upload-time = "2026-11-24T20:27:45.613Z" },
-    { url = "https://files.pythonhosted.org/packages/c9/0d/8bfe9f0c6408d45c3426e4742d1a6ce4e82bc8b077f7d4e0ffd9d99b5c14/pymunk-7.4.0-cp315-cp315t-win_amd64.whl", hash = "sha256:dd6727603c08aed57d37c6784838b19d90478d168961dc221d95ab46359f309a", size = 405716, upload-time = "2026-11-24T20:27:47.546Z" },
 ]
 
 [[package]]
@@ -1149,6 +1088,17 @@ sdist = { url = "https://files.pythonhosted.org/packages/eb/2e/79c822141bfd05a85
 wheels = [
     { url = "https://files.pythonhosted.org/packages/04/11/432f32f8097b03e3cd5fe57e88efb685d964e2e5178a48ed61e841f7fdce/pyyaml_env_tag-1.1-py3-none-any.whl", hash = "sha256:17109e1a528561e32f026364712fee1264bc2ea6715120891174ed1b980d2e04", size = 4722, upload-time = "2025-05-13T15:23:59.629Z" },
 ]
+
+[[package]]
+name = "rapier-demo"
+version = "0.1.0"
+source = { virtual = "projects/rapier-demo" }
+dependencies = [
+    { name = "plyunit" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "plyunit", editable = "packages/plyunit" }]
 
 [[package]]
 name = "raylib"

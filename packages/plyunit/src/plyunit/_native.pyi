@@ -711,6 +711,200 @@ class NativeParticleModule(Protocol):
     NativeParticlePool: type[NativeParticlePool]
     def version(self) -> str: ...
 
+class NativePhysicsWorld:
+    """Typed surface of the Rust ``NativePhysicsWorld`` (rapier2d) class."""
+
+    def __init__(
+        self,
+        gravity_x: float = 0.0,
+        gravity_y: float = 900.0,
+        length_unit: float = 100.0,
+        iterations: int = 4,
+        damping: float = 1.0,
+        sleep_time_threshold: float = 0.5,
+        idle_speed_threshold: float = 10.0,
+    ) -> None: ...
+    @property
+    def gravity(self) -> tuple[float, float]: ...
+    def set_gravity(self, gx: float, gy: float) -> None: ...
+    def set_iterations(self, iterations: int) -> None: ...
+    def set_damping(self, damping: float) -> None: ...
+    def set_sleeping(self, enabled: bool, threshold: float) -> None: ...
+    def set_one_way_enabled(self, enabled: bool) -> None: ...
+    def add_body(
+        self,
+        handle: int,
+        kind: int,
+        x: float,
+        y: float,
+        rotation_deg: float,
+        mass: float,
+        fixed_rotation: bool,
+        gravity_scale: float,
+        linear_damping: float,
+        angular_damping: float,
+        shapes: list[tuple[Any, ...]],
+    ) -> None: ...
+    def remove_body(self, handle: int) -> None: ...
+    def replace_shapes(
+        self,
+        handle: int,
+        mass: float,
+        fixed_rotation: bool,
+        shapes: list[tuple[Any, ...]],
+    ) -> None: ...
+    def clear_statics(self) -> None: ...
+    def apply_force(self, handle: int, fx: float, fy: float) -> None: ...
+    def apply_force_at_point(
+        self, handle: int, fx: float, fy: float, px: float, py: float
+    ) -> None: ...
+    def apply_impulse(self, handle: int, ix: float, iy: float) -> None: ...
+    def apply_impulse_at_point(
+        self, handle: int, ix: float, iy: float, px: float, py: float
+    ) -> None: ...
+    def get_velocity(self, handle: int) -> tuple[float, float]: ...
+    def set_velocity(self, handle: int, vx: float, vy: float) -> None: ...
+    def get_angular_velocity(self, handle: int) -> float: ...
+    def set_angular_velocity(self, handle: int, deg_per_sec: float) -> None: ...
+    def is_sleeping(self, handle: int) -> bool: ...
+    def wake(self, handle: int) -> None: ...
+    def sleep(self, handle: int) -> None: ...
+    def get_body_state(self, handle: int) -> tuple[float, float, float] | None: ...
+    def get_body_interpolated(
+        self, handle: int, alpha: float
+    ) -> tuple[float, float, float] | None: ...
+    def set_body_state(
+        self,
+        handle: int,
+        x: float | None = None,
+        y: float | None = None,
+        rotation_deg: float | None = None,
+        vx: float | None = None,
+        vy: float | None = None,
+    ) -> None: ...
+    def set_kinematic_target(
+        self, handle: int, tx: float, ty: float, trot_deg: float, dt: float
+    ) -> None: ...
+    def bind_transform_slot(
+        self,
+        handle: int,
+        store: NativeTransformStore,
+        slot: int,
+        is_dynamic: bool,
+    ) -> None: ...
+    def unbind_transform_slot(self, handle: int) -> None: ...
+    def sync_bound_kinematics(
+        self,
+        store: NativeTransformStore,
+        dt: float,
+    ) -> None: ...
+    def sync_bound_dynamics(
+        self,
+        store: NativeTransformStore,
+    ) -> NativeBuffer: ...
+    def sync_kinematics_from_store(
+        self,
+        store: NativeTransformStore,
+        handles_buf: Buffer,
+        slots_buf: Buffer,
+        dt: float,
+    ) -> None: ...
+    def step(
+        self, dt: float
+    ) -> tuple[
+        float,
+        int,
+        int,
+        int,
+        list[tuple[bool, bool, int, int, float, float, float, float, float]],
+    ]: ...
+    def sync_dynamics_to_store(
+        self,
+        store: NativeTransformStore,
+        handles_buf: Buffer,
+        slots_buf: Buffer,
+    ) -> NativeBuffer: ...
+    def get_shape_bounds(
+        self, handle: int
+    ) -> list[tuple[float, float, float, float]]: ...
+    def contact_points(self) -> list[tuple[float, float]]: ...
+    def point_query(
+        self,
+        x: float,
+        y: float,
+        max_distance: float,
+        layer: int,
+        mask: int,
+        group: int,
+    ) -> list[int]: ...
+    def ray_cast(
+        self,
+        sx: float,
+        sy: float,
+        ex: float,
+        ey: float,
+        radius: float,
+        layer: int,
+        mask: int,
+        group: int,
+    ) -> list[tuple[int, float, float, float]]: ...
+    def shape_cast(
+        self,
+        shape_kind: int,
+        p0: float,
+        p1: float,
+        sx: float,
+        sy: float,
+        ex: float,
+        ey: float,
+        rotation_deg: float,
+        layer: int,
+        mask: int,
+        group: int,
+        exclude_handle: int = 0,
+    ) -> list[tuple[int, float, float, float, float, float]]: ...
+    def area_query(
+        self,
+        min_x: float,
+        min_y: float,
+        max_x: float,
+        max_y: float,
+        layer: int,
+        mask: int,
+        group: int,
+    ) -> list[int]: ...
+    def query_aabb_fast(
+        self, min_x: float, min_y: float, max_x: float, max_y: float
+    ) -> list[int]: ...
+    def add_pin_joint(
+        self,
+        handle_a: int,
+        handle_b: int,
+        ax: float,
+        ay: float,
+        bx: float,
+        by: float,
+    ) -> int: ...
+    def add_distance_joint(
+        self,
+        handle_a: int,
+        handle_b: int,
+        ax: float,
+        ay: float,
+        bx: float,
+        by: float,
+        rest_length: float,
+        stiffness: float,
+        damping: float,
+    ) -> int: ...
+    def remove_joint(self, joint_id: int) -> None: ...
+
+class NativePhysicsModule(Protocol):
+    """Typed surface of the optional ``plyunit._native.physics`` Rust submodule."""
+
+    NativePhysicsWorld: type[NativePhysicsWorld]
+    def version(self) -> str: ...
+
 class NativeTransformModule(Protocol):
     """Typed surface of the ``plyunit._native.transform`` Rust submodule."""
 
@@ -729,6 +923,8 @@ class NativeModule(Protocol):
     @property
     def particle(self) -> NativeParticleModule: ...
     @property
+    def physics(self) -> NativePhysicsModule: ...
+    @property
     def transform(self) -> NativeTransformModule: ...
     def version(self) -> str: ...
 
@@ -736,6 +932,7 @@ buffer: NativeBufferModule
 batch: NativeBatchModule
 fb: NativeFrameBufferModule
 particle: NativeParticleModule
+physics: NativePhysicsModule
 transform: NativeTransformModule
 
 def version() -> str: ...

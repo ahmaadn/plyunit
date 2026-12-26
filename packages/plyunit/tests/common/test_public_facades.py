@@ -241,15 +241,10 @@ def test_removed_primitive_rendering_apis_stay_removed_while_canvas_keeps_draw()
 
 
 @pytest.mark.parametrize("name", ["PhysicsBackend", "build_physics_service"])
-def test_removed_physics_exports_do_not_load_backend(monkeypatch, name: str) -> None:
-    import plyunit.backends.physics as physics
+def test_removed_physics_exports_do_not_load_backend(name: str) -> None:
     import plyunit.services.physics as service
 
-    def unexpected_lookup():
-        raise AssertionError("removed physics names must not load a backend")
-
-    monkeypatch.setattr(physics, "_get_active_backend", unexpected_lookup)
-    for facade in (plyunit, service, physics):
+    for facade in (plyunit, service):
         assert name not in facade.__all__
         assert name not in dir(facade)
         with pytest.raises(AttributeError, match=name):
@@ -257,12 +252,10 @@ def test_removed_physics_exports_do_not_load_backend(monkeypatch, name: str) -> 
 
 
 def test_physics_exports_resolve_current_types_and_components() -> None:
-    import plyunit.backends.physics as physics
     import plyunit.services.physics as service
 
     for name in ("Physics", "PhysicsBody", "PhysicsArea", "PhysicsDebugDraw"):
         assert getattr(plyunit, name) is getattr(service, name)
-        assert getattr(service, name) is getattr(physics, name)
     for name in ("AABB", "BoxShape", "CircleShape", "CollisionFilter", "StaticBody"):
         assert getattr(plyunit, name) is getattr(service, name)
 

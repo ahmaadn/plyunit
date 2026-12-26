@@ -8,7 +8,7 @@ How to install `plyunit`, scaffold a project, and run your first scene.
 
 - [uv](https://docs.astral.sh/uv/)
 - Python 3.13 or newer
-- When rebuilding `plyunit._native.pyd` from source: WSL Debian with `cargo-xwin`, `lld`, and `clang` (`./scripts/build_native_wsl.sh`)
+- When rebuilding `plyunit._native.pyd` from source: WSL Debian with `cargo-xwin`, `lld`, and `clang` (`./scripts/build_native_wsl.sh`, or `./scripts/build_native_wsl.sh --rapier` for native Rapier 2D physics)
 
 ## 2. Install
 
@@ -158,7 +158,7 @@ Never call `app.run()` before `pu.init(...)`.
 | `fixed_update_hz` | Fixed timestep frequency in Hz for simulation and physics |
 | `max_frame_delta_time` | Clamps large frame spikes (in seconds) |
 | `max_substeps_per_frame` | Maximum fixed steps per frame to avoid a spiral of death |
-| `physics` | Optional `PhysicsConfig` (auto-creates `Physics` and steps it on `on_fixed_update`) |
+| `physics` | Optional `RapierConfig` (default) or `PymunkConfig` (auto-creates `Physics` and steps it on `on_fixed_update`) |
 | `imgui` | Optional `ImGuiConfig` (auto-creates `ImGui`; call `ImGui.frame(dt)` in `update`) |
 | `audio` | Optional `AudioConfig` (auto-creates `Audio`) |
 
@@ -223,20 +223,17 @@ See [input-and-events.md](input-and-events.md) for `Mouse`, `Gamepad`, `Touch`, 
 
 ## 9. Optional physics and ImGui
 
-Enable physics by passing `PhysicsConfig` to `AppConfig`:
+Enable physics by passing `RapierConfig` (default, requires `./scripts/build_native_wsl.sh --rapier`) or `PymunkConfig` (requires `--extra physics`) to `AppConfig`:
 
 ```python
-physics = pu.PhysicsConfig(
+physics = pu.RapierConfig(
     enabled=True,
     gravity=(0.0, 900.0),
-    world_bounds=(-1000.0, -1000.0, 3000.0, 3000.0),
-    spatial_hash_dim=100.0,
-    spatial_hash_count=1024,
+    length_unit=100.0,
     sleep_time_threshold=0.5,
-    idle_speed_threshold=0.5,
-    iterations=10,
+    idle_speed_threshold=10.0,
+    iterations=4,
     damping=1.0,
-    enable_spatial_hash=True,
 )
 ```
 

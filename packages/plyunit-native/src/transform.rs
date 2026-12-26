@@ -1173,3 +1173,71 @@ pub fn init_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(version, m)?)?;
     Ok(())
 }
+
+#[cfg(feature = "rapier")]
+impl NativeTransformStore {
+    #[inline]
+    pub(crate) fn read_world_pose(&self, slot: usize) -> Option<(f64, f64, f64)> {
+        if slot >= self.count {
+            return None;
+        }
+        Some((self.world_x[slot], self.world_y[slot], self.world_rot[slot]))
+    }
+
+    #[inline]
+    pub(crate) fn apply_physics_world_pose(
+        &mut self,
+        slot: usize,
+        wx: f64,
+        wy: f64,
+        wrot_deg: f64,
+        prev_wx: f64,
+        prev_wy: f64,
+        prev_wrot_deg: f64,
+    ) -> bool {
+        if slot >= self.count {
+            return false;
+        }
+        let parent_idx = self.parent[slot];
+        let (lx, ly, lrot) = if parent_idx >= 0 && (parent_idx as usize) < self.count {
+            let pidx = parent_idx as usize;
+            let dx = wx - self.world_x[pidx];
+            let dy = wy - self.world_y[pidx];
+            let parent_rad = -self.world_rot[pidx] * DEG_TO_RAD;
+            let cos_r = parent_rad.cos();
+            let sin_r = parent_rad.sin();
+            let sx = if self.world_sx[pidx] != 0.0 {
+                self.world_sx[pidx]
+            } else {
+                1e-6
+            };
+            let sy = if self.world_sy[pidx] != 0.0 {
+                self.world_sy[pidx]
+            } else {
+                1e-6
+            };
+            (
+                (dx * cos_r - dy * sin_r) / sx,
+                (dx * sin_r + dy * cos_r) / sy,
+                wrot_deg - self.world_rot[pidx],
+            )
+        } else {
+            (wx, wy, wrot_deg)
+        };
+
+        self.local_x[slot] = lx;
+        self.local_y[slot] = ly;
+        self.local_rot[slot] = lrot;
+        self.world_x[slot] = wx;
+        self.world_y[slot] = wy;
+        self.world_rot[slot] = wrot_deg;
+        self.prev_world_x[slot] = prev_wx;
+        self.prev_world_y[slot] = prev_wy;
+        self.prev_world_rot[slot] = prev_wrot_deg;
+        self.prev_world_sx[slot] = self.world_sx[slot];
+        self.prev_world_sy[slot] = self.world_sy[slot];
+        self.dirty[slot] = 0;
+        self.fresh[slot] = 0;
+        true
+    }
+}

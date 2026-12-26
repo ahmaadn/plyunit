@@ -25,16 +25,19 @@ cd "$(dirname "$0")"
 
 usage() {
     cat <<'EOF'
-Usage: ./new_project.sh <name> [--isolated]
+Usage: ./new_project.sh <name> [--isolated] [--physics rapier|pymunk]
 
 Creates a plyunit project scaffold at projects/<name>.
-  --isolated  embed a plyunit engine copy at scripts/plyunit/
+  --isolated                embed a plyunit engine copy at scripts/plyunit/
+  --physics rapier|pymunk   with --isolated, write _build_lock.py for Nuitka
 EOF
 }
 
 PROJECT_NAME=""
 ISOLATED=0
-for arg in "$@"; do
+PHYSICS_LOCK=""
+while [ "$#" -gt 0 ]; do
+    arg="$1"
     case "$arg" in
         -h|--help)
             usage
@@ -42,6 +45,20 @@ for arg in "$@"; do
             ;;
         --isolated)
             ISOLATED=1
+            shift
+            ;;
+        --physics)
+            shift
+            if [ "$#" -eq 0 ]; then
+                echo "error: --physics requires 'rapier' or 'pymunk'" >&2
+                exit 2
+            fi
+            PHYSICS_LOCK="$1"
+            if [ "$PHYSICS_LOCK" != "rapier" ] && [ "$PHYSICS_LOCK" != "pymunk" ]; then
+                echo "error: --physics must be 'rapier' or 'pymunk' (got '$PHYSICS_LOCK')" >&2
+                exit 2
+            fi
+            shift
             ;;
         -*)
             echo "error: unknown option '$arg'" >&2
@@ -55,6 +72,7 @@ for arg in "$@"; do
                 exit 2
             fi
             PROJECT_NAME="$arg"
+            shift
             ;;
     esac
 done
@@ -285,9 +303,14 @@ if [ "$ISOLATED" -eq 1 ]; then
     find "$PROJECT_DIR/scripts/plyunit" -name "*.pyc" -delete
     EXT_COUNT="$(find "$PROJECT_DIR/scripts/plyunit" -maxdepth 1 \( -name '*.pyd' -o -name '*.so' \) | wc -l)"
     if [ "$EXT_COUNT" -eq 0 ]; then
-        echo "WARNING: no built C extension (.pyd/.so) in the engine copy." >&2
-        echo "  Run ./init.sh (or uv sync --reinstall-package plyunit-native) and" >&2
-        echo "  re-scaffold; without it the project fails at Renderer init." >&2
+        echo "WARNING: no built native extension (.pyd/.so) in the engine copy." >&2
+        echo "  Run ./scripts/build_native_wsl.sh [--rapier] and re-scaffold;" >&2
+        echo "  without it the project fails at Renderer init." >&2
+    fi
+    if [ -n "$PHYSICS_LOCK" ]; then
+        uv run --no-sync python scripts/lock_physics_backend.py \
+            --backend "$PHYSICS_LOCK" \
+            --out "$PROJECT_DIR/scripts/plyunit/backends/_build_lock.py"
     fi
 fi
 

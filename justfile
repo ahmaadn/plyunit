@@ -13,11 +13,15 @@ init: hooks sync verify
 sync:
     uv sync
 
-# Rebuild native C extension (plyunit-native)
-rebuild-native:
-    uv sync --reinstall-package plyunit-native
+# Build native Rust extension (core only, without Rapier) in WSL Debian
+build-native:
+    wsl -d Debian -- bash -lc 'cd /mnt/d/Dev/!Project-Me/plyunit && ./scripts/build_native_wsl.sh'
 
-# Verify Python env, raylib, and native C extension
+# Build native Rust extension with optional Rapier 2D physics in WSL Debian
+build-native-rapier:
+    wsl -d Debian -- bash -lc 'cd /mnt/d/Dev/!Project-Me/plyunit && ./scripts/build_native_wsl.sh --rapier'
+
+# Verify Python env, raylib, and native Rust extension
 verify:
     {{uv_run}} python scripts/verify_install.py
 

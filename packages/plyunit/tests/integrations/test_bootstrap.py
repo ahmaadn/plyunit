@@ -139,7 +139,7 @@ def test_bootstrap_optional_services_use_configured_factories(
     monkeypatch.setattr(
         "plyunit.rendering.renderer.Renderer", lambda **kwargs: object()
     )
-    fake_physics = ModuleType("plyunit.backends.physics")
+    fake_physics = ModuleType("plyunit.services.physics")
     physics_factory = Mock(return_value=object())
     monkeypatch.setattr(fake_physics, "Physics", physics_factory, raising=False)
     monkeypatch.setitem(sys.modules, fake_physics.__name__, fake_physics)
@@ -153,14 +153,11 @@ def test_bootstrap_optional_services_use_configured_factories(
     config = _make_config(
         physics=PhysicsConfig(
             gravity=(0.0, 980.0),
-            world_bounds=(-1000.0, -1000.0, 1000.0, 1000.0),
-            spatial_hash_dim=64.0,
-            spatial_hash_count=256,
+            length_unit=100.0,
             sleep_time_threshold=0.5,
             idle_speed_threshold=10.0,
-            iterations=10,
+            iterations=4,
             damping=1.0,
-            enable_spatial_hash=True,
             enabled=True,
         ),
         imgui=ImGuiConfig(dark_style=True, no_ini=True, enabled=True),
@@ -183,14 +180,11 @@ def test_bootstrap_optional_services_use_configured_factories(
 
     physics_factory.assert_called_once_with(
         gravity=config.physics.gravity,
-        spatial_hash_dim=config.physics.spatial_hash_dim,
-        spatial_hash_count=config.physics.spatial_hash_count,
+        length_unit=config.physics.length_unit,
         sleep_time_threshold=config.physics.sleep_time_threshold,
         idle_speed_threshold=config.physics.idle_speed_threshold,
         iterations=config.physics.iterations,
         damping=config.physics.damping,
-        enable_spatial_hash=config.physics.enable_spatial_hash,
-        world_bounds=config.physics.world_bounds,
     )
     imgui_factory.assert_called_once_with(
         dark_style=config.imgui.dark_style, no_ini=config.imgui.no_ini

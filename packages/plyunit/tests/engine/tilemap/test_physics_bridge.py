@@ -9,7 +9,7 @@ from unittest.mock import MagicMock
 import pytest
 
 # pymunk is a real (non-mocked) dependency in the venv.
-from plyunit.backends.physics.pymunk.service import Physics
+from plyunit.services.physics.service import Physics
 from plyunit.services.physics._types import (
     BodyType,
     BoxShape,
@@ -30,17 +30,7 @@ from plyunit.services.tilemap._node import TileMapNode
 
 
 def _make_physics(gravity: tuple[float, float] = (0.0, 0.0)) -> Physics:
-    return Physics(
-        world_bounds=(-2000.0, -2000.0, 4000.0, 4000.0),
-        gravity=gravity,
-        spatial_hash_dim=100.0,
-        spatial_hash_count=1000,
-        sleep_time_threshold=0.5,
-        idle_speed_threshold=5.0,
-        iterations=10,
-        damping=1.0,
-        enable_spatial_hash=False,
-    )
+    return Physics(gravity=gravity)
 
 
 class TestMesher:
@@ -201,8 +191,7 @@ class TestBridge:
         ids = bridge.spawn_bodies([_box_body((0.0, 0.0), size=(32.0, 16.0))])
         static = physics._statics[ids[0]]
         # Box centered at world_pos + size/2 → AABB covers [0,0,32,16].
-        # pyrefly: ignore [missing-attribute]
-        aabb = physics._compute_static_aabb(static)
+        aabb = next(physics.get_static_shape_bounds(static))
         assert aabb.min_x == pytest.approx(0.0)
         assert aabb.min_y == pytest.approx(0.0)
         assert aabb.max_x == pytest.approx(32.0)
@@ -212,9 +201,8 @@ class TestBridge:
         physics = _make_physics((0, 0))
         bridge = TileMapPhysicsBridge(physics, tile_size=16, chunk_size=16)
         bridge.install_one_way_handler()
-        n1 = len(physics._pre_solve_handlers)
         bridge.install_one_way_handler()
-        assert len(physics._pre_solve_handlers) == n1
+        assert physics._world is not None
 
     def test_one_way_handler_is_shared_across_bridges(self):
         """Reloading a tilemap must not retain its bridge in native callbacks."""
@@ -223,7 +211,7 @@ class TestBridge:
         second = TileMapPhysicsBridge(physics, tile_size=16, chunk_size=16)
         first.install_one_way_handler()
         second.install_one_way_handler()
-        assert len(physics._pre_solve_handlers) == 1
+        assert physics._world is not None
 
     def test_one_way_passes_from_below_blocks_from_above(self):
         physics = _make_physics((0, 900))

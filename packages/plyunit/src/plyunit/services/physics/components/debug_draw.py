@@ -1,4 +1,4 @@
-"""Debug physics rendering for the current typed renderer."""
+"""Debug physics rendering for the current typed renderer (backend-agnostic)."""
 
 from __future__ import annotations
 
@@ -24,6 +24,8 @@ _COLOR_KINEMATIC = (50, 100, 255, 180)
 _COLOR_STATIC = (160, 160, 160, 140)
 _COLOR_AREA = (255, 200, 0, 120)
 _COLOR_CONTACT = (255, 0, 0, 255)
+_COLOR_RAY_CLEAR = (0, 220, 180, 200)
+_COLOR_RAY_HIT = (255, 60, 60, 220)
 
 _DEBUG_PASS = "physics_debug"
 _DEBUG_Z = 9999.0
@@ -37,18 +39,7 @@ def _transform_point(
     local_y: float,
     angle_deg: float,
 ) -> tuple[float, float]:
-    """Transform a physics local point into world space.
-
-    Args:
-        base_x: World X pivot.
-        base_y: World Y pivot.
-        local_x: Local X (relative).
-        local_y: Local Y (relative).
-        angle_deg: Body rotation (degrees).
-
-    Returns:
-        World coordinates ``(x, y)`` after rotation + translation.
-    """
+    """Transform a physics local point into world space."""
     radians = math.radians(angle_deg)
     cos_a = math.cos(radians)
     sin_a = math.sin(radians)
@@ -59,7 +50,7 @@ def _transform_point(
 
 
 class PhysicsDebugDraw(Component):
-    """Debug draw overlay for all registered physics shapes (backend agnostic)."""
+    """Debug draw overlay for all registered physics shapes (backend-agnostic)."""
 
     def __init__(
         self,
@@ -69,28 +60,17 @@ class PhysicsDebugDraw(Component):
         draw_areas: bool = True,
         draw_aabb: bool = False,
         draw_contacts: bool = True,
+        draw_raycasts: bool = True,
         max_debug_shapes: int | None = None,
         max_contact_points: int | None = None,
     ) -> None:
-        """Initialize the debug overlay and its drawing toggles.
-
-        Args:
-            draw_bodies: Whether to draw dynamic/kinematic bodies.
-            draw_statics: Whether to draw static bodies.
-            draw_areas: Whether to draw areas/sensors.
-            draw_aabb: Whether to draw shape bounding boxes.
-            draw_contacts: Whether to draw contact points.
-            max_debug_shapes: Maximum number of debug shapes to submit,
-                or ``None`` for no limit.
-            max_contact_points: Maximum number of contact points to submit,
-                or ``None`` for no limit.
-        """
         super().__init__(name="PhysicsDebugDraw")
         self.draw_bodies = draw_bodies
         self.draw_statics = draw_statics
         self.draw_areas = draw_areas
         self.draw_aabb = draw_aabb
         self.draw_contacts = draw_contacts
+        self.draw_raycasts = draw_raycasts
         self.max_debug_shapes = max_debug_shapes
         self.max_contact_points = max_contact_points
         self._debug_shapes_submitted = 0
@@ -157,15 +137,59 @@ class PhysicsDebugDraw(Component):
         if self.draw_contacts:
             self._submit_contact_points(renderer, view_bb)
 
+        if self.draw_raycasts:
+            self._submit_query_nodes(renderer)
+
+    def _submit_query_nodes(self, renderer: Renderer) -> None:
+        """Draw active ``RayCast2D`` and ``ShapeCast2D`` nodes in the scene tree."""
+        if self.unit is None:
+            return
+        scene = getattr(self.unit, "_scene_tree", None)
+        root = getattr(scene, "root", None) if scene is not None else None
+        if root is None:
+            return
+
+        from plyunit.services.physics.nodes.raycast2d import RayCast2D
+        from plyunit.services.physics.nodes.shapecast2d import ShapeCast2D
+
+        stack = [root]
+        while stack:
+            node = stack.pop()
+            if isinstance(node, RayCast2D) and node.enabled:
+                start = node._last_start
+                hit_pt = node.get_collision_point()
+                end = (
+                    hit_pt
+                    if node.is_colliding() and hit_pt is not None
+                    else node._last_end
+                )
+                color = _COLOR_RAY_HIT if node.is_colliding() else _COLOR_RAY_CLEAR
+                self._submit_custom(
+                    renderer,
+                    lambda canvas, s=start, e=end, c=color: canvas.draw_line(
+                        start=s, end=e, color=c, thickness=2.0
+                    ),
+                )
+            elif isinstance(node, ShapeCast2D) and node.enabled:
+                start = node._last_start
+                end = node._last_end
+                color = _COLOR_RAY_HIT if node.is_colliding() else _COLOR_RAY_CLEAR
+                self._submit_custom(
+                    renderer,
+                    lambda canvas, s=start, e=end, c=color: canvas.draw_line(
+                        start=s, end=e, color=c, thickness=2.0
+                    ),
+                )
+            children = getattr(node, "children", None)
+            if children:
+                stack.extend(children)
+
     def _debug_cap_reached(self) -> bool:
-        """Return whether the max_debug_shapes budget has been exhausted."""
         if self.max_debug_shapes is None:
             return False
         return self._debug_shapes_submitted >= self.max_debug_shapes
 
     def _consume_debug_shapes(self, count: int) -> bool:
-        """Try to consume ``count`` from the debug shape budget; return False
-        when full."""
         if self.max_debug_shapes is None:
             return True
         if self._debug_shapes_submitted >= self.max_debug_shapes:
@@ -174,11 +198,9 @@ class PhysicsDebugDraw(Component):
         return True
 
     def draw(self, canvas: Canvas2D) -> None:
-        """Leave drawing to the queued debug primitives in ``render_submit``."""
         _ = canvas
 
     def _ensure_debug_pass(self, renderer: Renderer) -> None:
-        """Create the world-space ``physics_debug`` pass on the renderer if needed."""
         camera = self.unit.one_or_none("@Camera2D", scope="global")
         renderer.create_pass(
             _DEBUG_PASS,
@@ -191,7 +213,6 @@ class PhysicsDebugDraw(Component):
         )
 
     def _view_bb(self) -> tuple[float, float, float, float] | None:
-        """Return the camera view rect expanded by the cull margin, or ``None``."""
         camera = self.unit.one_or_none("@Camera2D", scope="global")
         if camera is None or not hasattr(camera, "get_view_rect"):
             return None
@@ -207,7 +228,6 @@ class PhysicsDebugDraw(Component):
     def _is_visible(
         bounds: Iterable[AABB], view_bb: tuple[float, float, float, float] | None
     ) -> bool:
-        """Return whether any of the shape bounds intersects the view box."""
         if view_bb is None:
             return True
 
@@ -225,7 +245,6 @@ class PhysicsDebugDraw(Component):
     def _submit_body_record(
         self, renderer: Renderer, record: BodyStateView, bounds: Iterable[AABB]
     ) -> None:
-        """Submit debug primitives for an SoA body state record."""
         from plyunit.services.physics._types import BodyType
 
         if record.is_sleeping:
@@ -251,7 +270,6 @@ class PhysicsDebugDraw(Component):
     def _submit_static(
         self, renderer: Renderer, static: StaticBody, bounds: Iterable[AABB]
     ) -> None:
-        """Submit debug primitives for a ``StaticBody`` (no rotation)."""
         pos_x, pos_y = static.position
         self._submit_shapes(
             renderer,
@@ -268,7 +286,6 @@ class PhysicsDebugDraw(Component):
     def _submit_area_record(
         self, renderer: Renderer, record: AreaStateView, bounds: Iterable[AABB]
     ) -> None:
-        """Submit filled debug primitives for an SoA area record."""
         pos_x, pos_y, angle = self._record_transform(record)
         self._submit_shapes(
             renderer,
@@ -293,8 +310,6 @@ class PhysicsDebugDraw(Component):
         *,
         sensor_fill: bool,
     ) -> None:
-        """Submit debug primitives for a list of shape definitions at a body
-        transform."""
         from plyunit.services.physics._types import (
             BoxShape,
             CircleShape,
@@ -421,7 +436,6 @@ class PhysicsDebugDraw(Component):
         bounds: Iterable[AABB],
         color: tuple[int, int, int, int],
     ) -> None:
-        """Submit axis-aligned bounding boxes for the given shape bounds."""
         for b in bounds:
             rect = (b.min_x, b.min_y, b.max_x - b.min_x, b.max_y - b.min_y)
             self._submit_custom(
@@ -439,7 +453,6 @@ class PhysicsDebugDraw(Component):
         renderer: Renderer,
         view_bb: tuple[float, float, float, float] | None = None,
     ) -> None:
-        """Submit contact points from the physics service, culled to the view."""
         if self._physics_service is None:
             return
 
@@ -467,11 +480,9 @@ class PhysicsDebugDraw(Component):
     def _record_transform(
         self, record: BodyStateView | AreaStateView
     ) -> tuple[float, float, float]:
-        """Return the record's render-interpolated ``(x, y, angle)``."""
         return record.interpolated(self._render_alpha())
 
     def _render_alpha(self) -> float:
-        """Return the window's render interpolation alpha, defaulting to 1.0."""
         if self.unit is None:
             return 1.0
 
@@ -485,7 +496,6 @@ class PhysicsDebugDraw(Component):
         renderer: Renderer,
         draw_func: Callable[[Canvas2D], None],
     ) -> None:
-        """Submit a custom debug-draw callback using the shared debug render state."""
         renderer.render_custom(
             draw_func=draw_func,
             z=_DEBUG_Z,

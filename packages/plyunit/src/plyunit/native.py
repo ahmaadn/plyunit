@@ -16,6 +16,8 @@ if TYPE_CHECKING:
         NativeModule as NativeModule,
         NativeParticleModule as NativeParticleModule,
         NativeParticlePool as NativeParticlePool,
+        NativePhysicsModule as NativePhysicsModule,
+        NativePhysicsWorld as NativePhysicsWorld,
         NativeTransformModule as NativeTransformModule,
         NativeTransformStore as NativeTransformStore,
     )
@@ -34,6 +36,8 @@ else:
     NativeModule = Any
     NativeParticleModule = Any
     NativeParticlePool = Any
+    NativePhysicsModule = Any
+    NativePhysicsWorld = Any
     NativeTransformModule = Any
     NativeTransformStore = Any
 
@@ -47,13 +51,17 @@ __all__ = (
     "NativeModule",
     "NativeParticleModule",
     "NativeParticlePool",
+    "NativePhysicsModule",
+    "NativePhysicsWorld",
     "NativeTransformModule",
     "NativeTransformStore",
+    "has_physics",
     "load_batch",
     "load_buffer",
     "load_fb",
     "load_native",
     "load_particle",
+    "load_physics",
     "load_transform",
 )
 
@@ -96,3 +104,25 @@ def load_particle() -> NativeParticleModule:
 def load_transform() -> NativeTransformModule:
     """Return the native TransformStore submodule from ``plyunit._native``."""
     return load_native().transform
+
+
+def has_physics() -> bool:
+    """Return ``True`` when ``plyunit._native`` was built with ``--rapier``."""
+    try:
+        return getattr(load_native(), "physics", None) is not None
+    except RuntimeError:
+        return False
+
+
+def load_physics() -> NativePhysicsModule:
+    """Return the optional native Rapier physics submodule, or fail fast."""
+    native = load_native()
+    sub = getattr(native, "physics", None)
+    if sub is None:
+        raise RuntimeError(
+            "Rust physics module plyunit._native.physics (rapier2d) is not built into "
+            "plyunit._native.pyd. Rebuild with the optional rapier feature inside WSL "
+            "Debian:\n"
+            "  ./scripts/build_native_wsl.sh --rapier"
+        )
+    return cast("NativePhysicsModule", sub)

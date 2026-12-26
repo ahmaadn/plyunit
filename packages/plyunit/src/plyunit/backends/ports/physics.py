@@ -19,11 +19,15 @@ from plyunit.services.physics._types import BodyType
 if TYPE_CHECKING:
     from plyunit.services.physics._types import (
         AABB,
+        BoxShape,
+        CircleShape,
         CollisionFilter,
+        JointHandle,
         PhysicsBodyCreateInfo,
         PhysicsHandle,
         PhysicsShape,
         PhysicsStepProfile,
+        ShapeCastHit,
         StaticBody,
     )
 
@@ -180,6 +184,34 @@ class IPhysics[BodyComponent, AreaComponent](IServiceUnit, Protocol):
 
     def get_rotation(self, handle: PhysicsHandle) -> float | None: ...
 
+    def apply_force(self, handle: PhysicsHandle, fx: float, fy: float) -> None: ...
+
+    def apply_force_at_point(
+        self, handle: PhysicsHandle, fx: float, fy: float, px: float, py: float
+    ) -> None: ...
+
+    def apply_impulse(self, handle: PhysicsHandle, ix: float, iy: float) -> None: ...
+
+    def apply_impulse_at_point(
+        self, handle: PhysicsHandle, ix: float, iy: float, px: float, py: float
+    ) -> None: ...
+
+    def get_velocity(self, handle: PhysicsHandle) -> tuple[float, float]: ...
+
+    def set_velocity(
+        self, handle: PhysicsHandle, velocity: tuple[float, float]
+    ) -> None: ...
+
+    def get_angular_velocity(self, handle: PhysicsHandle) -> float: ...
+
+    def set_angular_velocity(self, handle: PhysicsHandle, value: float) -> None: ...
+
+    def is_body_sleeping(self, handle: PhysicsHandle) -> bool: ...
+
+    def wake_body(self, handle: PhysicsHandle) -> None: ...
+
+    def sleep_body(self, handle: PhysicsHandle) -> None: ...
+
     def iter_body_states(self) -> Iterator[BodyStateView]: ...
 
     def iter_dynamic_states(self) -> Iterator[BodyStateView]: ...
@@ -219,6 +251,42 @@ class IPhysics[BodyComponent, AreaComponent](IServiceUnit, Protocol):
     ) -> Sequence[tuple[object, float, tuple[float, float]]]:
         """Return ``(object, alpha, normal)`` hits sorted by distance."""
         ...
+
+    def shape_cast(
+        self,
+        shape: CircleShape | BoxShape,
+        start: tuple[float, float],
+        end: tuple[float, float],
+        *,
+        rotation: float = 0.0,
+        filter: CollisionFilter | None = None,
+        exclude: PhysicsHandle | None = None,
+    ) -> Sequence[ShapeCastHit]:
+        """Sweep a ``CircleShape`` or ``BoxShape`` from ``start`` to ``end``."""
+        ...
+
+    def add_pin_joint(
+        self,
+        body_a: BodyComponent | PhysicsHandle,
+        body_b: BodyComponent | PhysicsHandle,
+        *,
+        anchor_a: tuple[float, float] = (0.0, 0.0),
+        anchor_b: tuple[float, float] = (0.0, 0.0),
+    ) -> JointHandle: ...
+
+    def add_distance_joint(
+        self,
+        body_a: BodyComponent | PhysicsHandle,
+        body_b: BodyComponent | PhysicsHandle,
+        *,
+        anchor_a: tuple[float, float] = (0.0, 0.0),
+        anchor_b: tuple[float, float] = (0.0, 0.0),
+        rest_length: float | None = None,
+        stiffness: float = 0.0,
+        damping: float = 0.0,
+    ) -> JointHandle: ...
+
+    def remove_joint(self, handle: JointHandle) -> None: ...
 
     def area_query(
         self, aabb: AABB, filter: CollisionFilter | None = None
