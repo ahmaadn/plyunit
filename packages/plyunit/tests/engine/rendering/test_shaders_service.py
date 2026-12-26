@@ -42,6 +42,7 @@ def env(monkeypatch: pytest.MonkeyPatch):
             new=Mock(side_effect=lambda kind, values: (kind, values)),
         ),
     )
+    monkeypatch.setattr(shader_mod, "read_text", lambda path, **_: str(path))
     monkeypatch.setattr(shader_mod, "rl", fake_rl)
     service = Shaders()
     yield SimpleNamespace(service=service, rl=fake_rl, registry=registry)

@@ -66,11 +66,13 @@ def resolve_config_resource(
     Raises:
         ValueError: If the resolved candidate escapes ``base_dir``.
     """
+    from plyunit.utils.io import is_file
+
     base_dir = base_dir.resolve()
     context_path = resolve_inside(base_dir, context_path)
     root_candidate = resolve_inside(base_dir, resource_path)
-    if root_candidate.is_file():
+    if is_file(root_candidate, base_dir):
         return root_candidate
 
     sidecar = resolve_inside(base_dir, context_path.parent / resource_path)
-    return sidecar if sidecar.is_file() else root_candidate
+    return sidecar if is_file(sidecar, base_dir) else root_candidate

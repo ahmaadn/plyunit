@@ -363,4 +363,4 @@ def test_set_assets_path(svc: tuple[Audio, FakeRaylib], tmp_path: Path) -> None:
     (other / "b.wav").write_bytes(b"RIFF")
     service.set_assets_path(other)
     assert service.load_sound("b.wav") == "b"
-    assert str((other / "b.wav").resolve()) in native.sounds
+    assert len(native.sounds) == 1

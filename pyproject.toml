@@ -21,11 +21,13 @@ package = true
 packages = ["examples"]
 
 [tool.uv.workspace]
-members = ["packages/plyunit", "packages/plyunit-native", "projects/*"]
+members = ["packages/plyunit", "packages/plyunit-native", "packages/plyunit-vfs", "packages/plyunit-build", "projects/*"]
 
 [tool.uv.sources]
 plyunit = { workspace = true }
 plyunit-native = { workspace = true }
+plyunit-vfs = { workspace = true }
+plyunit-build = { workspace = true }
 
 [dependency-groups]
 dev = [

@@ -157,6 +157,23 @@ class FakeRaylib:
         self.sounds[key] = raw
         return raw
 
+    def LoadWaveFromMemory(
+        self, file_type: str | bytes, data: bytes, data_size: int
+    ) -> dict[str, Any]:
+        key = _path_key(file_type)
+        self._call("LoadWaveFromMemory", key, data_size)
+        return {"file_type": key, "data": data, "unloaded": False}
+
+    def LoadSoundFromWave(self, wave: dict[str, Any]) -> FakeSound:
+        self._call("LoadSoundFromWave", wave)
+        raw = FakeSound(valid=not self.invalid_sound)
+        self.sounds[f"wave:{len(self.sounds)}"] = raw
+        return raw
+
+    def UnloadWave(self, wave: dict[str, Any]) -> None:
+        wave["unloaded"] = True
+        self._call("UnloadWave", wave)
+
     def IsSoundValid(self, raw: FakeSound) -> bool:
         """Check whether a source or alias loaded successfully.
 
@@ -289,6 +306,15 @@ class FakeRaylib:
         self._call("LoadMusicStream", key)
         raw = FakeMusic(valid=not self.invalid_music)
         self.music[key] = raw
+        return raw
+
+    def LoadMusicStreamFromMemory(
+        self, file_type: str | bytes, data: bytes, data_size: int
+    ) -> FakeMusic:
+        key = _path_key(file_type)
+        self._call("LoadMusicStreamFromMemory", key, data_size)
+        raw = FakeMusic(valid=not self.invalid_music)
+        self.music[f"mem:{len(self.music)}"] = raw
         return raw
 
     def IsMusicValid(self, raw: FakeMusic) -> bool:

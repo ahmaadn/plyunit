@@ -594,10 +594,11 @@ class SceneUnit(Unit):
         return self._is_traversing or self._flushing
 
     def _begin_step(self) -> None:
-        """Internal hook: open the spawn-gate window for this fixed step."""
+        """Internal hook: open spawn gate and snapshot previous_world transforms."""
         if self._stepping:
             return
         self._stepping = True
+        self.transform_store.snapshot_previous_world()
 
     def _end_step(self) -> None:
         """Internal hook: close the spawn-gate window."""

@@ -21,11 +21,11 @@ from plyunit.utils import (
     ffi,
     full_rect,
     iter_region_rects,
-    read_json,
     resolve_config_resource,
     resolve_inside,
     shift_rect,
 )
+from plyunit.utils.io import read_json
 
 if TYPE_CHECKING:
     from plyunit.services.assets._atlas import AtlasPage, AtlasPlacement
@@ -422,8 +422,12 @@ class Assets(ServiceUnit):
         *,
         regions: Sequence[tuple[str, RectType]] = (),
     ) -> Texture2D:
-        """Decode an image file into a root texture handle using ``prop``."""
-        image = Image.load(path)
+        """Decode an image (uniformly from memory) into a root texture handle."""
+        from plyunit.utils.io import load_disk
+
+        with load_disk(path, base_dir=self._base) as data:
+            image = Image.from_memory(data, path.suffix.lower())
+        del data
         return self._texture_from_owned_image(
             image, asset_id, prop, source=path.name, regions=regions
         )
@@ -481,7 +485,7 @@ class Assets(ServiceUnit):
     def _read_config(self, config_file: Path) -> dict[str, Any]:
         """Read a JSON config and attach its own path as ``config_path``."""
         config_file = resolve_inside(self._base, config_file)
-        config = read_json(str(config_file))
+        config = read_json(config_file, base_dir=self._base)
         if not isinstance(config, dict):
             raise ValueError(f"Asset config '{config_file.name}' must be an object")
         config["config_path"] = config_file
@@ -538,7 +542,9 @@ class Assets(ServiceUnit):
         else:
             image_path = resolve_inside(self._base, image_ref)
 
-        if not image_path.is_file():
+        from plyunit.utils.io import is_file
+
+        if not is_file(image_path, self._base):
             message = (
                 f"Image file '{image_path.name}' not found for asset '{resolved_id}'"
             )
@@ -599,7 +605,9 @@ class Assets(ServiceUnit):
         """Load an image directly (no JSON) using the default parameters."""
         logger.debug(f"Loading standalone image asset: {asset_path.name}")
 
-        if not asset_path.is_file():
+        from plyunit.utils.io import is_file
+
+        if not is_file(asset_path, self._base):
             raise FileNotFoundError(f"Image file not found: {asset_path}")
         resolved_id = asset_id or asset_path.stem
         self._check_asset_id(resolved_id)
@@ -625,7 +633,9 @@ class Assets(ServiceUnit):
         extensions = {ext.lower() for ext in allow_extensions}
         folder_path = resolve_inside(self._base, path)
 
-        if not folder_path.is_dir():
+        from plyunit.utils.io import is_dir
+
+        if not is_dir(folder_path, self._base):
             logger.error(f"Folder not found: {folder_path}")
             raise FileNotFoundError(f"Folder not found: {folder_path}")
 
@@ -647,7 +657,9 @@ class Assets(ServiceUnit):
         Raises:
             FileNotFoundError: If the image file for a config is not found.
         """
-        config_files = sorted(folder_path.glob("*.json"))
+        from plyunit.utils.io import glob
+
+        config_files = glob(folder_path, self._base, "*.json")
         logger.debug(f"Found {len(config_files)} config files")
 
         loaded_images: set[Path] = set()
@@ -684,9 +696,14 @@ class Assets(ServiceUnit):
         loaded_images: set[Path],
     ) -> None:
         """Load standalone images that no configuration file referenced."""
+        from plyunit.utils.io import is_file, list_dir
+
         count = 0
-        for image_file in sorted(folder_path.iterdir()):
-            if not image_file.is_file() or image_file.suffix.lower() not in extensions:
+        for image_file in list_dir(folder_path, self._base):
+            if (
+                not is_file(image_file, self._base)
+                or image_file.suffix.lower() not in extensions
+            ):
                 continue
 
             image_path = resolve_inside(self._base, image_file)

@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-import json
 import logging
 from pathlib import Path
 from typing import TypedDict
+
+from plyunit.utils.io import read_json
 
 from ._models import ChunkRT, MapConfig, MapSettingsRT, TilesetRuntime
 from ._types import (
@@ -135,8 +136,9 @@ def parse_map_config(raw: dict) -> MapConfig:
 
 
 def load_map_file(config_path: str | Path) -> MapConfig:
-    """Load a map JSON file from the filesystem into a :class:`MapConfig`."""
-    path = Path(config_path)
-    with open(path, encoding="utf-8") as f:
-        raw: dict = json.load(f)
+    """
+    Load a map JSON file from the filesystem (or mounted VFS)
+    into a :class:`MapConfig`.
+    """
+    raw: dict = read_json(config_path)
     return parse_map_config(raw)

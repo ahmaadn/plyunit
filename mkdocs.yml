@@ -96,6 +96,7 @@ nav:
       - Node rendering guide: node-rendering-guide.md
       - Batch render: batch-render.md
   - Reference:
+      - "VFS & build": vfs-and-build.md
       - "Examples & CLI": examples-and-cli.md
       - ply-editor: ply-editor.md
       - Cheatsheet: cheatsheet.md

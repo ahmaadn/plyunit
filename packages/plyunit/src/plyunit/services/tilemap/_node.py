@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import json
 import logging
 import warnings
 from collections.abc import Callable, Sequence
@@ -14,6 +13,7 @@ from raylib.enums import TextureFilter
 
 from plyunit.core.units.node_unit import NodeUnit
 from plyunit.events.signal import Signal
+from plyunit.utils.io import read_json
 
 from ._chunk_tile import ChunkTile
 from ._physics_baker import bake_all_chunks_runtime
@@ -225,8 +225,7 @@ class TileMapNode(NodeUnit):
                 without processing.
         """
         path = Path(config_path)
-        with open(path, encoding="utf-8") as f:
-            raw: dict = json.load(f)
+        raw: dict = read_json(path)
 
         self.config = parse_map_config(raw)
         self.tile_size_x = self.config.settings.tile_size[0]
