@@ -78,8 +78,10 @@ class Animations(ServiceUnit):
                 self.add_clip(clip, group=group_id)
 
     def load(self, file_path: str) -> None:
-        """Load animations from a JSON file on disk."""
-        self.load_animation(read_json(self.base_path / file_path))
+        """Load animations from a JSON file on disk (or mounted VFS)."""
+        self.load_animation(
+            read_json(self.base_path / file_path, base_dir=self.base_path)
+        )
 
     def set_base_path(self, base_path: Path) -> None:
         """Set the base path for resolving frame asset_id values."""

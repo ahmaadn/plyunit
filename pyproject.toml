@@ -4,7 +4,7 @@ version = "1.0.0"
 description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.13"
-dependencies = ["raylib>=5.5.0.4", "plyunit[all]", "typing-extensions>=4.16.0"]
+dependencies = ["plyunit[all]", "plyunit-build[all]", "plyunit-native", "plyunit-vfs[all]"]
 
 [project.scripts]
 plyunit-example = "examples.cli:main"
@@ -21,16 +21,19 @@ package = true
 packages = ["examples"]
 
 [tool.uv.workspace]
-members = ["packages/plyunit", "packages/plyunit-native", "projects/*"]
+members = ["packages/plyunit", "packages/plyunit-native", "packages/plyunit-vfs", "packages/plyunit-build", "projects/*"]
 
 [tool.uv.sources]
 plyunit = { workspace = true }
 plyunit-native = { workspace = true }
+plyunit-vfs = { workspace = true }
+plyunit-build = { workspace = true }
 
 [dependency-groups]
 dev = [
     "import-linter>=2.3",
     "isort>=8.0.1",
+    "plyunit-build",
     "pyrefly>=1.1.1",
     "pytest>=9.0.2",
     "pytest-cov>=7.1.0",

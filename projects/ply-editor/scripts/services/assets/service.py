@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Literal
 import plyunit
 from plyunit import Image
 from plyunit.services.assets import TextureProperty
-from plyunit.utils import read_json
+from plyunit.utils.io import read_json
 from scripts.core import limits
 from scripts.core.errors import AssetError
 from scripts.core.models.asset_document import ImageDocument

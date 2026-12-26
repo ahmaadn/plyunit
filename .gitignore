@@ -28,6 +28,8 @@ site/
 
 .ply-editor/
 imgui.ini
+projects/*/.build/
+projects/*/dist/
 
 # Generated Nuitka physics backend build lock
 packages/plyunit/src/plyunit/backends/_build_lock.py

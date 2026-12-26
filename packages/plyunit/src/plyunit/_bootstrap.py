@@ -101,9 +101,12 @@ def init[T: App](
     from plyunit.services.assets import Assets
     from plyunit.services.scene_manager import SceneManager
     from plyunit.services.window import Window
+    from plyunit.utils.io import mount_vfs
 
     cfg = AppConfig.from_file(config) if isinstance(config, str) else config
     cfg.validate()
+
+    mount_vfs(cfg.assets_path)
     app.window = Window()
     app.canvas = Canvas2D()
     app.renderer = Renderer(

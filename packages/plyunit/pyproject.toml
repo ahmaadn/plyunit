@@ -8,10 +8,12 @@ dependencies = ["raylib>=6.2.0.0", "typing-extensions>=4.16.0", "plyunit-native"
 
 [project.optional-dependencies]
 # Optional feature extras. ImGui needs a live OpenGL context (raylib window).
+vfs = ["plyunit-vfs"]
 # Prefer: uv sync --package plyunit --extra imgui (workspace;
 # plyunit is not published to PyPI at this time).
 imgui = ["imgui-bundle[opengl]>=1.92.0", "pyopengl>=3.1.0"]
 all = [
+  "plyunit-vfs",
   "imgui-bundle[opengl]>=1.92.0",
   "pyopengl>=3.1.0",
 ]
@@ -22,6 +24,7 @@ build-backend = "hatchling.build"
 
 [tool.uv.sources]
 plyunit-native = { workspace = true }
+plyunit-vfs = { workspace = true }
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/plyunit"]

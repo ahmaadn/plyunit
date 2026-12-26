@@ -32,6 +32,9 @@ def native(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
     native.LoadImage.side_effect = lambda path: SimpleNamespace(
         width=64, height=32, format=7, data=b"pixels"
     )
+    native.LoadImageFromMemory.side_effect = lambda ext, data, size: SimpleNamespace(
+        width=64, height=32, format=7, data=b"pixels"
+    )
     native.IsImageValid.return_value = True
     native.IsTextureValid.return_value = True
     native.LoadTextureFromImage.side_effect = lambda image: SimpleNamespace(
