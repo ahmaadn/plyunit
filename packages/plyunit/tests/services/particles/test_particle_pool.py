@@ -135,6 +135,9 @@ def assets_env(
         )
 
     native.LoadImage.side_effect = lambda _path: _new_image(128, 64)
+    native.LoadImageFromMemory.side_effect = lambda _ext, _data, _size: _new_image(
+        128, 64
+    )
     native.GenImageColor.side_effect = lambda w, h, _c=(0, 0, 0, 0): _new_image(w, h)
     native.LoadImageFromTexture.side_effect = lambda raw: _new_image(
         raw.width, raw.height

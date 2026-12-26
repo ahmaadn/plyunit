@@ -16,6 +16,7 @@ from plyunit.services.shaders._uniform import (
     uniform_components,
     uniform_storage_type,
 )
+from plyunit.utils.io import read_text
 from plyunit.utils.text import bstr
 
 if TYPE_CHECKING:
@@ -67,18 +68,11 @@ class Shaders(ServiceUnit):
             RuntimeError: If loading fails, including raylib's default fallback
                 after a requested shader fails to compile.
         """
-        vs = bstr(str(vs_path)) if vs_path else rl.ffi.NULL
-        fs = bstr(str(fs_path)) if fs_path else rl.ffi.NULL
-        # raylib CFFI accepts ffi.NULL for nullable C strings despite bytes stubs.
-        raw = rl.LoadShader(vs, fs)  # pyrefly: ignore [bad-argument-type]
-        return self._register(
-            raw,
-            stages_requested=bool(vs_path or fs_path),
-            source=(
-                f"files {str(vs_path) if vs_path else None!r}, "
-                f"{str(fs_path) if fs_path else None!r}"
-            ),
-        )
+        vs_code = read_text(vs_path) if vs_path else None
+        fs_code = read_text(fs_path) if fs_path else None
+        shader = self.load_from_memory(vs_code, fs_code)
+        del vs_code, fs_code
+        return shader
 
     def load_from_memory(
         self, vs_code: str | None = None, fs_code: str | None = None

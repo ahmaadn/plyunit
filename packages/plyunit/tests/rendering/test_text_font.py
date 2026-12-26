@@ -46,6 +46,9 @@ def env(monkeypatch: pytest.MonkeyPatch):
     fake_rl = SimpleNamespace(
         GetFontDefault=Mock(return_value=default),
         LoadFont=Mock(side_effect=lambda path: _make_fake_font(tex_id=next(ids))),
+        LoadFontFromMemory=Mock(
+            side_effect=lambda *_: _make_fake_font(tex_id=next(ids))
+        ),
         LoadFontFromImage=Mock(
             side_effect=lambda *_: _make_fake_font(tex_id=next(ids))
         ),
@@ -53,13 +56,18 @@ def env(monkeypatch: pytest.MonkeyPatch):
             side_effect=lambda raw: raw.baseSize > 0 and raw.glyphCount > 0
         ),
         LoadImage=Mock(return_value=image),
+        LoadImageFromMemory=Mock(return_value=image),
         IsImageValid=Mock(return_value=True),
         UnloadImage=Mock(),
         UnloadFont=Mock(),
+        ffi=SimpleNamespace(NULL=None),
         GetGlyphIndex=Mock(
             side_effect=lambda raw, cp: {65: 0, 66: 1, 32: 2, 9: 2}.get(cp, 0)
         ),
     )
+    import plyunit.utils.io as io_mod
+
+    monkeypatch.setattr(io_mod, "read_bytes", lambda path, **_: b"FONTBYTES")
     monkeypatch.setattr(text_mod, "rl", fake_rl)
     renderer = SimpleNamespace(
         canvas=SimpleNamespace(draw_text=Mock()),

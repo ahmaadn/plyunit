@@ -106,6 +106,12 @@ class TransformStore:
         """Align previous_world with world for slot ``index``."""
         self._native.reset_interpolation(index)
 
+    def snapshot_previous_world(self) -> None:
+        """Align previous_world with world for every live slot before a fixed step."""
+        reset = self._native.reset_interpolation
+        for i in range(self._native.count):
+            reset(i)
+
     def sync(self) -> NativeBuffer:
         """Linear dirty scan by index (``parent < child``) in native Rust SoA.
 

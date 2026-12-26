@@ -28,3 +28,5 @@ site/
 
 .ply-editor/
 imgui.ini
+projects/*/.build/
+projects/*/dist/

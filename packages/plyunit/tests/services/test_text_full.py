@@ -39,8 +39,10 @@ def env(monkeypatch: pytest.MonkeyPatch):
     fake_rl = SimpleNamespace(
         GetFontDefault=Mock(return_value=default),
         LoadFont=Mock(side_effect=lambda path: _fake_font(tex_id=next(ids))),
+        LoadFontFromMemory=Mock(side_effect=lambda *_: _fake_font(tex_id=next(ids))),
         LoadFontFromImage=Mock(side_effect=lambda *_: _fake_font(tex_id=next(ids))),
         LoadImage=Mock(return_value=image),
+        LoadImageFromMemory=Mock(return_value=image),
         IsImageValid=Mock(return_value=True),
         IsFontValid=Mock(
             side_effect=lambda raw: raw.baseSize > 0 and raw.glyphCount > 0
@@ -48,6 +50,20 @@ def env(monkeypatch: pytest.MonkeyPatch):
         UnloadImage=Mock(),
         UnloadFont=Mock(),
         GetGlyphIndex=Mock(return_value=0),
+        ffi=SimpleNamespace(NULL=None),
+    )
+    import plyunit.utils.io as io_mod
+    from plyunit.handler import Image
+
+    def _read_bytes_stub(path, **_):
+        p = str(path)
+        if p.endswith(".json"):
+            return open(p, "rb").read()
+        return b"FONTBYTES"
+
+    monkeypatch.setattr(io_mod, "read_bytes", _read_bytes_stub)
+    monkeypatch.setattr(
+        text_mod.Image, "from_memory", classmethod(lambda cls, data, ext: Image(image))
     )
     monkeypatch.setattr(text_mod, "rl", fake_rl)
     renderer = SimpleNamespace(
@@ -110,7 +126,9 @@ def test_text_loads_fonts_and_templates_from_json_config(tmp_path, env) -> None:
     assert isinstance(env.text.get_font("bitmap"), Font)
     assert env.text.get_template("title") == TemplateText("main", 1.0, 24)
     assert "missing_path" not in env.text._fonts
-    env.rl.LoadFont.assert_called_once_with(b"main.ttf")
+    env.rl.LoadFontFromMemory.assert_called_once_with(
+        b".ttf", b"FONTBYTES", len(b"FONTBYTES"), 32, None, 0
+    )
     env.rl.LoadFontFromImage.assert_called_once_with(env.image, (1, 2, 3, 4), 65)
     env.rl.UnloadImage.assert_called_once_with(env.image)
 
@@ -150,8 +168,8 @@ def test_reloading_font_invalidates_old_handle_shapes_and_glyph_cache(env) -> No
     first_shape = env.text.shape("AA")
     assert env.text._glyph_index_caches["main"] == {65: 0}
     raw = _fake_font(tex_id=10, advance=12)
-    env.rl.LoadFont.side_effect = None
-    env.rl.LoadFont.return_value = raw
+    env.rl.LoadFontFromMemory.side_effect = None
+    env.rl.LoadFontFromMemory.return_value = raw
     previous_raw = old.raw_font
     replacement = env.text.load_font("main", "second.ttf")
     env.rl.UnloadFont.assert_called_once_with(previous_raw)
@@ -171,8 +189,8 @@ def test_default_font_fallback_on_failed_load_keeps_previous_font_and_shape(
     previous = env.text.load_font("main", "first.ttf")
     env.text.set_template("title", "main", size=16, spacing=0)
     shape = env.text["title"].shape("AA")
-    env.rl.LoadFont.side_effect = None
-    env.rl.LoadFont.return_value = env.default
+    env.rl.LoadFontFromMemory.side_effect = None
+    env.rl.LoadFontFromMemory.return_value = env.default
     with pytest.raises(OSError, match="returned the default font"):
         env.text.load_font("main", "missing.ttf")
     assert env.text.get_font("main") is previous
@@ -185,8 +203,8 @@ def test_default_font_fallback_on_failed_load_keeps_previous_font_and_shape(
 def test_invalid_loaded_font_is_released_without_replacing_previous_font(env) -> None:
     previous = env.text.load_font("main", "first.ttf")
     invalid = _fake_font(tex_id=9, base_size=0)
-    env.rl.LoadFont.side_effect = None
-    env.rl.LoadFont.return_value = invalid
+    env.rl.LoadFontFromMemory.side_effect = None
+    env.rl.LoadFontFromMemory.return_value = invalid
     with pytest.raises(OSError, match="failed to load font"):
         env.text.load_font("main", "bad.ttf")
     env.rl.UnloadFont.assert_called_once_with(invalid)
@@ -195,8 +213,8 @@ def test_invalid_loaded_font_is_released_without_replacing_previous_font(env) ->
 
 def test_zero_id_font_is_released_when_default_is_also_unavailable(env) -> None:
     invalid = _fake_font(tex_id=0)
-    env.rl.LoadFont.side_effect = None
-    env.rl.LoadFont.return_value = invalid
+    env.rl.LoadFontFromMemory.side_effect = None
+    env.rl.LoadFontFromMemory.return_value = invalid
     env.rl.GetFontDefault.return_value = _fake_font(tex_id=0, base_size=0)
     with pytest.raises(OSError, match="failed to load font"):
         env.text.load_font("main", "bad.ttf")
@@ -207,8 +225,8 @@ def test_zero_id_font_is_released_when_default_is_also_unavailable(env) -> None:
 def test_new_font_is_released_when_previous_font_unload_fails(env) -> None:
     previous = env.text.load_font("main", "first.ttf")
     new_raw = _fake_font(tex_id=9)
-    env.rl.LoadFont.side_effect = None
-    env.rl.LoadFont.return_value = new_raw
+    env.rl.LoadFontFromMemory.side_effect = None
+    env.rl.LoadFontFromMemory.return_value = new_raw
     previous_raw = previous.raw_font
 
     def unload(raw):
@@ -225,8 +243,8 @@ def test_new_font_is_released_when_previous_font_unload_fails(env) -> None:
 
 def test_handle_creation_failure_releases_loaded_font(env, monkeypatch) -> None:
     raw = _fake_font(tex_id=9)
-    env.rl.LoadFont.side_effect = None
-    env.rl.LoadFont.return_value = raw
+    env.rl.LoadFontFromMemory.side_effect = None
+    env.rl.LoadFontFromMemory.return_value = raw
     monkeypatch.setattr(Font, "from_raw", Mock(side_effect=RuntimeError("wrap failed")))
     with pytest.raises(RuntimeError, match="wrap failed"):
         env.text.load_font("main", "main.ttf")

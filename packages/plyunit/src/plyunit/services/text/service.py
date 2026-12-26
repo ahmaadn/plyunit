@@ -14,7 +14,7 @@ from plyunit.core.types import ColorType
 from plyunit.core.units.service_unit import ServiceUnit
 from plyunit.handler import Font, Image
 from plyunit.native import load_buffer
-from plyunit.utils.io import read_json
+from plyunit.utils.io import load_disk, read_json
 from plyunit.utils.text import bstr
 
 from ._cache import ShapeCache
@@ -187,16 +187,22 @@ def _load_font_resource(
     color_key: ColorType | None,
     first_char: int | None,
 ) -> rl.Font:
-    """Load a font, releasing bitmap-image memory even if font creation fails."""
-    encoded_path = bstr(path)
-    if Path(path).suffix.lower() != _PNG_SUFFIX:
-        return rl.LoadFont(encoded_path)
+    """Load a font uniformly from memory, releasing bitmap-image memory."""
 
-    if color_key is None or first_char is None:
-        raise ValueError(
-            f"bitmap font {path!r} requires explicit color_key and first_char"
-        )
-    font_image = Image(rl.LoadImage(encoded_path))
+    suffix = Path(path).suffix.lower()
+    with load_disk(path) as data:
+        if suffix != _PNG_SUFFIX:
+            font = rl.LoadFontFromMemory(
+                bstr(suffix), data, len(data), 32, rl.ffi.NULL, 0
+            )
+            del data
+            return font
+        if color_key is None or first_char is None:
+            raise ValueError(
+                f"bitmap font {path!r} requires explicit color_key and first_char"
+            )
+        font_image = Image.from_memory(data, suffix)
+    del data
     try:
         if not rl.IsImageValid(font_image.raw_image):
             raise OSError(f"failed to load bitmap font image {path!r}")

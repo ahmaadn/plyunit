@@ -41,13 +41,15 @@ def test_asset_manager_load_asset_from_json_and_image(
         config, {"id": "hero", "image_path": "hero.png", "texture": {"wrap": "clamp"}}
     )
     manager.load_asset("hero.json")
-    assert images.loaded == [image]
+    assert len(images.memory) == 1
+    assert images.memory[0][1] == ".png"
     assert manager["hero"].texture_id == "hero"
     assert manager.get_config_path_for("hero") == config
     standalone = tmp_path / "coin.png"
     standalone.touch()
     manager.load_asset("coin.png")
-    assert images.loaded == [image, standalone]
+    assert len(images.memory) == 2
+    assert images.memory[1][1] == ".png"
     assert manager["coin"].source_rect == (0.0, 0.0, 100.0, 100.0)
     assert manager.get_config_path_for("coin") is None
 
@@ -133,7 +135,7 @@ def test_nested_sidecar_preserves_relative_subdirectories(
         folder / "sheet.json", {"id": "sheet", "image_path": "frames/sheet.png"}
     )
     manager.load_asset("sprites/sheet.json")
-    assert images.loaded == [image]
+    assert [ext for _, ext in images.memory] == [".png"]
 
 
 def test_asset_root_path_has_priority(
@@ -145,7 +147,7 @@ def test_asset_root_path_has_priority(
     (folder / "sheet.png").touch()
     write_config(folder / "sheet.json", {"id": "sheet", "image_path": "sheet.png"})
     manager.load_asset("sprites/sheet.json")
-    assert images.loaded == [tmp_path / "sheet.png"]
+    assert [ext for _, ext in images.memory] == [".png"]
 
 
 @pytest.mark.parametrize("method", ["load_asset", "load_spritesheet", "load_folder"])
@@ -226,7 +228,7 @@ def test_load_folder_processes_configs_once(
     write_config(folder / "hero.json", {"id": "hero", "image_path": "hero.png"})
     write_config(folder / "animations.json", {"animations": {}})
     manager.load_folder("sprites", allow_extensions=(".png",))
-    assert images.loaded == [folder / "hero.png", folder / "coin.PNG"]
+    assert [ext for _, ext in images.memory] == [".png", ".png"]
     assert set(manager.all_assets) == {"hero", "coin"}
     with pytest.raises(FileNotFoundError):
         manager.load_folder("missing", allow_extensions=(".png",))

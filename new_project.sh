@@ -25,39 +25,79 @@ cd "$(dirname "$0")"
 
 usage() {
     cat <<'EOF'
-Usage: ./new_project.sh <name> [--isolated]
+Usage: ./new_project.sh <name> [--isolated] [--include vfs,build]
 
 Creates a plyunit project scaffold at projects/<name>.
-  --isolated  embed a plyunit engine copy at scripts/plyunit/
+  --isolated        embed a plyunit engine copy at scripts/plyunit/
+  --include LIST    comma-separated optional packages (vfs, build)
 EOF
 }
 
 PROJECT_NAME=""
 ISOLATED=0
-for arg in "$@"; do
-    case "$arg" in
+INCLUDE_RAW=""
+while [ $# -gt 0 ]; do
+    case "$1" in
         -h|--help)
             usage
             exit 0
             ;;
         --isolated)
             ISOLATED=1
+            shift
+            ;;
+        --include)
+            if [ $# -lt 2 ]; then
+                echo "error: --include requires a comma-separated list" >&2
+                usage >&2
+                exit 2
+            fi
+            INCLUDE_RAW="$2"
+            shift 2
+            ;;
+        --include=*)
+            INCLUDE_RAW="${1#--include=}"
+            shift
             ;;
         -*)
-            echo "error: unknown option '$arg'" >&2
+            echo "error: unknown option '$1'" >&2
             usage >&2
             exit 2
             ;;
         *)
             if [ -n "$PROJECT_NAME" ]; then
-                echo "error: unexpected argument '$arg'" >&2
+                echo "error: unexpected argument '$1'" >&2
                 usage >&2
                 exit 2
             fi
-            PROJECT_NAME="$arg"
+            PROJECT_NAME="$1"
+            shift
             ;;
     esac
 done
+
+INCLUDE_VFS=0
+INCLUDE_BUILD=0
+if [ -n "$INCLUDE_RAW" ]; then
+    IFS=',' read -r -a INCLUDE_ITEMS <<< "$INCLUDE_RAW"
+    for item in "${INCLUDE_ITEMS[@]}"; do
+        case "$item" in
+            vfs)
+                INCLUDE_VFS=1
+                ;;
+            build)
+                INCLUDE_BUILD=1
+                ;;
+            "")
+                ;;
+            *)
+                echo "error: unknown --include package '$item' (supported: vfs, build)" >&2
+                usage >&2
+                exit 2
+                ;;
+        esac
+    done
+fi
 
 if [ -z "$PROJECT_NAME" ]; then
     usage >&2
@@ -81,6 +121,18 @@ PKG_NAME="$(echo "$PROJECT_NAME" | tr '[:upper:]' '[:lower:]')"
 
 mkdir -p "$PROJECT_DIR/scripts" "$PROJECT_DIR/data"
 
+DEPS_LINES='    "plyunit",'
+SOURCES_LINES='plyunit = { workspace = true }'
+DEV_GROUP_BLOCK=""
+if [ "$INCLUDE_VFS" -eq 1 ]; then
+    DEPS_LINES+=$'\n    "plyunit-vfs",'
+    SOURCES_LINES+=$'\nplyunit-vfs = { workspace = true }'
+fi
+if [ "$INCLUDE_BUILD" -eq 1 ]; then
+    SOURCES_LINES+=$'\nplyunit-build = { workspace = true }'
+    DEV_GROUP_BLOCK=$'\n[dependency-groups]\ndev = ["plyunit-build"]\n'
+fi
+
 cat > "$PROJECT_DIR/pyproject.toml" <<EOF
 [project]
 name = "$PKG_NAME"
@@ -89,7 +141,7 @@ description = "$PROJECT_NAME - a plyunit project"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
-    "plyunit",
+$DEPS_LINES
 ]
 
 # The project itself is plain source code (run via \`uv run python\`), never
@@ -98,8 +150,8 @@ dependencies = [
 package = false
 
 [tool.uv.sources]
-plyunit = { workspace = true }
-
+$SOURCES_LINES
+$DEV_GROUP_BLOCK
 [tool.pyrefly]
 EOF
 
@@ -289,6 +341,23 @@ if [ "$ISOLATED" -eq 1 ]; then
         echo "  Run ./init.sh (or uv sync --reinstall-package plyunit-native) and" >&2
         echo "  re-scaffold; without it the project fails at Renderer init." >&2
     fi
+    if [ "$INCLUDE_VFS" -eq 1 ]; then
+        VFS_SRC="packages/plyunit-vfs/src/plyunit_vfs"
+        if [ -d "$VFS_SRC" ]; then
+            echo "==> Copying isolated plyunit_vfs -> $PROJECT_DIR/scripts/plyunit_vfs"
+            cp -r "$VFS_SRC" "$PROJECT_DIR/scripts/plyunit_vfs"
+            find "$PROJECT_DIR/scripts/plyunit_vfs" -name "__pycache__" -type d -exec rm -rf {} +
+        else
+            echo "error: plyunit_vfs source not found at $VFS_SRC." >&2
+            rm -rf "$PROJECT_DIR"
+            exit 1
+        fi
+    fi
+fi
+
+if [ "$INCLUDE_BUILD" -eq 1 ]; then
+    echo "==> Initializing plyunit-build.json via plyunit-build init"
+    uv run plyunit-build init "$PROJECT_DIR" --force
 fi
 
 if [ "$ISOLATED" -eq 1 ]; then
