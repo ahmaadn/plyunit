@@ -6,7 +6,6 @@ from types import SimpleNamespace
 from typing import get_type_hints
 from unittest.mock import Mock
 
-import numpy as np
 import pytest
 
 import plyunit.services.text.service as text_mod
@@ -188,17 +187,19 @@ def test_shape_glyphs_returns_readonly_float32_quads_with_texture_handle(env) ->
     assert shaped.total_width == 16
     assert shaped.total_height == 16
     assert glyph_cache == {65: 0, 66: 1}
-    for array in (shaped.offsets_xy, shaped.sizes_wh, shaped.uv_rects):
-        assert array.dtype == np.float32
-        assert array.flags.c_contiguous
-        assert not array.flags.writeable
+    for buf in (shaped.offsets_xy, shaped.sizes_wh, shaped.uv_rects):
+        assert buf.dtype == "f32"
+        assert buf.readonly is True
+        with memoryview(buf) as mv:
+            assert mv.readonly is True
+            assert mv.c_contiguous is True
     with pytest.raises(ValueError, match="read-only"):
         shaped.offsets_xy[0, 0] = 100
 
 
 def test_spacing_is_applied_only_between_characters(env) -> None:
     shaped = shape_glyphs(env.text.get_font(), "AB", 16, 2, {})
-    np.testing.assert_array_equal(shaped.offsets_xy, [[0, 0], [10, 0]])
+    assert list(shaped.offsets_xy) == [(0.0, 0.0), (10.0, 0.0)]
     assert shaped.total_width == 18
 
 
@@ -206,14 +207,14 @@ def test_spacing_is_applied_only_between_characters(env) -> None:
 def test_spaces_and_tabs_advance_without_visible_quads(env, text) -> None:
     shaped = shape_glyphs(env.text.get_font(), text, 16, 0, {})
     assert shaped.offsets_xy.shape == (2, 2)
-    np.testing.assert_array_equal(shaped.offsets_xy, [[0, 0], [12, 0]])
+    assert list(shaped.offsets_xy) == [(0.0, 0.0), (12.0, 0.0)]
     assert shaped.total_width == 20
 
 
 @pytest.mark.parametrize("separator", ["\n", "\r\n", "\r"])
 def test_newlines_reset_spacing_and_use_longest_line_for_width(env, separator) -> None:
     shaped = shape_glyphs(env.text.get_font(), f"AB{separator}A", 16, 2, {})
-    np.testing.assert_array_equal(shaped.offsets_xy, [[0, 0], [10, 0], [0, 16]])
+    assert list(shaped.offsets_xy) == [(0.0, 0.0), (10.0, 0.0), (0.0, 16.0)]
     assert shaped.total_width == 18
     assert shaped.total_height == 32
 
@@ -222,7 +223,7 @@ def test_blank_lines_and_trailing_newline_contribute_to_height(env) -> None:
     env.text.set_template("base", "default", size=16)
     env.text["base"]
     shaped = env.text.shape("A\n\nB\n", spacing=0)
-    np.testing.assert_array_equal(shaped.offsets_xy, [[0, 0], [0, 32]])
+    assert list(shaped.offsets_xy) == [(0.0, 0.0), (0.0, 32.0)]
     assert shaped.total_width == 8
     assert shaped.total_height == 64
 
@@ -256,9 +257,9 @@ def test_glyph_padding_offsets_and_uvs_match_raylib_at_double_size(env) -> None:
     raw.glyphs[0].offsetX = 3
     raw.glyphs[0].offsetY = 5
     shaped = env.text.shape("A", font_size=32, spacing=0)
-    np.testing.assert_array_equal(shaped.offsets_xy, [[2, 6]])
-    np.testing.assert_array_equal(shaped.sizes_wh, [[24, 32]])
-    np.testing.assert_array_equal(shaped.uv_rects, [[0.25, 0.125, 0.625, 0.625]])
+    assert list(shaped.offsets_xy) == [(2.0, 6.0)]
+    assert list(shaped.sizes_wh) == [(24.0, 32.0)]
+    assert list(shaped.uv_rects) == [(0.25, 0.125, 0.625, 0.625)]
     assert shaped.total_width == 16
 
 

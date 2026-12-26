@@ -1,6 +1,6 @@
 # Dokumentasi plyunit
 
-`plyunit` adalah game engine 2D berbasis Python dan raylib, dilengkapi ekstensi C native untuk sprite batching serta dukungan opsional untuk `pymunk` physics dan `ImGui`.
+`plyunit` adalah game engine 2D berbasis Python dan raylib, dilengkapi ekstensi native Rust terpadu (`plyunit-native`, PyO3 `abi3-py313`) serta dukungan opsional untuk `pymunk` physics dan `ImGui`.
 
 ## Mulai di sini
 
@@ -32,7 +32,7 @@
 | [rendering/best-practices.md](rendering/best-practices.md) | Decision tree rendering dan performa |
 | [rendering/queued-submit.md](rendering/queued-submit.md) | `render_sprite`, `render_batch`, `render_sprites`, shape, text, dan sorting |
 | [rendering/layers-sort-cull.md](rendering/layers-sort-cull.md) | Pass, layer, depth/Y-sort, dan frustum culling |
-| [rendering/ubr.md](rendering/ubr.md) | Pipeline native C Unified Buffer Renderer (UBR) |
+| [rendering/ubr.md](rendering/ubr.md) | Pipeline native Rust Unified Buffer Renderer (UBR) |
 | [immediate-rendering.md](immediate-rendering.md) | `Canvas2D` scope, texture baking, dan custom drawing |
 | [node-rendering-guide.md](node-rendering-guide.md) | Pola `NodeUnit` dan `SpriteRenderer` |
 | [batch-render.md](batch-render.md) | Flat sprite batching dan penggunaan benchmark |
@@ -74,10 +74,10 @@ app.run()
 ```bash
 git clone https://github.com/ahmaadn/plyunit.git
 cd plyunit
-./init.sh     # menjalankan uv sync, compile plyunit-native, dan verifikasi setup
+./init.sh     # menjalankan uv sync dan verifikasi setup
 ```
 
-Kebutuhan: [uv](https://docs.astral.sh/uv/), Python 3.13 atau lebih baru, dan compiler C (MSVC Build Tools atau MinGW-w64 `gcc` di `PATH`) untuk `plyunit-native`.
+Kebutuhan: [uv](https://docs.astral.sh/uv/), Python 3.13 atau lebih baru, serta (jika perlu membangun ulang `plyunit._native.pyd`) WSL Debian dengan `cargo-xwin`, `lld`, dan `clang` melalui `./scripts/build_native_wsl.sh`.
 
 Untuk memasang `plyunit` beserta optional extras (`physics` dan `imgui`):
 

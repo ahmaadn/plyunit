@@ -5,8 +5,6 @@ from __future__ import annotations
 from collections.abc import Sequence
 from typing import Any
 
-import numpy as np
-
 
 def _raw_texture_identity(texture: Any) -> int:
     """Return a stable identity integer for grouping sprites by GPU texture."""
@@ -27,11 +25,10 @@ def _is_multi_texture(frames: Sequence[Any]) -> bool:
     return any(_raw_texture_identity(f) != first for f in frames[1:])
 
 
-def _clip_u8_array(val: Any) -> Any:
-    """Clamp scalar or array-like color values into ``[0, 255]`` uint8."""
-    if isinstance(val, (int, np.integer)):
-        return 0 if val < 0 else (255 if val > 255 else int(val))
-    arr = np.asarray(val)
-    if np.issubdtype(arr.dtype, np.floating):
-        return np.clip(arr, 0.0, 255.0).astype(np.uint8)
-    return np.clip(arr, 0, 255).astype(np.uint8)
+def _clip_u8(val: float | int) -> int:
+    """Clamp a scalar color channel into ``[0, 255]`` int."""
+    if val <= 0:
+        return 0
+    if val >= 255:
+        return 255
+    return int(val)

@@ -1,4 +1,4 @@
-"""Tests for centralized ``plyunit.native`` loader and unified ``plyunit._native``."""
+"""Tests for centralized ``plyunit.native`` loader and unified Rust ``plyunit._native``."""
 
 from __future__ import annotations
 
@@ -11,6 +11,7 @@ import pytest
 
 from plyunit.native import (
     load_batch,
+    load_buffer,
     load_fb,
     load_native,
     load_particle,
@@ -24,28 +25,25 @@ def test_load_native_and_submodules() -> None:
     assert isinstance(version, str)
     assert version != ""
 
+    assert load_buffer() is native.buffer
     assert load_batch() is native.batch
     assert load_fb() is native.fb
     assert load_particle() is native.particle
     assert load_transform() is native.transform
 
-    batch_mod: Any = native.batch
-    fb_mod: Any = native.fb
-    particle_mod: Any = native.particle
-    transform_mod: Any = native.transform
+    for name in ("buffer", "batch", "fb", "particle", "transform"):
+        submod: Any = getattr(native, name)
+        assert submod.__name__ == f"plyunit._native.{name}"
 
-    assert batch_mod.__name__ == "plyunit._native.batch"
-    assert fb_mod.__name__ == "plyunit._native.fb"
-    assert particle_mod.__name__ == "plyunit._native.particle"
-    assert transform_mod.__name__ == "plyunit._native.transform"
-
-    assert transform_mod.NativeTransformStore.__module__ == "plyunit._native.transform"
-    assert transform_mod.TransformArrayView.__module__ == "plyunit._native.transform"
+    assert native.buffer.NativeBuffer.__name__ == "NativeBuffer"
+    assert native.fb.NativeFrameBuffer.__name__ == "NativeFrameBuffer"
+    assert native.particle.NativeParticlePool.__name__ == "NativeParticlePool"
+    assert native.transform.NativeTransformStore.__name__ == "NativeTransformStore"
 
 
 @pytest.mark.parametrize(
     "loader",
-    [load_native, load_batch, load_fb, load_particle, load_transform],
+    [load_native, load_buffer, load_batch, load_fb, load_particle, load_transform],
 )
 def test_native_loaders_fail_fast_when_missing(
     monkeypatch: pytest.MonkeyPatch, loader
@@ -53,7 +51,7 @@ def test_native_loaders_fail_fast_when_missing(
     monkeypatch.setitem(sys.modules, "plyunit._native", None)
     with pytest.raises(RuntimeError, match=r"plyunit\._native is required") as exc_info:
         loader()
-    assert "no NumPy/Python fallback" in str(exc_info.value)
+    assert "no pure-Python fallback" in str(exc_info.value)
 
 
 def test_import_plyunit_stays_lazy_without_loading_native() -> None:

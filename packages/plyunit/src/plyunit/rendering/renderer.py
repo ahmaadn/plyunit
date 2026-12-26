@@ -3,15 +3,14 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Callable, Iterable, Sequence
+from collections.abc import Buffer, Callable, Sequence
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
-
-import numpy as np
 
 from plyunit._constants import MAX_SPRITES, Y_SORT_LAYERS
 from plyunit.core.types import ColorType, RectType, Vec2Type
 from plyunit.core.units.service_unit import ServiceUnit
+from plyunit.native import NativeBuffer, load_buffer
 from plyunit.utils.math import aabb_intersection
 from plyunit.utils.rendering import (
     is_depth_sorted_layer,
@@ -21,10 +20,8 @@ from plyunit.utils.rendering import (
 from .enum import BlendMode, RenderKind
 from .frame_buffer import (
     FrameBuffer,
-    build_depth_runs,
-    build_runs,
+    _buffer_row_count,
     resolve_uv,
-    runs_from_ordered,
 )
 from .render_state import (
     DEFAULT_RENDER_STATE,
@@ -81,16 +78,11 @@ class Renderer(ServiceUnit):
     """Typed, pass-based renderer facade for plyunit.
 
     Sprites go through the FrameBuffer SoA + native UBR. Non-sprites go
-    through the ``RenderItem`` queue. Sub-facades: ``tilemaps``,
-    ``particles``, ``debug``, ``ui``.
+    through the ``RenderItem`` queue.
 
     Attributes:
         canvas: Backend canvas for primitives/text/custom.
         state_cache: Render state cache (scissor/blend/shader).
-        tilemaps: Tilemap sub-facade.
-        particles: Particle sub-facade.
-        debug: Debug draw sub-facade.
-        ui: UI sub-facade.
         profile_enabled: Per-frame profiling.
         frame_profile: Statistics for the frame in progress.
         last_frame_profile: Statistics of the finished frame.
@@ -133,7 +125,6 @@ class Renderer(ServiceUnit):
         self._render_passes: dict[str, RenderPass] = {}
         self._next_submit_index = 0
         self._is_rendering = False
-        # pyrefly: ignore [bad-argument-type]
         self.profile_enabled = False
         self.frame_profile: dict[str, float] = {}
         self.last_frame_profile: dict[str, float] = {}
@@ -400,7 +391,7 @@ class Renderer(ServiceUnit):
         *,
         texture: Texture2D | None,
         pass_name: str,
-        positions: Sequence[Vec2Type] | FrameArray | None = None,
+        positions: Sequence[Vec2Type] | None = None,
         z: float = 0.0,
         layer: int = 0,
         source: RectType | None = None,
@@ -429,7 +420,7 @@ class Renderer(ServiceUnit):
             rotation: Shared rotation in degrees.
             scale: Shared size multiplier.
             tint: Shared RGBA tuple.
-            pass_name: Target pass, or ``None`` for layer-derived routing.
+            pass_name: Target pass name.
             scissor: Optional screen-space clip rectangle.
             blend_mode: Blend mode for the submission.
             shader: Opaque shader handle passed intact to the canvas.
@@ -437,7 +428,10 @@ class Renderer(ServiceUnit):
             y_sort: Force Y sorting for the batch.
             y_sort_origin: Shared Y-sort coordinate.
             screen_space: Override layer-derived screen-space behavior.
-            pos_xy: Contiguous ``(n, 2)`` position array for the fast path.
+            pos_xy: Any ``(n, 2)`` Python ``Buffer`` (``NativeBuffer``, NumPy
+                ``ndarray``, ``array.array``, ``memoryview``). Contiguous
+                ``float32`` buffers use the zero-copy read path; other numeric
+                dtypes or strided views are converted automatically.
         """
         if texture is None:
             return
@@ -466,16 +460,21 @@ class Renderer(ServiceUnit):
         uv = resolve_uv(source, tw, th)
 
         if pos_xy is not None:
-            arr = pos_xy
+            arr: Buffer = pos_xy
+            n_pos: int | None = None
+        elif isinstance(positions, Buffer) and not isinstance(
+            positions, (bytes, bytearray)
+        ):
+            arr = positions
+            n_pos = None
         else:
             assert positions is not None
-            n = len(positions)
-            arr = np.empty((n, 2), dtype=np.float32)
-            for i, p in enumerate(positions):
-                arr[i, 0], arr[i, 1] = p
+            arr = load_buffer().NativeBuffer.from_sequence("f32", positions, cols=2)
+            n_pos = len(positions)
 
         written = self._frame_buffer.append_batch(
             pos_xy=arr,
+            n_sprites=n_pos,
             size_wh=(dw, dh),
             origin_xy=(ox, oy),
             rotation=float(rotation),
@@ -504,7 +503,7 @@ class Renderer(ServiceUnit):
         *,
         textures: Sequence[Texture2D | None] | None,
         pass_name: str,
-        positions: Sequence[Vec2Type] | FrameArray | None = None,
+        positions: Sequence[Vec2Type] | None = None,
         z: float = 0.0,
         layer: int = 0,
         sources: Sequence[RectType | None] | None = None,
@@ -550,44 +549,66 @@ class Renderer(ServiceUnit):
             y_sort: Force Y-sort for this batch.
             y_sort_origin: Y-sort reference axis.
             screen_space: Force screen-space for this batch.
-            pos_xy: Position fast path: a contiguous ``(n, 2)`` float32
-                array (replaces ``positions``).
+            pos_xy: Position fast path: any ``(n, 2)`` Python ``Buffer``
+                (``NativeBuffer``, NumPy ``ndarray``, ``array.array``,
+                ``memoryview``); replaces ``positions``.
         """
         if textures is None:
             return
         self.ensure_not_flushing()
 
-        if pos_xy is not None:
-            pos_arr = np.ascontiguousarray(pos_xy, dtype=np.float32)
-            if pos_arr.ndim == 1:
-                pos_arr = pos_arr.reshape(-1, 2)
-            n = min(len(textures), int(pos_arr.shape[0]))
-            pos_arr = pos_arr[:n]
+        pos_source: Buffer | None = pos_xy
+        if (
+            pos_source is None
+            and isinstance(positions, Buffer)
+            and not isinstance(positions, (bytes, bytearray))
+        ):
+            pos_source = positions
+
+        if pos_source is not None:
+            n_pos_rows = _buffer_row_count(pos_source, 2)
+            n = min(len(textures), n_pos_rows)
+            if n <= 0:
+                return
+            pos_buf: NativeBuffer = (
+                pos_source  # type: ignore[assignment]
+                if hasattr(pos_source, "get_2d")
+                else load_buffer().NativeBuffer.from_buffer("f32", pos_source, cols=2)
+            )
         else:
             if positions is None or len(positions) == 0:
                 return
             n = min(len(textures), len(positions))
-            pos_arr = np.empty((n, 2), dtype=np.float32)
+            pos_buf = None  # type: ignore[assignment]
         if n <= 0:
             return
 
-        tex_ids = np.empty(n, dtype=np.int32)
-        sizes = np.empty((n, 2), dtype=np.float32)
-        uvs = np.empty((n, 4), dtype=np.float32)
-        orig = np.zeros((n, 2), dtype=np.float32)
-        rots = np.zeros(n, dtype=np.float32)
-        rgba = np.empty((n, 4), dtype=np.uint8)
-        keep = np.ones(n, dtype=np.bool_)
+        layer_int = layer
+        use_y_sort = y_sort or layer_int in Y_SORT_LAYERS
+        item_pass = pass_name
+        item_screen_space = screen_space
+        item_state_id = (
+            state_id
+            if state_id is not None
+            else self.intern_state(
+                scissor=scissor, blend_mode=blend_mode, shader=shader
+            )
+        )
+        sort_key = float(y_sort_origin if use_y_sort else z)
+        p_hash = pass_name_hash(item_pass)
+        sid = item_state_id
+        depth = is_depth_sorted_layer(layer_int, use_y_sort)
+        ss = item_screen_space
 
+        fb = self._frame_buffer
         texture_id = self._ubr.texture_id
+        written = 0
         for i in range(n):
             texture = textures[i]
             if texture is None:
-                keep[i] = False
                 continue
             tw = float(texture.width) or 1.0
             th = float(texture.height) or 1.0
-            tex_ids[i] = texture_id(texture)
             source = sources[i] if sources is not None else None
             source = texture.source_rect if source is None else source
             if (
@@ -596,89 +617,38 @@ class Renderer(ServiceUnit):
                 and source[2] == tw
                 and source[3] == th
             ):
-                uvs[i] = (0.0, 0.0, 1.0, 1.0)
+                uv = (0.0, 0.0, 1.0, 1.0)
                 sw, sh = tw, th
             else:
-                uvs[i] = resolve_uv(source, tw, th)
+                uv = resolve_uv(source, tw, th)
                 sw = abs(float(source[2]))
                 sh = abs(float(source[3]))
             scale = float(scales[i]) if scales is not None else 1.0
-            sizes[i, 0] = sw * scale
-            sizes[i, 1] = sh * scale
-            if origins is not None:
-                ox, oy = origins[i]
-                orig[i, 0] = ox
-                orig[i, 1] = oy
-            if rotations is not None:
-                rots[i] = float(rotations[i])
-            rgba[i] = tints[i] if tints is not None else (255, 255, 255, 255)
-            if pos_xy is None:
-                px, py = positions[i]  # type: ignore[index]
-                pos_arr[i, 0] = px
-                pos_arr[i, 1] = py
-
-        if not bool(keep.all()):
-            pos_arr = pos_arr[keep]
-            tex_ids = tex_ids[keep]
-            sizes = sizes[keep]
-            uvs = uvs[keep]
-            orig = orig[keep]
-            rots = rots[keep]
-            rgba = rgba[keep]
-            n = int(pos_arr.shape[0])
-            if n == 0:
-                return
-
-        layer_int = layer
-        use_y_sort = y_sort or layer_int in Y_SORT_LAYERS
-        item_pass = pass_name
-        item_screen_space = screen_space
-        item_state_id = state_id
-        if item_state_id is None:
-            item_state_id = self.intern_state(
-                scissor=scissor, blend_mode=blend_mode, shader=shader
+            ox, oy = origins[i] if origins is not None else (0.0, 0.0)
+            rot = float(rotations[i]) if rotations is not None else 0.0
+            rgba = tints[i] if tints is not None else (255, 255, 255, 255)
+            if pos_source is not None:
+                px, py = float(pos_buf.get_2d(i, 0)), float(pos_buf.get_2d(i, 1))
+            else:
+                assert positions is not None
+                px, py = positions[i]
+            fb.append(
+                pos=(px, py),
+                size=(sw * scale, sh * scale),
+                origin=(ox, oy),
+                rotation=rot,
+                rgba=rgba,
+                uv=uv,
+                tex_id=texture_id(texture),
+                sort_key=sort_key,
+                layer=layer_int,
+                state_id=sid,
+                pass_hash=p_hash,
+                submit_index=self._next_submit_index + written,
+                depth_sorted=depth,
+                screen_space=ss,
             )
-        sort_key = float(y_sort_origin if use_y_sort else z)
-        p_hash = pass_name_hash(item_pass)
-        sid = item_state_id
-        depth = is_depth_sorted_layer(layer_int, use_y_sort)
-        ss = item_screen_space
-
-        fb = self._frame_buffer
-        written = 0
-        offset = 0
-        while offset < n:
-            space = fb.remaining()
-            if space <= 0:
-                fb._ensure_space(1)
-                space = fb.remaining()
-            chunk = min(n - offset, space)
-            start = fb.count
-            end = start + chunk
-            sl = slice(offset, offset + chunk)
-            fb.pos_xy[start:end] = pos_arr[sl]
-            fb.size_wh[start:end] = sizes[sl]
-            fb.origin_xy[start:end] = orig[sl]
-            fb.rotation_deg[start:end] = rots[sl]
-            fb.rgba[start:end] = rgba[sl]
-            fb.uv_rect[start:end] = uvs[sl]
-            fb.tex_id[start:end] = tex_ids[sl]
-            fb.sort_key[start:end] = sort_key
-            fb.layer[start:end] = layer_int
-            fb.state_id[start:end] = sid
-            fb.pass_hash[start:end] = p_hash
-            fb.submit_index[start:end] = np.arange(
-                self._next_submit_index + written,
-                self._next_submit_index + written + chunk,
-                dtype=np.int32,
-            )
-            fb.depth_sorted[start:end] = depth
-            fb.screen_space[start:end] = ss
-            fb.count = end
-            written += chunk
-            offset += chunk
-            if offset < n and fb.remaining() == 0:
-                fb._ensure_space(1)
+            written += 1
 
         self._next_submit_index += written
         if self.profile_enabled and written:
@@ -732,7 +702,7 @@ class Renderer(ServiceUnit):
             codepoints: Optional codepoint sequence overriding ``text``.
             z: Depth sort value.
             layer: Render layer.
-            pass_name: Target pass, or ``None`` for layer-derived routing.
+            pass_name: Target pass name.
             scissor: Optional screen-space clip rectangle.
             blend_mode: Blend mode for the submission.
             shader: Opaque shader handle passed intact to the canvas.
@@ -799,23 +769,19 @@ class Renderer(ServiceUnit):
             rotation: Rotation in degrees around the text pivot.
             z: Depth sort value.
             layer: Render layer.
-            pass_name: Target pass, or ``None`` for layer-derived routing.
+            pass_name: Target pass name.
             scissor: Optional screen-space clip rectangle.
             blend_mode: Blend mode for the submission.
             shader: Opaque shader handle passed intact to the canvas.
             state_id: Previously interned state, if provided.
             screen_space: Override layer-derived screen-space behavior.
         """
-        import math
-
-        n = int(shaped.offsets_xy.shape[0])
+        n = shaped.offsets_xy.rows
         if n == 0:
             return
         self.ensure_not_flushing()
 
         layer_int = layer
-        item_pass = pass_name
-        item_screen_space = screen_space
         item_state_id = (
             state_id
             if state_id is not None
@@ -823,72 +789,24 @@ class Renderer(ServiceUnit):
                 scissor=scissor, blend_mode=blend_mode, shader=shader
             )
         )
-        sort_key = float(z)
-        px, py = pos
-        ox, oy = origin
-        r, g, b, a = color
-        rot = float(rotation)
-
-        offsets = shaped.offsets_xy
-        if rot == 0.0:
-            world_pos = (
-                offsets
-                + np.array((px, py), dtype=np.float32)
-                - np.array((ox, oy), dtype=np.float32)
-            )
-        else:
-            rad = math.radians(rot)
-            cos_r, sin_r = math.cos(rad), math.sin(rad)
-            local = offsets - np.array((ox, oy), dtype=np.float32)
-            rx = local[:, 0] * cos_r - local[:, 1] * sin_r + px
-            ry = local[:, 0] * sin_r + local[:, 1] * cos_r + py
-            world_pos = np.stack([rx, ry], axis=1)
-
-        sizes = shaped.sizes_wh
-        uvs = shaped.uv_rects
-        tex_id = self._ubr.texture_id(shaped.texture)
-        p_hash = pass_name_hash(item_pass)
-        depth = is_depth_sorted_layer(layer_int, False)
-        sid = item_state_id
-        ss = item_screen_space
-
-        fb = self._frame_buffer
-        written = 0
-        offset = 0
-        while offset < n:
-            space = fb.remaining()
-            if space <= 0:
-                fb._ensure_space(1)
-                space = fb.remaining()
-            chunk = min(n - offset, space)
-            start = fb.count
-            end = start + chunk
-            sl = slice(offset, offset + chunk)
-            # Bulk SoA write — same principle as the sprite UBR, no per-glyph loop
-            fb.pos_xy[start:end] = world_pos[sl]
-            fb.size_wh[start:end] = sizes[sl]
-            fb.origin_xy[start:end] = 0.0
-            fb.rotation_deg[start:end] = rot
-            fb.rgba[start:end] = (r, g, b, a)
-            fb.uv_rect[start:end] = uvs[sl]
-            fb.tex_id[start:end] = tex_id
-            fb.sort_key[start:end] = sort_key
-            fb.layer[start:end] = layer_int
-            fb.state_id[start:end] = sid
-            fb.pass_hash[start:end] = p_hash
-            fb.submit_index[start:end] = np.arange(
-                self._next_submit_index + written,
-                self._next_submit_index + written + chunk,
-                dtype=np.int32,
-            )
-            fb.depth_sorted[start:end] = depth
-            fb.screen_space[start:end] = ss
-            fb.count = end
-            written += chunk
-            offset += chunk
-            if offset < n and fb.remaining() == 0:
-                fb._ensure_space(1)
-
+        written = self._frame_buffer.append_shaped_text(
+            offsets_xy=shaped.offsets_xy,
+            sizes_wh=shaped.sizes_wh,
+            uv_rects=shaped.uv_rects,
+            n_glyphs=n,
+            pos=pos,
+            origin=origin,
+            rotation=float(rotation),
+            rgba=color,
+            tex_id=self._ubr.texture_id(shaped.texture),
+            sort_key=float(z),
+            layer=layer_int,
+            state_id=item_state_id,
+            pass_hash=pass_name_hash(pass_name),
+            submit_index_start=self._next_submit_index,
+            depth_sorted=is_depth_sorted_layer(layer_int, False),
+            screen_space=screen_space,
+        )
         self._next_submit_index += written
         if self.profile_enabled and written:
             self.frame_profile["sprite_count"] = self.frame_profile.get(
@@ -1090,15 +1008,51 @@ class Renderer(ServiceUnit):
         finally:
             self._is_rendering = False
 
+    def _submit_prepared(self, use_direct: bool, n_sprites: int, n_runs: int) -> None:
+        if n_sprites <= 0:
+            return
+        fb = self._frame_buffer
+        if use_direct:
+            self._ubr.submit_frame(
+                pos_xy=fb.pos_xy,
+                size_wh=fb.size_wh,
+                origin_xy=fb.origin_xy,
+                rotation_deg=fb.rotation_deg,
+                rgba=fb.rgba,
+                uv_rect=fb.uv_rect,
+                run_starts=fb.native.g_run_starts,
+                run_counts=fb.native.g_run_counts,
+                run_tex_ids=fb.native.g_run_tex,
+                n_sprites=n_sprites,
+                n_runs=n_runs,
+            )
+        else:
+            self._ubr.submit_frame(
+                pos_xy=fb.native.g_pos,
+                size_wh=fb.native.g_size,
+                origin_xy=fb.native.g_origin,
+                rotation_deg=fb.native.g_rot,
+                rgba=fb.native.g_rgba,
+                uv_rect=fb.native.g_uv,
+                run_starts=fb.native.g_run_starts,
+                run_counts=fb.native.g_run_counts,
+                run_tex_ids=fb.native.g_run_tex,
+                n_sprites=n_sprites,
+                n_runs=n_runs,
+            )
+        if self.profile_enabled:
+            self.frame_profile["texture_run_count"] = self.frame_profile.get(
+                "texture_run_count", 0.0
+            ) + float(n_runs)
+
     def _force_flush_sprites(self) -> None:
         """Force-flush full FrameBuffer mid-submit (capacity overflow)."""
-        # self._ensure_ubr()
-        n = self._frame_buffer.count
-        if n <= 0:
+        fb = self._frame_buffer
+        if fb.count <= 0:
             return
-        indices = np.arange(n, dtype=np.int64)
-        self._flush_sprite_indices(indices)
-        self._frame_buffer.reset()
+        use_direct, n_sprites, n_runs = fb.native.prepare_flush_all()
+        self._submit_prepared(use_direct, n_sprites, n_runs)
+        fb.reset()
         if self.profile_enabled:
             self.frame_profile["force_flush_count"] = (
                 self.frame_profile.get("force_flush_count", 0.0) + 1.0
@@ -1107,13 +1061,7 @@ class Renderer(ServiceUnit):
     def _render_pass(
         self, render_pass: RenderPass, pass_names: set[str] | None = None
     ) -> None:
-        """Renders one pass: filters, sorts, then dispatches its items.
-
-        Opens the pass render texture, camera, and viewport scissor as
-        configured, dispatches sprite and non-sprite items interleaved
-        (or via the sprite-only fast path), and restores GPU state in
-        the ``finally`` block.
-        """
+        """Renders one pass: filters, sorts, then dispatches its items."""
         names = (
             {render_pass.name}
             if pass_names is None and render_pass.name != "__flush__"
@@ -1121,8 +1069,6 @@ class Renderer(ServiceUnit):
         )
 
         sort_start = time.perf_counter() if self.profile_enabled else 0.0
-        items: list[RenderItem] = []
-
         items = [
             item
             for item in self._items
@@ -1141,14 +1087,21 @@ class Renderer(ServiceUnit):
                 )
             )
 
-        sprite_indices = self._sprite_indices_for_pass(render_pass, names)
+        hashes = (
+            None
+            if render_pass.name == "__flush__" or names is None
+            else [pass_name_hash(p) for p in names]
+        )
+        sprite_count = self._frame_buffer.native.filter_pass(
+            hashes, render_pass.min_layer, render_pass.max_layer
+        )
         if self.profile_enabled:
             self.frame_profile["render_sort_ms"] = (
                 self.frame_profile.get("render_sort_ms", 0.0)
                 + (time.perf_counter() - sort_start) * 1000.0
             )
 
-        if not items and sprite_indices.size == 0:
+        if not items and sprite_count == 0:
             return
 
         flush_start = time.perf_counter() if self.profile_enabled else 0.0
@@ -1158,7 +1111,6 @@ class Renderer(ServiceUnit):
         viewport_active = False
         try:
             if render_pass.clear_color is not None:
-                # TODO: Re-check clear background
                 self.canvas.clear_background(render_pass.clear_color)
             if render_pass.camera is not None and not render_pass.screen_space:
                 render_pass.camera.start_frame()
@@ -1169,14 +1121,9 @@ class Renderer(ServiceUnit):
                 viewport_active = True
 
             if items:
-                self._dispatch_merged(
-                    items, sprite_indices, render_pass, viewport_active
-                )
-            elif sprite_indices.size:
-                # Hot path (bunny / particle batch): no 8k Python tuples.
-                self._dispatch_sprites_fast(
-                    sprite_indices, render_pass, viewport_active
-                )
+                self._dispatch_merged(items, render_pass, viewport_active)
+            elif sprite_count > 0:
+                self._dispatch_sprites_fast(render_pass, viewport_active)
         finally:
             if self.profile_enabled:
                 self.frame_profile["render_flush_ms"] = (
@@ -1192,73 +1139,27 @@ class Renderer(ServiceUnit):
                 if window is not None and getattr(window, "is_virtual_active", False):
                     window.rebind_virtual_target()
 
-    def _sprite_indices_for_pass(
-        self, render_pass: RenderPass, names: set[str] | None
-    ) -> np.ndarray:
-        """Returns FrameBuffer sprite indices accepted by a pass.
-
-        Args:
-            render_pass: Pass whose pass-hash and layer bounds filter sprites.
-            names: Set of pass names to match (``None`` matches all).
-
-        Returns:
-            Sorted array of matching sprite indices.
-        """
-        fb = self._frame_buffer
-        n = fb.count
-        if n <= 0:
-            return np.empty(0, dtype=np.int64)
-        if render_pass.name == "__flush__" or names is None:
-            m = np.ones(n, dtype=np.bool_)
-        else:
-            hashes = [pass_name_hash(p) for p in names]
-            m = np.isin(fb.pass_hash[:n], hashes)
-        if render_pass.min_layer is not None:
-            m &= fb.layer[:n] >= render_pass.min_layer
-        if render_pass.max_layer is not None:
-            m &= fb.layer[:n] <= render_pass.max_layer
-        return np.flatnonzero(m).astype(np.int64, copy=False)
-
     def _dispatch_sprites_fast(
         self,
-        sprite_indices: np.ndarray,
         render_pass: RenderPass,
         viewport_active: bool,
     ) -> None:
-        """Sprite-only flush: numpy lexsort, no per-sprite Python tuples."""
+        """Sprite-only flush: native Rust sort + state/layer grouping."""
         fb = self._frame_buffer
-        n = sprite_indices.size
-        if n <= 0:
+        groups = fb.native.plan_fast_dispatch()
+        if not groups:
             return
-
-        layers = fb.layer[sprite_indices]
-        sort_keys = fb.sort_key[sprite_indices]
-        state_ids = fb.state_id[sprite_indices]
-        submit_idx = fb.submit_index[sprite_indices]
-        # Primary key last in lexsort.
-        order = np.lexsort((submit_idx, state_ids, sort_keys, layers))
-        ordered = sprite_indices[order]
-        o_layers = layers[order]
-        o_states = state_ids[order]
-
-        if n == 1:
-            starts_ends: Iterable[tuple[int, int]] = [(0, 1)]
-        else:
-            changed = (o_layers[1:] != o_layers[:-1]) | (o_states[1:] != o_states[:-1])
-            split = np.flatnonzero(changed) + 1
-            group_starts = np.concatenate(([0], split))
-            ends = np.concatenate((group_starts[1:], [n]))
-            starts_ends = zip(group_starts.tolist(), ends.tolist(), strict=True)
 
         active_state = 0
         viewport = render_pass.viewport_scissor
-
-        for start, end in starts_ends:
-            state_id = int(o_states[start])
+        for state_id, start, end in groups:
             active_state = self._apply_state(
                 active_state, state_id, viewport, viewport_active
             )
-            self._flush_sprite_indices(ordered[start:end])
+            use_direct, n_sprites, n_runs = fb.native.prepare_flush_ordered_range(
+                start, end
+            )
+            self._submit_prepared(use_direct, n_sprites, n_runs)
             if self.profile_enabled:
                 self.frame_profile["draw_call_count"] = (
                     self.frame_profile.get("draw_call_count", 0.0) + 1.0
@@ -1271,23 +1172,15 @@ class Renderer(ServiceUnit):
     def _dispatch_merged(
         self,
         items: list[RenderItem],
-        sprite_indices: np.ndarray,
         render_pass: RenderPass,
         viewport_active: bool,
     ) -> None:
         """Mixed sprite + primitive/text/custom — keep painter interleave."""
         fb = self._frame_buffer
-        records: list[tuple[int, float, int, int, str, Any]] = []
-        for idx in sprite_indices:
-            i = int(idx)
-            records.append((
-                int(fb.layer[i]),
-                float(fb.sort_key[i]),
-                int(fb.state_id[i]),
-                int(fb.submit_index[i]),
-                "s",
-                i,
-            ))
+        records: list[tuple[int, float, int, int, str, Any]] = [
+            (layer, sk, sid, sidx, "s", i)
+            for layer, sk, sid, sidx, i in fb.native.merged_sprite_records()
+        ]
         for item in items:
             records.append((
                 item.layer,
@@ -1299,6 +1192,9 @@ class Renderer(ServiceUnit):
             ))
         records.sort(key=lambda r: (r[0], r[1], r[2], r[3]))
 
+        batch_buf = load_buffer().NativeBuffer.empty_resizable(
+            "i32", cols=1, capacity=64
+        )
         active_state = 0
         k = 0
         while k < len(records):
@@ -1312,20 +1208,20 @@ class Renderer(ServiceUnit):
             )
             if kind == "s":
                 layer0 = records[k][0]
-                j = k + 1
+                batch_buf.clear()
+                j = k
                 while (
                     j < len(records)
                     and records[j][4] == "s"
                     and records[j][2] == state_id
                     and records[j][0] == layer0
                 ):
+                    batch_buf.push_1(records[j][5])
                     j += 1
-                batch_idx = np.fromiter(
-                    (records[t][5] for t in range(k, j)),
-                    dtype=np.int64,
-                    count=j - k,
+                use_direct, n_sprites, n_runs = fb.native.prepare_flush_indices(
+                    batch_buf, j - k
                 )
-                self._flush_sprite_indices(batch_idx)
+                self._submit_prepared(use_direct, n_sprites, n_runs)
                 if self.profile_enabled:
                     self.frame_profile["draw_call_count"] = (
                         self.frame_profile.get("draw_call_count", 0.0) + 1.0
@@ -1342,123 +1238,6 @@ class Renderer(ServiceUnit):
                     )
                 k += 1
         self._last_active_state = active_state
-
-    def _flush_sprite_indices(self, indices: np.ndarray) -> None:
-        """Sorts by texture/depth + one ``ubr.submit_frame`` call."""
-        if indices.size == 0:
-            return
-
-        fb = self._frame_buffer
-        n_idx = indices.size
-
-        # Zero-copy hot path: full opaque buffer in submit order, one texture.
-        if (
-            n_idx == fb.count
-            and n_idx > 0
-            and int(indices[0]) == 0
-            and int(indices[n_idx - 1]) == n_idx - 1
-            and (n_idx <= 2 or int(indices[1]) == 1)
-            and not bool(np.any(fb.depth_sorted[:n_idx]))
-            and (n_idx == 1 or not bool(np.any(fb.tex_id[:n_idx] != fb.tex_id[0])))
-        ):
-            n = n_idx
-            fb._g_run_starts[0] = 0
-            fb._g_run_counts[0] = n
-            fb._g_run_tex[0] = np.uint32(fb.tex_id[0])
-            self._ubr.submit_frame(
-                pos_xy=fb.pos_xy[:n],
-                size_wh=fb.size_wh[:n],
-                origin_xy=fb.origin_xy[:n],
-                rotation_deg=fb.rotation_deg[:n],
-                rgba=fb.rgba[:n],
-                uv_rect=fb.uv_rect[:n],
-                run_starts=fb._g_run_starts[:1],
-                run_counts=fb._g_run_counts[:1],
-                run_tex_ids=fb._g_run_tex[:1],
-                n_sprites=n,
-                n_runs=1,
-            )
-            if self.profile_enabled:
-                # sprite_count is already counted at submit time; here we
-                # only track texture runs (run count is known at flush).
-                self.frame_profile["texture_run_count"] = (
-                    self.frame_profile.get("texture_run_count", 0.0) + 1.0
-                )
-            return
-
-        depth_mask = fb.depth_sorted[indices]
-        if not np.any(depth_mask):
-            order, _ = build_runs(fb.tex_id[indices], n_idx)
-            ordered = indices[order]
-        elif np.all(depth_mask):
-            order, _ = build_depth_runs(fb.tex_id[indices], fb.sort_key[indices], n_idx)
-            ordered = indices[order]
-        else:
-            opaque_idx = indices[~depth_mask]
-            depth_idx = indices[depth_mask]
-            chunks: list[np.ndarray] = []
-            if opaque_idx.size:
-                order, _ = build_runs(fb.tex_id[opaque_idx], opaque_idx.size)
-                chunks.append(opaque_idx[order])
-            if depth_idx.size:
-                order, _ = build_depth_runs(
-                    fb.tex_id[depth_idx],
-                    fb.sort_key[depth_idx],
-                    depth_idx.size,
-                )
-                chunks.append(depth_idx[order])
-            ordered = np.concatenate(chunks)
-
-        n = ordered.size
-        # Gather into preallocated scratch (one alloc set per FrameBuffer life).
-        pos = fb._g_pos[:n]
-        size = fb._g_size[:n]
-        origin = fb._g_origin[:n]
-        rot = fb._g_rot[:n]
-        rgba = fb._g_rgba[:n]
-        uv = fb._g_uv[:n]
-        tex = fb._g_tex[:n]
-        np.take(fb.pos_xy, ordered, axis=0, out=pos)
-        np.take(fb.size_wh, ordered, axis=0, out=size)
-        np.take(fb.origin_xy, ordered, axis=0, out=origin)
-        np.take(fb.rotation_deg, ordered, axis=0, out=rot)
-        np.take(fb.rgba, ordered, axis=0, out=rgba)
-        np.take(fb.uv_rect, ordered, axis=0, out=uv)
-        np.take(fb.tex_id, ordered, axis=0, out=tex)
-
-        runs = runs_from_ordered(tex, n)
-        n_runs = int(runs.shape[0])
-        if n_runs > 0:
-            run_starts = fb._g_run_starts[:n_runs]
-            run_counts = fb._g_run_counts[:n_runs]
-            run_tex = fb._g_run_tex[:n_runs]
-            run_starts[:] = runs[:, 0]
-            run_counts[:] = runs[:, 1]
-            run_tex[:] = runs[:, 2]
-        else:
-            run_starts = fb._g_run_starts[:0]
-            run_counts = fb._g_run_counts[:0]
-            run_tex = fb._g_run_tex[:0]
-
-        self._ubr.submit_frame(
-            pos_xy=pos,
-            size_wh=size,
-            origin_xy=origin,
-            rotation_deg=rot,
-            rgba=rgba,
-            uv_rect=uv,
-            run_starts=run_starts,
-            run_counts=run_counts,
-            run_tex_ids=run_tex,
-            n_sprites=n,
-            n_runs=n_runs,
-        )
-        if self.profile_enabled:
-            # sprite_count is already counted at submit time; here we
-            # only track texture runs (run count is known at flush).
-            self.frame_profile["texture_run_count"] = self.frame_profile.get(
-                "texture_run_count", 0.0
-            ) + float(n_runs)
 
     @staticmethod
     def _pass_accepts(render_pass: RenderPass, item: RenderItem) -> bool:

@@ -8,7 +8,7 @@ All engine documents: [../index.md](../index.md).
 
 | Document | Contents |
 | --- | --- |
-| [ubr.md](ubr.md) | Unified Buffer Renderer (UBR) native C pipeline |
+| [ubr.md](ubr.md) | Unified Buffer Renderer (UBR) native Rust pipeline |
 | [best-practices.md](best-practices.md) | Decision tree and performance |
 | [queued-submit.md](queued-submit.md) | `render_sprite`, `render_batch`, `render_sprites`, shapes, text, and sorting |
 | [layers-sort-cull.md](layers-sort-cull.md) | Passes, layers, `z_index`, Y-sort, and frustum culling |
@@ -33,7 +33,7 @@ Game logic (App.fixed_update / NodeUnit.update)
          -> Custom render queue (render_custom callbacks)
   -> renderer.flush_all(camera)
        -> Sort runs by pass, layer, and texture or depth/Y-sort
-       -> ubr_submit_frame(...) in C (expand, VBO upload, draw)
+       -> ubr_submit_frame(...) in Rust (expand, VBO upload, draw)
        -> execute render_custom Canvas2D callbacks
 ```
 

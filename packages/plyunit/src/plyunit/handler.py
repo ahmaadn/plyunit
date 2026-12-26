@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Buffer
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
@@ -15,8 +16,10 @@ if TYPE_CHECKING:
     from plyunit.core.types import ColorType, RectType, TextureID
     from plyunit.services.assets.schemas import TextureProperty
 
-type PixelBuffer = bytes | bytearray | memoryview
-"""Raw pixel memory accepted by streaming uploads."""
+type PixelBuffer = Buffer
+"""Any Python buffer (``bytes``, ``bytearray``, ``memoryview``,
+``NativeBuffer``, NumPy ``ndarray``, etc.) accepted by streaming uploads.
+"""
 
 type ResizeMode = Literal["bilinear", "nn", "canvas"]
 """CPU image resize algorithm."""

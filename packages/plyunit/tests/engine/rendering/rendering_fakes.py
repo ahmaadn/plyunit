@@ -5,8 +5,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-import numpy as np
-
 from plyunit.core.types import RectType
 from plyunit.services.assets.schemas import TextureProperty
 
@@ -202,12 +200,8 @@ class RecordingBatch(TextureIdAdapter):
         return super().texture_id(handle)
 
     def submit_frame(self, **kwargs: Any) -> None:
-        """Snapshot one native submission.
-
-        Args:
-            **kwargs: Frame arrays and counts passed by the renderer.
-        """
+        """Snapshot one native submission."""
         self.submits.append({
-            key: value.copy() if isinstance(value, np.ndarray) else value
+            key: value.copy() if hasattr(value, "copy") and not isinstance(value, (dict, list)) else value
             for key, value in kwargs.items()
         })

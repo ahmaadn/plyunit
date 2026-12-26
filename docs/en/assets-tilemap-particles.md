@@ -63,7 +63,7 @@ See [tilemap-system.md](tilemap-system.md) for chunk streaming, rendering modes,
 
 ### Option A: `ParticlePool` service
 
-`ParticlePool` is a global `ServiceUnit` (`@ParticlePool`) backed by a NumPy Structure-of-Arrays (SoA) pool with optional spritesheet animation.
+`ParticlePool` is a global `ServiceUnit` (`@ParticlePool`) backed by a native Rust Structure-of-Arrays (SoA) pool (`plyunit._native.particle`) with explicit batch `ParticleView` methods and optional spritesheet animation.
 
 ```python
 import plyunit as pu
@@ -72,11 +72,11 @@ import plyunit as pu
 @pu.register_particle("fire_puff")
 class FirePuffView(pu.ParticleView):
     def init(self) -> None:
-        self.acc_y = -60.0
+        self.set_acc_y(-60.0)
         self.set_spritesheet("explosion_sheet", fps=12.0, loop=False)
 
     def behave(self, dt: float) -> None:
-        self.alpha = self.life_ratio * 255.0
+        self.set_alpha_from_life(255.0)
 
 
 # In App.on_load:

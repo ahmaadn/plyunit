@@ -34,7 +34,7 @@ What do you need to draw?
 - **Use the same `z` / `z_index`** for objects that do not need a unique order (unique z breaks runs).
 - **Transforms via setters**: `set_position` / `set_rotation` / `set_scale` so SoA dirty tracking stays correct.
 - **Opt-in culling**: `SpatialIndex` only for large gameplay queries / culling; **turn it off** for bunny-style stress (flat lists).
-- **Data-oriented hot path**: contiguous `numpy.float32` arrays for positions and `pos_xy=` for a bulk append without a Python loop; data is still copied into the FrameBuffer.
+- **Data-oriented hot path**: pass `NativeBuffer("f32", (n, 2))` or any Python `Buffer` (such as NumPy `ndarray`, `array.array`, `memoryview`) to `pos_xy=` for a bulk append without a Python loop; contiguous `float32` data is copied directly into Rust `NativeFrameBuffer` (other numeric dtypes or strided views are converted automatically).
 - **Opaque handles**: resolve textures from `Assets`; do not read raw resource fields or assume the logical `texture_id` is a GPU integer.
 - **Load once**: bake reusable geometry in load hooks after bootstrap; `Assets` owns standalone textures, never borrowed render-target/font/stream attachments.
 
@@ -104,22 +104,22 @@ class BulletField(pu.NodeUnit):
 
 ### 4.3 Hot path (thousands, 60 FPS)
 
-Sim + draw share a float32 buffer; let the engine pack + C:
+Sim + draw share a float32 buffer; let the native Rust extension pack and upload:
 
 ```python
-import numpy as np
+from plyunit.native import load_buffer
 
 
 class BunnyLikeField(pu.NodeUnit):
     def __init__(self, texture, n: int = 8000) -> None:
         super().__init__(name="HotField")
+        nb = load_buffer().NativeBuffer
         self.texture = texture
-        self.pos_xy = np.zeros((n, 2), dtype=np.float32)
-        self.vel_xy = np.zeros((n, 2), dtype=np.float32)
+        self.pos_xy = nb.zeros("f32", (n, 2))
+        self.vel_xy = nb.zeros("f32", (n, 2))
 
     def update(self, dt: float) -> None:
-        self.pos_xy += self.vel_xy * dt  # velocities in pixels per second
-        # bounce / wrap ...
+        self.pos_xy.clamp_reflect_2d(self.vel_xy, 0.0, 1280.0, 0.0, 720.0)
 
     def render_submit(self, renderer, context=None) -> None:
         renderer.render_batch(
@@ -155,7 +155,7 @@ If you need area queries over thousands of entities, enable `SpatialIndex` (upda
 
 ### Performance characteristics
 
-- `TransformStore.sync()` keeps integer/boolean fields in Python lists and snapshots float arrays once per sync to avoid NumPy scalar boxing.
+- `TransformStore.sync()` runs entirely in native Rust SoA (`plyunit._native.transform`) and returns a contiguous `NativeBuffer("i32", (k,))` with zero Python list allocation.
 - `SpriteRenderer` caches `@Assets` per component via `weakref` while still resolving atlas regions per frame.
 - `NodeUnit` skips component update loops on render-only nodes and caches `@Window` via `weakref`.
 

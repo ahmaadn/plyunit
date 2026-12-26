@@ -1,6 +1,9 @@
-"""Dense SoA ``ParticlePool(ServiceUnit)`` with flyweight ``ParticleView``,
-composite effect recipes, ``Assets`` spritesheet animation, tile collision
-physics, and batched renderer submission.
+"""Dense native-owned Rust SoA ``ParticlePool(ServiceUnit)``.
+
+All particle behaviors and composite effects share contiguous Rust SoA vectors
+with explicit batch operations on ``ParticleView``, deterministic native RNG,
+spritesheet animation, tile collision physics, and direct submission into
+``NativeFrameBuffer`` without per-frame Python index-list allocations.
 """
 
 from __future__ import annotations
@@ -9,15 +12,21 @@ import contextlib
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING, Any, cast
 
-import numpy as np
 import raylib as rl
 from raylib.enums import TextureFilter
 
+from plyunit._constants import Y_SORT_LAYERS
 from plyunit.core.units.service_unit import ServiceUnit
 from plyunit.handler import Texture2D
-from plyunit.native import NativeParticleModule, load_particle
+from plyunit.native import (
+    NativeBuffer,
+    NativeParticlePool,
+    load_buffer,
+    load_particle,
+)
 from plyunit.rendering.enum import BlendMode
 from plyunit.utils import ffi
+from plyunit.utils.rendering import is_depth_sorted_layer, pass_name_hash
 
 from ._constants import (
     _COLLISION_EPS,
@@ -26,6 +35,10 @@ from ._constants import (
 )
 from ._models import SpriteSheetAnimation
 from ._particle_view import ParticleView
+from ._registry import (
+    PARTICLE_EFFECTS,
+    PARTICLE_VIEW_CLASSES,
+)
 from ._types import TileCollider
 from ._utils import _is_multi_texture, _raw_texture_identity
 
@@ -37,50 +50,37 @@ if TYPE_CHECKING:
     from plyunit.services.animations import Animations
     from plyunit.services.assets import Assets
 
-from ._registry import (
-    PARTICLE_EFFECTS,
-    PARTICLE_VIEW_CLASSES,
-)
+
+def _apply_emit_overrides(
+    view: ParticleView,
+    *,
+    lifetime: float | None = None,
+    size: float | None = None,
+    tint: tuple[float, float, float, float] | None = None,
+    alpha: float | None = None,
+    rotation: float | None = None,
+    texture: Texture2D | None = None,
+    source_rect: RectType | None = None,
+) -> None:
+    """Apply explicit typed override parameters onto a bound ParticleView."""
+    if lifetime is not None:
+        view.set_lifetime(float(lifetime))
+    if size is not None:
+        view.set_size(float(size))
+    if tint is not None:
+        view.set_tint(float(tint[0]), float(tint[1]), float(tint[2]), float(tint[3]))
+    if alpha is not None:
+        view.set_alpha(float(alpha))
+    if rotation is not None:
+        view.set_rotation(float(rotation))
+    if texture is not None:
+        view.set_texture(texture)
+    if source_rect is not None:
+        view.set_source_rect(source_rect)
 
 
 class ParticlePool(ServiceUnit):
-    """Singleton ``ServiceUnit`` storing all particle effects in one SoA pool.
-
-    All particle behaviors and composite effects share the same contiguous SoA
-    arrays, enabling vectorized simulation, spritesheet animation, tile
-    collisions, and grouped batch rendering across effects.
-    """
-
-    _ARRAY_ATTRS = (
-        "pos_x",
-        "pos_y",
-        "vel_x",
-        "vel_y",
-        "age",
-        "lifetime",
-        "decay_rate",
-        "size",
-        "rotation",
-        "angular_velocity",
-        "tint",
-        "acc_x",
-        "acc_y",
-        "vel_cap_x",
-        "vel_cap_y",
-        "norm_x",
-        "norm_y",
-        "bounce",
-        "collides",
-        "behavior_id",
-        "has_texture",
-        "textures",
-        "source_rect",
-        "has_source",
-        "anim_id",
-        "anim_fps",
-        "anim_loop",
-        "anim_phase",
-    )
+    """Singleton ``ServiceUnit`` storing all particle effects in native Rust SoA."""
 
     def __init__(
         self,
@@ -96,24 +96,6 @@ class ParticlePool(ServiceUnit):
         auto_update: bool = False,
         center_sprites: bool = True,
     ) -> None:
-        """Initialize the singleton particle pool service.
-
-        Args:
-            name: Service name (defaults to ``"ParticlePool"``).
-            physics_source: Optional tile collision source (``TileCollider``,
-                ``TileMapNode``, or callable returning ``(l, t, r, b) | None``).
-            initial_capacity: Initial NumPy buffer capacity (``>= 1``).
-            max_alive: Upper bound on alive particles (``>= 1``).
-            seed: Optional RNG seed for deterministic behavior.
-            auto_update: When ``True``, advances automatically on
-                ``App.on_fixed_update``.
-            center_sprites: When ``True``, uses half frame dimensions as the
-                sprite rotation/position origin.
-            tags: Extra unit registry tags.
-
-        Raises:
-            ValueError: If ``max_alive < 1`` or ``initial_capacity < 1``.
-        """
         if max_alive < 1:
             raise ValueError("max_alive must be >= 1")
         if initial_capacity < 1:
@@ -122,9 +104,7 @@ class ParticlePool(ServiceUnit):
         self._app: App | None = None
         self.physics_source = self._coerce_physics_source(physics_source)
         self.max_alive = max_alive
-        self._count = 0
         self.spawn_rejected = 0
-        self._rng = np.random.default_rng(seed)
         self._auto_update = auto_update
         self._paused = False
         self._connected_fixed = False
@@ -139,68 +119,37 @@ class ParticlePool(ServiceUnit):
         self._anim_clips: dict[int, SpriteSheetAnimation] = {}
         self._anim_cache: dict[tuple[Any, ...], int] = {}
         self._next_anim_id = 1
-        self._ext: NativeParticleModule = load_particle()
-        self._native_pool: Any = None
+        self._native: NativeParticlePool = load_particle().NativeParticlePool(
+            initial_capacity, max_alive, seed
+        )
         self._circle_tex: Texture2D | None = None
         self._tex_meta_cache: dict[
             Any, tuple[int, float, float, float, float, float, float]
         ] = {}
         self._tex_meta_renderer_id: int = 0
 
-        self._alloc(min(initial_capacity, self.max_alive))
         super().__init__(name or "ParticlePool", tags={"service", "particles"})
 
-    def _alloc(self, capacity: int) -> None:
-        self._native_pool = None
-        self.capacity = capacity
-        self.pos_x = np.zeros(capacity, dtype=np.float32)
-        self.pos_y = np.zeros(capacity, dtype=np.float32)
-        self.vel_x = np.zeros(capacity, dtype=np.float32)
-        self.vel_y = np.zeros(capacity, dtype=np.float32)
-        self.age = np.zeros(capacity, dtype=np.float32)
-        self.lifetime = np.ones(capacity, dtype=np.float32)
-        self.decay_rate = np.ones(capacity, dtype=np.float32)
-        self.size = np.ones(capacity, dtype=np.float32)
-        self.rotation = np.zeros(capacity, dtype=np.float32)
-        self.angular_velocity = np.zeros(capacity, dtype=np.float32)
-        self.tint = np.full((capacity, 4), 255, dtype=np.uint8)
+    @property
+    def native(self) -> NativeParticlePool:
+        """Underlying Rust ``NativeParticlePool`` SoA handle."""
+        return self._native
 
-        self.acc_x = np.zeros(capacity, dtype=np.float32)
-        self.acc_y = np.zeros(capacity, dtype=np.float32)
-        self.vel_cap_x = np.full(capacity, 99999.0, dtype=np.float32)
-        self.vel_cap_y = np.full(capacity, 99999.0, dtype=np.float32)
-        self.norm_x = np.zeros(capacity, dtype=np.float32)
-        self.norm_y = np.zeros(capacity, dtype=np.float32)
-        self.bounce = np.zeros(capacity, dtype=np.float32)
-        self.collides = np.zeros(capacity, dtype=np.bool_)
-        self.behavior_id = np.zeros(capacity, dtype=np.int32)
+    @property
+    def capacity(self) -> int:
+        return self._native.capacity
 
-        self.has_texture = np.zeros(capacity, dtype=np.bool_)
-        self.textures = np.empty(capacity, dtype=object)
-        self.textures[:] = None
-        self.source_rect = np.zeros((capacity, 4), dtype=np.float32)
-        self.has_source = np.zeros(capacity, dtype=np.bool_)
-        self.anim_id = np.zeros(capacity, dtype=np.int32)
-        self.anim_fps = np.zeros(capacity, dtype=np.float32)
-        self.anim_loop = np.zeros(capacity, dtype=np.bool_)
-        self.anim_phase = np.zeros(capacity, dtype=np.float32)
+    @property
+    def count(self) -> int:
+        """Current number of alive particles."""
+        return self._native.count
 
-        self._native_pool = self._ext.pool_bind(
-            *(getattr(self, attr) for attr in self._ARRAY_ATTRS), self.capacity
-        )
+    def get_texture(self, index: int) -> Any:
+        """Return the Python texture handle stored at particle slot ``index``."""
+        return self._native.get_texture(index)
 
     def _grow(self) -> bool:
-        if self.capacity >= self.max_alive:
-            return False
-        new_cap = min(max(self.capacity * 2, 1), self.max_alive)
-        if new_cap <= self.capacity:
-            return False
-        n = self._count
-        old = {k: getattr(self, k) for k in self._ARRAY_ATTRS}
-        self._alloc(new_cap)
-        for k, arr in old.items():
-            getattr(self, k)[:n] = arr[:n]
-        return True
+        return self._native.grow()
 
     def _release_circle_texture(self) -> None:
         tex = self._circle_tex
@@ -261,9 +210,7 @@ class ParticlePool(ServiceUnit):
     def _coerce_physics_source(source: Any | None) -> Any | None:
         if source is None:
             return None
-        if hasattr(source, "query_solid_rect"):
-            return source
-        if callable(source):
+        if hasattr(source, "query_solid_rect") or callable(source):
             return source
         raise TypeError("physics_source must be None, a TileCollider, or callable")
 
@@ -293,16 +240,10 @@ class ParticlePool(ServiceUnit):
         """Return ``True`` if ``name`` is registered locally or globally."""
         return name in self._local_effects or name in PARTICLE_EFFECTS
 
-    def _resolve_behavior_class(self, name: str) -> type[ParticleView]:
-        view_cls = self._local_behaviors.get(name)
-        if view_cls is None:
-            view_cls = PARTICLE_VIEW_CLASSES.get(name)
+    def _get_behavior_id(self, name: str) -> int:
+        view_cls = self._local_behaviors.get(name) or PARTICLE_VIEW_CLASSES.get(name)
         if view_cls is None:
             raise KeyError(f"Unknown particle behavior: {name!r}")
-        return view_cls
-
-    def _get_behavior_id(self, name: str) -> int:
-        view_cls = self._resolve_behavior_class(name)
         bid = self._behavior_to_id.get(name)
         if bid is None:
             bid = len(self._id_to_view)
@@ -312,15 +253,11 @@ class ParticlePool(ServiceUnit):
             self._id_to_view[bid] = view_cls(self)
         return bid
 
-    def _bind_view(
-        self, bid: int, idx: int | slice | np.ndarray
-    ) -> tuple[ParticleView, bool]:
-        """Bind a flyweight view, creating a fresh one on re-entrant access."""
+    def _acquire_view(self, bid: int) -> tuple[ParticleView, bool]:
         if bid in self._view_busy:
-            view = type(self._id_to_view[bid])(self)._bind(idx)
-            return view, False
+            return type(self._id_to_view[bid])(self), False
         self._view_busy.add(bid)
-        return self._id_to_view[bid]._bind(idx), True
+        return self._id_to_view[bid], True
 
     def _register_anim_clip(
         self, clip: SpriteSheetAnimation, cache_key: tuple[Any, ...] | None = None
@@ -340,23 +277,25 @@ class ParticlePool(ServiceUnit):
     def _build_clip_from_frames(
         frames: tuple[Any, ...],
         *,
-        rects: np.ndarray | None = None,
+        rects: NativeBuffer | None = None,
         asset_id: str | None = None,
         region_ids: tuple[str, ...] | None = None,
         grid_spec: tuple[int, int, tuple[float, float], tuple[float, float]]
         | None = None,
     ) -> SpriteSheetAnimation:
-        resolved_rects = (
-            rects
-            if rects is not None
-            else np.array([f.source_rect for f in frames], dtype=np.float32)
-        )
-        frame_arr = np.empty(len(frames), dtype=object)
-        frame_arr[:] = list(frames)
+        if rects is not None:
+            resolved_rects = rects
+        else:
+            nb = load_buffer().NativeBuffer.empty_resizable(
+                "f32", cols=4, capacity=max(len(frames), 1)
+            )
+            for f in frames:
+                sr = f.source_rect
+                nb.push_4(float(sr[0]), float(sr[1]), float(sr[2]), float(sr[3]))
+            resolved_rects = nb.freeze()
         return SpriteSheetAnimation(
             frames=frames,
             rects=resolved_rects,
-            frame_array=frame_arr,
             multi_texture=_is_multi_texture(frames),
             asset_id=asset_id,
             region_ids=region_ids,
@@ -423,36 +362,33 @@ class ParticlePool(ServiceUnit):
         frame_size: tuple[float, float],
         frame_origin: tuple[float, float],
     ) -> SpriteSheetAnimation:
-        fc = frame_count
-        cols = sheet_cols
+        if frame_count < 1:
+            raise ValueError("frame_count must be >= 1")
+        if sheet_cols < 1:
+            raise ValueError("sheet_cols must be >= 1")
         w = float(frame_size[0])
         h = float(frame_size[1])
-        if fc < 1:
-            raise ValueError("frame_count must be >= 1")
-        if cols < 1:
-            raise ValueError("sheet_cols must be >= 1")
         if w <= 0.0 or h <= 0.0:
             raise ValueError("frame_size dimensions must be > 0")
 
         base_rect = getattr(tex, "source_rect", (0.0, 0.0, 0.0, 0.0))
         ox = float(base_rect[0]) + float(frame_origin[0])
         oy = float(base_rect[1]) + float(frame_origin[1])
-        rects = np.empty((fc, 4), dtype=np.float32)
-        for fi in range(fc):
-            col = fi % cols
-            row = fi // cols
-            rects[fi, 0] = ox + col * w
-            rects[fi, 1] = oy + row * h
-            rects[fi, 2] = w
-            rects[fi, 3] = h
+        rects = load_buffer().NativeBuffer.empty_resizable(
+            "f32", cols=4, capacity=frame_count
+        )
+        for fi in range(frame_count):
+            col = fi % sheet_cols
+            row = fi // sheet_cols
+            rects.push_4(ox + col * w, oy + row * h, w, h)
 
         return self._build_clip_from_frames(
-            (tex,) * fc,
-            rects=rects,
+            (tex,) * frame_count,
+            rects=rects.freeze(),
             asset_id=asset_id,
             grid_spec=(
-                fc,
-                cols,
+                frame_count,
+                sheet_cols,
                 (w, h),
                 (float(frame_origin[0]), float(frame_origin[1])),
             ),
@@ -495,8 +431,10 @@ class ParticlePool(ServiceUnit):
 
     def _build_animations_clip(self, anim_clip: Any) -> SpriteSheetAnimation:
         resolved_frames = []
-        rects = np.empty((len(anim_clip.frames), 4), dtype=np.float32)
-        for i, frame in enumerate(anim_clip.frames):
+        rects = load_buffer().NativeBuffer.empty_resizable(
+            "f32", cols=4, capacity=max(len(anim_clip.frames), 1)
+        )
+        for frame in anim_clip.frames:
             if frame.texture is not None:
                 tex = frame.texture
             elif frame.asset_id is not None:
@@ -505,10 +443,11 @@ class ParticlePool(ServiceUnit):
             else:
                 raise RuntimeError("AnimationFrame requires either texture or asset_id")
             resolved_frames.append(tex)
-            rects[i] = (
-                frame.source_rect if frame.source_rect is not None else tex.source_rect
-            )
-        return self._build_clip_from_frames(tuple(resolved_frames), rects=rects)
+            sr = frame.source_rect if frame.source_rect is not None else tex.source_rect
+            rects.push_4(float(sr[0]), float(sr[1]), float(sr[2]), float(sr[3]))
+        return self._build_clip_from_frames(
+            tuple(resolved_frames), rects=rects.freeze()
+        )
 
     def _get_or_create_animations_clip(
         self, clip_name: str
@@ -590,121 +529,73 @@ class ParticlePool(ServiceUnit):
                         anims.clips[clip_name]
                     )
 
-        n = self._count
+        native = self._native
+        n = native.count
         if n == 0:
             return
 
-        # Remap static/non-animated live particles whose texture was packed
         for i in range(n):
-            if self.anim_id[i] > 0 or not self.has_texture[i]:
+            if native.anim_id[i] > 0 or not native.has_texture[i]:
                 continue
-            tex = self.textures[i]
+            tex = native.get_texture(i)
             if tex is None:
                 continue
             tid = getattr(tex, "texture_id", None)
             if tid is not None and tid in delta_map:
                 with contextlib.suppress(KeyError):
-                    self.textures[i] = assets.get_asset(tid)
-                if self.has_source[i]:
+                    native.set_texture_at(i, assets.get_asset(tid))
+                if native.has_source[i]:
                     dx, dy = delta_map[tid]
-                    self.source_rect[i, 0] += dx
-                    self.source_rect[i, 1] += dy
+                    native.offset_source_rect_at(i, dx, dy)
                 continue
             raw_key = _raw_texture_identity(tex)
             entry = texture_map.get(raw_key)
             if entry is not None:
                 page, dx, dy = entry
                 old_rect = getattr(tex, "source_rect", (0.0, 0.0, 0.0, 0.0))
-                self.textures[i] = page.derive(
-                    texture_id=getattr(tex, "texture_id", "particle"),
-                    parent_id=page.texture_id,
-                    source_rect=(
-                        old_rect[0] + dx,
-                        old_rect[1] + dy,
-                        old_rect[2],
-                        old_rect[3],
+                native.set_texture_at(
+                    i,
+                    page.derive(
+                        texture_id=getattr(tex, "texture_id", "particle"),
+                        parent_id=page.texture_id,
+                        source_rect=(
+                            old_rect[0] + dx,
+                            old_rect[1] + dy,
+                            old_rect[2],
+                            old_rect[3],
+                        ),
                     ),
                 )
-                if self.has_source[i]:
-                    self.source_rect[i, 0] += dx
-                    self.source_rect[i, 1] += dy
+                if native.has_source[i]:
+                    native.offset_source_rect_at(i, dx, dy)
 
-        # Re-bind textures & rects for all live animated particles
-        anim_indices = np.flatnonzero(self.anim_id[:n] > 0)
-        if anim_indices.size > 0:
-            for aid in np.unique(self.anim_id[anim_indices]):
-                clip = self._anim_clips.get(int(aid))
-                if clip is None:
-                    continue
-                mask_idx = anim_indices[self.anim_id[anim_indices] == aid]
-                if not clip.multi_texture:
-                    self.textures[mask_idx] = clip.frames[0]
-            self._apply_animation_frames(0, n)
-
-    @property
-    def count(self) -> int:
-        """Current number of alive particles."""
-        return self._count
+        for aid in native.active_anim_ids(0, n):
+            clip = self._anim_clips.get(aid)
+            if clip is not None and not clip.multi_texture:
+                native.set_anim_texture_for_clip(n, aid, clip.frames[0])
+        self._apply_animation_frames(0, n)
 
     def clear(self) -> None:
         """Remove all alive particles without shrinking capacity."""
-        if self._count > 0:
-            self.textures[: self._count] = None
-        self._count = 0
+        self._native.clear()
         self._tex_meta_cache.clear()
-
-    def _reset_slice(self, idx: int | slice) -> None:
-        self.age[idx] = 0.0
-        self.lifetime[idx] = 1.0
-        self.decay_rate[idx] = 1.0
-        self.size[idx] = 1.0
-        self.rotation[idx] = 0.0
-        self.angular_velocity[idx] = 0.0
-        self.tint[idx] = (255, 255, 255, 255)
-        self.acc_x[idx] = 0.0
-        self.acc_y[idx] = 0.0
-        self.vel_cap_x[idx] = 99999.0
-        self.vel_cap_y[idx] = 99999.0
-        self.norm_x[idx] = 0.0
-        self.norm_y[idx] = 0.0
-        self.bounce[idx] = 0.0
-        self.collides[idx] = False
-        self.has_texture[idx] = False
-        self.textures[idx] = None
-        self.source_rect[idx] = 0.0
-        self.has_source[idx] = False
-        self.anim_id[idx] = 0
-        self.anim_fps[idx] = 0.0
-        self.anim_loop[idx] = False
-        self.anim_phase[idx] = 0.0
 
     def _apply_animation_frames(self, start: int, stop: int) -> None:
         if stop <= start or not self._anim_clips:
             return
-        anim_ids = self.anim_id[start:stop]
-        if not np.any(anim_ids > 0):
-            return
-        ext = self._ext
-        native = self._native_pool
-        for aid in np.unique(anim_ids[anim_ids > 0]):
-            aid_int = int(aid)
-            clip = self._anim_clips.get(aid_int)
+        native = self._native
+        for aid in native.active_anim_ids(start, stop):
+            clip = self._anim_clips.get(aid)
             if clip is None or clip.frame_count <= 0:
                 continue
-            ext.update_anim_clip(
-                native,
+            native.update_anim_clip(
                 start,
                 stop,
-                aid_int,
+                aid,
                 clip.rects,
                 clip.frame_count,
-                clip.frame_array if clip.multi_texture else None,
+                clip.frames if clip.multi_texture else None,
             )
-
-    def _update_animations(self, n: int) -> None:
-        if n <= 0 or not self._anim_clips:
-            return
-        self._apply_animation_frames(0, n)
 
     def emit(
         self,
@@ -714,36 +605,52 @@ class ParticlePool(ServiceUnit):
         *,
         advance: float = 0.0,
         decay_rate: float = 1.0,
-        **overrides: Any,
+        lifetime: float | None = None,
+        size: float | None = None,
+        tint: tuple[float, float, float, float] | None = None,
+        alpha: float | None = None,
+        rotation: float | None = None,
+        texture: Texture2D | None = None,
+        source_rect: RectType | None = None,
     ) -> bool:
-        """Zero-allocation spawn for 1 particle directly into the SoA pool."""
-        if self._count >= self.max_alive:
+        """Spawn 1 particle directly into native Rust SoA."""
+        native = self._native
+        if native.count >= self.max_alive:
             self.spawn_rejected += 1
             return False
-        if self._count >= self.capacity and not self._grow():
+        if native.count >= native.capacity and not native.grow():
             self.spawn_rejected += 1
             return False
 
         bid = self._get_behavior_id(behavior)
-        start = self._count
-        self._count = start + 1
-        view, borrowed = self._bind_view(bid, start)
+        start = native.count
+        slot = native.alloc_single(
+            bid,
+            float(position[0]),
+            float(position[1]),
+            float(velocity[0]),
+            float(velocity[1]),
+            float(advance),
+            float(decay_rate),
+        )
+        view, borrowed = self._acquire_view(bid)
+        view._bind_single(slot)
         try:
-            self._reset_slice(start)
-            self.pos_x[start], self.pos_y[start] = position
-            self.vel_x[start], self.vel_y[start] = velocity
-            self.age[start] = advance
-            self.decay_rate[start] = decay_rate
-            self.behavior_id[start] = bid
-
             view.init()
-            for key, val in overrides.items():
-                setattr(view, key, val)
-            if self.anim_id[start] > 0:
-                self._apply_animation_frames(start, start + 1)
+            _apply_emit_overrides(
+                view,
+                lifetime=lifetime,
+                size=size,
+                tint=tint,
+                alpha=alpha,
+                rotation=rotation,
+                texture=texture,
+                source_rect=source_rect,
+            )
+            if native.anim_id[slot] > 0:
+                self._apply_animation_frames(slot, slot + 1)
         except BaseException:
-            self.textures[start : self._count] = None
-            self._count = start
+            native.rollback(start)
             raise
         finally:
             if borrowed:
@@ -762,86 +669,70 @@ class ParticlePool(ServiceUnit):
         lifetime_range: tuple[float, float] | None = None,
         advance: float = 0.0,
         decay_rate: float = 1.0,
-        **overrides: Any,
+        lifetime: float | None = None,
+        size: float | None = None,
+        tint: tuple[float, float, float, float] | None = None,
+        alpha: float | None = None,
+        rotation: float | None = None,
+        texture: Texture2D | None = None,
+        source_rect: RectType | None = None,
     ) -> int:
-        """Spawn ``count`` particles in one vectorized batch into the SoA pool."""
+        """Spawn ``count`` particles in one Rust batch into native SoA."""
         if count <= 0:
             return 0
-        if self._count >= self.max_alive:
+        native = self._native
+        if native.count >= self.max_alive:
             self.spawn_rejected += count
             return 0
 
         bid = self._get_behavior_id(behavior)
-        available = self.max_alive - self._count
+        available = self.max_alive - native.count
         n_spawn = min(count, available)
         self.spawn_rejected += count - n_spawn
 
-        while self._count + n_spawn > self.capacity:
-            if not self._grow():
-                n_spawn = self.capacity - self._count
+        while native.count + n_spawn > native.capacity:
+            if not native.grow():
+                n_spawn = native.capacity - native.count
                 break
         if n_spawn <= 0:
             return 0
 
-        start = self._count
-        end = start + n_spawn
-        sl = slice(start, end)
-        self._count = end
-        view, borrowed = self._bind_view(bid, sl)
+        prev_count = native.count
+        start, end = native.alloc_burst(
+            n_spawn,
+            bid,
+            float(position[0]),
+            float(position[1]),
+            float(speed_range[0]),
+            float(speed_range[1]),
+            float(angle_range[0]),
+            float(angle_range[1]),
+            float(spawn_radius),
+            float(advance),
+            float(decay_rate),
+        )
+        view, borrowed = self._acquire_view(bid)
+        view._bind_range(start, end)
         try:
-            self._reset_slice(sl)
-            self.age[sl] = advance
-            self.decay_rate[sl] = decay_rate
-            self.behavior_id[sl] = bid
-
-            ang_lo, ang_hi = (
-                (angle_range[0], angle_range[1])
-                if angle_range[0] <= angle_range[1]
-                else (angle_range[1], angle_range[0])
-            )
-            spd_lo, spd_hi = (
-                (speed_range[0], speed_range[1])
-                if speed_range[0] <= speed_range[1]
-                else (speed_range[1], speed_range[0])
-            )
-            angles = np.deg2rad(self._rng.uniform(ang_lo, ang_hi, size=n_spawn)).astype(
-                np.float32
-            )
-            speeds = self._rng.uniform(spd_lo, spd_hi, size=n_spawn).astype(np.float32)
-
-            if spawn_radius > 0.0:
-                r = (
-                    np.sqrt(self._rng.uniform(0.0, 1.0, size=n_spawn)) * spawn_radius
-                ).astype(np.float32)
-                off_angles = self._rng.uniform(0.0, 2.0 * np.pi, size=n_spawn).astype(
-                    np.float32
-                )
-                self.pos_x[sl] = position[0] + np.cos(off_angles) * r
-                self.pos_y[sl] = position[1] + np.sin(off_angles) * r
-            else:
-                self.pos_x[sl] = position[0]
-                self.pos_y[sl] = position[1]
-
-            self.vel_x[sl] = np.cos(angles) * speeds
-            self.vel_y[sl] = np.sin(angles) * speeds
-
             view.init()
             if lifetime_range is not None:
-                lt_lo, lt_hi = (
-                    (lifetime_range[0], lifetime_range[1])
-                    if lifetime_range[0] <= lifetime_range[1]
-                    else (lifetime_range[1], lifetime_range[0])
+                view.set_lifetime_random(
+                    float(lifetime_range[0]), float(lifetime_range[1])
                 )
-                self.lifetime[sl] = self._rng.uniform(
-                    lt_lo, lt_hi, size=n_spawn
-                ).astype(np.float32)
-            for key, val in overrides.items():
-                setattr(view, key, val)
-            if np.any(self.anim_id[sl] > 0):
+            _apply_emit_overrides(
+                view,
+                lifetime=lifetime,
+                size=size,
+                tint=tint,
+                alpha=alpha,
+                rotation=rotation,
+                texture=texture,
+                source_rect=source_rect,
+            )
+            if native.active_anim_ids(start, end):
                 self._apply_animation_frames(start, end)
         except BaseException:
-            self.textures[start : self._count] = None
-            self._count = start
+            native.rollback(prev_count)
             raise
         finally:
             if borrowed:
@@ -856,9 +747,9 @@ class ParticlePool(ServiceUnit):
         params: Mapping[str, Any] | None = None,
     ) -> None:
         """Run a registered composite particle effect recipe at ``position``."""
-        effect_fn = self._local_effects.get(effect_name)
-        if effect_fn is None:
-            effect_fn = PARTICLE_EFFECTS.get(effect_name)
+        effect_fn = self._local_effects.get(effect_name) or PARTICLE_EFFECTS.get(
+            effect_name
+        )
         if effect_fn is None:
             raise KeyError(f"Unknown particle effect: {effect_name!r}")
         if params:
@@ -867,83 +758,54 @@ class ParticlePool(ServiceUnit):
             effect_fn(self, position)
 
     def _run_behaviors(self, n: int, dt: float) -> None:
-        sl = slice(0, n)
-        active_bids = np.unique(self.behavior_id[sl])
-        for bid in active_bids:
-            bid_int = int(bid)
-            view_proto = self._id_to_view[bid_int]
+        groups = self._native.prepare_behavior_groups(n)
+        for bid, group_slot in groups:
+            view_proto = self._id_to_view[bid]
             if type(view_proto).behave is ParticleView.behave:
                 continue
-            idx = np.flatnonzero(self.behavior_id[sl] == bid_int)
-            view, borrowed = self._bind_view(bid_int, idx)
+            view, borrowed = self._acquire_view(bid)
+            view._bind_group(group_slot)
             try:
                 view.behave(dt)
             finally:
                 if borrowed:
-                    self._view_busy.discard(bid_int)
+                    self._view_busy.discard(bid)
 
     def update(self, dt: float) -> None:
-        """Advance behaviors, C physics/collisions, compaction, and animations."""
-        if self._paused or self._count == 0 or dt <= 0.0:
+        """Advance behaviors, Rust physics/collisions, compaction, and animations."""
+        native = self._native
+        if self._paused or native.count == 0 or dt <= 0.0:
             return
-        n = self._count
-        ext = self._ext
+        n = native.count
+        dt_f = float(dt)
 
-        ext.step_age_rot(self._native_pool, n, float(dt))
-
-        self._run_behaviors(n, dt)
-
-        native = self._native_pool
+        native.step_age_rot(n, dt_f)
+        self._run_behaviors(n, dt_f)
 
         phys = self.physics_source
         if phys is None:
-            ext.step_physics(
-                native, n, float(dt), None, 0, 0, 0, 0, 1.0, _COLLISION_EPS, None
-            )
+            native.step_physics(n, dt_f, None, 0, 0, 0, 0, 1.0, _COLLISION_EPS, None)
         else:
             grid_fn = getattr(phys, "get_solid_grid", None)
             grid_info = cast(
-                "tuple[np.ndarray, int, int, int, int, float] | None",
+                "tuple[NativeBuffer, int, int, int, int, float] | None",
                 grid_fn() if callable(grid_fn) else None,
             )
             if grid_info is not None:
                 grid, ox, oy, gw, gh, ts = grid_info
-                ext.step_physics(
-                    native,
-                    n,
-                    float(dt),
-                    grid,
-                    ox,
-                    oy,
-                    gw,
-                    gh,
-                    ts,
-                    _COLLISION_EPS,
-                    None,
+                native.step_physics(
+                    n, dt_f, grid, ox, oy, gw, gh, ts, _COLLISION_EPS, None
                 )
             else:
                 query_cb = (
                     phys.query_solid_rect if hasattr(phys, "query_solid_rect") else phys
                 )
-                ext.step_physics(
-                    native,
-                    n,
-                    float(dt),
-                    None,
-                    0,
-                    0,
-                    0,
-                    0,
-                    1.0,
-                    _COLLISION_EPS,
-                    query_cb,
+                native.step_physics(
+                    n, dt_f, None, 0, 0, 0, 0, 1.0, _COLLISION_EPS, query_cb
                 )
 
-        # 4. Compaction (preserving child particles spawned during behave()) (C)
-        self._count = ext.compact(self._native_pool, n, self._count)
-
-        # 5. Update Spritesheet Animations for all surviving particles (C)
-        self._update_animations(self._count)
+        new_count = native.compact(n, native.count)
+        self._apply_animation_frames(0, new_count)
 
     def _get_or_create_circle_texture(self) -> Texture2D:
         tex = self._circle_tex
@@ -994,23 +856,17 @@ class ParticlePool(ServiceUnit):
         shader: Shader | None = None,
         state_id: int | None = None,
     ) -> None:
-        """Submit visible particles directly to the renderer's UBR ``FrameBuffer``."""
+        """Submit visible particles directly into ``NativeFrameBuffer``."""
         renderer: Renderer = self.one("@Renderer")
-        n = self._count
+        native = self._native
+        n = native.count
         if n == 0:
             return
 
         renderer.ensure_not_flushing()
 
-        from plyunit._constants import Y_SORT_LAYERS
-        from plyunit.utils.rendering import is_depth_sorted_layer, pass_name_hash
-
         layer_int = layer
         use_y_sort = y_sort or layer_int in Y_SORT_LAYERS
-        y_sort_origin = float(y_sort_origin)
-
-        item_pass = pass_name
-        item_screen_space = screen_space
         item_state_id = (
             state_id
             if state_id is not None
@@ -1018,18 +874,14 @@ class ParticlePool(ServiceUnit):
                 scissor=scissor, blend_mode=blend_mode, shader=shader
             )
         )
-        sort_key = float(y_sort_origin if use_y_sort else z)
-        p_hash = pass_name_hash(item_pass)
+        sort_key = float(float(y_sort_origin) if use_y_sort else z)
+        p_hash = pass_name_hash(pass_name)
         depth = is_depth_sorted_layer(layer_int, use_y_sort)
 
-        n = self._count
-        ext = self._ext
-        native = self._native_pool
         fb = renderer._frame_buffer
+        fb_native = fb.native
         total_written = 0
-        has_tex = self.has_texture[:n]
-        need_circles = not bool(np.all(has_tex))
-        need_sprites = bool(np.any(has_tex))
+        need_circles, need_sprites = native.has_circles_and_sprites(n)
 
         if need_circles:
             circle_tex = self._get_or_create_circle_texture()
@@ -1038,26 +890,10 @@ class ParticlePool(ServiceUnit):
             while idx < n:
                 if fb.remaining() <= 0:
                     fb._ensure_space(1)
-                idx, written = ext.submit_circles_to_fb(
-                    native,
+                idx, written = native.submit_circles_to_fb(
                     n,
                     idx,
-                    fb.pos_xy,
-                    fb.size_wh,
-                    fb.origin_xy,
-                    fb.rotation_deg,
-                    fb.rgba,
-                    fb.uv_rect,
-                    fb.tex_id,
-                    fb.sort_key,
-                    fb.layer,
-                    fb.state_id,
-                    fb.pass_hash,
-                    fb.submit_index,
-                    fb.depth_sorted,
-                    fb.screen_space,
-                    fb.count,
-                    fb.capacity,
+                    fb_native,
                     circle_tex_id,
                     sort_key,
                     layer_int,
@@ -1065,9 +901,8 @@ class ParticlePool(ServiceUnit):
                     p_hash,
                     renderer._next_submit_index,
                     depth,
-                    item_screen_space,
+                    screen_space,
                 )
-                fb.count += written
                 renderer._next_submit_index += written
                 total_written += written
                 if idx < n and fb.remaining() <= 0:
@@ -1082,26 +917,10 @@ class ParticlePool(ServiceUnit):
             while idx < n:
                 if fb.remaining() <= 0:
                     fb._ensure_space(1)
-                idx, written = ext.submit_sprites_to_fb(
-                    native,
+                idx, written = native.submit_sprites_to_fb(
                     n,
                     idx,
-                    fb.pos_xy,
-                    fb.size_wh,
-                    fb.origin_xy,
-                    fb.rotation_deg,
-                    fb.rgba,
-                    fb.uv_rect,
-                    fb.tex_id,
-                    fb.sort_key,
-                    fb.layer,
-                    fb.state_id,
-                    fb.pass_hash,
-                    fb.submit_index,
-                    fb.depth_sorted,
-                    fb.screen_space,
-                    fb.count,
-                    fb.capacity,
+                    fb_native,
                     self._tex_meta_cache,
                     resolve_cb,
                     self._center_sprites,
@@ -1111,9 +930,8 @@ class ParticlePool(ServiceUnit):
                     p_hash,
                     renderer._next_submit_index,
                     depth,
-                    item_screen_space,
+                    screen_space,
                 )
-                fb.count += written
                 renderer._next_submit_index += written
                 total_written += written
                 if idx < n and fb.remaining() <= 0:

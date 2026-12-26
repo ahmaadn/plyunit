@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "ply-editor - a plyunit project"
 readme = "README.md"
 requires-python = ">=3.13"
-dependencies = ["plyunit[raylib,native,imgui]"]
+dependencies = ["plyunit[imgui]"]
 
 # The project itself is plain source code (run via `uv run python`), never
 # built or installed as a package.

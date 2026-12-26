@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from typing import TYPE_CHECKING, Any, cast
 
-import numpy as np
+from plyunit.native import NativeBuffer, load_buffer
 
 from ._constants import _MAX_GRID_CELLS
 
@@ -26,21 +26,11 @@ class TileMapCollider:
         solid_gids: set[int] | None = None,
         require_physics: bool = False,
     ) -> None:
-        """Initialize the tilemap collider adapter.
-
-        Args:
-            tilemap: ``TileMapNode`` (or compatible object with ``get_gid_at``
-                and ``tile_size``).
-            layer_id: Layer ID queried for solid tiles.
-            solid_gids: Optional whitelist of GIDs treated as solid.
-            require_physics: When ``True``, only tiles whose tileset metadata
-                defines non-one-way ``physics`` are treated as solid.
-        """
         self.tilemap = tilemap
         self.layer_id = layer_id
         self.solid_gids = solid_gids
         self.require_physics = require_physics
-        self._solid_grid: np.ndarray | None = None
+        self._solid_grid: NativeBuffer | None = None
         self._grid_origin: tuple[int, int] = (0, 0)
         self._grid_size: tuple[int, int] = (0, 0)
         self._grid_tile_size: float = 0.0
@@ -97,8 +87,8 @@ class TileMapCollider:
 
     def get_solid_grid(
         self,
-    ) -> tuple[np.ndarray, int, int, int, int, float] | None:
-        """Return a cached dense uint8 solid grid for native O(1) collision."""
+    ) -> tuple[NativeBuffer, int, int, int, int, float] | None:
+        """Return a cached dense u8 ``NativeBuffer`` solid grid for O(1) collision."""
         cfg = self.tilemap.config
         if cfg is None:
             return None
@@ -140,7 +130,7 @@ class TileMapCollider:
         if grid_w <= 0 or grid_h <= 0 or grid_w * grid_h > _MAX_GRID_CELLS:
             return None
 
-        grid = np.zeros((grid_h, grid_w), dtype=np.uint8)
+        grid = load_buffer().NativeBuffer.zeros("u8", (grid_h, grid_w))
         gid_solid: dict[int, bool] = {0: False}
         cs_sq = cs * cs
 
@@ -163,7 +153,7 @@ class TileMapCollider:
                     solid = self._is_gid_solid(gid)
                     gid_solid[gid] = solid
                 if solid:
-                    grid[by + (idx // cs), bx + (idx % cs)] = 1
+                    grid.set_2d(by + (idx // cs), bx + (idx % cs), 1)
 
         self._solid_grid = grid
         self._grid_origin = (origin_gx, origin_gy)

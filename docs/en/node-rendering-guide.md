@@ -1,7 +1,7 @@
 # Node and Efficient Rendering Guide
 
 > **Full rendering guide:** [rendering/index.md](rendering/index.md)  
-> (choosing a draw path, batching, native C, layers, culling).
+> (choosing a draw path, batching, native UBR, layers, culling).
 
 This document explains how to build correct `NodeUnit`s and how to draw objects
 singly or in batches in plyunit.

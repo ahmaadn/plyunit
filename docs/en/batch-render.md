@@ -58,13 +58,12 @@ Reports are written to `benchmarks/reports/*_<YYYYMMDD_HHMMSS>.txt`.
 
 ## Hot-path recipe
 
-Pass contiguous `numpy.float32` arrays directly to `pos_xy=` to skip per-sprite Python loops:
+Pass any `(n, 2)` Python `Buffer` — such as `NativeBuffer("f32", (n, 2))`, NumPy `ndarray`, `array.array`, or `memoryview` — directly to `pos_xy=` to skip per-sprite Python loops (contiguous `float32` uses the zero-copy read path; other numeric dtypes or strided views are converted automatically):
 
 ```python
 renderer.render_batch(
     texture=tex,
     pass_name="world",
-    positions=pos_xy,
     pos_xy=pos_xy,
     scale=1.0,
     rotation=0.0,

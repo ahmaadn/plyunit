@@ -414,7 +414,7 @@ def test_capacity_clamping_grow_and_buffer_views():
     assert mv_lx.shape == (2,)
     assert mv_pw.format == "d"
     assert mv_par.format == "i"
-    assert mv_dirty.format == "B"
+    assert mv_dirty.format == "?"
 
     # Cannot resize while a memoryview buffer is exported.
     n2 = NodeUnit(name="N2")
@@ -479,7 +479,7 @@ def test_bound_previous_world_lerp_world_and_reset_interpolation():
     assert node.transform.previous_world == node.transform.world
     assert node.transform.lerp_world(0.0).position == (30.0, 60.0)
 
-    # Direct view mutations propagate straight to C SoA.
+    # Direct view mutations propagate straight to native SoA.
     node.transform.world.position = (100.0, 200.0)
     node.transform.previous_world.position = (50.0, 100.0)
     idx = node._transform_index

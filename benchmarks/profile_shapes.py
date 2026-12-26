@@ -12,14 +12,15 @@ import argparse
 import cProfile
 import gc
 import pstats
+import random
 import sys
 import time
 from io import StringIO
 
-import numpy as np
 import raylib as rl
 
 import plyunit as pu
+from plyunit.native import load_buffer
 
 SHAPES = 1500
 WARMUP_FRAMES = 60
@@ -52,22 +53,32 @@ def teardown_app(renderer: pu.Renderer) -> None:
 
 
 def generate_test_data(n: int):
-    """Generate test SoA buffers."""
-    pos = np.random.uniform(50, 1200, (n, 2)).astype(np.float32)
-    size = np.random.uniform(10, 30, (n, 2)).astype(np.float32)
-    rgba = np.random.randint(50, 255, (n, 4), dtype=np.uint8)
+    """Generate test SoA NativeBuffers."""
+    nb = load_buffer().NativeBuffer
+    pos = nb.zeros("f32", (n, 2))
+    size = nb.zeros("f32", (n, 2))
+    rgba = nb.zeros("u8", (n, 4))
+    v2 = nb.zeros("f32", (n, 2))
+    v3 = nb.zeros("f32", (n, 2))
+    for i in range(n):
+        px = random.uniform(50.0, 1200.0)
+        py = random.uniform(50.0, 1200.0)
+        sw = random.uniform(10.0, 30.0)
+        sh = random.uniform(10.0, 30.0)
+        pos.set_row_2(i, px, py)
+        size.set_row_2(i, sw, sh)
+        rgba.set_row_4_u8(
+            i,
+            random.randint(50, 254),
+            random.randint(50, 254),
+            random.randint(50, 254),
+            random.randint(50, 254),
+        )
+        hw = sw * 0.5
+        v2.set_row_2(i, px - hw, py + sh)
+        v3.set_row_2(i, px + hw, py + sh)
 
-    # Triangle vertices
-    half_w = size[:, 0] * 0.5
-    v1 = pos
-    v2 = np.empty_like(pos)
-    v3 = np.empty_like(pos)
-    v2[:, 0] = pos[:, 0] - half_w
-    v2[:, 1] = pos[:, 1] + size[:, 1]
-    v3[:, 0] = pos[:, 0] + half_w
-    v3[:, 1] = pos[:, 1] + size[:, 1]
-
-    return {"pos": pos, "size": size, "rgba": rgba, "v1": v1, "v2": v2, "v3": v3}
+    return {"pos": pos, "size": size, "rgba": rgba, "v1": pos, "v2": v2, "v3": v3}
 
 
 def bench_gpu_only(data, renderer):
@@ -284,7 +295,7 @@ def main(argv: list[str] | None = None) -> int:
             print("Bottleneck: Renderer dispatch/submit overhead")
             print("  -> Native batch submit would help most")
         elif cpu_cost > gpu_cost:
-            print("Bottleneck: CPU conversion (numpy->cffi)")
+            print("Bottleneck: CPU conversion (buffer->cffi)")
             print("  -> Native conversion or rlgl batch would help")
         else:
             print("Bottleneck: GPU fill rate")

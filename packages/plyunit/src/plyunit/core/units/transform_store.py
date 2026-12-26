@@ -1,10 +1,15 @@
-"""TransformStore: per-scene C SoA storage for hierarchical 2D transforms."""
+"""TransformStore: per-scene native Rust SoA storage for hierarchical 2D transforms."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from plyunit.native import NativeArrayView, NativeTransformStore, load_transform
+from plyunit.native import (
+    NativeArrayView,
+    NativeBuffer,
+    NativeTransformStore,
+    load_transform,
+)
 
 if TYPE_CHECKING:
     from plyunit.core.units.node_unit import NodeUnit
@@ -17,7 +22,7 @@ _INITIAL_CAPACITY = 64
 
 
 class TransformStore:
-    """Per-SceneUnit C SoA for local/world/previous_world transforms and links.
+    """Per-SceneUnit Rust SoA for local/world/previous_world transforms and links.
 
     Topo invariant: parent index < child index. Sync scans linearly by index.
     Live slots are dense in ``[0, _count)`` via swap-with-last unbind.
@@ -107,11 +112,12 @@ class TransformStore:
         for i in range(self._native.count):
             reset(i)
 
-    def sync(self) -> list[int]:
-        """Linear dirty scan by index (``parent < child``) in native C SoA.
+    def sync(self) -> NativeBuffer:
+        """Linear dirty scan by index (``parent < child``) in native Rust SoA.
 
         Returns:
-            list[int]: Indices whose world transforms were recomputed.
+            NativeBuffer: ``i32`` buffer of indices whose world transforms were
+            recomputed (zero Python list allocation).
         """
         return self._native.sync()
 

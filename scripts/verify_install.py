@@ -1,12 +1,12 @@
-"""Verify the plyunit workspace install (deps + native C extensions).
+"""Verify the plyunit workspace install (deps + Rust native extension).
 
 Run from the monorepo root::
 
     uv run python scripts/verify_install.py   # or ./verify.sh
 
-Checks that the Python env, raylib and compiled unified extension module
-(``plyunit._native`` with submodules ``batch``, ``fb``, ``particle``,
-``transform``) are importable, then prints versions.
+Checks that the Python env, raylib, and compiled unified Rust
+extension module (``plyunit._native`` with submodules ``buffer``, ``batch``,
+``fb``, ``particle``, ``transform``) are importable, then prints versions.
 Exits non-zero with actionable hints on failure.
 """
 
@@ -15,13 +15,11 @@ from __future__ import annotations
 import importlib
 import sys
 
-_FIX_HINTS = """Fix:
-  1) Install a C toolchain (MSVC Build Tools, or MinGW-w64 gcc on PATH).
-  2) Rebuild the extension:
-       uv sync --reinstall-package plyunit-native
-     or (MinGW fallback):
-       cd packages/plyunit-native && python setup.py build_ext --inplace \
---compiler=mingw32
+_FIX_HINTS = """Fix (build Rust extension in WSL Debian -> Windows _native.pyd):
+  1) One-time in WSL Debian:
+       sudo apt update && sudo apt install -y lld clang
+  2) Build & install plyunit._native.pyd:
+       ./scripts/build_native_wsl.sh
   3) Re-run: ./verify.sh"""
 
 
@@ -70,7 +68,7 @@ def main() -> int:
         native = None
 
     if native is not None:
-        for sub in ("batch", "fb", "particle", "transform"):
+        for sub in ("buffer", "batch", "fb", "particle", "transform"):
             submod = getattr(native, sub, None)
             if submod is None:
                 failures.append(f"_native.{sub}")

@@ -1,4 +1,4 @@
-"""Tests for mandatory CPython ``plyunit._native.particle`` simulation and UBR submit."""
+"""Tests for Rust ``plyunit._native.particle`` simulation and direct FB submit."""
 
 from __future__ import annotations
 
@@ -8,12 +8,11 @@ import sys
 from types import SimpleNamespace
 from typing import Any, cast
 
-import numpy as np
 import pytest
 
-from plyunit.native import load_particle
 from plyunit.core.units.unit_registry import UnitRegistry
 from plyunit.handler import Texture2D
+from plyunit.native import load_particle
 from plyunit.rendering.canvas import Canvas2D
 from plyunit.rendering.frame_buffer import FrameBuffer, is_depth_sorted_layer
 from plyunit.rendering.renderer import Renderer
@@ -24,13 +23,13 @@ from plyunit.services.particles import (
     register_particle,
 )
 from plyunit.services.particles._registry import PARTICLE_EFFECTS, PARTICLE_VIEW_CLASSES
+from plyunit.services.tilemap._node import TileMapNode
 from plyunit.services.tilemap.schemas import (
     ChunkRT,
     MapConfig,
     MapSettingsRT,
     TilesetRuntime,
 )
-from plyunit.services.tilemap._node import TileMapNode
 
 
 @pytest.fixture(autouse=True)
@@ -90,12 +89,10 @@ def _make_tilemap() -> TileMapNode:
     tilemap.tile_size = 16
     tilemap.chunk_size = 4
 
-    # 4x4 chunk at (0, 0): tile (1, 1) solid (GID 1), tile (2, 1) one-way (GID 2)
     chunk_pos = [0] * 16
     chunk_pos[1 * 4 + 1] = 1
     chunk_pos[1 * 4 + 2] = 2
 
-    # 4x4 chunk at (-1, -1): tile (-2, -2) => local (2, 2) solid (GID 1)
     chunk_neg = [0] * 16
     chunk_neg[2 * 4 + 2] = 1
 
@@ -122,20 +119,15 @@ def _make_tilemap() -> TileMapNode:
     return tilemap
 
 
-def test_particle_fast_version_grow_rebind_and_fail_fast(
+def test_particle_fast_version_grow_and_fail_fast(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    assert load_particle().version() == "0.2.0"
+    assert load_particle().version() == "0.4.0-particle"
 
     pool = ParticlePool(initial_capacity=2, max_alive=16)
-    first_cap_obj = pool._native_pool
-    assert first_cap_obj is not None
-
     for i in range(5):
         assert pool.emit("idle", (float(i), 0.0))
     assert pool.capacity >= 8
-    assert pool._native_pool is not None
-    assert pool._native_pool is not first_cap_obj
 
     monkeypatch.setitem(sys.modules, "plyunit._native", None)
     with pytest.raises(RuntimeError, match="plyunit._native is required"):
@@ -146,37 +138,43 @@ def test_native_step_age_rot_drag_clamp_and_velocity_caps() -> None:
     @register_particle("mixed_phys")
     class MixedPhys(ParticleView):
         def init(self) -> None:
-            self.lifetime = 5.0
-            self.decay_rate = 1.25
-            self.angular_velocity = -45.0
-            self.rotation = 12.0
-            self.acc_x = 0.0
-            self.acc_y = 140.0
-            self.norm_x = 15.0
-            self.norm_y = 10.0
-            self.vel_cap_x = 85.0
-            self.vel_cap_y = 95.0
+            self.set_lifetime(5.0)
+            self.set_decay_rate(1.25)
+            self.set_angular_velocity(-45.0)
+            self.set_rotation(12.0)
+            self.set_acc(0.0, 140.0)
+            self.set_drag(15.0, 10.0)
+            self.set_vel_cap(85.0, 95.0)
+
+    class ZeroGravityPhys(MixedPhys):
+        def init(self) -> None:
+            super().init()
+            self.set_acc_y(0.0)
+
+    class NegAccPhys(MixedPhys):
+        def init(self) -> None:
+            super().init()
+            self.set_acc(-50.0, -50.0)
 
     pool = ParticlePool(initial_capacity=8, max_alive=16, seed=42)
-    # 0: drag clamps small positive/negative vel_x smoothly to exact 0.0
-    pool.emit("mixed_phys", (0.0, 0.0), (0.2, -0.1), acc_y=0.0)
-    # 1: accelerates and hits positive velocity caps
+    pool.register_behavior("zero_grav_phys", ZeroGravityPhys)
+    pool.register_behavior("neg_acc_phys", NegAccPhys)
+    pool.emit("zero_grav_phys", (0.0, 0.0), (0.2, -0.1))
     pool.emit("mixed_phys", (10.0, 0.0), (120.0, 150.0))
-    # 2: negative acceleration + negative cap
-    pool.emit("mixed_phys", (20.0, 0.0), (-120.0, -150.0), acc_x=-50.0, acc_y=-50.0)
+    pool.emit("neg_acc_phys", (20.0, 0.0), (-120.0, -150.0))
 
     pool.update(0.016)
-    assert float(pool.age[0]) == pytest.approx(0.016 * 1.25)
-    assert float(pool.rotation[0]) == pytest.approx(12.0 - 45.0 * 0.016)
-    assert float(pool.vel_x[0]) == pytest.approx(0.0, abs=1e-6)
-    assert float(pool.vel_y[0]) == pytest.approx(0.0, abs=1e-6)
-    assert float(pool.vel_x[1]) == pytest.approx(85.0)
-    assert float(pool.vel_y[1]) == pytest.approx(95.0)
-    assert float(pool.vel_x[2]) == pytest.approx(-85.0)
-    assert float(pool.vel_y[2]) == pytest.approx(-95.0)
+    assert float(pool.native.age[0]) == pytest.approx(0.016 * 1.25)
+    assert float(pool.native.rotation[0]) == pytest.approx(12.0 - 45.0 * 0.016)
+    assert float(pool.native.vel_x[0]) == pytest.approx(0.0, abs=1e-6)
+    assert float(pool.native.vel_y[0]) == pytest.approx(0.0, abs=1e-6)
+    assert float(pool.native.vel_x[1]) == pytest.approx(85.0)
+    assert float(pool.native.vel_y[1]) == pytest.approx(95.0)
+    assert float(pool.native.vel_x[2]) == pytest.approx(-85.0)
+    assert float(pool.native.vel_y[2]) == pytest.approx(-95.0)
 
 
-def test_tilemap_collider_solid_grid_and_c_callback_collisions() -> None:
+def test_tilemap_collider_solid_grid_and_rust_callback_collisions() -> None:
     tilemap = _make_tilemap()
     collider = TileMapCollider(tilemap, layer_id="1", require_physics=True)
 
@@ -184,12 +182,11 @@ def test_tilemap_collider_solid_grid_and_c_callback_collisions() -> None:
     assert info is not None
     grid, ox, oy, gw, gh, ts = info
     assert (ox, oy, gw, gh, ts) == (-4, -4, 8, 8, 16.0)
-    assert grid.dtype == np.uint8
-    assert int(grid[5, 5]) == 1  # gx=1, gy=1 solid GID 1
-    assert int(grid[5, 6]) == 0  # gx=2, gy=1 one-way GID 2 skipped
-    assert int(grid[2, 2]) == 1  # gx=-2, gy=-2 negative chunk solid GID 1
+    assert grid.dtype == "u8"
+    assert int(grid[5, 5]) == 1
+    assert int(grid[5, 6]) == 0
+    assert int(grid[2, 2]) == 1
 
-    # Grid buffer stays cached until tile_changed / invalidate()
     cached = collider.get_solid_grid()
     assert cached is not None and cached[0] is grid
     tilemap.tile_changed.emit(1, 1, "1")
@@ -210,26 +207,25 @@ def test_tilemap_collider_solid_grid_and_c_callback_collisions() -> None:
     @register_particle("bouncer")
     class Bouncer(ParticleView):
         def init(self) -> None:
-            self.lifetime = 3.0
-            self.collides = True
-            self.bounce = 0.75
+            self.set_lifetime(3.0)
+            self.set_collides(True)
+            self.set_bounce(0.75)
 
     pool = ParticlePool(physics_source=collider, initial_capacity=8, max_alive=16)
-    pool.emit("bouncer", (15.0, 24.0), (150.0, 0.0))  # hits solid GID 1 from left
-    pool.emit("bouncer", (31.0, 24.0), (150.0, 0.0))  # passes through one-way GID 2
-    pool.emit("bouncer", (-24.0, -15.0), (0.0, -150.0))  # hits neg chunk from below
-    pool.emit("bouncer", (-33.0, -24.0), (150.0, 0.0))  # hits neg chunk from left
+    pool.emit("bouncer", (15.0, 24.0), (150.0, 0.0))
+    pool.emit("bouncer", (31.0, 24.0), (150.0, 0.0))
+    pool.emit("bouncer", (-24.0, -15.0), (0.0, -150.0))
+    pool.emit("bouncer", (-33.0, -24.0), (150.0, 0.0))
 
     pool.update(0.02)
-    assert float(pool.pos_x[0]) == pytest.approx(16.0 - 1e-3, abs=1e-4)
-    assert float(pool.vel_x[0]) == pytest.approx(-112.5)
-    assert float(pool.vel_x[1]) == pytest.approx(150.0)
-    assert float(pool.pos_y[2]) == pytest.approx(-16.0 + 1e-3, abs=1e-4)
-    assert float(pool.vel_y[2]) == pytest.approx(112.5)
-    assert float(pool.pos_x[3]) == pytest.approx(-32.0 - 1e-3, abs=1e-4)
-    assert float(pool.vel_x[3]) == pytest.approx(-112.5)
+    assert float(pool.native.pos_x[0]) == pytest.approx(16.0 - 1e-3, abs=1e-4)
+    assert float(pool.native.vel_x[0]) == pytest.approx(-112.5)
+    assert float(pool.native.vel_x[1]) == pytest.approx(150.0)
+    assert float(pool.native.pos_y[2]) == pytest.approx(-16.0 + 1e-3, abs=1e-4)
+    assert float(pool.native.vel_y[2]) == pytest.approx(112.5)
+    assert float(pool.native.pos_x[3]) == pytest.approx(-32.0 - 1e-3, abs=1e-4)
+    assert float(pool.native.vel_x[3]) == pytest.approx(-112.5)
 
-    # Custom callable query_cb also executes cleanly through C step_physics
     calls = 0
 
     def custom_wall(x: float, y: float) -> tuple[float, float, float, float] | None:
@@ -243,8 +239,8 @@ def test_tilemap_collider_solid_grid_and_c_callback_collisions() -> None:
     cb_pool.emit("bouncer", (9.5, 5.0), (100.0, 20.0))
     cb_pool.update(0.02)
     assert calls >= 2
-    assert float(cb_pool.pos_x[0]) == pytest.approx(10.0 - 1e-3, abs=1e-4)
-    assert float(cb_pool.vel_x[0]) == pytest.approx(-75.0)
+    assert float(cb_pool.native.pos_x[0]) == pytest.approx(10.0 - 1e-3, abs=1e-4)
+    assert float(cb_pool.native.vel_x[0]) == pytest.approx(-75.0)
 
 
 def test_native_compact_reentrant_children_and_texture_refcounts() -> None:
@@ -253,13 +249,13 @@ def test_native_compact_reentrant_children_and_texture_refcounts() -> None:
     @register_particle("child_tex")
     class ChildTex(ParticleView):
         def init(self) -> None:
-            self.lifetime = 4.0
-            self.texture = sentinel_tex
+            self.set_lifetime(4.0)
+            self.set_texture(sentinel_tex)
 
     @register_particle("spawner_p")
     class SpawnerParent(ParticleView):
         def init(self) -> None:
-            self.texture = sentinel_tex
+            self.set_texture(sentinel_tex)
 
         def behave(self, dt: float) -> None:
             _ = dt
@@ -267,15 +263,15 @@ def test_native_compact_reentrant_children_and_texture_refcounts() -> None:
 
     pool = ParticlePool(initial_capacity=2, max_alive=16)
     baseline_refs = sys.getrefcount(sentinel_tex)
-    pool.emit("spawner_p", (1.0, 2.0), lifetime=0.05)  # dies at dt=0.1
-    pool.emit("child_tex", (3.0, 4.0), lifetime=2.0)  # survives
+    pool.emit("spawner_p", (1.0, 2.0), lifetime=0.05)
+    pool.emit("child_tex", (3.0, 4.0), lifetime=2.0)
     assert sys.getrefcount(sentinel_tex) == baseline_refs + 2
 
     pool.update(0.1)
     assert pool.count == 2
     assert pool.capacity >= 4
-    assert pool.textures[0] is sentinel_tex
-    assert pool.textures[1] is sentinel_tex
+    assert pool.get_texture(0) is sentinel_tex
+    assert pool.get_texture(1) is sentinel_tex
     assert sys.getrefcount(sentinel_tex) == baseline_refs + 2
 
     pool.clear()
@@ -291,7 +287,7 @@ def test_native_update_anim_clip_lifetime_fps_and_multi_texture() -> None:
     @register_particle("anim_life")
     class AnimLife(ParticleView):
         def init(self) -> None:
-            self.lifetime = 1.0
+            self.set_lifetime(1.0)
             self.set_spritesheet_grid(
                 tex_sheet, frame_count=4, sheet_cols=4, frame_size=(32, 32)
             )
@@ -299,7 +295,7 @@ def test_native_update_anim_clip_lifetime_fps_and_multi_texture() -> None:
     @register_particle("anim_fps_loop")
     class AnimFpsLoop(ParticleView):
         def init(self) -> None:
-            self.lifetime = 2.0
+            self.set_lifetime(2.0)
             self.set_spritesheet_grid(
                 tex_sheet,
                 frame_count=4,
@@ -313,7 +309,7 @@ def test_native_update_anim_clip_lifetime_fps_and_multi_texture() -> None:
     @register_particle("anim_multi_clamp")
     class AnimMultiClamp(ParticleView):
         def init(self) -> None:
-            self.lifetime = 2.0
+            self.set_lifetime(2.0)
             self.set_frames([tex_f0, tex_f1, tex_f2], fps=4.0, loop=False)
 
     pool = ParticlePool(initial_capacity=8, max_alive=16)
@@ -321,21 +317,17 @@ def test_native_update_anim_clip_lifetime_fps_and_multi_texture() -> None:
     pool.emit("anim_fps_loop", (10.0, 0.0))
     pool.emit("anim_multi_clamp", (20.0, 0.0))
 
-    # Frame 0 populated immediately at emit
-    assert tuple(pool.source_rect[0].tolist()) == pytest.approx((0.0, 0.0, 32.0, 32.0))
-    assert pool.textures[2] is tex_f0
+    assert pool.native.source_rect[0] == pytest.approx((0.0, 0.0, 32.0, 32.0))
+    assert pool.get_texture(2) is tex_f0
 
-    # At t=0.5s: life is 50% (frame 2 -> x=64), fps loop is (0.5*10 + 1)%4 = 2,
-    # multi clamp is floor(0.5*4)=2 -> tex_f2
     pool.update(0.5)
-    assert tuple(pool.source_rect[0].tolist()) == pytest.approx((64.0, 0.0, 32.0, 32.0))
-    assert tuple(pool.source_rect[1].tolist()) == pytest.approx((64.0, 0.0, 32.0, 32.0))
-    assert pool.textures[2] is tex_f2
+    assert pool.native.source_rect[0] == pytest.approx((64.0, 0.0, 32.0, 32.0))
+    assert pool.native.source_rect[1] == pytest.approx((64.0, 0.0, 32.0, 32.0))
+    assert pool.get_texture(2) is tex_f2
 
-    # At t=1.25s: anim_life expires and compacts; anim_multi_clamp stays clamped at tex_f2
     pool.update(0.75)
     assert pool.count == 2
-    assert pool.textures[1] is tex_f2
+    assert pool.get_texture(1) is tex_f2
 
 
 def test_native_fb_submit_ubr_ysort_cache_and_chunked_flush(
@@ -354,8 +346,8 @@ def test_native_fb_submit_ubr_ysort_cache_and_chunked_flush(
     pool = ParticlePool(initial_capacity=8, max_alive=32)
 
     pool.emit("idle", (100.0, 200.0), size=5.0, tint=(10, 20, 30, 255))
-    pool.emit("idle", (0.0, 0.0), size=5.0, tint=(255, 255, 255, 0))  # invisible
-    pool.emit("idle", (0.0, 0.0), size=0.0, texture=tex_a)  # invisible
+    pool.emit("idle", (0.0, 0.0), size=5.0, tint=(255, 255, 255, 0))
+    pool.emit("idle", (0.0, 0.0), size=0.0, texture=tex_a)
     pool.emit(
         "idle",
         (50.0, 60.0),
@@ -371,7 +363,6 @@ def test_native_fb_submit_ubr_ysort_cache_and_chunked_flush(
     assert fb.count == 3
     assert renderer.frame_profile.get("sprite_count") == pytest.approx(3.0)
 
-    # Second submit reuses cached sprite metadata without re-resolving tex_a / tex_b
     resolved_ids: list[str | None] = []
     orig_tid = renderer._ubr.texture_id
 
@@ -385,15 +376,13 @@ def test_native_fb_submit_ubr_ysort_cache_and_chunked_flush(
     assert resolved_ids == ["__particle_circle__"]
     assert fb.count == 3
 
-    # Native y_sort path uses y_sort_origin as sort_key and marks depth_sorted
     renderer.reset_frame()
     pool.submit(pass_name="world", layer=1, z=0.0, y_sort=True, y_sort_origin=123.5)
     assert fb.count == 3
-    assert np.allclose(fb.sort_key[:3], 123.5)
+    assert all(float(k) == pytest.approx(123.5) for k in fb.sort_key[:3])
     expected_depth = is_depth_sorted_layer(1, True)
-    assert np.all(fb.depth_sorted[:3] == expected_depth)
+    assert all(bool(d) == expected_depth for d in fb.depth_sorted[:3])
 
-    # Chunked overflow flush when visible particles > fb.capacity
     pool.destroy()
     renderer.destroy()
 
@@ -406,11 +395,11 @@ def test_native_fb_submit_ubr_ysort_cache_and_chunked_flush(
     small_renderer.profile_enabled = True
     small_renderer.reset_frame()
 
-    flushed_batches: list[np.ndarray] = []
+    flushed_counts: list[int] = []
     monkeypatch.setattr(
         small_renderer,
-        "_flush_sprite_indices",
-        lambda indices: flushed_batches.append(small_fb.tex_id[indices].copy()),
+        "_submit_prepared",
+        lambda _direct, n_sprites, _n_runs: flushed_counts.append(n_sprites),
     )
 
     big_pool = ParticlePool(initial_capacity=16, max_alive=32)
@@ -421,8 +410,7 @@ def test_native_fb_submit_ubr_ysort_cache_and_chunked_flush(
     big_pool.emit("idle", (0.0, 0.0), size=0.0)
 
     big_pool.submit(pass_name="world", layer=1)
-    flushed_total = sum(int(chunk.size) for chunk in flushed_batches)
-    assert flushed_total + small_fb.count == 11
+    assert sum(flushed_counts) + small_fb.count == 11
     assert int(small_renderer.frame_profile.get("force_flush_count", 0.0)) >= 2
 
     big_pool.destroy()

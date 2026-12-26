@@ -1,4 +1,4 @@
-"""Raylib adapter: native UBR expand/upload + raw glDrawElements.
+"""Raylib adapter: native Rust UBR expand/upload + raw glDrawElements.
 
 Shader/MVP setup cached in Python (cffi Matrix). Draw uses raw GL because
 ``rlDrawVertexArrayElements`` does not produce pixels for custom VAOs
@@ -9,21 +9,15 @@ from __future__ import annotations
 
 import contextlib
 import logging
-from collections.abc import Mapping
+from collections.abc import Buffer, Mapping
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
 
-import numpy as np
 import raylib as rl
 
 from plyunit._constants import MAX_SPRITES
 from plyunit.handler import RenderTexture, Texture2D
 from plyunit.native import NativeBatchModule, load_batch
 from plyunit.utils import ffi
-
-if TYPE_CHECKING:
-    import numpy.typing as npt
-
 
 __all__ = (
     "FrameArray",
@@ -33,7 +27,7 @@ __all__ = (
     "reset_unified_buffer_batch",
 )
 
-type FrameArray = npt.NDArray[np.generic]
+type FrameArray = Buffer
 
 logger = logging.getLogger(__name__)
 
@@ -48,7 +42,6 @@ _SHADER_LOC_COUNT = 32
 _SAMPLER_UNIFORM = b"texture0"
 _WHITE = (1.0, 1.0, 1.0, 1.0)
 
-# dispatch key -> rlgl symbol (address taken from the raylib shared library)
 _RLGL_SYMBOLS: Mapping[str, str] = {
     "rl_load_vertex_array": "rlLoadVertexArray",
     "rl_enable_vertex_array": "rlEnableVertexArray",
@@ -62,7 +55,6 @@ _RLGL_SYMBOLS: Mapping[str, str] = {
     "rl_enable_vertex_attribute": "rlEnableVertexAttribute",
 }
 
-# dispatch key -> OpenGL entry point (resolved through rlGetProcAddress)
 _GL_SYMBOLS: Mapping[str, str] = {
     "gl_bind_vertex_array": "glBindVertexArray",
     "gl_bind_buffer": "glBindBuffer",
@@ -156,26 +148,24 @@ def _prepare_shader(state: _ShaderState) -> None:
     rl.rlEnableColorBlend()
 
 
-def _frame_view[T: np.generic](
-    array: FrameArray, length: int, dtype: type[T]
-) -> npt.NDArray[T]:
-    """Return the first ``length`` rows as a C-contiguous ``dtype`` array.
-
-    Zero-copy when ``array`` already matches; otherwise one copy.
-    """
-    view = array if array.shape[0] == length else array[:length]
-    return np.ascontiguousarray(view, dtype=dtype)
+def _buffer_elem_count(buf: FrameArray, item_bytes: int) -> int:
+    size = getattr(buf, "size", None)
+    if isinstance(size, int):
+        return size
+    with memoryview(buf) as mv:
+        shape = mv.shape
+        if shape is None or (mv.format == "B" and mv.itemsize == 1 and mv.ndim <= 1):
+            return mv.nbytes // item_bytes
+        total = 1
+        for dim in shape:
+            total *= dim
+        return total
 
 
 class UnifiedBufferBatch:
-    """Native expand/upload/glDraw; Python prepares raylib default shader."""
+    """Native Rust expand/upload/glDraw; Python prepares raylib default shader."""
 
     def __init__(self, max_sprites: int = MAX_SPRITES) -> None:
-        """Initialize bookkeeping; native resources are created lazily by init().
-
-        Args:
-            max_sprites: Maximum sprites per frame (batch capacity).
-        """
         if (
             isinstance(max_sprites, bool)
             or not isinstance(max_sprites, int)
@@ -193,32 +183,13 @@ class UnifiedBufferBatch:
         return self._capacity
 
     def texture_id(self, handle: Texture2D | RenderTexture) -> int:
-        """Resolve a concrete raylib handle to its native GPU texture name.
-
-        Args:
-            handle: Raylib texture or render target. Logical asset/region IDs
-                are metadata and are never submitted to the native batch.
-
-        Returns:
-            The color texture's numeric raylib ID, shared by region handles.
-
-        Raises:
-            TypeError: If the argument is not a concrete raylib handle.
-        """
+        """Resolve a concrete raylib handle to its native GPU texture name."""
         if not isinstance(handle, (Texture2D, RenderTexture)):
             raise TypeError("UBR requires a raylib Texture2D or RenderTexture handle")
         return handle.raw_texture.id
 
     def init(self, max_sprites: int | None = None) -> None:
-        """Resolve shader uniforms, bind the native dispatch, and allocate buffers.
-
-        Args:
-            max_sprites: Optional new maximum sprite count.
-
-        Raises:
-            RuntimeError: If the native module fails to initialize.
-            ValueError: If capacity is invalid or would change a live batch.
-        """
+        """Resolve shader uniforms, bind the native dispatch, and allocate buffers."""
         requested = self._max_sprites if max_sprites is None else max_sprites
         if (
             isinstance(requested, bool)
@@ -279,25 +250,7 @@ class UnifiedBufferBatch:
         n_sprites: int,
         n_runs: int,
     ) -> None:
-        """Submit one frame of sprite data to the native renderer.
-
-        Args:
-            pos_xy: Per-sprite positions, shape ``(n_sprites, 2)``.
-            size_wh: Per-sprite sizes, shape ``(n_sprites, 2)``.
-            origin_xy: Per-sprite rotation origins, shape ``(n_sprites, 2)``.
-            rotation_deg: Per-sprite rotations in degrees, shape ``(n_sprites,)``.
-            rgba: Per-sprite tint colors, uint8, shape ``(n_sprites, 4)``.
-            uv_rect: Per-sprite UV rectangles, shape ``(n_sprites, 4)``.
-            run_starts: Start index of each texture run.
-            run_counts: Sprite count of each texture run.
-            run_tex_ids: Texture id of each texture run.
-            n_sprites: Number of sprites to draw.
-            n_runs: Number of texture runs.
-
-        Raises:
-            RuntimeError: If the batch has not been initialized.
-            ValueError: If counts exceed capacity or the supplied arrays.
-        """
+        """Submit one frame of sprite data directly to the native renderer."""
         if self._ext is None or self._shader is None:
             raise RuntimeError("UBR not initialized — call init() at startup")
         n = n_sprites
@@ -308,26 +261,34 @@ class UnifiedBufferBatch:
         nr = n_runs
         if nr <= 0 or nr > n:
             raise ValueError("n_runs must be between one and n_sprites")
-        if any(
-            array.shape[0] < n
-            for array in (pos_xy, size_wh, origin_xy, rotation_deg, rgba, uv_rect)
+        if (
+            _buffer_elem_count(pos_xy, 4) < n * 2
+            or _buffer_elem_count(size_wh, 4) < n * 2
+            or _buffer_elem_count(origin_xy, 4) < n * 2
+            or _buffer_elem_count(rotation_deg, 4) < n
+            or _buffer_elem_count(rgba, 1) < n * 4
+            or _buffer_elem_count(uv_rect, 4) < n * 4
         ):
             raise ValueError("sprite arrays are shorter than n_sprites")
-        if any(array.shape[0] < nr for array in (run_starts, run_counts, run_tex_ids)):
+        if (
+            _buffer_elem_count(run_starts, 4) < nr
+            or _buffer_elem_count(run_counts, 4) < nr
+            or _buffer_elem_count(run_tex_ids, 4) < nr
+        ):
             raise ValueError("texture-run arrays are shorter than n_runs")
 
         try:
             _prepare_shader(self._shader)
             self._ext.ubr_submit_frame(
-                _frame_view(pos_xy, n, np.float32),
-                _frame_view(size_wh, n, np.float32),
-                _frame_view(origin_xy, n, np.float32),
-                _frame_view(rotation_deg, n, np.float32),
-                _frame_view(rgba, n, np.uint8),
-                _frame_view(uv_rect, n, np.float32),
-                _frame_view(run_starts, nr, np.int32),
-                _frame_view(run_counts, nr, np.int32),
-                _frame_view(run_tex_ids, nr, np.uint32),
+                pos_xy,
+                size_wh,
+                origin_xy,
+                rotation_deg,
+                rgba,
+                uv_rect,
+                run_starts,
+                run_counts,
+                run_tex_ids,
                 n,
                 nr,
             )

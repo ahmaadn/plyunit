@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Lightweight 2D game engine units for Python (raylib + optional pymunk/imgui)"
 readme = "README.md"
 requires-python = ">=3.13"
-dependencies = ["numpy>=2.0.0", "raylib>=6.2.0.0", "typing-extensions>=4.16.0", "plyunit-native"]
+dependencies = ["raylib>=6.2.0.0", "typing-extensions>=4.16.0", "plyunit-native"]
 
 [project.optional-dependencies]
 # Optional feature extras. ImGui needs a live OpenGL context (raylib window).

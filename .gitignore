@@ -6,6 +6,11 @@ dist/
 wheels/
 *.egg-info
 
+# Native binaries & Rust target
+*.pyd
+*.so
+target/
+
 # Virtual environments
 .venv
 .coverage

@@ -9,8 +9,6 @@ from __future__ import annotations
 import time
 from typing import TYPE_CHECKING
 
-import numpy as np
-
 import plyunit as pu
 from examples._helpers import default_app_config
 
@@ -33,22 +31,42 @@ class StreamingApp(pu.App):
         if self._stream is None:
             raise RuntimeError("Failed to allocate the streaming texture")
         self._frame = 0
-        # Prime one frame so the first visible sample is not blank.
+        # Precompute a padded gradient atlas once so each frame only does
+        # 480 slice copies (no per-pixel Python loop).
+        self._buf = bytearray(self._w * self._h * 4)
+        self._pad = 256
+        base_w = self._w + self._pad
+        base_h = self._h + self._pad
+        self._base_row_bytes = base_w * 4
+        self._base = bytearray(base_w * base_h * 4)
+        for y in range(base_h):
+            g = y & 255
+            row_off = y * self._base_row_bytes
+            for x in range(base_w):
+                i = row_off + x * 4
+                self._base[i] = x & 255
+                self._base[i + 1] = g
+                self._base[i + 2] = ((x + y) >> 1) & 255
+                self._base[i + 3] = 255
         self._push_frame(0.0)
 
     def _push_frame(self, t: float) -> None:
         stream = self._stream
         if stream is None:
             raise RuntimeError("The streaming texture is not available")
-        # Cheap procedural RGBA pattern (w*h*4 bytes).
-        yy, xx = np.mgrid[0 : self._h, 0 : self._w]
-        phase = t * 40.0
-        r = ((xx + phase) % 256).astype(np.uint8)
-        g = ((yy + phase * 0.7) % 256).astype(np.uint8)
-        b = (((xx + yy) * 0.5 + phase) % 256).astype(np.uint8)
-        a = np.full((self._h, self._w), 255, dtype=np.uint8)
-        pixels = np.dstack((r, g, b, a)).tobytes()
-        if not stream.update(pixels):
+        w, h = self._w, self._h
+        row_bytes = w * 4
+        src_stride = self._base_row_bytes
+        dx = int(t * 40.0) & 255
+        dy = int(t * 28.0) & 255
+        src = memoryview(self._base)
+        dst = memoryview(self._buf)
+        src_x = dx * 4
+        for y in range(h):
+            s0 = (y + dy) * src_stride + src_x
+            d0 = y * row_bytes
+            dst[d0 : d0 + row_bytes] = src[s0 : s0 + row_bytes]
+        if not stream.update(self._buf):
             raise RuntimeError("Failed to upload a streaming texture frame")
 
     def fixed_update(self, dt: float, step: int) -> None:
