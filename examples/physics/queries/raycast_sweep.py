@@ -16,6 +16,7 @@ class RaycastSweepScene(PhysicsExampleScene):
 
     default_gravity = (0.0, 0.0)
     control_hint = "LMB: Move ray origin"
+    persisted_attrs = ("_ray_radius", "_ray_count", "_sweep_speed", "_show_witness")
 
     def build_scene(self) -> None:
         self._origin = (760.0, 380.0)
@@ -24,6 +25,7 @@ class RaycastSweepScene(PhysicsExampleScene):
         self._ray_radius = 12.0
         self._sweep_speed = 0.45
         self._show_witness = True
+        self.restore_controls()
 
         for pos, size in (
             ((620.0, 240.0), (110.0, 70.0)),

@@ -14,12 +14,14 @@ class ShapeCastScene(PhysicsExampleScene):
 
     default_gravity = (0.0, 0.0)
     control_hint = "Adjust cast shape and corner radius in Inspector"
+    persisted_attrs = ("_shape_kind", "_size", "_corner_radius", "_offset_y")
 
     def build_scene(self) -> None:
         self._shape_kind = 0  # 0 = rounded box, 1 = circle
         self._size = 36.0
         self._corner_radius = 10.0
         self._offset_y = 0.0
+        self.restore_controls()
         self._probe_node: pu.NodeUnit | None = None
         self._probe_body: pu.PhysicsBody | None = None
 

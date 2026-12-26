@@ -15,9 +15,11 @@ class OneWayPlatformsScene(PhysicsExampleScene):
     """Static one-way platforms, upward volley launcher, and live RayCast2D node."""
 
     control_hint = "Press button or LMB to launch upward volley"
+    persisted_attrs = ("_exclude_one_way",)
 
     def build_scene(self) -> None:
         self._exclude_one_way = False
+        self.restore_controls()
         self._ray: pu.RayCast2D | None = None
         self._ray_time = 0.0
 

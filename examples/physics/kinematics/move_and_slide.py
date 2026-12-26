@@ -14,10 +14,12 @@ class MoveAndSlideScene(PhysicsExampleScene):
 
     default_gravity = (0.0, 0.0)
     control_hint = "A/D or Arrows to steer (when auto-patrol off)"
+    persisted_attrs = ("_auto_patrol", "_floor_max_angle")
 
     def build_scene(self) -> None:
         self._auto_patrol = True
         self._floor_max_angle = 45.0
+        self.restore_controls()
         self._vx = 190.0
 
         self.spawn_static(

@@ -14,8 +14,11 @@ from plyunit.services.physics import CombineRule
 class CombineRulesScene(PhysicsExampleScene):
     """Compare all 6 CombineRule modes plus a rotated kinematic one-way platform."""
 
+    persisted_attrs = ("_plat_angle",)
+
     def build_scene(self) -> None:
         self._plat_angle = 25.0
+        self.restore_controls()
         self._plat_node: pu.NodeUnit | None = None
         for i, rule in enumerate(CombineRule):
             x = 420.0 + i * 136.0
@@ -97,4 +100,4 @@ class CombineRulesScene(PhysicsExampleScene):
             self._fire_one_way_pair(start_now=True)
         imgui.same_line()
         if imgui.button("Reset Balls"):
-            self.app_host.open_example(self.meta.slug)
+            self.app_host.reset_current()

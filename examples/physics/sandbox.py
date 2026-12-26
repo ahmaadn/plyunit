@@ -28,6 +28,7 @@ class SandboxScene(PhysicsExampleScene):
     """Boxes, circles, ramp, moving kinematic platform, and trigger PhysicsArea."""
 
     control_hint = "LMB: Spawn box | RMB: Spawn circle"
+    persisted_attrs = ("_platform_speed", "_platform_amp", "_spawn_mode")
 
     def build_scene(self) -> None:
         self._spawn_idx = 0
@@ -36,15 +37,16 @@ class SandboxScene(PhysicsExampleScene):
         self._platform_speed = 1.6
         self._platform_amp = 150.0
         self._spawn_mode = 0  # 0 = box, 1 = circle
+        self.restore_controls()
         self._platform_node: pu.NodeUnit | None = None
-        self._platform_center_x = 640.0
+        self._platform_center_x = 750.0
 
         world_filter = pu.CollisionFilter(layer=1 << _LAYER_WORLD, mask=0xFFFFFFFF)
         for pos, w, h in (
-            ((640.0, 678.0), 1180.0, 28.0),
-            ((54.0, 380.0), 28.0, 580.0),
+            ((759.0, 678.0), 962.0, 28.0),
+            ((292.0, 380.0), 28.0, 580.0),
             ((1226.0, 380.0), 28.0, 580.0),
-            ((940.0, 460.0), 150.0, 14.0),
+            ((1020.0, 460.0), 150.0, 14.0),
         ):
             self.spawn_static(
                 pu.StaticBody(
@@ -61,8 +63,8 @@ class SandboxScene(PhysicsExampleScene):
                 position=(0.0, 0.0),
                 shapes=[
                     pu.SegmentShape(
-                        a=(280.0, 470.0),
-                        b=(560.0, 535.0),
+                        a=(340.0, 470.0),
+                        b=(620.0, 535.0),
                         radius=4.0,
                         friction=0.35,
                         elasticity=0.25,
@@ -95,14 +97,14 @@ class SandboxScene(PhysicsExampleScene):
         )
         _, area = self.spawn_area(
             "TriggerZone",
-            position=(640.0, 600.0),
+            position=(750.0, 600.0),
             shapes=[pu.BoxShape(width=160.0, height=84.0, friction=0.0)],
             filter=area_filter,
         )
         area.on_body_entered.connect(self._on_trigger_enter)
         area.on_body_exited.connect(self._on_trigger_exit)
         self.add_label(
-            "Trigger Zone (PhysicsArea)", 558.0, 540.0, color=(255, 222, 102, 240)
+            "Trigger Zone (PhysicsArea)", 668.0, 540.0, color=(255, 222, 102, 240)
         )
 
         for i in range(6):

@@ -11,8 +11,11 @@ from examples.physics._scene import PhysicsExampleScene
 class PinPendulumsScene(PhysicsExampleScene):
     """1-link, 2-link, and adjustable N-link pin joint pendulums."""
 
+    persisted_attrs = ("_n_links",)
+
     def build_scene(self) -> None:
         self._n_links = 10
+        self.restore_controls()
         self._build_pendulum(480.0, 220.0, 1, 92.0)
         self._build_pendulum(720.0, 220.0, 2, 74.0)
         self._build_pendulum(960.0, 200.0, self._n_links, 28.0)
@@ -52,4 +55,4 @@ class PinPendulumsScene(PhysicsExampleScene):
     def draw_controls(self) -> None:
         _, self._n_links = imgui.slider_int("Chain Links", self._n_links, 3, 24)
         if imgui.button("Rebuild Pendulums"):
-            self.app_host.open_example(self.meta.slug)
+            self.app_host.reset_current()

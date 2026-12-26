@@ -16,11 +16,13 @@ class PointAabbScene(PhysicsExampleScene):
 
     default_gravity = (0.0, 0.0)
     control_hint = "LMB: Move point_query probe"
+    persisted_attrs = ("_probe_radius",)
 
     def build_scene(self) -> None:
         self._time = 0.0
         self._cursor = (520.0, 360.0)
         self._probe_radius = 16.0
+        self.restore_controls()
         self._area_hits = 0
         self._fast_zero_hits = 0
         self._point_hits = 0

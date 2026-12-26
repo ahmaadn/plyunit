@@ -7,7 +7,7 @@ import random
 from imgui_bundle import imgui
 
 import plyunit as pu
-from examples.physics._scene import PhysicsExampleScene
+from examples.physics._scene import SIDEBAR_WIDTH, PhysicsExampleScene
 from plyunit.rendering.canvas import Canvas2D
 
 
@@ -15,6 +15,7 @@ class BodyStormScene(PhysicsExampleScene):
     """Compare bulk Physics.create_body handles vs NodeUnit + PhysicsBody components."""
 
     control_hint = "LMB: Spawn burst at cursor"
+    persisted_attrs = ("_mode", "_burst")
 
     def build_scene(self) -> None:
         self._rng = random.Random(7)
@@ -24,6 +25,7 @@ class BodyStormScene(PhysicsExampleScene):
         self._component_nodes: list[pu.NodeUnit] = []
         self._mode = 0  # 0 = bulk, 1 = component
         self._burst = 100
+        self.restore_controls()
         self.add_box_arena(friction=0.6)
 
         bulk_node = pu.NodeUnit(name="BulkBodiesLayer")
@@ -40,7 +42,10 @@ class BodyStormScene(PhysicsExampleScene):
         for i in range(count):
             if self.physics.body_count >= 10000:
                 break
-            x = max(80.0, min(1200.0, cx + self._rng.uniform(-180.0, 180.0)))
+            x = max(
+                SIDEBAR_WIDTH + 34.0,
+                min(1220.0, cx + self._rng.uniform(-180.0, 180.0)),
+            )
             y = max(70.0, min(320.0, cy + self._rng.uniform(-80.0, 80.0)))
             is_circle = (i % 2) == 0
             shape: pu.PhysicsShape = (
@@ -74,15 +79,12 @@ class BodyStormScene(PhysicsExampleScene):
                 self._component_nodes.append(node)
 
     def _draw_bulk(self, canvas: Canvas2D) -> None:
-        max_draw = 2500
         centers: list[tuple[float, float]] = []
         radii: list[float] = []
         c_cols: list[tuple[int, int, int, int]] = []
         rects: list[tuple[float, float, float, float]] = []
         r_cols: list[tuple[int, int, int, int]] = []
-        for idx, (h, kind, half, col) in enumerate(self._bulk_handles):
-            if idx >= max_draw:
-                break
+        for h, kind, half, col in self._bulk_handles:
             pos = self.physics.get_position(h)
             if pos is None:
                 continue
@@ -112,14 +114,16 @@ class BodyStormScene(PhysicsExampleScene):
     def draw_controls(self) -> None:
         _, self._mode = imgui.radio_button("Bulk Handles", self._mode, 0)
         imgui.same_line()
-        _, self._mode = imgui.radio_button("NodeUnit Components", self._mode, 1)
+        _, self._mode = imgui.radio_button("NodeUnits", self._mode, 1)
         _, self._burst = imgui.slider_int("Burst Size", self._burst, 25, 500)
         if imgui.button("Spawn Burst"):
             self._spawn_burst(780.0, 160.0, self._burst, start_now=True)
         imgui.same_line()
         if imgui.button("Clear All"):
-            self.app_host.open_example(self.meta.slug)
+            self.app_host.reset_current()
         imgui.text(
             f"Bulk: {len(self._bulk_handles)} | Nodes: {len(self._component_nodes)}"
         )
-        imgui.text_disabled("Full scaling ramp: benchmarks/physics_suite_benchmark.py")
+        imgui.push_style_color(imgui.Col_.text, imgui.ImVec4(0.60, 0.65, 0.72, 1.0))
+        imgui.text_wrapped("Scaling ramp: benchmarks/physics_suite_benchmark.py")
+        imgui.pop_style_color()

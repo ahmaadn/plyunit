@@ -13,10 +13,12 @@ class TeleportInterpScene(PhysicsExampleScene):
     """Dynamic parent with child node, ±180° wraparound, and teleport probe."""
 
     control_hint = "LMB: Teleport spinning box"
+    persisted_attrs = ("_spin_speed",)
 
     def build_scene(self) -> None:
         self.add_box_arena(friction=0.6)
         self._spin_speed = 90.0
+        self.restore_controls()
 
         self._parent_node, self._parent_body = self.spawn_body(
             "SpinParent",

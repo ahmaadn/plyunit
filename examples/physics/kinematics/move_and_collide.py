@@ -15,11 +15,13 @@ class MoveAndCollideScene(PhysicsExampleScene):
     default_gravity = (0.0, 0.0)
     default_debug_draw = True
     control_hint = "WASD / Arrow keys: Move actor in world space"
+    persisted_attrs = ("_parent_rot", "_parent_scale", "_speed")
 
     def build_scene(self) -> None:
         self._parent_rot = 30.0
         self._parent_scale = 1.0
         self._speed = 240.0
+        self.restore_controls()
         self._last_hit = "none"
 
         self.spawn_static(

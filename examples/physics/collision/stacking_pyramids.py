@@ -12,10 +12,12 @@ class StackingPyramidsScene(PhysicsExampleScene):
     """Single-column tower and pyramid stack with live wrecking-ball throwing."""
 
     control_hint = "LMB: Throw heavy wrecking ball"
+    persisted_attrs = ("_tower_levels", "_pyramid_rows")
 
     def build_scene(self) -> None:
         self._tower_levels = 16
         self._pyramid_rows = 11
+        self.restore_controls()
         self.add_box_arena(friction=0.9)
         self._build_stacks()
         self.add_label("Single Tower", 472.0, 120.0)
@@ -76,4 +78,4 @@ class StackingPyramidsScene(PhysicsExampleScene):
             self.on_world_click(380.0, 420.0, right=False)
         imgui.same_line()
         if imgui.button("Rebuild"):
-            self.app_host.open_example(self.meta.slug)
+            self.app_host.reset_current()

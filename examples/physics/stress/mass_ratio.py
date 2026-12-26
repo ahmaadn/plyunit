@@ -37,4 +37,4 @@ class MassRatioScene(PhysicsExampleScene):
             "Adjust Solver -> Iterations above and press Reset to compare penetration."
         )
         if imgui.button("Re-drop Stacks"):
-            self.app_host.open_example(self.meta.slug)
+            self.app_host.reset_current()

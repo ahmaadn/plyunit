@@ -16,10 +16,14 @@ class SensorRayNodesScene(PhysicsExampleScene):
     default_gravity = (0.0, 0.0)
     default_debug_draw = True
     control_hint = "LMB: Spawn drifting sensor-target ball"
+    persisted_attrs = ("_area_a_monitoring", "_area_b_monitorable")
 
     def build_scene(self) -> None:
         self._time = 0.0
         self._events_log: list[str] = []
+        self._area_a_monitoring = True
+        self._area_b_monitorable = True
+        self.restore_controls()
         self._area_a: pu.PhysicsArea | None = None
         self._area_b: pu.PhysicsArea | None = None
         self._rig_node: pu.NodeUnit | None = None
@@ -38,6 +42,7 @@ class SensorRayNodesScene(PhysicsExampleScene):
             "AreaA",
             position=(590.0, 340.0),
             shapes=[pu.BoxShape(width=180.0, height=160.0, friction=0.0)],
+            monitoring=self._area_a_monitoring,
         )
         self._area_a.on_body_entered.connect(lambda _b: self._log("AreaA: body ENTER"))
         self._area_a.on_body_exited.connect(lambda _b: self._log("AreaA: body EXIT"))
@@ -50,6 +55,7 @@ class SensorRayNodesScene(PhysicsExampleScene):
             "AreaB",
             position=(680.0, 340.0),
             shapes=[pu.BoxShape(width=110.0, height=110.0, friction=0.0)],
+            monitorable=self._area_b_monitorable,
             fill=(110, 210, 255, 65),
             border=(140, 230, 255, 230),
         )
@@ -126,12 +132,14 @@ class SensorRayNodesScene(PhysicsExampleScene):
         if self._area_a is not None:
             _, mon = imgui.checkbox("Area A monitoring", self._area_a.monitoring)
             self._area_a.monitoring = mon
+            self._area_a_monitoring = mon
             n_bodies = len(self._area_a.get_overlapping_bodies())
             n_areas = len(self._area_a.get_overlapping_areas())
             imgui.text(f"Area A overlaps: bodies={n_bodies}, areas={n_areas}")
         if self._area_b is not None:
             _, mon_b = imgui.checkbox("Area B monitorable", self._area_b.monitorable)
             self._area_b.monitorable = mon_b
+            self._area_b_monitorable = mon_b
         if self._ray is not None and self._scast is not None:
             imgui.text(f"RayCast2D colliding: {self._ray.is_colliding()}")
             imgui.text(f"ShapeCast2D colliding: {self._scast.is_colliding()}")

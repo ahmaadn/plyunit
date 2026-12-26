@@ -18,6 +18,7 @@ if TYPE_CHECKING:
 
 WORLD_WIDTH = 1280.0
 WORLD_HEIGHT = 720.0
+SIDEBAR_WIDTH = 272.0
 BG_COLOR: tuple[int, int, int, int] = (18, 22, 32, 255)
 
 _COLOR_DYNAMIC = (80, 205, 115, 220)
@@ -291,11 +292,22 @@ class PhysicsExampleScene(pu.SceneUnit):
     default_sleep_threshold: float = 0.5
     default_debug_draw: bool = False
     control_hint: str = ""
+    persisted_attrs: tuple[str, ...] = ()
 
-    def __init__(self, app_host: PhysicsSuiteApp, meta: ExampleMeta) -> None:
+    def __init__(
+        self,
+        app_host: PhysicsSuiteApp,
+        meta: ExampleMeta,
+        *,
+        initial_state: dict[str, Any] | None = None,
+    ) -> None:
         super().__init__(f"Physics:{meta.slug}", pass_name="world")
         self.app_host = app_host
         self.meta = meta
+        self._initial_state: dict[str, Any] = initial_state or {}
+        self._saved_controls: dict[str, Any] = dict(
+            self._initial_state.get("controls", {})
+        )
         self.physics: pu.Physics = None  # type: ignore[assignment]
         self.imgui: pu.ImGui = None  # type: ignore[assignment]
         self.debug_draw: pu.PhysicsDebugDraw | None = None
@@ -322,18 +334,25 @@ class PhysicsExampleScene(pu.SceneUnit):
         self.physics = self.one("@Physics", scope="global")
         self.imgui = self.one("@ImGui", scope="global")
 
+        solver_state: dict[str, Any] = self._initial_state.get("solver", {})
+        debug_state: dict[str, Any] = self._initial_state.get("debug", {})
+        ui_state: dict[str, Any] = self._initial_state.get("ui", {})
+
+        self._grav_x = float(solver_state.get("grav_x", self.default_gravity[0]))
+        self._grav_y = float(solver_state.get("grav_y", self.default_gravity[1]))
+        self._iterations = int(solver_state.get("iterations", self.default_iterations))
+        self._damping = float(solver_state.get("damping", self.default_damping))
+        self._show_inspector = bool(ui_state.get("show_inspector", True))
+
         self.physics.clear_statics()
         self.physics.profile_enabled = True
-        self.physics.set_gravity(*self.default_gravity)
-        self.physics.set_iterations(self.default_iterations)
-        self.physics.set_damping(self.default_damping)
+        self.physics.set_gravity(self._grav_x, self._grav_y)
+        self.physics.set_iterations(self._iterations)
+        self.physics.set_damping(self._damping)
         self.physics.set_sleeping(
             self.default_sleep_enabled, self.default_sleep_threshold
         )
 
-        self._grav_x, self._grav_y = self.default_gravity
-        self._iterations = self.default_iterations
-        self._damping = self.default_damping
         self._physics_ready = False
         self._pending_velocities.clear()
         self._pending_joint_calls.clear()
@@ -345,14 +364,16 @@ class PhysicsExampleScene(pu.SceneUnit):
         debug_node = pu.NodeUnit(name="PhysicsDebugDrawNode")
         debug_node.layer = 500
         self.debug_draw = pu.PhysicsDebugDraw(
-            draw_bodies=True,
-            draw_statics=True,
-            draw_areas=True,
-            draw_aabb=False,
-            draw_contacts=True,
-            draw_raycasts=True,
+            draw_bodies=bool(debug_state.get("draw_bodies", True)),
+            draw_statics=bool(debug_state.get("draw_statics", True)),
+            draw_areas=bool(debug_state.get("draw_areas", True)),
+            draw_aabb=bool(debug_state.get("draw_aabb", False)),
+            draw_contacts=bool(debug_state.get("draw_contacts", True)),
+            draw_raycasts=bool(debug_state.get("draw_raycasts", True)),
         )
-        self.debug_draw.enabled = self.default_debug_draw
+        self.debug_draw.enabled = bool(
+            debug_state.get("enabled", self.default_debug_draw)
+        )
         debug_node.add_component(self.debug_draw)
         self.root.attach(debug_node)
 
@@ -379,6 +400,45 @@ class PhysicsExampleScene(pu.SceneUnit):
     # ------------------------------------------------------------------
     # Subclass hooks
     # ------------------------------------------------------------------
+
+    def restore_controls(self) -> None:
+        """Apply saved scene control values after defaults are initialized."""
+        for attr in self.persisted_attrs:
+            if attr in self._saved_controls:
+                setattr(self, attr, self._saved_controls[attr])
+
+    def capture_controls(self) -> dict[str, Any]:
+        """Snapshot scene control values preserved across Reset."""
+        return {
+            attr: getattr(self, attr)
+            for attr in self.persisted_attrs
+            if hasattr(self, attr)
+        }
+
+    def capture_state(self) -> dict[str, Any]:
+        """Snapshot Solver, Debug Draw, Inspector visibility, and Scene Controls."""
+        debug_state: dict[str, bool] = {}
+        if self.debug_draw is not None:
+            debug_state = {
+                "enabled": self.debug_draw.enabled,
+                "draw_bodies": self.debug_draw.draw_bodies,
+                "draw_statics": self.debug_draw.draw_statics,
+                "draw_areas": self.debug_draw.draw_areas,
+                "draw_aabb": self.debug_draw.draw_aabb,
+                "draw_contacts": self.debug_draw.draw_contacts,
+                "draw_raycasts": self.debug_draw.draw_raycasts,
+            }
+        return {
+            "solver": {
+                "grav_x": self._grav_x,
+                "grav_y": self._grav_y,
+                "iterations": self._iterations,
+                "damping": self._damping,
+            },
+            "debug": debug_state,
+            "ui": {"show_inspector": self._show_inspector},
+            "controls": self.capture_controls(),
+        }
 
     def build_scene(self) -> None:
         """Populate ``self.root`` with ``NodeUnit``s and ``StaticBody`` geometry."""
@@ -430,6 +490,7 @@ class PhysicsExampleScene(pu.SceneUnit):
         width: float = WORLD_WIDTH,
         height: float = WORLD_HEIGHT,
         margin: float = 36.0,
+        left_margin: float = SIDEBAR_WIDTH + 16.0,
         wall_thickness: float = 36.0,
         friction: float = 0.6,
         elasticity: float = 0.0,
@@ -437,11 +498,13 @@ class PhysicsExampleScene(pu.SceneUnit):
     ) -> list[pu.StaticBody]:
         floor_y = height - margin
         wall_h = height - margin * 2.0
-        floor_w = width - margin * 2.0 + wall_thickness
+        inner_w = width - left_margin - margin
+        center_x = left_margin + inner_w * 0.5
+        floor_w = inner_w + wall_thickness
         specs: list[tuple[tuple[float, float], float, float]] = [
-            ((width * 0.5, floor_y + wall_thickness * 0.5), floor_w, wall_thickness),
+            ((center_x, floor_y + wall_thickness * 0.5), floor_w, wall_thickness),
             (
-                (margin - wall_thickness * 0.5, height * 0.5),
+                (left_margin - wall_thickness * 0.5, height * 0.5),
                 wall_thickness,
                 wall_h + wall_thickness,
             ),
@@ -453,7 +516,7 @@ class PhysicsExampleScene(pu.SceneUnit):
         ]
         if top_wall:
             specs.append((
-                (width * 0.5, margin - wall_thickness * 0.5),
+                (center_x, margin - wall_thickness * 0.5),
                 floor_w,
                 wall_thickness,
             ))
@@ -701,10 +764,10 @@ class PhysicsExampleScene(pu.SceneUnit):
 
         if not self.imgui.want_capture_keyboard():
             if rl.IsKeyPressed(rl.KEY_ESCAPE):
-                self.app_host.open_launcher()
+                self.app_host.running = False
                 return
             if rl.IsKeyPressed(rl.KEY_R):
-                self.app_host.open_example(self.meta.slug)
+                self.app_host.reset_current()
                 return
             if rl.IsKeyPressed(rl.KEY_P):
                 self.app_host.set_paused(not self.app_host.paused)
@@ -734,27 +797,35 @@ class PhysicsExampleScene(pu.SceneUnit):
     # ------------------------------------------------------------------
 
     def _draw_inspector(self) -> None:
+        io = imgui.get_io()
+        right_x = max(280.0, io.display_size.x - 12.0)
         if not self._show_inspector:
-            imgui.set_next_window_pos(imgui.ImVec2(12.0, 12.0), imgui.Cond_.always)
+            imgui.set_next_window_pos(
+                imgui.ImVec2(right_x, 12.0), imgui.Cond_.always, imgui.ImVec2(1.0, 0.0)
+            )
             flags = (
                 imgui.WindowFlags_.no_title_bar
                 | imgui.WindowFlags_.always_auto_resize
                 | imgui.WindowFlags_.no_move
             )
             if imgui.begin("##PhysicsToggle", None, flags)[0] and imgui.button(
-                "Show Inspector (Tab)"
+                "Inspector (Tab)"
             ):
                 self._show_inspector = True
             imgui.end()
             self.draw_extra_overlay()
             return
 
-        imgui.set_next_window_pos(imgui.ImVec2(12.0, 12.0), imgui.Cond_.first_use_ever)
-        imgui.set_next_window_size(imgui.ImVec2(320.0, 0.0), imgui.Cond_.first_use_ever)
+        imgui.set_next_window_pos(
+            imgui.ImVec2(right_x, 12.0),
+            imgui.Cond_.always,
+            imgui.ImVec2(1.0, 0.0),
+        )
+        imgui.set_next_window_size(imgui.ImVec2(304.0, 0.0), imgui.Cond_.always)
         opened, visible = imgui.begin(
-            "Physics Inspector###PhysicsInspector",
+            "Inspector###PhysicsInspector",
             True,
-            imgui.WindowFlags_.always_auto_resize,
+            imgui.WindowFlags_.always_auto_resize | imgui.WindowFlags_.no_move,
         )
         if not visible:
             self._show_inspector = False
@@ -763,6 +834,7 @@ class PhysicsExampleScene(pu.SceneUnit):
             return
 
         if opened:
+            imgui.push_item_width(142.0)
             imgui.text_colored(
                 imgui.ImVec4(0.55, 0.78, 1.0, 1.0),
                 f"[{self.meta.number:02d}/{len(EXAMPLES)}] "
@@ -777,35 +849,6 @@ class PhysicsExampleScene(pu.SceneUnit):
                 )
 
             imgui.separator()
-            if imgui.button("Menu"):
-                self.app_host.open_launcher()
-            imgui.same_line()
-            if imgui.button("Prev"):
-                self.app_host.step_example(-1, self.meta.number)
-            imgui.same_line()
-            if imgui.button("Next"):
-                self.app_host.step_example(1, self.meta.number)
-            imgui.same_line()
-            if imgui.button("Reset"):
-                self.app_host.open_example(self.meta.slug)
-
-            # Quick jump combo
-            preview = f"{self.meta.number:02d} [{self.meta.category}] {self.meta.title}"
-            if imgui.begin_combo("Jump##SceneJump", preview):
-                for item in EXAMPLES:
-                    label = f"{item.number:02d} [{item.category}] {item.title}"
-                    selected = item.slug == self.meta.slug
-                    if imgui.selectable(label, selected)[0] and not selected:
-                        self.app_host.open_example(item.slug)
-                imgui.end_combo()
-
-            imgui.separator()
-            pause_label = "Resume (P)" if self.app_host.paused else "Pause (P)"
-            if imgui.button(pause_label):
-                self.app_host.set_paused(not self.app_host.paused)
-            imgui.same_line()
-            if imgui.button("Step"):
-                self.app_host.request_single_step()
 
             if imgui.collapsing_header("Solver", imgui.TreeNodeFlags_.none):
                 changed_gx, self._grav_x = imgui.drag_float(
@@ -858,23 +901,22 @@ class PhysicsExampleScene(pu.SceneUnit):
             if imgui.collapsing_header("Metrics", imgui.TreeNodeFlags_.default_open):
                 prof = self.physics.last_step_profile
                 total_ms = prof.pre_sync_ms + prof.backend_step_ms + prof.post_sync_ms
+                imgui.text(f"FPS: {self._last_fps:5.1f}  |  Step: {total_ms:.2f} ms")
                 imgui.text(
-                    f"FPS: {self._last_fps:5.1f} | Step: {total_ms:.2f} ms "
-                    f"(backend {prof.backend_step_ms:.2f})"
+                    f"Backend: {prof.backend_step_ms:.2f} ms  |  "
+                    f"Arbiters: {prof.arbiter_count}"
                 )
                 imgui.text(
-                    f"Bodies: {self.physics.body_count} | "
-                    f"Statics: {self.physics.static_count} | "
+                    f"Bodies: {self.physics.body_count}  |  "
+                    f"Statics: {self.physics.static_count}  |  "
                     f"Areas: {self.physics.area_count}"
                 )
-                imgui.text(
-                    f"Arbiters: {prof.arbiter_count} | "
-                    f"Sleeping: {prof.sleeping_body_count}"
-                )
+                imgui.text(f"Sleeping: {prof.sleeping_body_count}")
 
             imgui.separator()
             imgui.text_colored(imgui.ImVec4(0.95, 0.82, 0.45, 1.0), "Scene Controls")
             self.draw_controls()
+            imgui.pop_item_width()
 
         imgui.end()
         self.draw_extra_overlay()

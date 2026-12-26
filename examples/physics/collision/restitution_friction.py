@@ -85,7 +85,7 @@ class RestitutionFrictionScene(PhysicsExampleScene):
 
     def draw_controls(self) -> None:
         if imgui.button("Re-drop / Reset Lanes"):
-            self.app_host.open_example(self.meta.slug)
+            self.app_host.reset_current()
         for label, node in self._slide_nodes:
             dx = node.transform.world.position[0] - 410.0
             imgui.text(f"{label}: dx={dx:.1f} px")

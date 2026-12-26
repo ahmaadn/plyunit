@@ -13,9 +13,12 @@ from examples.physics._scene import PhysicsExampleScene
 class DistanceSpringScene(PhysicsExampleScene):
     """Compare spring stiffness lanes side-by-side plus a live tunable spring."""
 
+    persisted_attrs = ("_custom_stiffness", "_custom_damping")
+
     def build_scene(self) -> None:
         self._custom_stiffness = 1000.0
         self._custom_damping = 5.0
+        self.restore_controls()
         self._pairs: list[tuple[str, pu.NodeUnit, pu.NodeUnit]] = []
 
         for i, k in enumerate((100.0, 1000.0, 50000.0)):

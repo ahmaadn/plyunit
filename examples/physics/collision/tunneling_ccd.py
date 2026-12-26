@@ -14,9 +14,11 @@ class TunnelingScene(PhysicsExampleScene):
     """Fire high-speed bullets at an adjustable thin static wall."""
 
     default_gravity = (0.0, 0.0)
+    persisted_attrs = ("_wall_width",)
 
     def build_scene(self) -> None:
         self._wall_width = 4.0
+        self.restore_controls()
         self._wall_node: pu.NodeUnit | None = None
         self._wall_static: pu.StaticBody | None = None
         self._bullets: list[tuple[float, pu.NodeUnit, pu.PhysicsBody, float]] = []

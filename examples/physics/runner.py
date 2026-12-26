@@ -25,7 +25,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="plyunit-example --physics",
         description=(
-            "Launch the ImGui physics examples menu or a specific SceneUnit example."
+            "Launch physics examples with a persistent ImGui navigation sidebar."
         ),
     )
     parser.add_argument(
