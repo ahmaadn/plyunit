@@ -9,7 +9,6 @@ from imgui_bundle import imgui
 import plyunit as pu
 from examples.physics._scene import (
     SIDEBAR_WIDTH,
-    WORLD_HEIGHT,
     WORLD_WIDTH,
     PhysicsExampleScene,
 )
@@ -110,7 +109,7 @@ class CardHouseScene(PhysicsExampleScene):
         half_y = hl * cos_t + ht * sin_t
         # Horizontal offset from tent peak to each leg center (tiny gap avoids overlap)
         leg_dx = hl * sin_t + ht * cos_t + 0.4
-        # Full tent base width is ~4 * leg_dx, so adjacent bottom feet just clear each other
+        # Full tent base width is ~4 * leg_dx, so adjacent feet just clear each other
         peak_spacing = leg_dx * 4.0 + 1.5
         # Row-to-row pitch: tilted card height + horizontal bridge thickness
         bridge_gap = 0.25

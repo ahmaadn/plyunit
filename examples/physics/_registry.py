@@ -257,6 +257,17 @@ EXAMPLES: tuple[ExampleMeta, ...] = (
             "solver stability."
         ),
     ),
+    ExampleMeta(
+        number=25,
+        slug="buoyancy",
+        category="sandbox",
+        title="Buoyancy",
+        target="examples.physics.buoyancy:BuoyancyScene",
+        summary=(
+            "Floating and sinking shapes driven by Archimedes buoyancy inside a "
+            "PhysicsArea water tank."
+        ),
+    ),
 )
 
 
