@@ -1,7 +1,7 @@
 [project]
 name = "plyunit"
 version = "0.1.0"
-description = "Lightweight 2D game engine units for Python (raylib + optional pymunk/imgui)"
+description = "Lightweight 2D game engine units for Python (raylib + Rust/Rapier2D physics + optional imgui)"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = ["raylib>=6.2.0.0", "typing-extensions>=4.16.0", "plyunit-native"]
@@ -9,14 +9,12 @@ dependencies = ["raylib>=6.2.0.0", "typing-extensions>=4.16.0", "plyunit-native"
 [project.optional-dependencies]
 # Optional feature extras. ImGui needs a live OpenGL context (raylib window).
 vfs = ["plyunit-vfs"]
-physics = ["pymunk>=6.0.0"]
 # Prefer: uv sync --package plyunit --extra imgui (workspace;
 # plyunit is not published to PyPI at this time).
-imgui = ["imgui-bundle>=1.92.0", "pyopengl>=3.1.0"]
+imgui = ["imgui-bundle[opengl]>=1.92.0", "pyopengl>=3.1.0"]
 all = [
   "plyunit-vfs",
-  "pymunk>=6.0.0",
-  "imgui-bundle>=1.92.0",
+  "imgui-bundle[opengl]>=1.92.0",
   "pyopengl>=3.1.0",
 ]
 
@@ -48,9 +46,8 @@ addopts = [
 branch = false
 source = ["src/plyunit"]
 omit = [
-  "*/backends/ports/*",
   "*/services/imgui/service.py",
-  "*/backends/physics/pymunk/debug_draw.py",
+  "*/services/physics/components/debug_draw.py",
 
   "*/examples/*",
   "*/benchmarks/*",

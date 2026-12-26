@@ -529,6 +529,9 @@ class SceneUnit(Unit):
 
         for node in subtree:
             node.on_enter_tree()
+            for comp in list(node.components.values()):
+                if comp.is_started and not comp.is_destroyed:
+                    comp.on_enter_tree()
 
     def _detach_subtree(self, unit: NodeUnit) -> None:
         """Detach unit + descendants: exit_tree children-first, no destroy."""
@@ -542,6 +545,9 @@ class SceneUnit(Unit):
             self.scene_units.unregister(unit)
 
         self.transform_store.unbind(unit)
+        for comp in list(unit.components.values()):
+            if comp.is_started and not comp.is_destroyed:
+                comp.on_exit_tree()
         unit.on_exit_tree()
         unit._scene_tree = None
         unit._skip_update = False

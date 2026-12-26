@@ -5,6 +5,9 @@
 //! `NativeBuffer("i32", (k,))` (no Python list allocation), and 20 read-only
 //! `NativeArrayView` columns implementing the buffer protocol.
 
+use std::collections::HashMap;
+use std::sync::atomic::{AtomicU64, Ordering};
+
 use pyo3::exceptions::{PyBufferError, PyIndexError, PyValueError};
 use pyo3::intern;
 use pyo3::prelude::*;
@@ -41,9 +44,12 @@ const VIEW_NEXT_SIBLING: usize = 17;
 const VIEW_DIRTY: usize = 18;
 const VIEW_FRESH: usize = 19;
 
+static NEXT_STORE_ID: AtomicU64 = AtomicU64::new(1);
+
 struct SlotSnapshot {
     node: Option<Py<PyAny>>,
     ts: Option<Py<PyAny>>,
+    slot_id: u32,
     lx: f64,
     ly: f64,
     lr: f64,
@@ -64,11 +70,15 @@ struct SlotSnapshot {
 
 #[pyclass(unsendable)]
 pub struct NativeTransformStore {
+    store_id: u64,
+    next_slot_id: u32,
     capacity: usize,
     count: usize,
     buffer_exports: usize,
     suppress_topo: bool,
     nodes: Py<PyList>,
+    slot_ids: Vec<u32>,
+    id_to_slot: HashMap<u32, usize>,
 
     local_x: Vec<f64>,
     local_y: Vec<f64>,
@@ -232,6 +242,7 @@ impl NativeTransformStore {
         self.dirty.resize(new_cap, 1);
         self.fresh.resize(new_cap, 0);
         self.recomputed.resize(new_cap, 0);
+        self.slot_ids.resize(new_cap, 0);
         let nodes = self.nodes.bind(py);
         let none = py.None();
         for _ in nodes.len()..new_cap {
@@ -291,6 +302,13 @@ impl NativeTransformStore {
         self.next_sibling[index] = SLOT_NONE;
         self.dirty[index] = 0;
         self.fresh[index] = 0;
+        let old_id = self.slot_ids[index];
+        if old_id != 0 {
+            if self.id_to_slot.get(&old_id).copied() == Some(index) {
+                self.id_to_slot.remove(&old_id);
+            }
+            self.slot_ids[index] = 0;
+        }
         Ok(())
     }
 
@@ -318,6 +336,12 @@ impl NativeTransformStore {
         self.next_sibling[dst] = self.next_sibling[src];
         self.dirty[dst] = self.dirty[src];
         self.fresh[dst] = self.fresh[src];
+        let moved_id = self.slot_ids[src];
+        self.slot_ids[dst] = moved_id;
+        self.slot_ids[src] = 0;
+        if moved_id != 0 {
+            self.id_to_slot.insert(moved_id, dst);
+        }
 
         let nodes = self.nodes.bind(py);
         let node = nodes.get_item(src)?;
@@ -486,6 +510,11 @@ impl NativeTransformStore {
         self.nodes.bind(py).set_item(idx, py.None())?;
         self.parent[idx] = SLOT_NONE;
         self.next_sibling[idx] = SLOT_NONE;
+        let removed_id = self.slot_ids[idx];
+        if removed_id != 0 {
+            self.id_to_slot.remove(&removed_id);
+            self.slot_ids[idx] = 0;
+        }
 
         let last = self.count - 1;
         self.count -= 1;
@@ -552,6 +581,7 @@ impl NativeTransformStore {
             snaps.push(SlotSnapshot {
                 node,
                 ts,
+                slot_id: self.slot_ids[i],
                 lx: self.local_x[i],
                 ly: self.local_y[i],
                 lr: self.local_rot[i],
@@ -609,6 +639,10 @@ impl NativeTransformStore {
             self.first_child[idx] = SLOT_NONE;
             self.next_sibling[idx] = SLOT_NONE;
             self.parent[idx] = SLOT_NONE;
+            self.slot_ids[idx] = snap.slot_id;
+            if snap.slot_id != 0 {
+                self.id_to_slot.insert(snap.slot_id, idx);
+            }
 
             let node = node_py.bind(py);
             let ts = ts_py.bind(py);
@@ -671,11 +705,15 @@ impl NativeTransformStore {
             nodes.append(none.bind(py))?;
         }
         Ok(Self {
+            store_id: NEXT_STORE_ID.fetch_add(1, Ordering::Relaxed),
+            next_slot_id: 1,
             capacity: cap,
             count: 0,
             buffer_exports: 0,
             suppress_topo: false,
             nodes: nodes.unbind(),
+            slot_ids: vec![0; cap],
+            id_to_slot: HashMap::new(),
             local_x: vec![0.0; cap],
             local_y: vec![0.0; cap],
             local_rot: vec![0.0; cap],
@@ -741,6 +779,10 @@ impl NativeTransformStore {
         self.first_child[idx] = SLOT_NONE;
         self.next_sibling[idx] = SLOT_NONE;
         self.parent[idx] = SLOT_NONE;
+        let slot_id = self.next_slot_id;
+        self.next_slot_id = self.next_slot_id.wrapping_add(1).max(1);
+        self.slot_ids[idx] = slot_id;
+        self.id_to_slot.insert(slot_id, idx);
 
         self.nodes.bind(py).set_item(idx, node)?;
         let idx32 = idx as i32;
@@ -891,6 +933,11 @@ impl NativeTransformStore {
         }
         self.dirty[idx] = 0;
         self.fresh[idx] = 0;
+        let mut child = self.first_child[idx];
+        while child != SLOT_NONE {
+            self.dirty[child as usize] = 1;
+            child = self.next_sibling[child as usize];
+        }
         Ok(())
     }
 
@@ -1007,12 +1054,14 @@ impl NativeTransformStore {
                 (self.prev_world_sx[idx], self.prev_world_sy[idx]),
             ));
         }
+        let rot_delta =
+            (self.world_rot[idx] - self.prev_world_rot[idx] + 180.0).rem_euclid(360.0) - 180.0;
         Ok((
             (
                 self.prev_world_x[idx] + (self.world_x[idx] - self.prev_world_x[idx]) * alpha,
                 self.prev_world_y[idx] + (self.world_y[idx] - self.prev_world_y[idx]) * alpha,
             ),
-            self.prev_world_rot[idx] + (self.world_rot[idx] - self.prev_world_rot[idx]) * alpha,
+            self.prev_world_rot[idx] + rot_delta * alpha,
             (
                 self.prev_world_sx[idx] + (self.world_sx[idx] - self.prev_world_sx[idx]) * alpha,
                 self.prev_world_sy[idx] + (self.world_sy[idx] - self.prev_world_sy[idx]) * alpha,
@@ -1172,4 +1221,100 @@ pub fn init_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<NativeTransformStore>()?;
     m.add_function(wrap_pyfunction!(version, m)?)?;
     Ok(())
+}
+
+#[cfg(feature = "rapier")]
+impl NativeTransformStore {
+    #[inline]
+    pub(crate) fn store_id(&self) -> u64 {
+        self.store_id
+    }
+
+    #[inline]
+    pub(crate) fn slot_id_at(&self, slot: usize) -> Option<u32> {
+        if slot >= self.count {
+            return None;
+        }
+        let id = self.slot_ids[slot];
+        (id != 0).then_some(id)
+    }
+
+    #[inline]
+    pub(crate) fn slot_of_id(&self, slot_id: u32) -> Option<usize> {
+        if slot_id == 0 {
+            return None;
+        }
+        let &slot = self.id_to_slot.get(&slot_id)?;
+        (slot < self.count && self.slot_ids[slot] == slot_id).then_some(slot)
+    }
+
+    #[inline]
+    pub(crate) fn read_world_pose(&self, slot: usize) -> Option<(f64, f64, f64)> {
+        if slot >= self.count {
+            return None;
+        }
+        Some((self.world_x[slot], self.world_y[slot], self.world_rot[slot]))
+    }
+
+    #[inline]
+    pub(crate) fn apply_physics_world_pose(
+        &mut self,
+        slot: usize,
+        wx: f64,
+        wy: f64,
+        wrot_deg: f64,
+        prev_wx: f64,
+        prev_wy: f64,
+        prev_wrot_deg: f64,
+    ) -> bool {
+        if slot >= self.count {
+            return false;
+        }
+        let parent_idx = self.parent[slot];
+        let (lx, ly, lrot) = if parent_idx >= 0 && (parent_idx as usize) < self.count {
+            let pidx = parent_idx as usize;
+            let dx = wx - self.world_x[pidx];
+            let dy = wy - self.world_y[pidx];
+            let parent_rad = -self.world_rot[pidx] * DEG_TO_RAD;
+            let cos_r = parent_rad.cos();
+            let sin_r = parent_rad.sin();
+            let sx = if self.world_sx[pidx] != 0.0 {
+                self.world_sx[pidx]
+            } else {
+                1e-6
+            };
+            let sy = if self.world_sy[pidx] != 0.0 {
+                self.world_sy[pidx]
+            } else {
+                1e-6
+            };
+            (
+                (dx * cos_r - dy * sin_r) / sx,
+                (dx * sin_r + dy * cos_r) / sy,
+                wrot_deg - self.world_rot[pidx],
+            )
+        } else {
+            (wx, wy, wrot_deg)
+        };
+
+        self.local_x[slot] = lx;
+        self.local_y[slot] = ly;
+        self.local_rot[slot] = lrot;
+        self.world_x[slot] = wx;
+        self.world_y[slot] = wy;
+        self.world_rot[slot] = wrot_deg;
+        self.prev_world_x[slot] = prev_wx;
+        self.prev_world_y[slot] = prev_wy;
+        self.prev_world_rot[slot] = prev_wrot_deg;
+        self.prev_world_sx[slot] = self.world_sx[slot];
+        self.prev_world_sy[slot] = self.world_sy[slot];
+        self.dirty[slot] = 0;
+        self.fresh[slot] = 0;
+        let mut child = self.first_child[slot];
+        while child != SLOT_NONE {
+            self.dirty[child as usize] = 1;
+            child = self.next_sibling[child as usize];
+        }
+        true
+    }
 }

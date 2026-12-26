@@ -49,6 +49,8 @@ class BenchmarkConfig:
     background_color: tuple[int, int, int, int]
 
     scenario: str
+    backend: str
+    length_unit: float
     initial_bodies: int
     target_bodies: int
     max_bodies: int
@@ -206,6 +208,7 @@ class BenchmarkResult:
             f"elapsed_seconds          : {self.elapsed_seconds:.2f}",
             f"rendered_frames          : {self.rendered_frames}",
             f"scenario                 : {self.config.scenario}",
+            f"backend                  : {self.config.backend}",
             f"shape                    : {self.config.shape}",
             f"body_mode                : {self.config.body_mode}",
             f"render_mode              : {self.config.render_mode}",
@@ -980,21 +983,15 @@ class PhysicsBenchmarkApp(pu.App):
         self.input.map("toggle_debug", _resolve_key(cfg.debug_key))
         self.input.map("toggle_overlay", _resolve_key(cfg.overlay_key))
 
-        self.physics = pu.Physics(
+        from plyunit.services.physics import Physics
+
+        self.physics = Physics(
             gravity=(cfg.gravity_x, cfg.gravity_y),
-            world_bounds=(
-                -2000.0,
-                -2000.0,
-                cfg.window_width + 2000.0,
-                cfg.window_height + 2000.0,
-            ),
-            spatial_hash_dim=cfg.spatial_hash_dim,
-            spatial_hash_count=cfg.spatial_hash_count,
+            length_unit=cfg.length_unit,
             sleep_time_threshold=cfg.sleep_time_threshold,
             idle_speed_threshold=cfg.idle_speed_threshold,
             iterations=cfg.pymunk_iterations,
             damping=cfg.pymunk_damping,
-            enable_spatial_hash=cfg.spatial_hash_enabled,
         )
         self.renderer.create_pass("world", order=0, screen_space=False)
         self.renderer.create_pass("ui", order=10, screen_space=True)
@@ -1053,6 +1050,8 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--max-substeps-per-frame", type=int, default=1)
     parser.add_argument("--max-frame-delta-time", type=float, default=0.25)
 
+    parser.add_argument("--backend", choices=["rapier"], default="rapier")
+    parser.add_argument("--length-unit", type=float, default=100.0)
     parser.add_argument(
         "--scenario",
         choices=["baseline", "mixed", "pile", "rain", "sensors", "queries"],
@@ -1168,6 +1167,8 @@ def _normalize_config(args: argparse.Namespace) -> BenchmarkConfig:
             max(0, min(255, int(args.bg_a))),
         ),
         scenario=str(args.scenario),
+        backend=str(args.backend),
+        length_unit=max(1.0, float(args.length_unit)),
         initial_bodies=max(0, int(args.initial_bodies)),
         target_bodies=max(1, int(args.target_bodies)),
         max_bodies=max(1, int(args.max_bodies)),

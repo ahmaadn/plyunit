@@ -9,13 +9,13 @@ from typing import TYPE_CHECKING, cast
 from typing_extensions import Sentinel
 
 if TYPE_CHECKING:
-    from plyunit.backends.physics import Physics
     from plyunit.core.app import App, AppConfig, PhysicsConfig
     from plyunit.core.schema_config import AudioConfig, ImGuiConfig
     from plyunit.services.animations import Animations
     from plyunit.services.assets import Assets
     from plyunit.services.audio import Audio
     from plyunit.services.imgui import ImGui
+    from plyunit.services.physics import Physics
     from plyunit.services.scene_manager import SceneManager
 
 
@@ -28,19 +28,16 @@ DEFAULT = Sentinel("DEFAULT")
 
 
 def _physics[T: App](app: T, cfg: PhysicsConfig) -> Physics:
-    """Build and inject the configured physics adapter."""
-    from plyunit.backends.physics import Physics
+    """Build and inject the Rapier 2D physics service from configuration."""
+    from plyunit.services.physics import Physics
 
     return Physics(
         gravity=cfg.gravity,
-        spatial_hash_dim=cfg.spatial_hash_dim,
-        spatial_hash_count=cfg.spatial_hash_count,
+        length_unit=cfg.length_unit,
         sleep_time_threshold=cfg.sleep_time_threshold,
         idle_speed_threshold=cfg.idle_speed_threshold,
         iterations=cfg.iterations,
         damping=cfg.damping,
-        enable_spatial_hash=cfg.enable_spatial_hash,
-        world_bounds=cfg.world_bounds,
     )
 
 
@@ -81,7 +78,7 @@ def init[T: App](
 ) -> T:
     """Wire an application to raylib services and initialize its window.
 
-    Optional physics (switchable via ``plyunit.backends.physics``), audio, and
+    Optional physics (``plyunit.services.physics``), audio, and
     ImGui services are retained by the application service registry when enabled.
 
     Args:

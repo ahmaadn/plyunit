@@ -8,7 +8,7 @@ Panduan memasang `plyunit`, membuat project baru, dan menjalankan scene pertama.
 
 - [uv](https://docs.astral.sh/uv/)
 - Python 3.13 atau lebih baru
-- Saat membangun ulang `plyunit._native.pyd` dari source: WSL Debian dengan `cargo-xwin`, `lld`, dan `clang` (`./scripts/build_native_wsl.sh`)
+- Saat membangun ulang `plyunit._native.pyd` dari source: WSL Debian dengan `cargo-xwin`, `lld`, dan `clang` (`./scripts/build_native_wsl.sh`, atau `./scripts/build_native_wsl.sh --rapier` untuk fisika 2D Rapier native)
 
 ## 2. Instalasi
 
@@ -29,7 +29,7 @@ uv sync
 uv run python scripts/verify_install.py
 ```
 
-Dependensi inti adalah `raylib` dan `plyunit-native` (ekstensi Rust PyO3 `abi3-py313` yang dibuild lewat WSL Debian `./scripts/build_native_wsl.sh`). Engine sendiri tidak bergantung pada NumPy, namun kode game Anda bebas menggunakan NumPy `ndarray` (berbagai dtype numerik maupun view ber-stride) atau objek `Buffer` Python apa pun secara langsung dengan API buffer engine. Fitur opsional (`physics` via `pymunk`, `imgui` via `imgui-bundle` dan `PyOpenGL`) tersedia melalui extras:
+Dependensi inti adalah `raylib` dan `plyunit-native` (ekstensi Rust PyO3 `abi3-py313` yang dibuild lewat WSL Debian `./scripts/build_native_wsl.sh`). Engine sendiri tidak bergantung pada NumPy, namun kode game Anda bebas menggunakan NumPy `ndarray` (berbagai dtype numerik maupun view ber-stride) atau objek `Buffer` Python apa pun secara langsung dengan API buffer engine. Fisika menggunakan feature Rust + Rapier2D bawaan (`./scripts/build_native_wsl.sh --rapier`), dan `ImGui` opsional (`imgui-bundle` dan `PyOpenGL`) tersedia melalui extra:
 
 ```bash
 uv sync --package plyunit --extra all
@@ -158,7 +158,7 @@ Jangan memanggil `app.run()` sebelum `pu.init(...)`.
 | `fixed_update_hz` | Frekuensi fixed timestep (Hz) untuk simulasi dan physics |
 | `max_frame_delta_time` | Batas maksimum delta time (detik) saat frame spike |
 | `max_substeps_per_frame` | Batas maksimum fixed step per frame agar tidak terjadi spiral of death |
-| `physics` | `PhysicsConfig` opsional (otomatis membuat `Physics` dan step di `on_fixed_update`) |
+| `physics` | `PhysicsConfig` opsional (otomatis membuat `Physics` Rapier2D dan step di `on_fixed_update`) |
 | `imgui` | `ImGuiConfig` opsional (otomatis membuat `ImGui`; panggil `ImGui.frame(dt)` di `update`) |
 | `audio` | `AudioConfig` opsional (otomatis membuat `Audio`) |
 
@@ -223,20 +223,17 @@ Lihat [input-and-events.md](input-and-events.md) untuk penggunaan `Mouse`, `Game
 
 ## 9. Physics dan ImGui opsional
 
-Aktifkan physics dengan mengisi `PhysicsConfig` di `AppConfig`:
+Aktifkan physics dengan mengisi `PhysicsConfig` (perlu `./scripts/build_native_wsl.sh --rapier`) di `AppConfig`:
 
 ```python
 physics = pu.PhysicsConfig(
     enabled=True,
     gravity=(0.0, 900.0),
-    world_bounds=(-1000.0, -1000.0, 3000.0, 3000.0),
-    spatial_hash_dim=100.0,
-    spatial_hash_count=1024,
+    length_unit=100.0,
     sleep_time_threshold=0.5,
-    idle_speed_threshold=0.5,
-    iterations=10,
+    idle_speed_threshold=10.0,
+    iterations=4,
     damping=1.0,
-    enable_spatial_hash=True,
 )
 ```
 

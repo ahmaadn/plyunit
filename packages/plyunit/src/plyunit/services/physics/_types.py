@@ -11,8 +11,10 @@ from __future__ import annotations
 
 import itertools
 from dataclasses import dataclass, field
-from enum import Enum
+from enum import Enum, IntEnum
 from typing import Any, NewType
+
+from .exceptions import PhysicsValidationError
 
 _static_id_counter = itertools.count(1)
 
@@ -23,14 +25,29 @@ __all__ = (
     "CircleShape",
     "CollisionFilter",
     "CollisionInfo",
+    "CombineRule",
+    "JointHandle",
+    "KinematicCollision",
     "PhysicsBodyCreateInfo",
     "PhysicsHandle",
     "PhysicsShape",
     "PhysicsStepProfile",
     "PolygonShape",
     "SegmentShape",
+    "ShapeCastHit",
     "StaticBody",
 )
+
+
+class CombineRule(IntEnum):
+    """Rule for combining friction or restitution between two colliding shapes."""
+
+    AVERAGE = 0
+    MIN = 1
+    MAX = 2
+    MULTIPLY = 3
+    CLAMPED_SUM = 4
+    GEOMETRIC_MEAN = 5
 
 
 class BodyType(Enum):
@@ -50,6 +67,30 @@ class BodyType(Enum):
 
 PhysicsHandle = NewType("PhysicsHandle", int)
 """Opaque handle to a physics body or area managed by the physics backend."""
+
+JointHandle = NewType("JointHandle", int)
+"""Opaque handle to a physics joint managed by the physics backend."""
+
+
+@dataclass(slots=True)
+class ShapeCastHit:
+    """Single hit returned by :meth:`Physics.shape_cast`."""
+
+    collider: Any
+    fraction: float
+    point: tuple[float, float]
+    normal: tuple[float, float]
+
+
+@dataclass(slots=True)
+class KinematicCollision:
+    """Collision report returned by :meth:`PhysicsBody.move_and_collide`."""
+
+    collider: Any
+    position: tuple[float, float]
+    normal: tuple[float, float]
+    travel: tuple[float, float]
+    remainder: tuple[float, float]
 
 
 @dataclass(slots=True)
@@ -167,6 +208,12 @@ class CollisionFilter:
     mask: int = 0xFFFFFFFF
     group: int = 0
 
+    def __post_init__(self) -> None:
+        if not 0 <= self.group <= 65535:
+            raise PhysicsValidationError(
+                f"CollisionFilter group must be in [0, 65535], got {self.group}"
+            )
+
     @staticmethod
     def _bit_mask(bit: int) -> int:
         if not 0 <= bit <= 31:
@@ -230,12 +277,25 @@ class CollisionFilter:
     def can_collide_with(self, other: CollisionFilter) -> bool:
         """Checks whether two filters can collide with each other.
 
+        Objects in the same non-zero ``group`` never collide. Otherwise,
+        collision occurs when either filter's layer intersects the other's mask.
+
         Args:
             other: The other object's filter.
 
         Returns:
-            True if either filter's layer intersects the other's mask.
+            True if the two filters can collide.
         """
+        if not 0 <= self.group <= 65535:
+            raise PhysicsValidationError(
+                f"CollisionFilter group must be in [0, 65535], got {self.group}"
+            )
+        if not 0 <= other.group <= 65535:
+            raise PhysicsValidationError(
+                f"CollisionFilter group must be in [0, 65535], got {other.group}"
+            )
+        if self.group != 0 and self.group == other.group:
+            return False
         return bool((self.layer & other.mask) or (other.layer & self.mask))
 
 
@@ -275,6 +335,8 @@ class PhysicsShape:
     is_sensor: bool = False
     friction: float
     elasticity: float = 0.0
+    friction_combine: CombineRule = CombineRule.AVERAGE
+    elasticity_combine: CombineRule = CombineRule.AVERAGE
 
 
 @dataclass(kw_only=True)
@@ -322,12 +384,14 @@ class SegmentShape(PhysicsShape):
 class PolygonShape(PhysicsShape):
     """Convex polygon collision shape.
 
-    Vertices must form a convex polygon wound in counter-clockwise order.
-    pymunk automatically computes the convex hull if the polygon is not convex.
+    Vertices must form a simple convex polygon (CW winding is normalized to
+    CCW). Duplicate-degenerate, collinear, concave, and self-intersecting
+    polygons raise ``PhysicsValidationError``; compose separate convex shapes
+    for concave geometry.
 
     Attributes:
         vertices: List of polygon points relative to the body center.
-            At least 3 vertices.
+            At least 3 distinct non-collinear vertices.
     """
 
     vertices: list[tuple[float, float]] = field(default_factory=list)
@@ -359,6 +423,7 @@ class StaticBody:
     position: tuple[float, float] = (0.0, 0.0)
     shapes: list[PhysicsShape] = field(default_factory=list)
     filter: CollisionFilter = field(default_factory=CollisionFilter)
+    is_one_way: bool = False
     user_data: Any = None
     id: int = field(default_factory=lambda: next(_static_id_counter))
 
@@ -404,4 +469,5 @@ class PhysicsBodyCreateInfo:
     gravity_scale: float = 1.0
     linear_damping: float = 0.0
     angular_damping: float = 0.0
+    is_one_way: bool = False
     user_data: Any = None

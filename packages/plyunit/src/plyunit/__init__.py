@@ -10,7 +10,6 @@ from plyunit._version import __version__ as __version__
 if TYPE_CHECKING:
     from plyunit import services
     from plyunit._bootstrap import init
-    from plyunit.backends import ports as ports
     from plyunit.core.app import (
         App as App,
         AppConfig as AppConfig,
@@ -95,7 +94,8 @@ if TYPE_CHECKING:
         CircleShape as CircleShape,
         CollisionFilter as CollisionFilter,
         CollisionInfo as CollisionInfo,
-        IPhysics as IPhysics,
+        JointHandle as JointHandle,
+        KinematicCollision as KinematicCollision,
         Physics as Physics,
         PhysicsArea as PhysicsArea,
         PhysicsBody as PhysicsBody,
@@ -103,7 +103,10 @@ if TYPE_CHECKING:
         PhysicsHandle as PhysicsHandle,
         PhysicsShape as PhysicsShape,
         PolygonShape as PolygonShape,
+        RayCast2D as RayCast2D,
         SegmentShape as SegmentShape,
+        ShapeCast2D as ShapeCast2D,
+        ShapeCastHit as ShapeCastHit,
         StaticBody as StaticBody,
     )
     from plyunit.services.scene_manager import SceneManager as SceneManager
@@ -161,11 +164,12 @@ __all__ = (
     "Font",
     "Gamepad",
     "GraphicsConfig",
-    "IPhysics",
     "ImGui",
     "ImGuiConfig",
     "Image",
     "Input",
+    "JointHandle",
+    "KinematicCollision",
     "Mouse",
     "MultipleResultsFound",
     "NoResultFound",
@@ -182,6 +186,7 @@ __all__ = (
     "PixelBuffer",
     "PolygonShape",
     "QueryScope",
+    "RayCast2D",
     "RenderContext",
     "RenderPass",
     "RenderState",
@@ -194,6 +199,8 @@ __all__ = (
     "ServiceUnit",
     "Shader",
     "Shaders",
+    "ShapeCast2D",
+    "ShapeCastHit",
     "ShapedText",
     "Signal",
     "SpatialIndex",
@@ -228,7 +235,6 @@ __all__ = (
     "init",
     "on",
     "particle_effect",
-    "ports",
     "register_particle",
     "scissor_mode",
     "services",
@@ -244,8 +250,6 @@ __getattr__, __dir__ = create_lazy_loader(
         "services": "plyunit",
         # _bootstrap
         "init": "plyunit._bootstrap",
-        # Physics backend ports
-        "ports": "plyunit.backends",
         # App & Core Config
         "App": "plyunit.core.app",
         "AppConfig": "plyunit.core.app",
@@ -327,7 +331,8 @@ __getattr__, __dir__ = create_lazy_loader(
         "CircleShape": "plyunit.services.physics",
         "CollisionFilter": "plyunit.services.physics",
         "CollisionInfo": "plyunit.services.physics",
-        "IPhysics": "plyunit.services.physics",
+        "JointHandle": "plyunit.services.physics",
+        "KinematicCollision": "plyunit.services.physics",
         "Physics": "plyunit.services.physics",
         "PhysicsArea": "plyunit.services.physics",
         "PhysicsBody": "plyunit.services.physics",
@@ -335,7 +340,10 @@ __getattr__, __dir__ = create_lazy_loader(
         "PhysicsHandle": "plyunit.services.physics",
         "PhysicsShape": "plyunit.services.physics",
         "PolygonShape": "plyunit.services.physics",
+        "RayCast2D": "plyunit.services.physics",
         "SegmentShape": "plyunit.services.physics",
+        "ShapeCast2D": "plyunit.services.physics",
+        "ShapeCastHit": "plyunit.services.physics",
         "StaticBody": "plyunit.services.physics",
         # Remaining Services
         "SceneManager": "plyunit.services.scene_manager",

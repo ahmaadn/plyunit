@@ -46,14 +46,11 @@ Contoh komplit:
   "physics": {
     "enabled": true,
     "gravity": [0.0, 900.0],
-    "world_bounds": [-10000.0, -10000.0, 10000.0, 10000.0],
-    "spatial_hash_dim": 100.0,
-    "spatial_hash_count": 1000,
+    "length_unit": 100.0,
     "sleep_time_threshold": 0.5,
     "idle_speed_threshold": 10.0,
-    "iterations": 10,
-    "damping": 1.0,
-    "enable_spatial_hash": true
+    "iterations": 4,
+    "damping": 1.0
   },
   "imgui": {
     "enabled": false,

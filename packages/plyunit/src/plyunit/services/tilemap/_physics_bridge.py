@@ -8,6 +8,7 @@ Native collision callbacks belong to the selected physics backend.
 from __future__ import annotations
 
 import logging
+import math
 from typing import Any
 
 from plyunit.services.physics._types import (
@@ -32,7 +33,6 @@ class TileMapPhysicsBridge:
 
     ``physics`` must expose:
     - ``add_static_batch`` / ``remove_static`` / ``install_one_way_handler``
-    - ``create_static_body(...)`` factory (wired by the physics integration)
     """
 
     def __init__(
@@ -57,11 +57,8 @@ class TileMapPhysicsBridge:
     def spawn_bodies(self, bodies: list[BakedStaticBody]) -> list[int]:
         """Converts and registers a batch of static bodies with Physics.
 
-        Args:
-            bodies: Bake results (:class:`BakedStaticBody`) to spawn.
-
-        Returns:
-            list[int]: IDs of the created static bodies (empty for empty input).
+        Validates every body before calling ``add_static_batch`` so errors are
+        atomic (zero bodies spawned on failure).
         """
         if not bodies:
             return []
@@ -94,16 +91,18 @@ class TileMapPhysicsBridge:
         friction = body.get("friction", 0.0)
         restitution = body.get("restitution", 0.0)
         shape = self._to_shape(body["shape"], friction, restitution)
+        is_one_way = bool(body.get("is_one_way", False))
         return StaticBody(
             position=(wx, wy),
             shapes=[shape],
             filter=CollisionFilter(
-                layer=body.get("physics_layer", 0),
-                mask=body.get("physics_mask", 0),
+                layer=body.get("physics_layer", 1),
+                mask=body.get("physics_mask", 0xFFFFFFFF),
                 group=0,
             ),
+            is_one_way=is_one_way,
             user_data={
-                "is_one_way": body.get("is_one_way", False),
+                "is_one_way": is_one_way,
                 "friction": friction,
                 "restitution": restitution,
             },
@@ -116,10 +115,17 @@ class TileMapPhysicsBridge:
         elasticity: float,
     ) -> PhysicsShape:
         """Converts one baked shape dict into a :class:`PhysicsShape`."""
+        from .exceptions import TileMapShapeError
+
         kind = shape["kind"]
         if shape["kind"] == "box":
             ox, oy = shape.get("offset", (0.0, 0.0))
             sw, sh = shape.get("size", (0.0, 0.0))
+            if not (math.isfinite(sw) and math.isfinite(sh)) or sw <= 0.0 or sh <= 0.0:
+                raise TileMapShapeError(
+                    "Baked box shape must have finite width/height > 0, "
+                    f"got {(sw, sh)!r}"
+                )
             # baked offset = box top-left relative to the tile; BoxShape uses
             # the center → shift by half the size.
             return BoxShape(
@@ -131,19 +137,26 @@ class TileMapPhysicsBridge:
             )
         if shape["kind"] == "circle":
             ox, oy = shape.get("offset", (0.0, 0.0))
+            radius = shape.get("radius", 0.0)
+            if not math.isfinite(radius) or radius <= 0.0:
+                raise TileMapShapeError(
+                    f"Baked circle shape must have finite radius > 0, got {radius!r}"
+                )
             return CircleShape(
-                radius=shape.get("radius", 0.0),
+                radius=radius,
                 offset=(ox, oy),
                 friction=friction,
                 elasticity=elasticity,
             )
         if shape["kind"] == "polygon":
             verts = shape.get("vertices", [])
+            if len(verts) < 3:
+                raise TileMapShapeError(
+                    f"Baked polygon shape needs at least 3 vertices, got {len(verts)}"
+                )
             return PolygonShape(
                 vertices=[(float(v[0]), float(v[1])) for v in verts],
                 friction=friction,
                 elasticity=elasticity,
             )
-        from .exceptions import TileMapShapeError
-
         raise TileMapShapeError(f"Unknown baked shape kind: {kind!r}")

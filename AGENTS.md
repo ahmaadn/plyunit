@@ -76,9 +76,8 @@ Debian via `cargo-xwin`.
   `rendering/` (`Canvas2D`, `UnifiedBufferBatch`), and `services/` (`Window`,
   `Camera2D`, `Assets`, `Audio`, `Input`/`Mouse`/`Gamepad`/`Touch`, `Shaders`,
   `Text`). ImGui (`services/imgui/`) is optional and lazy-loaded.
-- Physics port/adapter boundary: optional switchable physics backends (currently
-  `pymunk`) sit behind `backends/ports/physics.py` (`IPhysics`) and
-  `backends/physics/` (`docs/en/architecture-*.md`).
+- Physics implementation lives directly in `services/physics/` (`service.py`
+  wraps `plyunit._native.physics`; no separate port/protocol layer).
 
 ## Explicit lookups (no `_resolve_*` helpers)
 

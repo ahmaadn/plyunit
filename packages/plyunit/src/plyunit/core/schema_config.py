@@ -7,6 +7,7 @@ Defines ``AppConfig`` plus its nested ``PhysicsConfig``, ``ImGuiConfig``, and
 from __future__ import annotations
 
 import logging
+import math
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Self
@@ -23,57 +24,71 @@ logger = logging.getLogger(__name__)
 
 @dataclass(slots=True)
 class PhysicsConfig:
-    """Optional configuration for the physics service.
+    """Configuration for the built-in Rust + Rapier 2D physics service.
 
-    Active only if ``enabled`` is ``True``. When enabled, ``init`` builds
-    ``Physics`` via :func:`build_physics_service` and adds it to ``App``
-    (stepped automatically each substep via the ``on_fixed_update`` signal).
+    Active only if ``enabled`` is ``True``. Requires ``plyunit._native`` built
+    with ``./scripts/build_native_wsl.sh --rapier``.
     """
 
     gravity: tuple[float, float]
     """Gravity components ``(gx, gy)`` in pixels/second^2."""
 
-    world_bounds: tuple[float, float, float, float]
-    """World bounds ``(min_x, min_y, max_x, max_y)`` for clamping positions."""
+    length_unit: float = 100.0
+    """Pixels per meter used by Rapier to scale internal solver tolerances."""
 
-    spatial_hash_dim: float
-    """Spatial hash cell size (pixels)."""
+    sleep_time_threshold: float = 0.5
+    """Idle time (seconds) before a dynamic body sleeps (``0`` disables sleep)."""
 
-    spatial_hash_count: int
-    """Initial number of cells allocated for the spatial hash."""
+    idle_speed_threshold: float = 10.0
+    """Linear speed threshold (pixels/s) below which a body is considered idle."""
 
-    sleep_time_threshold: float
-    """Time threshold (seconds) before a body is considered asleep."""
-
-    idle_speed_threshold: float
-    """Speed threshold below which a body is considered asleep."""
-
-    iterations: int
+    iterations: int = 4
     """Number of solver iterations per fixed step."""
 
-    damping: float
-    """Velocity damping factor (``1.0`` = no damping)."""
-
-    enable_spatial_hash: bool
-    """Enable the spatial hash for broadphase queries."""
+    damping: float = 1.0
+    """Global velocity damping factor (``1.0`` = no damping)."""
 
     enabled: bool = True
     """Whether the physics service is enabled."""
 
     def validate(self) -> None:
         """Validates the physics fields and raises ``ValueError`` if invalid."""
+        from plyunit.services.physics.exceptions import PhysicsValidationError
+
         if len(self.gravity) != 2:
-            raise ValueError("physics.gravity must be a (gx, gy) tuple")
-        if len(self.world_bounds) != 4:
-            raise ValueError("physics.world_bounds must be a 4-tuple")
-        if self.spatial_hash_dim <= 0:
-            raise ValueError("physics.spatial_hash_dim must be > 0")
-        if self.spatial_hash_count <= 0:
-            raise ValueError("physics.spatial_hash_count must be > 0")
-        if self.iterations <= 0:
-            raise ValueError("physics.iterations must be > 0")
-        if self.damping < 0:
-            raise ValueError("physics.damping must be >= 0")
+            raise PhysicsValidationError("physics.gravity must be a (gx, gy) tuple")
+        if not (math.isfinite(self.gravity[0]) and math.isfinite(self.gravity[1])):
+            raise PhysicsValidationError(
+                f"physics.gravity must be finite, got {self.gravity!r}"
+            )
+        if not math.isfinite(self.length_unit) or self.length_unit <= 0:
+            raise PhysicsValidationError(
+                f"physics.length_unit must be finite and > 0, got {self.length_unit!r}"
+            )
+        if (
+            not math.isfinite(self.sleep_time_threshold)
+            or self.sleep_time_threshold < 0
+        ):
+            raise PhysicsValidationError(
+                "physics.sleep_time_threshold must be finite and >= 0, "
+                f"got {self.sleep_time_threshold!r}"
+            )
+        if (
+            not math.isfinite(self.idle_speed_threshold)
+            or self.idle_speed_threshold < 0
+        ):
+            raise PhysicsValidationError(
+                "physics.idle_speed_threshold must be finite and >= 0, "
+                f"got {self.idle_speed_threshold!r}"
+            )
+        if isinstance(self.iterations, bool) or self.iterations <= 0:
+            raise PhysicsValidationError(
+                f"physics.iterations must be > 0, got {self.iterations!r}"
+            )
+        if not math.isfinite(self.damping) or not (0.0 <= self.damping <= 1.0):
+            raise PhysicsValidationError(
+                f"physics.damping must be finite and in [0, 1], got {self.damping!r}"
+            )
 
 
 @dataclass(slots=True)
@@ -327,7 +342,7 @@ class AppConfig:
     """FrameBuffer / UBR capacity."""
 
     physics: PhysicsConfig | None = None
-    """Optional physics configuration. Active only if provided and ``enabled``."""
+    """Optional physics configuration (``PhysicsConfig``)."""
 
     imgui: ImGuiConfig | None = None
     """Optional ImGui configuration. Active only if provided and ``enabled``."""
@@ -404,7 +419,7 @@ class AppConfig:
             data = dict(config_dict)
             physics = data.get("physics")
             if isinstance(physics, dict):
-                data["physics"] = PhysicsConfig(**physics)
+                data["physics"] = PhysicsConfig(**dict(physics))
             imgui = data.get("imgui")
             if isinstance(imgui, dict):
                 data["imgui"] = ImGuiConfig(**imgui)

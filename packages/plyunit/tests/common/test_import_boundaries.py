@@ -43,16 +43,6 @@ def _imports(path: Path) -> list[str]:
     return result
 
 
-def _is_forbidden_for_ports(module: str) -> bool:
-    """Ports only define physics contracts and must stay backend/UI-free."""
-    top = module.split(".")[0]
-    if top in (*OPTIONAL_VENDORS, "raylib", "pyray"):
-        return True
-    if module.startswith("plyunit.backends."):
-        return not module.startswith("plyunit.backends.ports")
-    return False
-
-
 def _is_forbidden_for_core(module: str) -> bool:
     """Core modules must never pull optional physics/ImGui vendors directly."""
     top = module.split(".")[0]
@@ -63,16 +53,6 @@ def _is_forbidden_for_core(module: str) -> bool:
     if module.startswith("plyunit.services.imgui"):
         return True
     return False
-
-
-def test_ports_do_not_import_concrete_backends() -> None:
-    offenders = [
-        f"{path.relative_to(PKG)}: {module}"
-        for path in (PKG / "backends" / "ports").rglob("*.py")
-        for module in _imports(path)
-        if _is_forbidden_for_ports(module)
-    ]
-    assert not offenders, "Concrete backend imports in ports:\n" + "\n".join(offenders)
 
 
 def test_core_modules_do_not_import_optional_backends() -> None:

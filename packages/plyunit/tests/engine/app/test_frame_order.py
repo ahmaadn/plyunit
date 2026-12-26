@@ -182,9 +182,12 @@ def test_exact_fixed_step_lifecycle_order() -> None:
 
 
 def test_physics_hook_is_on_fixed_update_not_begin():
-    pytest.importorskip("pymunk")
-    from plyunit.backends.physics.pymunk.service import Physics
     from plyunit.events.signal import Signal
+    from plyunit.native import has_physics
+    from plyunit.services.physics import Physics
+
+    if not has_physics():
+        pytest.skip("plyunit._native built without --rapier")
 
     class ProbeApp:
         def __init__(self) -> None:
@@ -192,17 +195,7 @@ def test_physics_hook_is_on_fixed_update_not_begin():
             self.on_begin_update = Signal("on_begin_update")
 
     probe = ProbeApp()
-    svc = Physics(
-        world_bounds=(-1000.0, -1000.0, 1000.0, 1000.0),
-        gravity=(0.0, 0.0),
-        spatial_hash_dim=64.0,
-        spatial_hash_count=256,
-        sleep_time_threshold=0.0,
-        idle_speed_threshold=0.0,
-        iterations=10,
-        damping=1.0,
-        enable_spatial_hash=False,
-    )
+    svc = Physics(gravity=(0.0, 0.0))
     svc.on_attach(probe)  # type: ignore[arg-type]
     assert len(probe.on_fixed_update._listeners) == 1
     assert len(probe.on_begin_update._listeners) == 0

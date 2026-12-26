@@ -75,8 +75,8 @@ def _physics_key(p: TilePhysicsData) -> tuple[object, ...]:
     shape = p.get("shape")
     shape_kind = shape.get("kind", "none") if shape else "none"
     return (
-        p.get("layer", 0),
-        p.get("mask", 0),
+        p.get("layer", 1),
+        p.get("mask", 0xFFFFFFFF),
         p.get("is_one_way", False),
         round(p.get("friction", 0.0), 4),
         round(p.get("restitution", 0.0), 4),
@@ -136,8 +136,8 @@ def _make_merged_body(
     return {
         "shape": shape,
         "world_pos": (world_x, world_y),
-        "physics_layer": physics.get("layer", 0),
-        "physics_mask": physics.get("mask", 0),
+        "physics_layer": physics.get("layer", 1),
+        "physics_mask": physics.get("mask", 0xFFFFFFFF),
         "is_one_way": physics.get("is_one_way", False),
         "friction": physics.get("friction", 0.0),
         "restitution": physics.get("restitution", 0.0),
@@ -148,29 +148,20 @@ def _make_per_tile_body(
     tile_world_x: float,
     tile_world_y: float,
     physics: TilePhysicsData,
-) -> BakedStaticBody:
+) -> BakedStaticBody | None:
     """Builds one per-tile :class:`BakedStaticBody` with its original shape.
 
-    The shape is kept as-is (not run through the merge). If ``physics``
-    has no shape, falls back to an empty box.
-
-    Args:
-        tile_world_x: World X position of the tile's top-left corner.
-        tile_world_y: World Y position of the tile's top-left corner.
-        physics: The tile's physics properties.
-
-    Returns:
-        BakedStaticBody: The per-tile static body.
+    Returns ``None`` if ``physics`` has no shape (skip instead of emitting an
+    empty ``(0, 0)`` box).
     """
     shape: PhysicsShape | None = physics.get("shape")
     if shape is None:
-        # No explicit shape → fall back to an empty box.
-        shape = {"kind": "box", "offset": (0.0, 0.0), "size": (0.0, 0.0)}
+        return None
     return {
         "shape": shape,
         "world_pos": (tile_world_x, tile_world_y),
-        "physics_layer": physics.get("layer", 0),
-        "physics_mask": physics.get("mask", 0),
+        "physics_layer": physics.get("layer", 1),
+        "physics_mask": physics.get("mask", 0xFFFFFFFF),
         "is_one_way": physics.get("is_one_way", False),
         "friction": physics.get("friction", 0.0),
         "restitution": physics.get("restitution", 0.0),
@@ -249,7 +240,9 @@ def _bake_layer(
     for col, row, physics in per_tile_tiles:
         tile_wx = chunk_world_x + col * tw
         tile_wy = chunk_world_y + row * th
-        bodies.append(_make_per_tile_body(tile_wx, tile_wy, physics))
+        body = _make_per_tile_body(tile_wx, tile_wy, physics)
+        if body is not None:
+            bodies.append(body)
 
     return bodies
 

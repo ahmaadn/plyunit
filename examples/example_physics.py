@@ -557,18 +557,7 @@ def main():
             title="Plyunit Physics Demo",
             window_width=800,
             window_height=600,
-            physics=pu.PhysicsConfig(
-                enabled=True,
-                gravity=(0, 900),
-                world_bounds=(-500, -500, 1300, 1100),
-                spatial_hash_dim=100.0,
-                spatial_hash_count=1000,
-                sleep_time_threshold=0.5,
-                idle_speed_threshold=10.0,
-                iterations=10,
-                damping=1.0,
-                enable_spatial_hash=True,
-            ),
+            physics=pu.PhysicsConfig(gravity=(0, 900)),
         ),
     )
     app.run()

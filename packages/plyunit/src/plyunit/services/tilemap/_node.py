@@ -159,7 +159,7 @@ class TileMapNode(NodeUnit):
 
     def destroy(self) -> None:
         """Tear-down: removes physics bodies, unloads RTs, calls the parent destroy."""
-        physics = self.one_or_none("@Physics")
+        physics = self.one_or_none("@Physics", scope="global")
         if physics is not None:
             for ids in self._spawned_physics.values():
                 for sid in ids:
@@ -638,7 +638,7 @@ class TileMapNode(NodeUnit):
         if self._bridge is not None:
             return self._bridge
 
-        physics = self.one_or_none("@Physics")
+        physics = self.one_or_none("@Physics", scope="global")
         if physics is None:
             return None
 

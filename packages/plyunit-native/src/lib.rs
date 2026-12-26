@@ -4,6 +4,8 @@ mod batch;
 mod buffer;
 mod fb;
 mod particle;
+#[cfg(feature = "rapier")]
+mod physics;
 mod transform;
 
 use pyo3::prelude::*;
@@ -38,5 +40,7 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     register_submodule(m, "fb", fb::init_module)?;
     register_submodule(m, "particle", particle::init_module)?;
     register_submodule(m, "transform", transform::init_module)?;
+    #[cfg(feature = "rapier")]
+    register_submodule(m, "physics", physics::init_module)?;
     Ok(())
 }
