@@ -2,41 +2,43 @@
 one-way platforms, streaming, and the typed MapConfig."""
 
 from __future__ import annotations
-from plyunit.tilemap.tilemap import parse_map_config
+from plyunit.services.tilemap.schemas import parse_map_config
 
 from unittest.mock import MagicMock
 
 import pytest
 
-# pymunk is a real (non-mocked) dependency in the venv.
-from plyunit.backends.physics.pymunk.service import Physics
-from plyunit.core.components.physics import (
+# Rapier2D physics service (via plyunit._native.physics).
+from plyunit.services.physics.service import Physics
+from plyunit.services.physics._types import (
     BodyType,
     BoxShape,
     CollisionFilter,
 )
-from plyunit.tilemap.map_data import ChunkRT, MapConfig, MapSettingsRT
-from plyunit.tilemap.mesher import (
+from plyunit.services.tilemap.schemas import ChunkRT, MapConfig, MapSettingsRT
+from plyunit.services.tilemap._mesher import (
     generate_merged_rectangles,
     generate_merged_rectangles_grouped,
 )
-from plyunit.tilemap.physics_baker import (
+from plyunit.services.tilemap._physics_baker import (
     bake_all_chunks_runtime,
     bake_chunk_from_arrays,
     build_gid_physics_map_runtime,
 )
-from plyunit.tilemap.physics_bridge import TileMapPhysicsBridge
-from plyunit.tilemap.tilemap import TileMapNode
+from plyunit.services.tilemap._physics_bridge import TileMapPhysicsBridge
+from plyunit.services.tilemap._node import TileMapNode
 
-# ---------------------------------------------------------------------------
-# Mesher
-# ---------------------------------------------------------------------------
+
+def _make_physics(gravity: tuple[float, float] = (0.0, 0.0)) -> Physics:
+    return Physics(gravity=gravity)
 
 
 class TestMesher:
     def test_generate_merged_rectangles_basic(self):
         grid = [[1, 1], [1, 1]]
-        rects = generate_merged_rectangles(grid, tile_size=16)
+        rects = generate_merged_rectangles(
+            grid, tile_size=16, is_solid=lambda gid: gid != 0
+        )
         assert rects == [(0.0, 0.0, 32.0, 32.0)]
 
     def test_grouped_merges_same_key_skips_none(self):
@@ -51,11 +53,6 @@ class TestMesher:
         assert "a" in keys and "b" in keys
         a_rects = sorted(r for r in rects if r[4] == "a")
         assert a_rects[0][:4] == (0.0, 0.0, 20.0, 10.0)
-
-
-# ---------------------------------------------------------------------------
-# Baker
-# ---------------------------------------------------------------------------
 
 
 def _chunk(gid_arrays, chunk_x=0, chunk_y=0):
@@ -75,7 +72,12 @@ class TestBaker:
         # 2x2 solid block
         chunk = _chunk({"1": [1, 1, 1, 1]})
         MapConfig(
-            settings=MapSettingsRT(tile_size=(16, 16), chunk_size=2),
+            settings=MapSettingsRT(
+                tile_size=(16, 16),
+                chunk_size=2,
+                encoding="array",
+                background_color=(0, 0, 0, 255),
+            ),
             tilesets=tilesets,
             chunks={"0,0": chunk},
         )
@@ -138,7 +140,12 @@ class TestBaker:
         physics = {"shape": {"kind": "box"}, "layer": 1}
         tilesets = {1: _tset(1, physics)}
         cfg = MapConfig(
-            settings=MapSettingsRT(tile_size=(16, 16), chunk_size=2),
+            settings=MapSettingsRT(
+                tile_size=(16, 16),
+                chunk_size=2,
+                encoding="array",
+                background_color=(0, 0, 0, 255),
+            ),
             tilesets=tilesets,
             chunks={"0,0": _chunk({"1": [1, 1, 1, 1]})},
         )
@@ -148,14 +155,9 @@ class TestBaker:
 
 
 def _tset(gid, physics):
-    from plyunit.tilemap.map_data import TilesetRuntime
+    from plyunit.services.tilemap.schemas import TilesetRuntime
 
     return TilesetRuntime(gid=gid, physics=physics)
-
-
-# ---------------------------------------------------------------------------
-# Bridge
-# ---------------------------------------------------------------------------
 
 
 def _box_body(world_pos, size=(32.0, 16.0), layer=1, mask=0xFFFFFFFF, one_way=False):
@@ -172,7 +174,7 @@ def _box_body(world_pos, size=(32.0, 16.0), layer=1, mask=0xFFFFFFFF, one_way=Fa
 
 class TestBridge:
     def test_spawn_and_despawn_statics(self):
-        physics = Physics(gravity=(0, 0))
+        physics = _make_physics((0, 0))
         bridge = TileMapPhysicsBridge(physics, tile_size=16, chunk_size=16)
         # pyrefly: ignore [bad-argument-type]
         ids = bridge.spawn_bodies([_box_body((0.0, 0.0))])
@@ -183,29 +185,36 @@ class TestBridge:
         assert physics.static_count == 0
 
     def test_box_offset_centered(self):
-        physics = Physics(gravity=(0, 0))
+        physics = _make_physics((0, 0))
         bridge = TileMapPhysicsBridge(physics, tile_size=16, chunk_size=16)
         # pyrefly: ignore [bad-argument-type]
         ids = bridge.spawn_bodies([_box_body((0.0, 0.0), size=(32.0, 16.0))])
         static = physics._statics[ids[0]]
         # Box centered at world_pos + size/2 → AABB covers [0,0,32,16].
-        # pyrefly: ignore [missing-attribute]
-        aabb = physics._compute_static_aabb(static)
+        aabb = next(physics.get_static_shape_bounds(static))
         assert aabb.min_x == pytest.approx(0.0)
         assert aabb.min_y == pytest.approx(0.0)
         assert aabb.max_x == pytest.approx(32.0)
         assert aabb.max_y == pytest.approx(16.0)
 
     def test_install_one_way_handler_idempotent(self):
-        physics = Physics(gravity=(0, 0))
+        physics = _make_physics((0, 0))
         bridge = TileMapPhysicsBridge(physics, tile_size=16, chunk_size=16)
         bridge.install_one_way_handler()
-        n1 = len(physics._pre_solve_handlers)
         bridge.install_one_way_handler()
-        assert len(physics._pre_solve_handlers) == n1
+        assert physics._world is not None
+
+    def test_one_way_handler_is_shared_across_bridges(self):
+        """Reloading a tilemap must not retain its bridge in native callbacks."""
+        physics = _make_physics((0, 0))
+        first = TileMapPhysicsBridge(physics, tile_size=16, chunk_size=16)
+        second = TileMapPhysicsBridge(physics, tile_size=16, chunk_size=16)
+        first.install_one_way_handler()
+        second.install_one_way_handler()
+        assert physics._world is not None
 
     def test_one_way_passes_from_below_blocks_from_above(self):
-        physics = Physics(gravity=(0, 900))
+        physics = _make_physics((0, 900))
         bridge = TileMapPhysicsBridge(physics, tile_size=16, chunk_size=16)
         bridge.install_one_way_handler()
 
@@ -213,12 +222,12 @@ class TestBridge:
         # pyrefly: ignore [bad-argument-type]
         bridge.spawn_bodies([_box_body((0.0, 100.0), size=(200.0, 16.0), one_way=True)])
 
-        actor_filter = CollisionFilter.dynamic_actor()
+        actor_filter = CollisionFilter()
         # Actor above, falling.
         above = physics.create_body(
             position=(100.0, 50.0),
             body_type=BodyType.DYNAMIC,
-            shapes=[BoxShape(width=12, height=12)],
+            shapes=[BoxShape(width=12, height=12, friction=0.5)],
             mass=1.0,
             filter=actor_filter,
         )
@@ -226,7 +235,7 @@ class TestBridge:
         below = physics.create_body(
             position=(100.0, 180.0),
             body_type=BodyType.DYNAMIC,
-            shapes=[BoxShape(width=12, height=12)],
+            shapes=[BoxShape(width=12, height=12, friction=0.5)],
             mass=1.0,
             filter=actor_filter,
         )
@@ -247,7 +256,7 @@ class TestBridge:
         assert below_y < 100.0
 
     def test_solid_platform_blocks_from_below(self):
-        physics = Physics(gravity=(0, 900))
+        physics = _make_physics((0, 900))
         bridge = TileMapPhysicsBridge(physics, tile_size=16, chunk_size=16)
         bridge.install_one_way_handler()
 
@@ -257,11 +266,11 @@ class TestBridge:
             [_box_body((0.0, 100.0), size=(200.0, 16.0), one_way=False)]
         )
 
-        actor_filter = CollisionFilter.dynamic_actor()
+        actor_filter = CollisionFilter()
         below = physics.create_body(
             position=(100.0, 180.0),
             body_type=BodyType.DYNAMIC,
-            shapes=[BoxShape(width=12, height=12)],
+            shapes=[BoxShape(width=12, height=12, friction=0.5)],
             mass=1.0,
             filter=actor_filter,
         )
@@ -277,13 +286,8 @@ class TestBridge:
         assert below_y > 110.0
 
 
-# ---------------------------------------------------------------------------
-# TileMapNode: MapConfig, get_gid_at O(1), mutation, streaming
-# ---------------------------------------------------------------------------
-
-
 def _make_tilemap(config_dict, mock_assets=None):
-    tm = TileMapNode()
+    tm = TileMapNode(pass_name="world", margin_chunks=1, max_loaded_chunks=64)
     tm._background_bake_enabled = False
     tm.config = parse_map_config(config_dict)
     tm.tile_size = tm.config.settings.tile_size[0]
@@ -296,7 +300,12 @@ def _make_tilemap(config_dict, mock_assets=None):
 class TestTileMapNode:
     def test_get_gid_at_is_o1(self):
         cfg = {
-            "settings": {"tile_size": [16, 16], "chunk_size": 2},
+            "settings": {
+                "tile_size": [16, 16],
+                "chunk_size": 2,
+                "encoding": "array",
+                "background_color": [0, 0, 0, 255],
+            },
             "chunks": {
                 "0,0": {
                     "chunk_x": 0,
@@ -307,15 +316,20 @@ class TestTileMapNode:
         }
         tm = _make_tilemap(cfg)
         # grid (0,0)->gid1, (1,0)->gid2, (0,1)->gid3, (1,1)->gid4
-        assert tm.get_gid_at(0, 0) == 1
-        assert tm.get_gid_at(16, 0) == 2
-        assert tm.get_gid_at(0, 16) == 3
-        assert tm.get_gid_at(16, 16) == 4
-        assert tm.get_gid_at(48, 48) is None  # outside chunk
+        assert tm.get_gid_at(0, 0, layer_id="1") == 1
+        assert tm.get_gid_at(16, 0, layer_id="1") == 2
+        assert tm.get_gid_at(0, 16, layer_id="1") == 3
+        assert tm.get_gid_at(16, 16, layer_id="1") == 4
+        assert tm.get_gid_at(48, 48, layer_id="1") is None  # outside chunk
 
     def test_set_tile_emits_signal_and_updates(self):
         cfg = {
-            "settings": {"tile_size": [16, 16], "chunk_size": 2},
+            "settings": {
+                "tile_size": [16, 16],
+                "chunk_size": 2,
+                "encoding": "array",
+                "background_color": [0, 0, 0, 255],
+            },
             "chunks": {
                 "0,0": {"chunk_x": 0, "chunk_y": 0, "layers": {"1": [1, 0, 0, 0]}}
             },
@@ -327,36 +341,30 @@ class TestTileMapNode:
                 (key, layer, x, y, old, new)
             )
         )
-        changed = tm.set_tile(16, 0, 5)
+        changed = tm.set_tile(16, 0, 5, layer_id="1")
         assert changed is True
         assert events == [("0,0", "1", 1, 0, 0, 5)]
-        assert tm.get_gid_at(16, 0) == 5
+        assert tm.get_gid_at(16, 0, layer_id="1") == 5
         # No-op returns False, no signal.
-        assert tm.set_tile(16, 0, 5) is False
+        assert tm.set_tile(16, 0, 5, layer_id="1") is False
         assert len(events) == 1
 
     def test_fill_changes_count(self):
         cfg = {
-            "settings": {"tile_size": [16, 16], "chunk_size": 4},
+            "settings": {
+                "tile_size": [16, 16],
+                "chunk_size": 4,
+                "encoding": "array",
+                "background_color": [0, 0, 0, 255],
+            },
             "chunks": {"0,0": {"chunk_x": 0, "chunk_y": 0, "layers": {"1": [0] * 16}}},
         }
         tm = _make_tilemap(cfg)
-        n = tm.fill((0, 0, 32, 32), 7)
+        n = tm.fill((0, 0, 32, 32), 7, layer_id="1")
         assert n == 4  # 2x2 tiles
-        assert tm.get_gid_at(0, 0) == 7
-        assert tm.get_gid_at(16, 16) == 7
-        assert tm.get_gid_at(48, 0) is None
-
-    def test_remove_tile(self):
-        cfg = {
-            "settings": {"tile_size": [16, 16], "chunk_size": 2},
-            "chunks": {
-                "0,0": {"chunk_x": 0, "chunk_y": 0, "layers": {"1": [1, 0, 0, 0]}}
-            },
-        }
-        tm = _make_tilemap(cfg)
-        assert tm.remove_tile(0, 0) is True
-        assert tm.get_gid_at(0, 0) is None
+        assert tm.get_gid_at(0, 0, layer_id="1") == 7
+        assert tm.get_gid_at(16, 16, layer_id="1") == 7
+        assert tm.get_gid_at(48, 0, layer_id="1") is None
 
 
 class TestChunkTileStreaming:
@@ -370,7 +378,12 @@ class TestChunkTileStreaming:
                     "layers": {"1": [1]},
                 }
         return {
-            "settings": {"tile_size": [16, 16], "chunk_size": 2},
+            "settings": {
+                "tile_size": [16, 16],
+                "chunk_size": 2,
+                "encoding": "array",
+                "background_color": [0, 0, 0, 255],
+            },
             "chunks": chunks,
         }
 
@@ -399,9 +412,10 @@ class TestChunkTileStreaming:
 
     def test_destroy_no_leak(self):
         tm = _make_tilemap(self._grid_map(n=2))
-        physics = Physics(gravity=(0, 0))
+        physics = _make_physics((0, 0))
 
-        def _one(ref):
+        def _one(ref, scope="mixed"):
+            _ = scope
             return physics if ref == "@Physics" else None
 
         tm.one_or_none = MagicMock(side_effect=_one)

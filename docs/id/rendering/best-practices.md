@@ -15,12 +15,12 @@ Perlu gambar apa?
 │     → Hot path: simpan pos sebagai float32 (n,2), pass pos_xy=
 │
 ├─ Shape / line / circle
-│     → canvas.create_rect / create_circle / ... (bake sekali)
+│     → canvas.create_texture(...) (bake sekali lalu cache)
 │     → simpan via Assets.store_texture, render via render_sprite / render_sprites
-│     → (immediate render_rect / render_circle / render_line deprecated)
+│     → Dynamic/debug outlines: render_custom + canvas.draw_*
 │
 ├─ UI (screen space)
-│     → typed render_* with Layer.UI / Text.push
+│     → typed render_* dengan screen_space=True / Text.render(..., pass_name="ui")
 │
 └─ Benar-benar custom (shader procedural, multi-draw Canvas)
       → draw(canvas) + enable_custom_draw()  [terakhir]
@@ -28,12 +28,14 @@ Perlu gambar apa?
 
 ## 2. Do
 
-- **Submit di `render_submit`**, bukan di `update` (queue diisi per frame render).
+- **Nodes/components submit in `render_submit(renderer, context)`**, not fixed `update`. App-level submissions belong in `App.update(dt)` after `reset_frame` and before `flush_all`.
 - **Samakan material** dalam satu batch: texture, source, layer, z, tint, scale, rotation, origin, blend, shader, scissor.
 - **Pakai `z` / `z_index` sama** untuk objek yang tidak butuh urutan unik (z unik memecah run).
 - **Transform lewat setter**: `set_position` / `set_rotation` / `set_scale` agar SoA dirty tracking benar.
 - **Cull opt-in**: `SpatialIndex` hanya jika perlu query gameplay / cull besar; **matikan** di bunny-style stress (flat list).
-- **Hot path data-oriented**: array contiguous `numpy.float32` untuk posisi dan `pos_xy=` agar bulk append tanpa loop Python; data tetap disalin ke FrameBuffer.
+- **Hot path data-oriented**: kirim `NativeBuffer("f32", (n, 2))` atau objek `Buffer` Python apa pun (seperti NumPy `ndarray`, `array.array`, `memoryview`) ke `pos_xy=` agar bulk append tanpa loop Python; data `float32` contiguous disalin langsung ke Rust `NativeFrameBuffer` (dtype numerik lain atau view ber-stride dikonversi otomatis).
+- **Opaque handles**: resolve textures from `Assets`; do not read raw resource fields or assume the logical `texture_id` is a GPU integer.
+- **Load once**: bake reusable geometry in load hooks after bootstrap; `Assets` owns standalone textures, never borrowed render-target/font/stream attachments.
 
 ## 3. Don't
 
@@ -46,7 +48,7 @@ Perlu gambar apa?
 | `dest=` pada `render_sprite` jika `pos+scale` cukup | Fallback path lebih umum |
 | Assign `transform.local.position = ...` di runtime | Dirty/SoA bisa meleset |
 | Panggil `rl_*` / raw GL di luar `begin_drawing` | Crash / undefined (butuh GL context) |
-| Load raylib kedua di native | Double context — **dilarang**; rlgl dari proses pyray |
+| Memuat raylib kedua di native | Double context (dilarang; rlgl berasal dari proses raylib utama) |
 
 ## 4. Pola yang disarankan
 
@@ -64,7 +66,7 @@ class Player(pu.NodeUnit):
         self.add_component(
             SpriteRenderer(
                 texture=texture,
-                layer=int(pu.Layer.PLAYER),
+                layer=0,
                 z_index=0,
                 scale=1.0,
             )
@@ -82,7 +84,7 @@ class BulletField(pu.NodeUnit):
     def __init__(self, texture) -> None:
         super().__init__(name="BulletField")
         self.texture = texture
-        # list of (x, y) or Vector2 — OK untuk ratusan
+        # list of (x, y) atau Vector2 (cocok untuk ratusan sprite)
         self.positions: list[tuple[float, float]] = []
 
     def render_submit(self, renderer, context=None) -> None:
@@ -91,7 +93,8 @@ class BulletField(pu.NodeUnit):
         renderer.render_batch(
             texture=self.texture,
             positions=self.positions,
-            layer=int(pu.Layer.EFFECTS),
+            pass_name=context.pass_name if context else "world",
+            layer=1,
             z=0,
             scale=1.0,
             tint=(255, 255, 255, 255),
@@ -100,92 +103,66 @@ class BulletField(pu.NodeUnit):
 
 ### 4.3 Hot path (ribuan, 60 FPS)
 
-Sim + draw share buffer float32; biarkan engine pack + C:
+Sim + draw share buffer float32; biarkan ekstensi native Rust melakukan pack dan upload:
 
 ```python
-import numpy as np
+from plyunit.native import load_buffer
 
 
 class BunnyLikeField(pu.NodeUnit):
     def __init__(self, texture, n: int = 8000) -> None:
         super().__init__(name="HotField")
+        nb = load_buffer().NativeBuffer
         self.texture = texture
-        self.pos_xy = np.zeros((n, 2), dtype=np.float32)
-        self.vel_xy = np.zeros((n, 2), dtype=np.float32)
+        self.pos_xy = nb.zeros("f32", (n, 2))
+        self.vel_xy = nb.zeros("f32", (n, 2))
 
     def update(self, dt: float) -> None:
-        self.pos_xy += self.vel_xy  # vectorized sim
-        # bounce / wrap ...
+        self.pos_xy.clamp_reflect_2d(self.vel_xy, 0.0, 1280.0, 0.0, 720.0)
 
     def render_submit(self, renderer, context=None) -> None:
         renderer.render_batch(
             texture=self.texture,
-            positions=self.pos_xy,   # optional if pos_xy set
-            pos_xy=self.pos_xy,      # vectorized copy → FrameBuffer → UBR
-            layer=int(pu.Layer.ENTITIES),
+            pos_xy=self.pos_xy,  # vectorized copy → FrameBuffer → UBR
+            pass_name=context.pass_name if context else "world",
+            layer=0,
             z=0,
             tint=(255, 255, 255, 255),
         )
 ```
 
-Detail: [ubr.md](ubr.md).
+`Canvas2D` adalah concrete class (`Canvas2D()`) yang membungkus fungsi draw
+raylib di `plyunit.rendering.canvas`. Untuk geometri dinamis gunakan
+`render_custom` dengan `Canvas2D` yang disediakan beserta method
+`draw_rectangle` / `draw_circle` / `draw_line`. Method primitive-submit
+`Renderer` yang lama sudah dihapus tanpa alias fallback.
+`SceneUnit` has no `render_submit`; put rendering in a node/system or the App.
+
+Details: [ubr.md](ubr.md).
 
 ## 5. Entity density cheat sheet
 
-Pilih pola sesuai jumlah objek — salah pilih adalah penyebab paling umum FPS
-drop di Python.
+Pilih pola sesuai jumlah objek. Salah memilih pola adalah penyebab paling umum FPS turun di Python.
 
-| Pola | Direkomendasikan N | Kenapa |
+| Pola | Rekomendasi jumlah | Alasan |
 | --- | --- | --- |
-| `NodeUnit` + `SpriteRenderer` (actor) | < 500 | Tree + component overhead per node |
-| `EntityPool` (bullets / enemies recycled) | 100s–low 1000s | Reuse hindari attach/destroy churn; `SpatialIndex` didukung |
-| `render_batch` (particles / FX) | 1000s–10k+ | Satu call Python + native run; nol cost per-item NodeUnit |
-| Bunny-class (8k+ sprite homogen) | 8000–10000 | Flat SoA + UBR; **jangan 8k NodeUnit** |
+| `NodeUnit` + `SpriteRenderer` (actor) | < 500 | Overhead scene tree dan component per node |
+| `render_batch` (particles / FX) | 1.000 sampai 10.000+ | Satu call Python + native run; nol overhead `NodeUnit` per item |
+| Stress test sprite homogen (8k+) | 8.000 sampai 10.000 | Flat SoA + UBR (`render_batch`), bukan 8.000 `NodeUnit` |
 
-> **Don't 8k nodes.** Bunny = flat `render_batch` + UBR, **bukan**
-> 8000 `NodeUnit` + `SpriteRenderer`. Satu NodeUnit per particle mengalahkan
-> tujuan batch dan akan jauh di bawah target. Lihat
-> [perf/regression-check.md](../perf/regression-check.md).
+Jika butuh area query untuk ribuan entity, aktifkan `SpatialIndex` (diperbarui secara inkremental hanya untuk node yang bergerak).
 
-Jika butuh query area untuk ribuan entitas, aktifkan `SpatialIndex` (incremental
-sejak M5 — hanya node yang bergerak di-upsert, bukan full rebuild).
+### Karakteristik performa
 
-### Catatan optimasi hot path (M5+)
+- `TransformStore.sync()` berjalan sepenuhnya di native Rust SoA (`plyunit._native.transform`) dan mengembalikan `NativeBuffer("i32", (k,))` tanpa alokasi Python list.
+- `SpriteRenderer` meng-cache `@Assets` per component lewat `weakref` sambil tetap me-resolve region atlas tiap frame.
+- `NodeUnit` melewati loop update component untuk node yang hanya melakukan render dan meng-cache `@Window` lewat `weakref`.
 
-Biaya per node per substep pernah mencapai ~19µs (400 node ≈ 7.7ms/substep di
-mesin referensi Intel HD 520). Tiga optimasi menurunkannya ke ~8µs
-(-59%):
+Dengan 400 `NodeUnit` aktif, biaya fixed step sekitar 3 sampai 4 ms per substep, render submit sekitar 13 ms per frame, dan UBR flush di bawah 1 ms. Jika jumlah actor di atas ~500, pindahkan objek massal ke `render_batch`.
 
-1. **`TransformStore.sync`** — field int/bool (parent/child link, dirty,
-   fresh) kini Python list; field float di-snapshot via `tolist()` sekali
-   per sync lalu ditulis balik vectorized. Loop utama bebas numpy scalar
-   boxing.
-2. **`SpriteRenderer`** — service `Assets` di-cache per komponen via
-   `weakref` (bukan query registry `one("Assets")` per sprite per frame);
-   dict lookup per frame tetap dijaga agar remap texture atlas tetap
-   transparan.
-3. **`NodeUnit`** — flag `_any_updating_components` skip loop update untuk
-   node render-only; `world_transform_lerp` cache `Window` via weakref;
-   `lerp_world(1.0)` short-circuit (fast path render selalu alpha 1.0).
+## 6. Bacaan lanjutan
 
-Dengan 400 `NodeUnit` aktif: fixed-step ~3–4ms/substep, render submit
-~13ms/frame, flush UBR <1ms. Pedoman tetap: **>500 actor → pindah ke
-`EntityPool`/`render_batch`** — optimasi di atas menurunkan konstanta,
-bukan mengubah kompleksitas O(node).
-
-## 6. Checklist sebelum ship
-
-- [ ] Sprite actor → `SpriteRenderer`, bukan `draw()`
-- [ ] N≫1 material homogen → `render_batch` (bukan N node)
-- [ ] Hot path → `pos_xy` float32 + UBR (`plyunit-native`)
-- [ ] Layer/z/state disamakan di mana urutan visual tidak butuh unik
-- [ ] Tidak ada second raylib / manual `rl_*` di gameplay code
-- [ ] Overlay/debug off saat mengukur FPS gate
-- [ ] Report bench di `benchmarks/reports/*_<timestamp>.txt`
-
-## 7. Lanjut baca
-
-- [queued-submit.md](queued-submit.md) — API queue lengkap
-- [ubr.md](ubr.md) — FrameBuffer + `ubr_submit_frame`
-- [layers-sort-cull.md](layers-sort-cull.md) — urutan & cull
-- [../node-rendering-guide.md](../node-rendering-guide.md) — NodeUnit mendalam  
+- [queued-submit.md](queued-submit.md): API queue lengkap
+- [ubr.md](ubr.md): `FrameBuffer` dan `ubr_submit_frame`
+- [layers-sort-cull.md](layers-sort-cull.md): urutan dan culling
+- [../node-rendering-guide.md](../node-rendering-guide.md): panduan `NodeUnit` rendering

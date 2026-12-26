@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+# Collect staged Python files (Added, Copied, Modified, Renamed)
+mapfile -t staged_py < <(git diff --cached --name-only --diff-filter=ACMR -- '*.py')
+
+if [ "${#staged_py[@]}" -eq 0 ]; then
+    exit 0
+fi
+
+if command -v uv >/dev/null 2>&1; then
+    RUFF=(uv run --no-sync ruff)
+elif command -v ruff >/dev/null 2>&1; then
+    RUFF=(ruff)
+else
+    echo "pre-commit: 'uv' or 'ruff' not found in PATH; skipping ruff checks." >&2
+    exit 0
+fi
+
+echo "pre-commit: checking ${#staged_py[@]} staged Python file(s) with ruff..."
+
+status=0
+
+if ! "${RUFF[@]}" check --force-exclude "${staged_py[@]}"; then
+    echo "pre-commit: ruff check failed. Fix lint errors or run:" >&2
+    echo "  uv run --no-sync ruff check --fix ${staged_py[*]}" >&2
+    status=1
+fi
+
+if ! "${RUFF[@]}" format --check --force-exclude "${staged_py[@]}"; then
+    echo "pre-commit: ruff format check failed. Format staged files with:" >&2
+    echo "  uv run --no-sync ruff format ${staged_py[*]}" >&2
+    status=1
+fi
+
+exit "$status"

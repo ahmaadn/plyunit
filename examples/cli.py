@@ -6,6 +6,8 @@ Usage (from monorepo root):
     uv run python examples/cli.py --shapes
     uv run python examples/cli.py --example shapes
     uv run plyunit-example --physics
+    uv run plyunit-example --physics shapes-gallery
+    uv run plyunit-example --physics --list
 """
 
 from __future__ import annotations
@@ -39,11 +41,12 @@ EXAMPLES: dict[str, str] = {
     "event-bus-input": "examples.example_event_bus_input:main",
     "gamepad": "examples.example_gamepad:main",
     "imgui": "examples.example_imgui:main",
-    "physics": "examples.example_physics:main",
+    "physics": "examples.physics.runner:main",
     "assets": "examples.test_assets:main",
     "texture-atlas": "examples.example_texture_atlas:main",
     "transition-scene": "examples.transition_scene:main",
     "tween": "examples.example_tween:main",
+    "window": "examples.example_window:main",
 }
 
 
@@ -59,14 +62,21 @@ def _resolve_target(name: str) -> str:
     return EXAMPLES[key]
 
 
-def _run_target(target: str) -> None:
+def _run_target(target: str, extra_args: list[str] | None = None) -> None:
     if ":" in target:
         module_name, attr = target.split(":", 1)
         module = importlib.import_module(module_name)
         fn = getattr(module, attr, None)
         if not callable(fn):
             raise SystemExit(f"{target} is not callable")
-        fn()
+        if extra_args is not None:
+            result = fn(extra_args)
+            if isinstance(result, int) and result != 0:
+                raise SystemExit(result)
+            return
+        result = fn()
+        if isinstance(result, int) and result != 0:
+            raise SystemExit(result)
         return
 
     # Module without main — execute as __main__
@@ -86,7 +96,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "--example",
         metavar="NAME",
-        help="Example short name (e.g. shapes, physics, tilemap)",
+        help="Example short name (e.g. shapes, physics, texture-atlas)",
     )
     for flag in sorted(EXAMPLES):
         parser.add_argument(
@@ -100,8 +110,16 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> None:
+    raw_argv = list(sys.argv[1:] if argv is None else argv)
+    # When --physics is passed, forward remaining arguments (e.g. scene name
+    # or --list) directly to examples.physics.runner:main.
+    if "--physics" in raw_argv:
+        physics_args = [a for a in raw_argv if a != "--physics"]
+        _run_target(EXAMPLES["physics"], physics_args)
+        return
+
     parser = build_parser()
-    args = parser.parse_args(argv)
+    args, rest = parser.parse_known_args(raw_argv)
 
     if args.list:
         width = max(len(k) for k in EXAMPLES)
@@ -111,10 +129,18 @@ def main(argv: list[str] | None = None) -> None:
 
     chosen = args.example or args.flag_example
     if not chosen:
+        if rest:
+            parser.error(f"unrecognized arguments: {' '.join(rest)}")
         parser.print_help()
         raise SystemExit(2)
 
-    target = _resolve_target(chosen)
+    key = _normalize_name(chosen)
+    target = _resolve_target(key)
+    if key == "physics":
+        _run_target(target, rest)
+        return
+    if rest:
+        parser.error(f"unrecognized arguments: {' '.join(rest)}")
     _run_target(target)
 
 

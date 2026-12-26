@@ -1,35 +1,36 @@
-"""Example: Blend Modes
-
-Demonstrasi berbagai blend modes yang tersedia di plyunit.
-- ALPHA (default)
-- ADDITIVE (cocok untuk cahaya, api, laser)
-- MULTIPLIED (cocok untuk shadow overlay)
-
-Setiap mode ditampilkan sebagai panel terpisah dengan objek bergerak.
-"""
+"""Example: Blend Modes"""
 
 import math
 
 import plyunit as pu
+from examples._helpers import (
+    LAYER_EFFECTS,
+    LAYER_UI,
+    default_app_config,
+    setup_default_passes,
+)
+from plyunit import Canvas2D, Window
 
 
 class GlowOrb(pu.NodeUnit):
-    """Orb bercahaya — menggunakan additive blending untuk efek glow."""
-
     def __init__(self, color: tuple[int, int, int, int], radius: float = 30.0) -> None:
         super().__init__(name="GlowOrb")
         self.color = color
         self.radius = radius
         self.time = 0.0
 
+    def on_ready(self) -> None:
+        """Resolve the shared circle after its GPU resource has been created."""
+        self._texture = self.one("@Assets").get_asset("blend_circle")
+
     def update(self, dt: float) -> None:
         self.time += dt
 
-    def render_submit(self, renderer: pu.Renderer) -> None:
+    def render_submit(self, renderer: pu.Renderer, context=None) -> None:
         wt = self.world_transform_lerp()
         x, y = wt.position
 
-        # Outer glow (lebih besar, lebih transparan)
+        # Outer glow is larger and more transparent.
         pulse = 0.8 + math.sin(self.time * 3.0) * 0.2
         glow_color = (
             self.color[0],
@@ -38,71 +39,82 @@ class GlowOrb(pu.NodeUnit):
             int(80 * pulse),
         )
 
-        renderer.render_circle(
+        glow_radius = self.radius * 2.0 * pulse
+        renderer.render_sprite(
+            pass_name="world",
             z=0,
-            layer=pu.Layer.EFFECTS,
-            center=(x, y),
-            radius=self.radius * 2.0 * pulse,
-            color=glow_color,
+            layer=LAYER_EFFECTS,
+            texture=self._texture,
+            dest=(x, y, glow_radius * 2.0, glow_radius * 2.0),
+            origin=(glow_radius, glow_radius),
+            tint=glow_color,
             blend_mode=pu.BlendMode.ADDITIVE,
             scissor=self._resolved_scissor,
         )
 
         # Inner core
-        renderer.render_circle(
+        core_radius = self.radius * pulse
+        renderer.render_sprite(
+            pass_name="world",
             z=1,
-            layer=pu.Layer.EFFECTS,
-            center=(x, y),
-            radius=self.radius * pulse,
-            color=self.color,
+            layer=LAYER_EFFECTS,
+            texture=self._texture,
+            dest=(x, y, core_radius * 2.0, core_radius * 2.0),
+            origin=(core_radius, core_radius),
+            tint=self.color,
             blend_mode=pu.BlendMode.ADDITIVE,
             scissor=self._resolved_scissor,
         )
 
         # Center bright spot
-        renderer.render_circle(
+        spot_radius = self.radius * 0.3
+        renderer.render_sprite(
+            pass_name="world",
             z=2,
-            layer=pu.Layer.EFFECTS,
-            center=(x, y),
-            radius=self.radius * 0.3,
-            color=(255, 255, 255, 200),
+            layer=LAYER_EFFECTS,
+            texture=self._texture,
+            dest=(x, y, spot_radius * 2.0, spot_radius * 2.0),
+            origin=(spot_radius, spot_radius),
+            tint=(255, 255, 255, 200),
             blend_mode=pu.BlendMode.ADDITIVE,
             scissor=self._resolved_scissor,
         )
 
 
 class ShadowOverlay(pu.NodeUnit):
-    """Overlay gelap — menggunakan multiply blending."""
-
     def __init__(self) -> None:
         super().__init__(name="ShadowOverlay")
         self.time = 0.0
 
+    def on_ready(self) -> None:
+        """Resolve the shared circle owned by Assets."""
+        self._texture = self.one("@Assets").get_asset("blend_circle")
+
     def update(self, dt: float) -> None:
         self.time += dt
 
-    def render_submit(self, renderer: pu.Renderer) -> None:
+    def render_submit(self, renderer: pu.Renderer, context=None) -> None:
         wt = self.world_transform_lerp()
         x, y = wt.position
 
-        # Shadow bergerak
+        # Moving shadow
         ox = math.sin(self.time * 1.5) * 40.0
         oy = math.cos(self.time * 1.0) * 20.0
 
-        renderer.render_circle(
+        renderer.render_sprite(
+            pass_name="world",
             z=0,
-            layer=pu.Layer.EFFECTS,
-            center=(x + ox, y + oy),
-            radius=50.0,
-            color=(100, 100, 120, 180),
+            layer=LAYER_EFFECTS,
+            texture=self._texture,
+            dest=(x + ox, y + oy, 100.0, 100.0),
+            origin=(50.0, 50.0),
+            tint=(100, 100, 120, 180),
             blend_mode=pu.BlendMode.MULTIPLIED,
             scissor=self._resolved_scissor,
         )
 
 
 class NormalRect(pu.NodeUnit):
-    """Kotak biasa dengan alpha blending (default)."""
-
     def __init__(self, color: tuple[int, int, int, int]) -> None:
         super().__init__(name="NormalRect")
         self.color = color
@@ -111,13 +123,13 @@ class NormalRect(pu.NodeUnit):
     def update(self, dt: float) -> None:
         self.time += dt
 
-    def draw(self, canvas: pu.interfaces.ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         wt = self.world_transform_lerp()
         x, y = wt.position
 
         ox = math.sin(self.time * 2.0) * 30.0
 
-        # Kotak semi-transparan
+        # Translucent rectangle
         canvas.draw_rectangle(
             rect=(x + ox - 25, y - 25, 50, 50),
             color=self.color,
@@ -127,8 +139,6 @@ class NormalRect(pu.NodeUnit):
 
 
 class BlendPanel(pu.NodeUnit):
-    """Panel untuk menampilkan satu blend mode."""
-
     def __init__(
         self,
         title: str,
@@ -142,7 +152,7 @@ class BlendPanel(pu.NodeUnit):
         self.height = height
         self.bg_color = bg_color
 
-    def draw(self, canvas: pu.interfaces.ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         wt = self.world_transform_lerp()
         x, y = wt.position
 
@@ -175,7 +185,7 @@ class BlendPanel(pu.NodeUnit):
 
 class MainScene(pu.SceneUnit):
     def __init__(self) -> None:
-        super().__init__("Main", tags={"main"})
+        super().__init__("Main", tags={"main"}, pass_name="world")
 
     def on_load(self) -> None:
         pw, ph = 190, 350
@@ -213,7 +223,7 @@ class MainScene(pu.SceneUnit):
         self.root.attach(p3)
         p3.transform.set_position(425, 70)
 
-        # Beberapa kotak cerah sebagai "lantai"
+        # Bright rectangles form the floor beneath the shadows.
         for i in range(4):
             for j in range(4):
                 bright = NormalRect((180 + i * 15, 160 + j * 15, 140, 255))
@@ -231,9 +241,26 @@ class MainScene(pu.SceneUnit):
 
 
 class BlendModeApp(pu.App):
+    scene_manager: pu.SceneManager
+    renderer: pu.Renderer
+    window: Window
+
     def on_load(self) -> None:
+        setup_default_passes(self.renderer)
+        self.assets.store_texture(
+            "blend_circle",
+            self.canvas.create_texture(
+                100,
+                100,
+                lambda c: c.draw_circle(
+                    center=(50.0, 50.0), radius=50.0, color=(255, 255, 255, 255)
+                ),
+            ),
+        )
         self.scene_manager.push(MainScene())
         self.text = pu.Text()
+        self.text.set_template("title", "default", size=24)
+        self.text.set_template("sub", "default", size=13)
 
     def fixed_update(self, dt: float, step: int) -> None:
         _ = step
@@ -247,21 +274,23 @@ class BlendModeApp(pu.App):
         self.window.clear_background((15, 15, 20, 255))
         self.scene_manager.render(self.renderer)
 
-        self.text.render(
-            z=0,
-            layer=pu.Layer.UI,
-            text="Blend Modes Comparison",
+        self.text["title"].render(
+            "Blend Modes Comparison",
             pos=(200, 15),
-            font_size=24,
             color=(220, 220, 240, 255),
-        )
-        self.text.render(
+            pass_name="ui",
             z=0,
-            layer=pu.Layer.UI,
-            text="Alpha | Additive (glow/fire) | Multiplied (shadows)",
+            layer=LAYER_UI,
+            screen_space=True,
+        )
+        self.text["sub"].render(
+            "Alpha | Additive (glow/fire) | Multiplied (shadows)",
             pos=(100, 45),
-            font_size=13,
             color=(140, 140, 160, 255),
+            pass_name="ui",
+            z=0,
+            layer=LAYER_UI,
+            screen_space=True,
         )
 
         self.renderer.flush_all()
@@ -271,7 +300,7 @@ class BlendModeApp(pu.App):
 def main():
     app = pu.init(
         BlendModeApp(),
-        pu.AppConfig(
+        default_app_config(
             title="Blend Modes Example",
             window_width=640,
             window_height=480,

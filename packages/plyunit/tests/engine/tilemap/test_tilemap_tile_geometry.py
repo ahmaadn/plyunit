@@ -8,8 +8,7 @@ from __future__ import annotations
 
 import pytest
 
-from plyunit.tilemap.tile_geometry import (
-    TILE_ANCHOR,
+from plyunit.services.tilemap._utils import (
     source_size,
     tile_dest_rect,
     tile_is_oversized,
@@ -17,10 +16,6 @@ from plyunit.tilemap.tile_geometry import (
 )
 
 TILE = 16
-
-
-def test_anchor_is_bottom_left() -> None:
-    assert TILE_ANCHOR == "bottom_left"
 
 
 class TestNativeSize:

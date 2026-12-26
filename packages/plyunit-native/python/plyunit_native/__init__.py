@@ -1,37 +1,35 @@
-"""Meta package for plyunit UBR C extension (required for sprite draw).
+"""Meta package for plyunit unified Rust extension (required at runtime).
 
-Compiled module: ``plyunit._plyunit_batch``
-(``ubr_init`` / ``ubr_submit_frame`` / ``set_rlgl``).
+Compiled module: ``plyunit._native`` exposing submodules
+(``buffer``, ``batch``, ``fb``, ``particle``, ``transform``).
+Build on WSL Debian via ``./scripts/build_native_wsl.sh``.
 """
 
 from __future__ import annotations
 
-__version__ = "0.2.1"
+__version__ = "0.4.0"
+
+_SUBMODULES = ("buffer", "batch", "fb", "particle", "transform")
 
 
 def _load_ext():
-    """Import the compiled UBR extension module, or return ``None``.
-
-    Tries each known (package, module) pair in order; the first import
-    that succeeds wins.
-    """
-    for pkg, name in (
-        ("plyunit", "_plyunit_batch"),
-    ):
-        try:
-            return __import__(f"{pkg}.{name}", fromlist=[name])
-        except Exception:
-            continue
+    """Import the compiled unified native extension module, or return ``None``."""
+    try:
+        ext = __import__("plyunit._native", fromlist=["_native"])
+    except Exception:
+        return None
+    if all(hasattr(ext, name) for name in _SUBMODULES):
+        return ext
     return None
 
 
 def is_extension_available() -> bool:
-    """True if a bulk sprite C extension can be imported."""
+    """True if the unified native Rust extension can be imported."""
     return _load_ext() is not None
 
 
 def extension_version() -> str | None:
-    """Return the version reported by the C extension, if available.
+    """Return the version reported by the Rust extension, if available.
 
     Returns:
         The extension version string, or ``None`` when the extension is

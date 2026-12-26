@@ -1,24 +1,20 @@
-"""Example: Texture Atlas (opsional, in-memory)
+"""Demonstrate an optional in-memory texture atlas with animated sprites.
 
-Demonstrasi :meth:`Assets.build_texture_atlas` — menggabungkan semua aset
-yang sudah dimuat menjadi satu texture atlas di memori, tanpa menulis apa
-pun ke disk. Cukup satu baris di ``App.on_load``:
-
-    self.one("@Assets").build_texture_atlas()
-
-Fitur ini opsional: hapus baris tersebut dan game tetap berjalan persis
-sama — ID aset tidak berubah, hanya tekstur di belakangnya yang
-digabung. Manfaatnya terlihat pada statistik overlay: sprite yang berbagi
-satu texture di-batch renderer menjadi satu draw call.
-
-Aset tile (region spritesheet) dan player (frame animasi) ikut tergabung
-ke atlas yang sama dengan aset standalone.
+Load resources once, then pack their pixels through ``Assets.build_texture_atlas``.
+Logical asset IDs remain unchanged; resolve their handles again after packing.
+No image files are written, and sprites sharing an atlas can share native runs.
 """
 
 import random
 from pathlib import Path
 
 import plyunit as pu
+from examples._helpers import (
+    LAYER_UI,
+    default_app_config,
+    setup_default_passes,
+)
+from examples.test_assets.run_assets import load_tiles
 
 SPRITE_COUNT = 100
 TILE_KEYS = [
@@ -27,9 +23,9 @@ TILE_KEYS = [
     "dirt_path_rect_3",
     "dirt_path_rect_5",
     "dirt_path_rect_7",
-    "dirt_path_rect_9",
-    "dirt_path_rect_11",
-    "dirt_path_rect_13",
+    "dirt_path_rect_2",
+    "dirt_path_rect_4",
+    "dirt_path_rect_6",
 ]
 PLAYER_KEYS = [f"player:run_{i}" for i in range(4)]
 ALL_KEYS = TILE_KEYS + PLAYER_KEYS
@@ -62,6 +58,9 @@ class Bouncer(pu.NodeUnit):
 
 
 class MainScene(pu.SceneUnit):
+    def __init__(self) -> None:
+        super().__init__(pass_name="world")
+
     def on_load(self) -> None:
         for i in range(SPRITE_COUNT):
             bouncer = Bouncer(ALL_KEYS[i % len(ALL_KEYS)])
@@ -78,22 +77,28 @@ class AtlasApp(pu.App):
     FIELD_SIZE = (640, 360)
 
     def on_load(self) -> None:
-        self.camera: pu.Camera2D = pu.Camera2D(
-            self.FIELD_SIZE,
-            (self.FIELD_SIZE[0] / 2.0, self.FIELD_SIZE[1] / 2.0),
+        setup_default_passes(self.renderer)
+        self.camera = pu.Camera2D(
+            self.FIELD_SIZE, (self.FIELD_SIZE[0] / 2.0, self.FIELD_SIZE[1] / 2.0)
         )
+        self.camera.size = self.FIELD_SIZE
         self.camera.setup(1280, 720)
 
         data_dir = Path(__file__).parent / "test_assets" / "data"
         assets = self.one("@Assets")
         assets.set_assets_path(data_dir)
-        assets.load_spritesheet("tile/tiles.json")
-        assets.load_folder("player/run")
+        load_tiles(assets)
+        assets.load_folder(
+            "player/run",
+            allow_extensions=[".png", ".jpg", ".jpeg", ".bmp", ".tga"],
+        )
 
         # --- Opsional: gabungkan semua aset di atas menjadi satu atlas ---
         # Hapus/komentari baris ini untuk membandingkan jumlah draw call;
         # game tetap berjalan identik tanpa atlas.
-        page_ids = assets.build_texture_atlas()
+        page_ids = assets.build_texture_atlas(
+            atlas_id="atlas", max_size=2048, padding=2
+        )
         print(f"atlas pages: {page_ids}")
 
         self.animations.set_base_path(data_dir)
@@ -101,6 +106,8 @@ class AtlasApp(pu.App):
 
         self.one("@SceneManager").push(MainScene())
         self.text = pu.Text()
+        self.text.set_template("ui", "default", size=14)
+        self.text["ui"]
         self.renderer.profile_enabled = True
         self._hud_text = ""
         self._hud_frame = -1
@@ -130,13 +137,15 @@ class AtlasApp(pu.App):
                 f"{stats.get('texture_run_count', 0):.0f} | draw calls: "
                 f"{stats.get('draw_call_count', 0):.0f} | atlas: aktif"
             )
+        vx, vy = self.camera.viewport[:2]
         self.text.render(
             self._hud_text,
-            pos=(8, 8),
-            font_size=14,
-            z=0,
-            layer=pu.Layer.UI,
+            pos=(vx + 8, vy + 8),
             color=(20, 20, 20, 255),
+            pass_name="ui",
+            z=0,
+            layer=LAYER_UI,
+            screen_space=True,
         )
         self.renderer.flush_all(camera=self.camera)
         self.window.end_drawing()
@@ -145,7 +154,7 @@ class AtlasApp(pu.App):
 def main():
     app = pu.init(
         AtlasApp(),
-        pu.AppConfig(
+        default_app_config(
             title="Texture Atlas Example",
             window_width=1280,
             window_height=720,

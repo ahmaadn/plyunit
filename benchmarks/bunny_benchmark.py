@@ -6,13 +6,19 @@ import math
 import random
 import time
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
-import numpy as np
-import pyray as pr
+import raylib as rl
 
 import plyunit as pu
 from benchmarks.report_paths import resolve_report_path, write_text_report
-from plyunit.rendering import Layer
+from plyunit.native import NativeBuffer, load_buffer
+
+LAYER_WORLD = 100
+LAYER_UI = 800
+
+if TYPE_CHECKING:
+    from plyunit.handler import Texture2D
 
 PROFILE_PASS_RATIO = {
     "strict": 0.95,
@@ -148,16 +154,18 @@ class BenchmarkResult:
 class BunnyBenchmarkScene(pu.SceneUnit):
     def __init__(self, app: pu.App, config: BenchmarkConfig) -> None:
         super().__init__(name="bunny-benchmark-scene")
+        from benchmarks.benchmark_root import BenchmarkRoot
+
+        self.root = BenchmarkRoot(self._submit_frame)
         self.app = app
         self.config = config
 
-        # Contiguous float32 SoA — sim + draw share the same buffers (zero-copy pack).
-        self.pos_xy = np.empty((0, 2), dtype=np.float32)
-        self.vel_xy = np.empty((0, 2), dtype=np.float32)
-        # Legacy aliases kept for any external tooling that inspected lists.
-        self.positions = self.pos_xy
-        self.velocities = self.vel_xy
-        self._texture = None
+        # Contiguous Rust f32 NativeBuffer SoA — sim + draw share the same buffers.
+        nb = load_buffer().NativeBuffer
+        self.pos_xy: NativeBuffer = nb.zeros("f32", (0, 2))
+        self.vel_xy: NativeBuffer = nb.zeros("f32", (0, 2))
+        self._texture: Texture2D | None = None
+        self._text: pu.Text | None = None
 
         self._benchmark_start = 0.0
         self._last_frame_time: float | None = None
@@ -188,7 +196,7 @@ class BunnyBenchmarkScene(pu.SceneUnit):
 
     @property
     def bunny_count(self) -> int:
-        return int(self.pos_xy.shape[0])
+        return self.pos_xy.rows
 
     def on_load(self) -> None:
         if self.config.seed is not None:
@@ -197,12 +205,11 @@ class BunnyBenchmarkScene(pu.SceneUnit):
         self._create_texture()
         if self.config.overlay:
             self._text = pu.Text()
+            self._text.set_template("ui", "default", size=20)
+            self._text["ui"]
         self._add_bunnies(self.config.initial_bunnies, source="initial")
 
-        # Fix #5: Minimalisir GC pause selama benchmark.
-        # gc.collect() bersihkan semua garbage sekarang, gc.freeze() membekukan
-        # semua objek yang sudah ada agar tidak di-scan oleh GC generational —
-        # ini mencegah pause periodik yang menyebabkan spike frame time.
+        # Freeze existing objects to avoid periodic GC scans during measurement.
         gc.collect()
         gc.freeze()
 
@@ -222,10 +229,10 @@ class BunnyBenchmarkScene(pu.SceneUnit):
 
     def on_unload(self) -> None:
         if self._texture is not None:
-            pr.unload_texture(self._texture)
+            rl.UnloadTexture(self._texture.raw_texture)
         self._texture = None
         self._text = None
-        # Pulihkan GC ke kondisi normal setelah benchmark selesai
+        # Restore normal garbage collection after measurement.
         gc.unfreeze()
 
     def update(self, dt: float) -> None:
@@ -244,7 +251,7 @@ class BunnyBenchmarkScene(pu.SceneUnit):
         if self.bunny_count > self._peak_bunnies:
             self._peak_bunnies = self.bunny_count
 
-    def render_submit(self, renderer) -> None:
+    def _submit_frame(self, renderer) -> None:
         now = time.perf_counter()
         if self._last_frame_time is not None:
             frame_dt = max(_EPSILON, now - self._last_frame_time)
@@ -254,10 +261,10 @@ class BunnyBenchmarkScene(pu.SceneUnit):
 
         renderer.render_batch(
             texture=self._texture,
-            positions=self.pos_xy,
+            pass_name="world",
             pos_xy=self.pos_xy,
             z=0,
-            layer=Layer.ENTITIES,
+            layer=LAYER_WORLD,
             tint=(255, 255, 255, 255),
         )
 
@@ -303,15 +310,19 @@ class BunnyBenchmarkScene(pu.SceneUnit):
         )
 
     def _create_texture(self) -> None:
-        # Canvas is a free-function module (factory returns the module).
-        canvas = pu.Canvas() if callable(pu.Canvas) else pu.Canvas
-        image = pr.gen_image_color(
-            self.config.sprite_size,
-            self.config.sprite_size,
-            canvas.color((235, 235, 235, 255)),
+        from plyunit.handler import Image, Texture2D
+
+        image = Image(
+            rl.GenImageColor(
+                self.config.sprite_size,
+                self.config.sprite_size,
+                (235, 235, 235, 255),
+            )
         )
-        self._texture = pr.load_texture_from_image(image)
-        pr.unload_image(image)
+        try:
+            self._texture = Texture2D.from_raw(rl.LoadTextureFromImage(image.raw_image))
+        finally:
+            rl.UnloadImage(image.raw_image)
 
     def _add_bunnies(self, count: int, *, source: str = "auto") -> int:
         if count <= 0:
@@ -326,23 +337,20 @@ class BunnyBenchmarkScene(pu.SceneUnit):
         max_x = max(0.0, self.config.window_width - self.config.sprite_size)
         max_y = max(0.0, self.config.window_height - self.config.sprite_size)
 
-        new_pos = np.empty((to_add, 2), dtype=np.float32)
-        new_vel = np.empty((to_add, 2), dtype=np.float32)
+        nb = load_buffer().NativeBuffer
+        new_pos = nb.zeros("f32", (to_add, 2))
+        new_vel = nb.zeros("f32", (to_add, 2))
         for i in range(to_add):
-            new_pos[i, 0] = random.uniform(0.0, max_x)
-            new_pos[i, 1] = random.uniform(0.0, max_y)
+            new_pos.set_row_2(i, random.uniform(0.0, max_x), random.uniform(0.0, max_y))
             vx, vy = _random_velocity(self.config.speed_min, self.config.speed_max)
-            new_vel[i, 0] = vx
-            new_vel[i, 1] = vy
+            new_vel.set_row_2(i, vx, vy)
 
-        if self.pos_xy.shape[0] == 0:
+        if self.pos_xy.rows == 0:
             self.pos_xy = new_pos
             self.vel_xy = new_vel
         else:
-            self.pos_xy = np.vstack((self.pos_xy, new_pos))
-            self.vel_xy = np.vstack((self.vel_xy, new_vel))
-        self.positions = self.pos_xy
-        self.velocities = self.vel_xy
+            self.pos_xy = self.pos_xy.concat_rows(new_pos)
+            self.vel_xy = self.vel_xy.concat_rows(new_vel)
 
         if source == "keyboard":
             self._keyboard_added += to_add
@@ -356,10 +364,8 @@ class BunnyBenchmarkScene(pu.SceneUnit):
 
         to_remove = min(count, self.bunny_count)
         keep = self.bunny_count - to_remove
-        self.pos_xy = self.pos_xy[:keep].copy()
-        self.vel_xy = self.vel_xy[:keep].copy()
-        self.positions = self.pos_xy
-        self.velocities = self.vel_xy
+        self.pos_xy = self.pos_xy.slice_rows(0, keep)
+        self.vel_xy = self.vel_xy.slice_rows(0, keep)
         self._keyboard_removed += to_remove
         return to_remove
 
@@ -464,7 +470,10 @@ class BunnyBenchmarkScene(pu.SceneUnit):
 
     def _submit_overlay(self, renderer) -> None:
         _ = renderer
-        self._text.push(
+        text = self._text
+        if text is None:
+            raise RuntimeError("The benchmark text service is not initialized")
+        text.render(
             (
                 f"Bunnies: {self.bunny_count} | "
                 f"Target: {self.config.target_bunnies} | "
@@ -472,10 +481,12 @@ class BunnyBenchmarkScene(pu.SceneUnit):
             ),
             pos=(12.0, 12.0),
             color=(30, 30, 30, 255),
+            pass_name="ui",
             font_size=20,
             spacing=1.0,
             z=0,
-            layer=Layer.UI,
+            layer=LAYER_UI,
+            screen_space=True,
         )
 
 
@@ -486,6 +497,11 @@ class BunnyBenchmarkApp(pu.App):
         self.scene: BunnyBenchmarkScene | None = None
 
     def on_load(self) -> None:
+        self.renderer.create_pass("world", order=0, screen_space=False)
+        self.renderer.create_pass("ui", order=10, screen_space=True)
+        # This regression gate measures the flat batch path, not spatial indexing.
+        if self.one_or_none("@SpatialIndex", scope="global") is not None:
+            raise RuntimeError("Bunny benchmark requires SpatialIndex to stay disabled")
         cfg = self.benchmark_config
         self.input = pu.Input()
         self.input.map(
@@ -510,47 +526,22 @@ class BunnyBenchmarkApp(pu.App):
         _ = dt
         self.renderer.reset_frame()
         self.window.begin_drawing()
-        self.window.clear_background(self.config.background_color)
+        self.window.clear_background(self.benchmark_config.background_color)
         self.scene_manager.render(self.renderer)
         self.renderer.flush_all()
         self.window.end_drawing()
 
 
 def _simulate_bunnies(
-    pos_xy: np.ndarray,
-    vel_xy: np.ndarray,
+    pos_xy: NativeBuffer,
+    vel_xy: NativeBuffer,
     width_limit: float,
     height_limit: float,
 ) -> None:
-    """Vectorized bounce sim on contiguous float32 (n,2) arrays."""
-    n = int(pos_xy.shape[0])
-    if n <= 0:
+    """Native Rust bounce sim on contiguous f32 (n, 2) NativeBuffers."""
+    if pos_xy.rows <= 0:
         return
-
-    pos_xy += vel_xy
-
-    x = pos_xy[:, 0]
-    y = pos_xy[:, 1]
-    vx = vel_xy[:, 0]
-    vy = vel_xy[:, 1]
-
-    hit_left = x < 0.0
-    hit_right = x > width_limit
-    hit_top = y < 0.0
-    hit_bottom = y > height_limit
-
-    if hit_left.any():
-        x[hit_left] = 0.0
-        vx[hit_left] = np.abs(vx[hit_left])
-    if hit_right.any():
-        x[hit_right] = width_limit
-        vx[hit_right] = -np.abs(vx[hit_right])
-    if hit_top.any():
-        y[hit_top] = 0.0
-        vy[hit_top] = np.abs(vy[hit_top])
-    if hit_bottom.any():
-        y[hit_bottom] = height_limit
-        vy[hit_bottom] = -np.abs(vy[hit_bottom])
+    pos_xy.clamp_reflect_2d(vel_xy, 0.0, width_limit, 0.0, height_limit)
 
 
 def _random_velocity(speed_min: float, speed_max: float) -> tuple[float, float]:
@@ -563,7 +554,7 @@ def _resolve_key(name: str) -> int:
     normalized = name.strip().upper()
     key_name = normalized if normalized.startswith("KEY_") else f"KEY_{normalized}"
 
-    key_value = getattr(pr, key_name, None)
+    key_value = getattr(rl, key_name, None)
     if key_value is None:
         raise ValueError(f"Unknown key name: {name}")
     return int(key_value)
@@ -585,9 +576,7 @@ def _build_parser() -> argparse.ArgumentParser:
         help="capped: enforce target-fps. uncapped: no runtime cap.",
     )
     parser.add_argument("--fixed-update-hz", type=int, default=60)
-    # Fix #1: default 1 substep/frame untuk benchmark — mencegah "catch-up spike"
-    # saat frame sebelumnya lambat (misal GC pause) agar tidak memicu simulasi
-    # 2-5x dalam satu frame berikutnya yang menghancurkan min_fps.
+    # One substep avoids catch-up spikes after a slow frame or GC pause.
     parser.add_argument("--max-substeps-per-frame", type=int, default=1)
     parser.add_argument("--max-frame-delta-time", type=float, default=0.25)
 
@@ -605,7 +594,7 @@ def _build_parser() -> argparse.ArgumentParser:
         default=8000,
         help="Target bunny count used for stability pass/fail metrics.",
     )
-    parser.add_argument("--max-bunnies", type=int, default=50000)
+    parser.add_argument("--max-bunnies", type=int, default=1000000)
     parser.add_argument("--add-step", type=int, default=250)
     parser.add_argument("--remove-step", type=int, default=250)
     parser.add_argument("--auto-add-per-second", type=float, default=0.0)
@@ -726,11 +715,20 @@ def run_benchmark(config: BenchmarkConfig) -> BenchmarkResult:
             title=config.title,
             window_width=config.window_width,
             window_height=config.window_height,
+            assets_path="./data",
             target_fps=runtime_target_fps,
             fixed_update_hz=config.fixed_update_hz,
             max_frame_delta_time=config.max_frame_delta_time,
             max_substeps_per_frame=config.max_substeps_per_frame,
-            background_color=config.background_color,
+            log_level="INFO",
+            graphics=pu.GraphicsConfig(
+                display_mode=pu.DisplayMode.WINDOWED,
+                scale_mode=pu.ScaleMode.LETTERBOX,
+                vsync=True,
+                resizable=True,
+                letterbox_color=(0, 0, 0, 255),
+                map_mouse=True,
+            ),
         ),
     )
     start = time.perf_counter()

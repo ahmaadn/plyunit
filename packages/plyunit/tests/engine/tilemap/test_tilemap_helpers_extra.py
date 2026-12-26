@@ -7,8 +7,8 @@ import zlib
 
 import pytest
 
-from plyunit.tilemap.autotile import AutotileProcessor
-from plyunit.tilemap.encoding import (
+from plyunit.services.tilemap._autotile import AutotileProcessor
+from plyunit.services.tilemap._utils import (
     decode_array,
     decode_base64_zlib,
     decode_csv,
@@ -20,7 +20,7 @@ from plyunit.tilemap.encoding import (
     register_decoder,
     register_encoder,
 )
-from plyunit.tilemap.physics_baker import bake_all_chunks, bake_chunk_physics, build_gid_physics_map
+from plyunit.services.tilemap._physics_baker import bake_all_chunks, bake_chunk_physics, build_gid_physics_map
 
 
 def test_encoding_round_trips_and_registry() -> None:
@@ -105,6 +105,7 @@ def test_physics_baker_builds_and_merges_chunks() -> None:
         tile_size=16,
         gid_physics=gid_map,
         decode_fn={"array": lambda raw: raw},
+        default_encoding="array",
     )
 
     assert list(baked) == ["1"]
@@ -120,4 +121,14 @@ def test_physics_baker_builds_and_merges_chunks() -> None:
         "chunks": {"2,3": chunk},
     }
     assert "2,3" in bake_all_chunks(map_config, {"array": lambda raw: raw})
-    assert bake_all_chunks({"tilesets": {}, "chunks": {}}, {"array": lambda raw: raw}) == {}
+    assert (
+        bake_all_chunks(
+            {
+                "settings": {"tile_size": [16, 16], "chunk_size": 2, "encoding": "array"},
+                "tilesets": {},
+                "chunks": {},
+            },
+            {"array": lambda raw: raw},
+        )
+        == {}
+    )

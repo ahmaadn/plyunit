@@ -1,100 +1,73 @@
-# Batch render
+# Batch rendering
 
-> Panduan game: [rendering/index.md](rendering/index.md)
-> Arsitektur UBR: [rendering/ubr.md](rendering/ubr.md)
+Panduan game: [rendering/index.md](rendering/index.md).  
+Arsitektur UBR: [rendering/ubr.md](rendering/ubr.md).
 
-## Ringkas
+## Ringkasan
 
-Banyak sprite dengan texture yang sama di-antri lewat `render_batch`
-(atau `render_sprite` per item) ke **FrameBuffer SoA**, di-sort by `tex_id`,
-lalu digambar dengan **satu** panggilan native `ubr_submit_frame` per flush grup.
+Sprite dengan texture yang sama diantrekan lewat `render_batch` (atau `render_sprite` per item) ke dalam `FrameBuffer` Structure-of-Arrays (SoA), diurutkan berdasarkan texture ID, lalu digambar dengan satu pemanggilan native `ubr_submit_frame` per flush group.
 
-**Tidak ada fallback Python** untuk draw sprite produksi. Extensi
-`plyunit-native` wajib; tanpa itu `Renderer` fail-fast saat init.
+`plyunit-native` wajib terpasang. Jika ekstensi native tidak ada, `Renderer` langsung memunculkan `RuntimeError` saat inisialisasi.
 
 ## Aturan sort
 
-```
-FrameBuffer → sort by tex_id (opaque) / sort_key (depth/y-sort layers)
-           → runs (start, count, tex_id)
-           → ubr_submit_frame(...)
+```text
+FrameBuffer -> sort berdasarkan tex_id (layer biasa) atau sort_key (layer depth/Y-sort)
+            -> run berurutan (start, count, tex_id)
+            -> ubr_submit_frame(...)
 ```
 
-Pass dan layer diurutkan lebih dulu. Layer depth/y-sort menjaga urutan depth;
-layer sprite biasa dapat dikelompokkan ulang berdasarkan texture untuk run GPU
-yang panjang, sehingga `z` bukan jaminan painter order yang ketat pada layer itu.
+Pass dan layer diurutkan lebih dulu. Layer dengan depth atau Y-sort mempertahankan urutan depth, sedangkan layer sprite biasa dikelompokkan ulang berdasarkan texture agar GPU run lebih panjang.
 
-## SoA layout (FrameBuffer)
+## Layout SoA FrameBuffer
 
 | Buffer | dtype | shape |
 | --- | --- | --- |
-| `pos_xy` | float32 | `(n, 2)` |
-| `size_wh` | float32 | `(n, 2)` |
-| `origin_xy` | float32 | `(n, 2)` |
-| `rotation_deg` | float32 | `(n,)` |
-| `rgba` | uint8 | `(n, 4)` |
-| `uv_rect` | float32 | `(n, 4)` UV 0–1 |
-| `tex_id` | int32 | `(n,)` |
-| runs | int32 | `(run_count, 3)` → `(start, count, tex_id)` |
+| `pos_xy` | `float32` | `(n, 2)` |
+| `size_wh` | `float32` | `(n, 2)` |
+| `origin_xy` | `float32` | `(n, 2)` |
+| `rotation_deg` | `float32` | `(n,)` |
+| `rgba` | `uint8` | `(n, 4)` |
+| `uv_rect` | `float32` | `(n, 4)` |
+| `tex_id` | `int32` | `(n,)` |
+| runs | `int32` | `(run_count, 3)` berisi `(start, count, tex_id)` |
 
-Kapasitas default: **16384** (`MAX_SPRITES` / `max_sprites`).
+Kapasitas default adalah `16384` sprite (`AppConfig.max_sprites`).
 
-## C / plyunit-native
+## Bunny benchmark
 
-- Package: **`plyunit-native`**
-- Module: `plyunit._plyunit_batch`
-- API: `ubr_init` / `ubr_submit_frame` / `ubr_shutdown` / `set_rlgl`
-- Wire: `init` → `get_batching_backend()` → `Renderer(ubr=…)`
+Jalankan benchmark sprite batching dari root monorepo (biarkan `SpatialIndex` nonaktif saat mengukur flat batch):
 
 ```bash
-uv sync --package plyunit --extra raylib --extra native
+# 8000 sprite pada >= 60 FPS
+uv run python benchmarks/bunny_benchmark.py \
+  --bunnies 8000 --target-bunnies 8000 --max-bunnies 8000 \
+  --target-fps 60 --fps-mode capped --duration-seconds 10 \
+  --profile strict --pass-ratio 1.0 \
+  --report-file bunny_8k_60.txt --no-overlay --no-keyboard-controls
+
+# 10000 sprite pada >= 30 FPS
+uv run python benchmarks/bunny_benchmark.py \
+  --bunnies 10000 --target-bunnies 10000 --max-bunnies 10000 \
+  --target-fps 30 --fps-mode capped --duration-seconds 10 \
+  --profile strict --pass-ratio 1.0 \
+  --report-file bunny_10k_30.txt --no-overlay --no-keyboard-controls
 ```
 
-| Condition | Path |
-| --- | --- |
-| Extension + binding OK | `ubr_submit_frame` (satu-satunya path) |
-| Extension hilang / gagal load | `RuntimeError` di `Renderer` init — **bukan** silent Python |
+Laporan hasil tersimpan di `benchmarks/reports/*_<YYYYMMDD_HHMMSS>.txt`.
 
-## Bunny performance targets
+## Pola hot path
 
-Primary acceptance: flat `render_batch` (not 8k NodeUnits).
-
-```bash
-# 8000 @ 60 FPS strict (≥57 avg) → benchmarks/reports/bunny_8k_60_<ts>.txt
-uv run --package plyunit plyunit-bunny-benchmark \
-  --initial-bunnies 8000 --target-bunnies 8000 --max-bunnies 8000 \
-  --target-fps 60 --fps-mode capped \
-  --warmup-seconds 1 --stability-seconds 10 --duration-seconds 0 \
-  --auto-stop-on-target --profile strict \
-  --report-file bunny_8k_60.txt --no-overlay
-
-# 10000 @ 30 FPS strict (≥28.5 avg)
-uv run --package plyunit plyunit-bunny-benchmark \
-  --initial-bunnies 10000 --target-bunnies 10000 --max-bunnies 10000 \
-  --target-fps 30 --fps-mode capped \
-  --warmup-seconds 1 --stability-seconds 10 --duration-seconds 0 \
-  --auto-stop-on-target --profile strict \
-  --report-file bunny_10k_30.txt --no-overlay
-```
-
-All benchmark reports: `benchmarks/reports/*_<YYYYMMDD_HHMMSS>.txt`.
-
-Catat CPU/GPU/OS saat menyimpan hasil benchmark.
-
-## Hot path recipe
+Kirim objek `Buffer` Python `(n, 2)` apa pun — seperti `NativeBuffer("f32", (n, 2))`, NumPy `ndarray`, `array.array`, atau `memoryview` — langsung ke parameter `pos_xy=` untuk menghindari loop Python per sprite (`float32` contiguous memakai jalur baca zero-copy; dtype numerik lain atau view ber-stride dikonversi otomatis):
 
 ```python
-# sim: float32 (n,2)
 renderer.render_batch(
     texture=tex,
-    positions=pos_xy,
+    pass_name="world",
     pos_xy=pos_xy,
-    layer=int(Layer.ENTITIES),
+    scale=1.0,
+    rotation=0.0,
+    layer=0,
     z=0,
 )
 ```
-
-## See also
-
-- [rendering/ubr.md](rendering/ubr.md)
-- [architecture-plan-alignment.md](architecture-plan-alignment.md)

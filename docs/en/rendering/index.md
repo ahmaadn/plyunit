@@ -1,60 +1,54 @@
 # plyunit rendering guide
 
-Rendering guide for games built on **plyunit**. Start here, then follow the
-relevant topics.
+Overview of the `plyunit` rendering pipeline and which API to use for each workload.
 
-**All engine documents:** [../index.md](../index.md)
+All engine documents: [../index.md](../index.md).
 
 ## Read first
 
 | Document | Contents |
 | --- | --- |
-| [**ubr.md**](ubr.md) | **UBR (current):** FrameBuffer SoA → sort → `ubr_submit_frame` |
-| [best-practices.md](best-practices.md) | Decision tree, do/don't, performance checklist |
-| [queued-submit.md](queued-submit.md) | `render_sprite`, `render_batch`, `render_sprites`, primitives, text, sorting |
-| [layers-sort-cull.md](layers-sort-cull.md) | Layers, z, y-sort, frustum cull, SpatialIndex |
+| [ubr.md](ubr.md) | Unified Buffer Renderer (UBR) native Rust pipeline |
+| [best-practices.md](best-practices.md) | Decision tree and performance |
+| [queued-submit.md](queued-submit.md) | `render_sprite`, `render_batch`, `render_sprites`, shapes, text, and sorting |
+| [layers-sort-cull.md](layers-sort-cull.md) | Passes, layers, `z_index`, Y-sort, and frustum culling |
 
-## Related documents (docs root)
+## Related guides
 
 | Document | Contents |
 | --- | --- |
-| [../node-rendering-guide.md](../node-rendering-guide.md) | NodeUnit + SpriteRenderer patterns |
-| [../batch-render.md](../batch-render.md) | Sprite batching, native C, bunny FPS targets |
-| [../frame-execution-order.md](../frame-execution-order.md) | Sync → spatial → physics → render |
-| [../architecture-plan-alignment.md](../architecture-plan-alignment.md) | PLAN ↔ implementation map |
+| [../node-rendering-guide.md](../node-rendering-guide.md) | `NodeUnit` and `SpriteRenderer` patterns |
+| [../batch-render.md](../batch-render.md) | Flat sprite batching and benchmark usage |
+| [../immediate-rendering.md](../immediate-rendering.md) | `Canvas2D` scopes, texture baking, and custom drawing |
+| [../frame-execution-order.md](../frame-execution-order.md) | Fixed step and render frame order |
 
-## One-slide mental model
+## Pipeline flow
 
-```
-Game logic (update)
-    │
-    ▼
-TransformStore.sync()  (+ optional SpatialIndex.refresh_scene)
-    │
-    ▼
-Scene DFS render_submit  (optional frustum cull)
-    │  SpriteRenderer / render_* / render_batch
-    ▼
-FrameBuffer SoA  →  sort (tex_id / depth)  →  runs
-    │
-    ├─ sprites     → ONE ubr_submit_frame (expand + VBO + draw in C)
-    ├─ primitives / text / custom  → Canvas (queued non-sprite)
+```text
+Game logic (App.fixed_update / NodeUnit.update)
+  -> TransformStore.sync() (+ optional SpatialIndex update)
+  -> SceneManager.render(renderer)
+       NodeUnit / Component render_submit(renderer, context)
+         -> FrameBuffer SoA (sprites and shaped glyphs)
+         -> Custom render queue (render_custom callbacks)
+  -> renderer.flush_all(camera)
+       -> Sort runs by pass, layer, and texture or depth/Y-sort
+       -> ubr_submit_frame(...) in Rust (expand, VBO upload, draw)
+       -> execute render_custom Canvas2D callbacks
 ```
 
-Install: `./init.sh` or `uv sync --package plyunit --extra raylib --extra native` — see [ubr.md](ubr.md).
+## Choosing a render API
 
-
-## Pick a path (quick)
-
-| Situation | API |
+| Use case | Recommended API |
 | --- | --- |
-| 1 sprite / actor | `SpriteRenderer` on `NodeUnit` |
-| Hundreds–thousands of sprites, same texture | `renderer.render_batch(...)` |
-| N sprites, N textures (e.g. `canvas.create_rects`) | `renderer.render_sprites(textures=..., positions=...)` |
-| Hot path (particle / bunny-class) | `render_batch(..., pos_xy=float32_array)` → UBR |
-| Shapes / debug | `render_rect` / `render_circle` / plural `render_*` methods — **deprecated**, use `canvas.create_*` + sprite path |
-| Reusable shape sprites | `canvas.create_rect(...)` → `Assets.store_texture` → sprite path |
-| UI | typed `render_*` with `Layer.UI`, plus `Text.push` |
-| Custom Canvas | `render_custom` / `DrawScope` helper |
+| One sprite per actor | `SpriteRenderer` component on `NodeUnit` |
+| Hundreds or thousands of sprites sharing one texture | `renderer.render_batch(..., pass_name=...)` |
+| Many sprites with different textures | `renderer.render_sprites(textures=..., positions=..., pass_name=...)` |
+| High-throughput flat simulation | `renderer.render_batch(..., pos_xy=float32_array, pass_name=...)` |
+| Dynamic geometry or debug lines | `renderer.render_custom(draw_func=..., pass_name=...)` |
+| Reusable shapes | Bake once with `canvas.create_texture(...)`, store in `Assets`, submit as sprites |
+| Screen-space UI | `render_*` with `screen_space=True` and `Text.render(..., pass_name=...)` |
 
-Details: [ubr.md](ubr.md), [best-practices.md](best-practices.md). Install: `plyunit[raylib,native]`.
+`App.update(dt)` owns `renderer.reset_frame()`, `window.begin_drawing()`, `scene_manager.render(renderer)`, `renderer.flush_all(camera=...)`, and `window.end_drawing()`.
+
+Bake reusable textures in `on_load` or `on_ready` after `pu.init()` has opened the graphics context. Borrowed attachments from `RenderTexture`, font atlases, and `StreamingTexture` are owned by their parent objects and should never be stored in `Assets` or freed separately.

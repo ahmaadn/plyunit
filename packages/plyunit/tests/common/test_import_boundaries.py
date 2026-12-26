@@ -1,103 +1,94 @@
-"""Architectural guard: domain layers must not import concrete backends at runtime."""
+"""Architectural guards for optional physics/ImGui boundaries."""
 
 from __future__ import annotations
 
 import ast
+from importlib.util import resolve_name
 from pathlib import Path
 
 PKG = Path(__file__).resolve().parents[2] / "src" / "plyunit"
-CORE_ROOT = PKG / "core"
-COMPONENTS_ROOT = PKG / "core" / "components"
-ENGINE_ROOTS = [
-    PKG / "core",
-    PKG / "scene",
-    PKG / "rendering",
-    PKG / "audio",
-    PKG / "assets",
-    PKG / "events",
-    PKG / "tilemap",
-    PKG / "services",
-]
-
-# Core may import protocol interfaces; concrete vendor backends are forbidden.
-FORBIDDEN_IN_CORE = (
-    "plyunit.backends.integrations",
-    "plyunit.backends.physics",
-    "plyunit.backends.imgui",
-)
-# Engine domains may import backends.* facades only via selector packages later;
-# concrete vendor packages stay forbidden at runtime.
-FORBIDDEN_IN_ENGINE = (
-    "plyunit.backends.integrations.raylib",
-    "plyunit.backends.physics.pymunk",
-    "plyunit.backends.imgui.raylib",
-)
+NEUTRAL_CORE_ROOTS = ("core", "events", "rendering", "tilemap", "utils")
+OPTIONAL_VENDORS = ("pymunk", "imgui", "imgui_bundle", "OpenGL")
 
 
-def _runtime_imports(path: Path) -> list[str]:
+def _imports(path: Path) -> list[str]:
+    """Resolve absolute, relative, and literal dynamic imports in a module."""
     tree = ast.parse(path.read_text(encoding="utf-8"), filename=str(path))
-    imports: list[str] = []
-
-    class Visitor(ast.NodeVisitor):
-        def __init__(self) -> None:
-            self._in_type_checking = False
-
-        def visit_If(self, node: ast.If) -> None:
-            is_tc = False
-            test = node.test
-            if (
-                (isinstance(test, ast.Name) and test.id == "TYPE_CHECKING")
-                or (
-                    isinstance(test, ast.Attribute)
-                    and isinstance(test.value, ast.Name)
-                    and test.value.id == "typing"
-                    and test.attr == "TYPE_CHECKING"
-                )
-            ):
-                is_tc = True
-            prev = self._in_type_checking
-            if is_tc:
-                self._in_type_checking = True
-            self.generic_visit(node)
-            self._in_type_checking = prev
-
-        def visit_Import(self, node: ast.Import) -> None:
-            if self._in_type_checking:
-                return
-            for alias in node.names:
-                imports.append(alias.name)
-
-        def visit_ImportFrom(self, node: ast.ImportFrom) -> None:
-            if self._in_type_checking:
-                return
-            mod = node.module or ""
-            imports.append(mod)
-
-    Visitor().visit(tree)
-    return imports
+    relative = path.relative_to(PKG.parent).with_suffix("")
+    parts = relative.parts
+    package = ".".join(parts[:-1])
+    result: list[str] = []
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            result.extend(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            module = node.module or ""
+            if node.level:
+                module = resolve_name("." * node.level + module, package)
+            result.append(module)
+            result.extend(module + "." + alias.name for alias in node.names)
+        elif isinstance(node, ast.Call) and node.args:
+            func = node.func
+            name = (
+                func.id
+                if isinstance(func, ast.Name)
+                else func.attr
+                if isinstance(func, ast.Attribute)
+                else ""
+            )
+            if name in {"import_module", "__import__"}:
+                arg = node.args[0]
+                if isinstance(arg, ast.Constant) and isinstance(arg.value, str):
+                    result.append(arg.value)
+    return result
 
 
-def _assert_no_forbidden(root: Path, forbidden: tuple[str, ...]) -> None:
-    offenders: list[str] = []
-    for path in root.rglob("*.py"):
-        if "__pycache__" in path.parts:
-            continue
-        for mod in _runtime_imports(path):
-            for bad in forbidden:
-                if mod == bad or mod.startswith(bad + "."):
-                    offenders.append(f"{path.relative_to(root.parent.parent)}: {mod}")
-    assert not offenders, "Forbidden runtime imports:\n" + "\n".join(offenders)
+def _is_forbidden_for_core(module: str) -> bool:
+    """Core modules must never pull optional physics/ImGui vendors directly."""
+    top = module.split(".")[0]
+    if top in OPTIONAL_VENDORS:
+        return True
+    if module.startswith("plyunit.backends.physics"):
+        return True
+    if module.startswith("plyunit.services.imgui"):
+        return True
+    return False
 
 
-def test_core_does_not_import_backends() -> None:
-    _assert_no_forbidden(CORE_ROOT, FORBIDDEN_IN_CORE)
-    if COMPONENTS_ROOT.exists():
-        _assert_no_forbidden(COMPONENTS_ROOT, FORBIDDEN_IN_CORE)
+def test_core_modules_do_not_import_optional_backends() -> None:
+    offenders = [
+        f"{path.relative_to(PKG)}: {module}"
+        for root in NEUTRAL_CORE_ROOTS
+        for path in (PKG / root).rglob("*.py")
+        for module in _imports(path)
+        if _is_forbidden_for_core(module)
+    ]
+    assert not offenders, (
+        "Optional backend imports in core modules:\n" + "\n".join(offenders)
+    )
 
 
-def test_engine_domains_do_not_import_concrete_backends() -> None:
-    for root in ENGINE_ROOTS:
-        if root.exists():
-            _assert_no_forbidden(root, FORBIDDEN_IN_ENGINE)
+def test_non_optional_services_do_not_import_optional_backends() -> None:
+    offenders = [
+        f"{path.relative_to(PKG)}: {module}"
+        for path in (PKG / "services").rglob("*.py")
+        if "imgui" not in path.relative_to(PKG / "services").parts
+        for module in _imports(path)
+        if (
+            module.split(".")[0] in OPTIONAL_VENDORS
+            or module.startswith("plyunit.backends.physics.pymunk")
+        )
+    ]
+    assert not offenders, (
+        "Optional vendor imports in non-optional services:\n" + "\n".join(offenders)
+    )
 
 
+def test_no_pyray_imports_in_src() -> None:
+    offenders = [
+        f"{path.relative_to(PKG)}: {module}"
+        for path in PKG.rglob("*.py")
+        for module in _imports(path)
+        if module == "pyray" or module.startswith("pyray.")
+    ]
+    assert not offenders, "Forbidden pyray imports in src:\n" + "\n".join(offenders)

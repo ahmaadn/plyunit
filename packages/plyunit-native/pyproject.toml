@@ -1,19 +1,14 @@
 [project]
 name = "plyunit-native"
-version = "0.1.0"
-description = "Optional C extension for plyunit bulk sprite batching (FR-12)"
+version = "0.4.0"
+description = "Meta package for plyunit unified Rust extension (plyunit._native)"
 readme = "README.md"
 requires-python = ">=3.13"
-dependencies = [
-    "setuptools>=84.0.0",
-]
+dependencies = []
 
 [build-system]
-requires = ["setuptools>=61"]
-build-backend = "setuptools.build_meta"
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
 
-[tool.setuptools]
-package-dir = { "plyunit_native" = "python/plyunit_native" }
-
-[tool.setuptools.packages.find]
-where = ["python"]
+[tool.hatch.build.targets.wheel]
+packages = ["python/plyunit_native"]

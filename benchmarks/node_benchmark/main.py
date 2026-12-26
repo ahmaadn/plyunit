@@ -8,8 +8,9 @@ import random
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import pyray as pr
+import raylib as rl
 
 import plyunit as pu
 from benchmarks.report_paths import (
@@ -18,6 +19,10 @@ from benchmarks.report_paths import (
     write_text_report,
 )
 from plyunit.core.components.builtin import SpriteRenderer
+from plyunit.utils.text import bstr
+
+if TYPE_CHECKING:
+    from plyunit.handler import Texture2D
 
 PROFILE_PASS_RATIO = {"strict": 0.95, "balanced": 0.90, "igpu": 0.80}
 _EPSILON = 1e-6
@@ -181,10 +186,13 @@ class StaticBenchNode(pu.NodeUnit):
 
 class NodeBenchmarkScene(pu.SceneUnit):
     def __init__(self, app: pu.App, config: BenchmarkConfig) -> None:
-        super().__init__(name="node-tree-benchmark-scene")
+        super().__init__(name="node-tree-benchmark-scene", pass_name="world")
+        from benchmarks.benchmark_root import BenchmarkRoot
+
+        self.root = BenchmarkRoot(self._submit_frame)
         self.app = app
         self.config = config
-        self.texture = None
+        self.texture: Texture2D | None = None
         self._text: pu.Text | None = None
         self.nodes_created = 0
         self.depth_actual = 0
@@ -207,11 +215,17 @@ class NodeBenchmarkScene(pu.SceneUnit):
         self._engine_profile_frames = 0
 
     def on_load(self) -> None:
+        from plyunit.handler import Texture2D
+
         if self.config.seed is not None:
             random.seed(self.config.seed)
-        self.texture = pr.load_texture(self.config.texture_path)
+        self.texture = Texture2D.from_raw(
+            rl.LoadTexture(bstr(self.config.texture_path))
+        )
         if self.config.overlay:
             self._text = pu.Text()
+            self._text.set_template("ui", "default", size=20)
+            self._text["ui"]
         self.profile_enabled = self.config.profile_engine
         self.app.renderer.profile_enabled = self.config.profile_engine
         self._build_tree()
@@ -230,28 +244,30 @@ class NodeBenchmarkScene(pu.SceneUnit):
 
     def on_unload(self) -> None:
         if self.texture is not None:
-            pr.unload_texture(self.texture)
+            rl.UnloadTexture(self.texture.raw_texture)
             self.texture = None
         gc.unfreeze()
 
-    def render_submit(self, renderer) -> None:
+    def _submit_frame(self, renderer) -> None:
         now = time.perf_counter()
         if self._last_frame_time is not None:
             self._collect_metrics(now, max(_EPSILON, now - self._last_frame_time))
         self._last_frame_time = now
 
         if self.config.overlay and self._text is not None:
-            self._text.push(
+            self._text.render(
                 (
                     f"Nodes: {self.nodes_created} | Depth: {self.depth_actual} | "
                     f"FPS: {self._last_fps:.1f}"
                 ),
                 pos=(12.0, 12.0),
                 color=(30, 30, 30, 255),
+                pass_name="ui",
                 font_size=20,
                 spacing=1.0,
                 z=0,
-                layer=pu.Layer.UI,
+                layer=800,
+                screen_space=True,
             )
 
         self._rendered_frames += 1
@@ -363,14 +379,14 @@ class NodeBenchmarkScene(pu.SceneUnit):
                 name=f"bench-node-{self.nodes_created}",
                 local_position=position,
             )
-        node.layer = int(pu.Layer.ENTITIES)
+        node.layer = 100
         node.z_index = 0
-        # pyrefly: ignore [missing-attribute]
+        assert self.texture is not None, "benchmark texture was not initialized"
         scale = self.config.sprite_size / max(1.0, float(self.texture.width))
         node.add_component(
             SpriteRenderer(
                 texture=self.texture,
-                layer=int(pu.Layer.ENTITIES),
+                layer=100,
                 z_index=0,
                 scale=scale,
                 use_interpolation=True,
@@ -445,6 +461,8 @@ class NodeBenchmarkApp(pu.App):
         self.scene: NodeBenchmarkScene | None = None
 
     def on_load(self) -> None:
+        self.renderer.create_pass("world", order=0, screen_space=False)
+        self.renderer.create_pass("ui", order=10, screen_space=True)
         self.scene = NodeBenchmarkScene(self, self.benchmark_config)
         self.scene_manager.push(self.scene)
 
@@ -457,7 +475,7 @@ class NodeBenchmarkApp(pu.App):
         _ = dt
         self.renderer.reset_frame()
         self.window.begin_drawing()
-        self.window.clear_background(self.config.background_color)
+        self.window.clear_background(self.benchmark_config.background_color)
         self.scene_manager.render(self.renderer)
         self.renderer.flush_all()
         self.window.end_drawing()
@@ -597,11 +615,20 @@ def run_benchmark(config: BenchmarkConfig) -> BenchmarkResult:
             title=config.title,
             window_width=config.window_width,
             window_height=config.window_height,
+            assets_path="./data",
             target_fps=target_fps,
             fixed_update_hz=config.fixed_update_hz,
             max_frame_delta_time=config.max_frame_delta_time,
             max_substeps_per_frame=config.max_substeps_per_frame,
-            background_color=config.background_color,
+            log_level="INFO",
+            graphics=pu.GraphicsConfig(
+                display_mode=pu.DisplayMode.WINDOWED,
+                scale_mode=pu.ScaleMode.LETTERBOX,
+                vsync=True,
+                resizable=True,
+                letterbox_color=(0, 0, 0, 255),
+                map_mouse=True,
+            ),
         ),
     )
     start = time.perf_counter()

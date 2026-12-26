@@ -2,22 +2,23 @@
 
 from __future__ import annotations
 
-import inspect
 import weakref
 from collections import OrderedDict
 from collections.abc import Iterable, Iterator
-from typing import TYPE_CHECKING, overload
+from typing import TYPE_CHECKING
 
 from plyunit.core.components.component import Component
 from plyunit.core.components.component_registry import components as component_registry
 from plyunit.core.components.transform import TransformState
-from plyunit.rendering.enum import BlendMode, Layer
+from plyunit.rendering.enum import BlendMode
+from plyunit.utils.math import aabb_union
 
 from .unit import Unit
 
 if TYPE_CHECKING:
-    from plyunit.backends.interfaces.i_renderer import ICanvas2D
-    from plyunit.core.types import RectType, ShaderType
+    from plyunit.core.types import RectType
+    from plyunit.handler import Shader
+    from plyunit.rendering.canvas import Canvas2D
     from plyunit.rendering.render_context import RenderContext
     from plyunit.rendering.renderer import Renderer
 
@@ -103,6 +104,8 @@ class NodeUnit(Unit):
 
         self.z_index = 0  # for render sorting, mutable at runtime
         self.layer = 0
+        self.pass_name: str = ""
+        self.screen_space: bool = False
 
         # Scissor clipping for this node's subtree. None = no scissor.
         # rect is in world coordinates: (x, y, width, height).
@@ -117,7 +120,7 @@ class NodeUnit(Unit):
         self.blend_mode: BlendMode | None = None
 
         # Shader for this node. None = inherit from parent.
-        self.shader: ShaderType | None = None
+        self.shader: Shader | None = None
 
         # Y-sort: if True, z_index is ignored and the Y position is used as the
         # sort key.
@@ -127,39 +130,8 @@ class NodeUnit(Unit):
         self._has_render_submit_override = (
             type(self).render_submit is not NodeUnit.render_submit
         )
-        self._render_submit_accepts_context = self._method_accepts_context(
-            type(self).render_submit
-        )
+
         self._has_draw_override = type(self).draw is not NodeUnit.draw
-
-    @staticmethod
-    def _method_accepts_context(method) -> bool:
-        """
-        Check whether the signature of ``method`` accepts ``RenderContext`` as
-        the second parameter.
-
-        Returns ``True`` if ``method`` has at least 3 positional parameters
-        (``self``, ``renderer``, ``context``) or ``*args``.
-        """
-        try:
-            parameters = inspect.signature(method).parameters.values()
-        except (TypeError, ValueError):
-            return True
-        try:
-            parameters = inspect.signature(method).parameters.values()
-        except (TypeError, ValueError):
-            return True
-
-        positional_count = 0
-        for parameter in parameters:
-            if parameter.kind is inspect.Parameter.VAR_POSITIONAL:
-                return True
-            if parameter.kind in {
-                inspect.Parameter.POSITIONAL_ONLY,
-                inspect.Parameter.POSITIONAL_OR_KEYWORD,
-            }:
-                positional_count += 1
-        return positional_count >= 3
 
     def destroy(self) -> None:
         """Destroy the unit and call its components' ``on_exit``/``on_destroy``.
@@ -219,15 +191,14 @@ class NodeUnit(Unit):
             return
 
         # In-scene reparent: keep TransformStore slots; only rewire hierarchy.
-        same_scene = (
+        if (
             self._scene_tree is not None
             and child._scene_tree is self._scene_tree
             and child._transform_store is self._scene_tree.transform_store
             and child._transform_index >= 0
             and self._transform_store is self._scene_tree.transform_store
             and self._transform_index >= 0
-        )
-        if same_scene:
+        ):
             old_parent = child.parent
             if old_parent is not None:
                 old_parent.children.remove(child)
@@ -321,11 +292,20 @@ class NodeUnit(Unit):
 
     def set_active(self, value: bool) -> None:
         """Set the local ``active`` flag (update is processed)."""
-        self.active = bool(value)
+        self.active = value
 
     def set_visible(self, value: bool) -> None:
         """Set the local ``visible`` flag (draw is called)."""
-        self.visible = bool(value)
+        self.visible = value
+
+    @property
+    def render_alpha(self) -> float:
+        """Current render interpolation factor from ``Window.alpha``.
+
+        ``None`` alpha maps to ``1.0``; the Window service is required.
+        """
+        alpha = self.one("@Window").alpha
+        return 1.0 if alpha is None else float(alpha)
 
     def world_transform_lerp(self, alpha: float | None = None):
         """Interpolated world transform for smooth rendering.
@@ -338,20 +318,7 @@ class NodeUnit(Unit):
         Returns:
             Transform2D: The interpolated world transform.
         """
-        render_alpha = alpha
-        if render_alpha is None:
-            # Weakref cache: the Window service is a global singleton — a
-            # registry query per node per frame is too costly on the render hot path.
-            window = self._window_ref() if self._window_ref is not None else None
-            if window is None:
-                window = self.one_or_none("Window", scope="global")
-                if window is not None:
-                    self._window_ref = weakref.ref(window)
-            if window is not None:
-                render_alpha = window.alpha
-        if render_alpha is None:
-            render_alpha = 1.0
-        return self.transform.lerp_world(render_alpha)
+        return self.transform.lerp_world(self.render_alpha if alpha is None else alpha)
 
     def get_render_bounds(self) -> RectType | None:
         """Return world-space bounding box (x, y, w, h) or None if unknown.
@@ -359,7 +326,6 @@ class NodeUnit(Unit):
         Used by frustum culling to skip off-screen nodes.
         Aggregates bounds from all renderable components.
         """
-        from plyunit.utils.geometry import aabb_union
 
         result = None
         for component in self.iter_components():
@@ -415,8 +381,9 @@ class NodeUnit(Unit):
         """
         if self.components.get(type(component), None):
             raise ValueError(
-                f"Unit '{self.name}' sudah punya komponen '{type(component).__name__}'."
-                " Tidak boleh ada dua komponen dengan tipe yang sama."
+                f"Unit '{self.name}' already has component "
+                f"'{type(component).__name__}'. "
+                "Duplicate component types are not allowed."
             )
 
         ctype = type(component)
@@ -445,6 +412,7 @@ class NodeUnit(Unit):
                     c.updates for c in self.components.values()
                 )
             if component.unit is not None:
+                # pyrefly: ignore[bad-assignment]
                 component.unit = None
             return  # Already destroyed, no need to call on_destroy again
 
@@ -457,6 +425,7 @@ class NodeUnit(Unit):
             self._any_updating_components = any(
                 c.updates for c in self.components.values()
             )
+        # pyrefly: ignore[bad-assignment]
         component.unit = None
 
     def destroy_all_components(self) -> None:
@@ -512,7 +481,7 @@ class NodeUnit(Unit):
         Args:
             enabled: ``True`` to enable, ``False`` to disable.
         """
-        self.custom_draw_enabled = bool(enabled)
+        self.custom_draw_enabled = enabled
 
     def _should_submit_custom_draw(self) -> bool:
         """Whether the node must perform an explicit :meth:`render_submit`.
@@ -527,31 +496,10 @@ class NodeUnit(Unit):
             or "draw" in self.__dict__
         )
 
-    def _call_render_submit(
-        self, renderer: Renderer, context: RenderContext | None = None
-    ) -> None:
-        """Internal hook: call :meth:`render_submit` with the correct signature.
-
-        Detects whether the overridden :meth:`render_submit` accepts
-        ``context`` or not.
-
-        Args:
-            renderer: Renderer to submit to.
-            context: Optional ``RenderContext``.
-        """
-        if self._render_submit_accepts_context:
-            self.render_submit(renderer, context)
-        else:
-            self.render_submit(renderer)  # type: ignore[misc]
-
     def update(self, dt: float) -> None:
         """Per fixed-step update hook (empty by default, override in subclasses)."""
         pass
 
-    @overload
-    def render_submit(self, renderer: Renderer) -> None: ...
-    @overload
-    def render_submit(self, renderer: Renderer, context: RenderContext) -> None: ...
     def render_submit(
         self, renderer: Renderer, context: RenderContext | None = None
     ) -> None:
@@ -567,10 +515,13 @@ class NodeUnit(Unit):
             return
 
         if context is None:
-            world_tf = self.world_transform_lerp(1.0)
+            world_tf = self.world_transform_lerp()
             y_sort_origin = world_tf.position[1] if self.y_sort_enabled else 0.0
+            pass_name = self.pass_name or (
+                self._scene_tree.pass_name if self._scene_tree is not None else ""
+            )
             context = renderer.context_for_node(
-                pass_name="ui" if self.layer >= Layer.UI else "world",
+                pass_name=pass_name,
                 layer=self.layer,
                 z=self.z_index,
                 scissor=self._resolved_scissor,
@@ -580,6 +531,7 @@ class NodeUnit(Unit):
                 shader=self.shader,
                 y_sort=self.y_sort_enabled,
                 y_sort_origin=y_sort_origin,
+                screen_space=self.screen_space,
                 world_transform=self.transform.world,
                 render_transform=world_tf,
             )
@@ -595,7 +547,7 @@ class NodeUnit(Unit):
             screen_space=context.screen_space,
         )
 
-    def draw(self, canvas: ICanvas2D) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         """Draw this unit on the canvas during the render phase.
 
         Render order is already arranged by ``z`` and ``layer`` at submit
@@ -603,10 +555,6 @@ class NodeUnit(Unit):
         position/orientation computed in :meth:`render_submit`.
         """
         pass
-
-    # ------------------------------------------------------------------
-    # Render State API
-    # ------------------------------------------------------------------
 
     def set_scissor(self, rect: RectType | None) -> None:
         """Enable or disable scissor clipping for this node.
@@ -629,7 +577,7 @@ class NodeUnit(Unit):
         """
         self.blend_mode = mode
 
-    def set_shader(self, shader: ShaderType | None) -> None:
+    def set_shader(self, shader: Shader | None) -> None:
         """Set the shader for this node and its subtree.
 
         Args:

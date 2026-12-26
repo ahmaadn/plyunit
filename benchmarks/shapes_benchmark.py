@@ -7,12 +7,15 @@ import random
 import time
 from dataclasses import dataclass
 
-import numpy as np
-import pyray as pr
+import raylib as rl
 
 import plyunit as pu
 from benchmarks.report_paths import resolve_report_path, write_text_report
-from plyunit.rendering import Layer
+from plyunit.handler import Texture2D
+from plyunit.native import NativeBuffer, load_buffer
+
+LAYER_WORLD = 100
+LAYER_UI = 800
 
 PROFILE_PASS_RATIO = {
     "strict": 0.95,
@@ -34,12 +37,9 @@ _SHAPE_CHOICES = (
 )
 
 # Fixed palette (100) — typical game palette; avoids color-cache thrash.
-_PALETTE_RGBA = np.array(
-    [
-        (random.randint(0, 255), random.randint(0, 255), random.randint(0, 255), 255)
-        for _ in range(100)
-    ],
-    dtype=np.uint8,
+_PALETTE_RGBA = tuple(
+    (random.randint(0, 255), random.randint(0, 255), random.randint(0, 255), 255)
+    for _ in range(100)
 )
 
 
@@ -160,22 +160,25 @@ class BenchmarkResult:
 class ShapesBenchmarkScene(pu.SceneUnit):
     def __init__(self, app: pu.App, config: BenchmarkConfig) -> None:
         super().__init__(name="shapes-benchmark-scene")
+        from benchmarks.benchmark_root import BenchmarkRoot
+
+        self.root = BenchmarkRoot(self._submit_frame)
         self.app = app
         self.config = config
 
-        # Contiguous SoA — sim + batch share buffers (zero-copy style hot path).
-        self.pos_xy = np.empty((0, 2), dtype=np.float32)
-        self.vel_xy = np.empty((0, 2), dtype=np.float32)
-        self.size_wh = np.empty((0, 2), dtype=np.float32)
-        self.rgba = np.empty((0, 4), dtype=np.uint8)
-        self.shape_kind = np.empty((0,), dtype=np.int8)
-        self._shape_textures: list[object] = []
+        # Contiguous Rust NativeBuffer SoA — sim + batch share buffers.
+        nb = load_buffer().NativeBuffer
+        self.pos_xy: NativeBuffer = nb.zeros("f32", (0, 2))
+        self.vel_xy: NativeBuffer = nb.zeros("f32", (0, 2))
+        self.size_wh: NativeBuffer = nb.zeros("f32", (0, 2))
+        self.rgba: NativeBuffer = nb.zeros("u8", (0, 4))
+        self.shape_kind: NativeBuffer = nb.zeros("u8", (0,))
+        self._shape_textures: list[Texture2D] = []
         self._shape_sources: list[tuple[float, float, float, float]] | None = None
-        self._entity_textures: list[object] = []
+        self._entity_textures: list[Texture2D] = []
         self._entity_sources: list[tuple[float, float, float, float]] | None = None
-        self._render_scales = np.empty((0,), dtype=np.float32)
-        self._render_origins = np.empty((0, 2), dtype=np.float32)
-        self._render_offsets = np.empty((0, 2), dtype=np.float32)
+        self._render_scales: NativeBuffer = nb.zeros("f32", (0,))
+        self._render_origins: NativeBuffer = nb.zeros("f32", (0, 2))
 
         self._benchmark_start = 0.0
         self._last_frame_time: float | None = None
@@ -200,7 +203,7 @@ class ShapesBenchmarkScene(pu.SceneUnit):
 
     @property
     def entity_count(self) -> int:
-        return int(self.pos_xy.shape[0])
+        return self.pos_xy.rows
 
     def on_load(self) -> None:
         if self.config.seed is not None:
@@ -208,6 +211,8 @@ class ShapesBenchmarkScene(pu.SceneUnit):
 
         if self.config.overlay:
             self._text = pu.Text()
+            self._text.set_template("ui", "default", size=20)
+            self._text["ui"]
         self._prepare_shape_textures()
         self._add_entities(self.config.initial_entities)
 
@@ -226,65 +231,85 @@ class ShapesBenchmarkScene(pu.SceneUnit):
 
     def _prepare_shape_textures(self) -> None:
         """Bake reusable white shapes and optionally pack them into an atlas."""
-        canvas = self.one("@Renderer").canvas
+        canvas = self.app.canvas
         assets = self.one("@Assets")
         white = (255, 255, 255, 255)
         textures = {
-            "benchmark_circle": canvas.create_circle(radius=16.0, color=white),
-            "benchmark_rect": canvas.create_rect(rect=(0, 0, 32, 32), color=white),
-            "benchmark_line": canvas.create_line(
-                start=(0, 0), end=(32, 32), color=white, thickness=2.0
+            "benchmark_circle": canvas.create_texture(
+                32,
+                32,
+                lambda c: c.draw_circle(center=(16.0, 16.0), radius=16.0, color=white),
             ),
-            "benchmark_triangle": canvas.create_triangle(
-                v1=(16, 0), v2=(0, 32), v3=(32, 32), color=white
+            "benchmark_rect": canvas.create_texture(
+                32,
+                32,
+                lambda c: c.draw_rectangle(rect=(0, 0, 32, 32), color=white),
+            ),
+            "benchmark_line": canvas.create_texture(
+                32,
+                32,
+                lambda c: c.draw_line(
+                    start=(0, 0), end=(32, 32), color=white, thickness=2.0
+                ),
+            ),
+            "benchmark_triangle": canvas.create_texture(
+                32,
+                32,
+                lambda c: c.draw_triangle(
+                    v1=(16, 0), v2=(0, 32), v3=(32, 32), color=white
+                ),
             ),
         }
         assets.store_textures(textures)
         if self.config.use_atlas:
-            assets.build_texture_atlas(list(textures))
+            assets.build_texture_atlas(
+                list(textures), atlas_id="atlas", max_size=2048, padding=2
+            )
 
         self._shape_textures = []
         sources: list[tuple[float, float, float, float]] = []
         for asset_id in textures:
-            data = assets.get_texture_data(asset_id)
-            self._shape_textures.append(data.texture)
-            sources.append(data.source_rect)
+            texture = assets.get_asset(asset_id)
+            self._shape_textures.append(texture)
+            sources.append(texture.source_rect)
         self._shape_sources = sources if self.config.use_atlas else None
 
     def _rebuild_render_arrays(self) -> None:
         """Resolve baked material and per-entity sprite geometry."""
+        nb = load_buffer().NativeBuffer
         n = self.entity_count
         if n <= 0:
             self._entity_textures = []
             self._entity_sources = [] if self._shape_sources is not None else None
-            self._render_scales = np.empty((0,), dtype=np.float32)
-            self._render_origins = np.empty((0, 2), dtype=np.float32)
-            self._render_offsets = np.empty((0, 2), dtype=np.float32)
+            self._render_scales = nb.zeros("f32", (0,))
+            self._render_origins = nb.zeros("f32", (0, 2))
             return
 
-        kinds = self.shape_kind.astype(np.int32, copy=False)
-        size = self.size_wh[:, 0]
-        base_size = np.array((16.0, 32.0, 32.0, 32.0), dtype=np.float32)
-        self._render_scales = size / base_size[kinds]
-        self._entity_textures = [self._shape_textures[int(k)] for k in kinds]
-        self._entity_sources = (
-            [self._shape_sources[int(k)] for k in kinds]
-            if self._shape_sources is not None
-            else None
+        base_sizes = (16.0, 32.0, 32.0, 32.0)
+        scales = nb.zeros("f32", (n,))
+        origins = nb.zeros("f32", (n, 2))
+        entity_tex: list[Texture2D] = []
+        entity_src: list[tuple[float, float, float, float]] | None = (
+            [] if self._shape_sources is not None else None
         )
-
-        self._render_origins = np.zeros((n, 2), dtype=np.float32)
-        circle_mask = kinds == SHAPE_CIRCLE
-        self._render_origins[circle_mask] = (
-            self._render_scales[circle_mask, None] * 16.0
-        )
-        line_mask = kinds == SHAPE_LINE
-        self._render_origins[line_mask] = self._render_scales[line_mask, None]
-        triangle_mask = kinds == SHAPE_TRIANGLE
-        self._render_origins[triangle_mask, 0] = (
-            self._render_scales[triangle_mask] * 16.0
-        )
-        self._render_offsets = np.zeros((n, 2), dtype=np.float32)
+        for i in range(n):
+            kind = int(self.shape_kind[i])
+            scale = float(self.size_wh.get_2d(i, 0)) / base_sizes[kind]
+            scales[i] = scale
+            entity_tex.append(self._shape_textures[kind])
+            if entity_src is not None and self._shape_sources is not None:
+                entity_src.append(self._shape_sources[kind])
+            if kind == SHAPE_CIRCLE:
+                o = scale * 16.0
+                origins.set_row_2(i, o, o)
+            elif kind == SHAPE_LINE:
+                origins.set_row_2(i, scale, scale)
+            elif kind == SHAPE_TRIANGLE:
+                origins.set_row_2(i, scale * 16.0, 0.0)
+        self._render_scales = scales
+        self._render_origins = origins
+        self._entity_textures = entity_tex
+        self._entity_sources = entity_src
 
     def on_unload(self) -> None:
         gc.unfreeze()
@@ -304,7 +329,7 @@ class ShapesBenchmarkScene(pu.SceneUnit):
         if self.entity_count > self._peak_entities:
             self._peak_entities = self.entity_count
 
-    def render_submit(self, renderer) -> None:
+    def _submit_frame(self, renderer) -> None:
         now = time.perf_counter()
         if self._last_frame_time is not None:
             frame_dt = max(_EPSILON, now - self._last_frame_time)
@@ -318,17 +343,19 @@ class ShapesBenchmarkScene(pu.SceneUnit):
             self._submit_individual(renderer)
 
         if self.config.overlay and self._text is not None:
-            self._text.push(
+            self._text.render(
                 (
                     f"Shapes: {self.entity_count} | Target: "
                     f"{self.config.target_entities} | FPS: {self._last_fps:.1f}"
                 ),
                 pos=(12.0, 12.0),
                 color=(30, 30, 30, 255),
+                pass_name="ui",
                 font_size=20,
                 spacing=1.0,
                 z=0,
-                layer=Layer.UI,
+                layer=LAYER_UI,
+                screen_space=True,
             )
 
         self._rendered_frames += 1
@@ -340,34 +367,33 @@ class ShapesBenchmarkScene(pu.SceneUnit):
         if n <= 0:
             return
 
-        render_pos = self.pos_xy + self._render_offsets
         renderer.render_sprites(
             textures=self._entity_textures,
-            positions=render_pos,
-            pos_xy=render_pos,
+            pass_name="world",
+            pos_xy=self.pos_xy,
             sources=self._entity_sources,
             origins=self._render_origins,
             scales=self._render_scales,
             tints=self.rgba,
             z=0,
-            layer=Layer.ENTITIES,
+            layer=LAYER_WORLD,
         )
 
     def _submit_individual(self, renderer) -> None:
         # Per-entity sprite submit — baseline against render_sprites.
         n = self.entity_count
-        pos = self.pos_xy + self._render_offsets
         sources = self._entity_sources
         for i in range(n):
             renderer.render_sprite(
                 texture=self._entity_textures[i],
+                pass_name="world",
                 source=sources[i] if sources is not None else None,
-                pos=pos[i],
+                pos=self.pos_xy[i],
                 origin=self._render_origins[i],
                 scale=float(self._render_scales[i]),
                 tint=self.rgba[i],
                 z=0,
-                layer=Layer.ENTITIES,
+                layer=LAYER_WORLD,
             )
 
     def _add_entities(self, count: int) -> int:
@@ -383,36 +409,35 @@ class ShapesBenchmarkScene(pu.SceneUnit):
         smin = float(self.config.shape_size_min)
         smax = float(self.config.shape_size_max)
 
-        new_pos = np.empty((to_add, 2), dtype=np.float32)
-        new_vel = np.empty((to_add, 2), dtype=np.float32)
-        new_size = np.empty((to_add, 2), dtype=np.float32)
-        new_rgba = np.empty((to_add, 4), dtype=np.uint8)
-        new_kind = np.empty((to_add,), dtype=np.int8)
+        nb = load_buffer().NativeBuffer
+        new_pos = nb.zeros("f32", (to_add, 2))
+        new_vel = nb.zeros("f32", (to_add, 2))
+        new_size = nb.zeros("f32", (to_add, 2))
+        new_rgba = nb.zeros("u8", (to_add, 4))
+        new_kind = nb.zeros("u8", (to_add,))
 
         for i in range(to_add):
-            new_pos[i, 0] = random.uniform(0.0, max_x)
-            new_pos[i, 1] = random.uniform(0.0, max_y)
+            new_pos.set_row_2(i, random.uniform(0.0, max_x), random.uniform(0.0, max_y))
             vx, vy = _random_velocity(self.config.speed_min, self.config.speed_max)
-            new_vel[i, 0] = vx
-            new_vel[i, 1] = vy
+            new_vel.set_row_2(i, vx, vy)
             shape_size = random.uniform(smin, smax)
-            new_size[i, 0] = shape_size
-            new_size[i, 1] = shape_size
-            new_rgba[i] = _PALETTE_RGBA[random.randrange(_PALETTE_RGBA.shape[0])]
+            new_size.set_row_2(i, shape_size, shape_size)
+            c = _PALETTE_RGBA[random.randrange(len(_PALETTE_RGBA))]
+            new_rgba.set_row_4_u8(i, c[0], c[1], c[2], c[3])
             new_kind[i] = random.choice(_SHAPE_CHOICES)
 
-        if self.pos_xy.shape[0] == 0:
+        if self.pos_xy.rows == 0:
             self.pos_xy = new_pos
             self.vel_xy = new_vel
             self.size_wh = new_size
             self.rgba = new_rgba
             self.shape_kind = new_kind
         else:
-            self.pos_xy = np.vstack((self.pos_xy, new_pos))
-            self.vel_xy = np.vstack((self.vel_xy, new_vel))
-            self.size_wh = np.vstack((self.size_wh, new_size))
-            self.rgba = np.vstack((self.rgba, new_rgba))
-            self.shape_kind = np.concatenate((self.shape_kind, new_kind))
+            self.pos_xy = self.pos_xy.concat_rows(new_pos)
+            self.vel_xy = self.vel_xy.concat_rows(new_vel)
+            self.size_wh = self.size_wh.concat_rows(new_size)
+            self.rgba = self.rgba.concat_rows(new_rgba)
+            self.shape_kind = self.shape_kind.concat_rows(new_kind)
 
         self._rebuild_render_arrays()
         return to_add
@@ -422,11 +447,11 @@ class ShapesBenchmarkScene(pu.SceneUnit):
         if to_remove <= 0:
             return 0
         keep = self.entity_count - to_remove
-        self.pos_xy = self.pos_xy[:keep].copy()
-        self.vel_xy = self.vel_xy[:keep].copy()
-        self.size_wh = self.size_wh[:keep].copy()
-        self.rgba = self.rgba[:keep].copy()
-        self.shape_kind = self.shape_kind[:keep].copy()
+        self.pos_xy = self.pos_xy.slice_rows(0, keep)
+        self.vel_xy = self.vel_xy.slice_rows(0, keep)
+        self.size_wh = self.size_wh.slice_rows(0, keep)
+        self.rgba = self.rgba.slice_rows(0, keep)
+        self.shape_kind = self.shape_kind.slice_rows(0, keep)
         self._rebuild_render_arrays()
         return to_remove
 
@@ -567,6 +592,8 @@ class ShapesBenchmarkApp(pu.App):
             _resolve_key(cfg.remove_key),
             _resolve_key(cfg.remove_alt_key),
         )
+        self.renderer.create_pass("world", order=0, screen_space=False)
+        self.renderer.create_pass("ui", order=10, screen_space=True)
         self.scene = ShapesBenchmarkScene(self, cfg)
         self.scene_manager.push(self.scene)
 
@@ -579,50 +606,24 @@ class ShapesBenchmarkApp(pu.App):
         _ = dt
         self.renderer.reset_frame()
         self.window.begin_drawing()
-        self.window.clear_background(self.config.background_color)
+        self.window.clear_background(self.benchmark_config.background_color)
         self.scene_manager.render(self.renderer)
         self.renderer.flush_all()
         self.window.end_drawing()
 
 
 def _simulate_shapes(
-    pos_xy: np.ndarray,
-    vel_xy: np.ndarray,
-    size_wh: np.ndarray,
+    pos_xy: NativeBuffer,
+    vel_xy: NativeBuffer,
+    size_wh: NativeBuffer,
     window_width: float,
     window_height: float,
 ) -> None:
-    """Vectorized bounce sim on float32 SoA (per-entity size limits)."""
-    n = int(pos_xy.shape[0])
-    if n <= 0:
+    """Native Rust bounce sim on contiguous f32 (n, 2) NativeBuffers."""
+    _ = size_wh
+    if pos_xy.rows <= 0:
         return
-
-    pos_xy += vel_xy
-
-    x = pos_xy[:, 0]
-    y = pos_xy[:, 1]
-    vx = vel_xy[:, 0]
-    vy = vel_xy[:, 1]
-    limit_x = np.maximum(0.0, window_width - size_wh[:, 0])
-    limit_y = np.maximum(0.0, window_height - size_wh[:, 1])
-
-    hit_left = x < 0.0
-    hit_right = x > limit_x
-    hit_top = y < 0.0
-    hit_bottom = y > limit_y
-
-    if hit_left.any():
-        x[hit_left] = 0.0
-        vx[hit_left] = np.abs(vx[hit_left])
-    if hit_right.any():
-        x[hit_right] = limit_x[hit_right]
-        vx[hit_right] = -np.abs(vx[hit_right])
-    if hit_top.any():
-        y[hit_top] = 0.0
-        vy[hit_top] = np.abs(vy[hit_top])
-    if hit_bottom.any():
-        y[hit_bottom] = limit_y[hit_bottom]
-        vy[hit_bottom] = -np.abs(vy[hit_bottom])
+    pos_xy.clamp_reflect_2d(vel_xy, 0.0, window_width, 0.0, window_height)
 
 
 def _random_velocity(speed_min: float, speed_max: float) -> tuple[float, float]:
@@ -634,7 +635,7 @@ def _random_velocity(speed_min: float, speed_max: float) -> tuple[float, float]:
 def _resolve_key(name: str) -> int:
     normalized = name.strip().upper()
     key_name = normalized if normalized.startswith("KEY_") else f"KEY_{normalized}"
-    key_value = getattr(pr, key_name, None)
+    key_value = getattr(rl, key_name, None)
     if key_value is None:
         raise ValueError(f"Unknown key name: {name}")
     return int(key_value)
@@ -780,11 +781,20 @@ def main() -> int:
             title=config.title,
             window_width=config.window_width,
             window_height=config.window_height,
+            assets_path="./data",
             target_fps=runtime_target_fps,
             fixed_update_hz=config.fixed_update_hz,
             max_frame_delta_time=config.max_frame_delta_time,
             max_substeps_per_frame=config.max_substeps_per_frame,
-            background_color=config.background_color,
+            log_level="INFO",
+            graphics=pu.GraphicsConfig(
+                display_mode=pu.DisplayMode.WINDOWED,
+                scale_mode=pu.ScaleMode.LETTERBOX,
+                vsync=True,
+                resizable=True,
+                letterbox_color=(0, 0, 0, 255),
+                map_mouse=True,
+            ),
         ),
     )
     start = time.perf_counter()

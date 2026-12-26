@@ -1,119 +1,55 @@
-# Layers, sort, and culling
+# Layer, sort, dan culling
 
-Urutan gambar dan culling menentukan kebenaran visual **dan** seberapa panjang texture run.
+Urutan gambar dan culling menentukan hasil visual sekaligus seberapa panjang texture run bisa digabung oleh GPU.
 
-## 1. Layer vs z
+## 1. Layer vs `z` / `z_index`
 
-| | Layer | z / `z_index` |
+| Konsep | Fungsi | Dampak ke batching |
 | --- | --- | --- |
-| Arti | Kelompok kasar (background → entities → UI) | Urutan dalam layer |
-| Enum | `plyunit.rendering.enum.Layer` | float/int di submit / SpriteRenderer |
-| Batch | Beda layer = beda run | Beda z = beda sort key → run pecah |
+| `layer` (`int`) | Pengelompokan besar (misalnya background, world, effects, UI) | Layer berbeda selalu dipisah menjadi run terpisah |
+| `z` / `z_index` (`int` atau `float`) | Urutan di dalam satu layer | Nilai `z` berbeda memecah texture run saat depth sorting aktif |
+
+Definisikan konstanta layer Anda sendiri di kode game:
 
 ```python
-from plyunit.rendering import Layer
+LAYER_WORLD = 0
+LAYER_EFFECTS = 1
 
-SpriteRenderer(texture=tex, layer=int(Layer.ENTITIES), z_index=0)
-renderer.render_batch(..., layer=int(Layer.EFFECTS), z=0)
+SpriteRenderer(texture=tex, layer=LAYER_WORLD, z_index=0)
+renderer.render_batch(..., pass_name="world", layer=LAYER_EFFECTS, z=0)
 ```
 
-**Best practice:** samakan `z` untuk objek yang tidak butuh urutan unik (crowd, particle, grass).
+Gunakan nilai `z` yang sama untuk objek yang tidak butuh urutan ketat (seperti partikel, rumput, atau kerumunan) agar tetap tergabung dalam satu batch.
 
-## 2. Sort order
+## 2. Urutan sort
 
-Pass dan layer selalu membentuk batas utama. Di dalamnya, renderer memilih
-antara depth/y sorting dan texture grouping:
+Pass dan layer selalu diurutkan lebih dulu. Di dalam satu layer, renderer memilih antara depth/Y-sort atau mengelompokkan berdasarkan texture dalam render state yang sama:
 
-- Layer depth-sorted atau item y-sorted mempertahankan depth/y order.
-- Layer sprite biasa dapat regroup berdasarkan texture di dalam state yang
-  sama; `z` bukan painter-order guarantee yang ketat pada jalur ini.
-- `Layer.EFFECTS` depth-sorted secara default.
-- `Renderer.enable_y_sort_layer(layer, enabled=True)` mengubah set y-sort
-  global untuk layer.
-
-Gunakan layer depth/y-sort saat sprite overlap harus memiliki urutan pasti.
+- Layer dengan depth-sort atau Y-sort mempertahankan urutan depth/Y.
+- Layer sprite biasa bisa dikelompokkan ulang berdasarkan texture untuk mengurangi draw call, sehingga `z` bukan jaminan painter-order yang ketat pada layer tanpa sort.
+- `Renderer.enable_y_sort_layer(layer, enabled=True)` mengaktifkan Y-sort secara global untuk satu layer.
 
 ## 3. Y-sort
 
-Aktifkan y-sort per node / layer bila butuh “lebih bawah di layar digambar di depan”.
+Aktifkan Y-sort pada node atau layer saat sprite yang posisinya lebih rendah di layar harus digambar di depan sprite yang lebih tinggi:
 
 ```python
 node.y_sort_enabled = True
-# submit memakai y_sort_origin dari world Y
 ```
 
-Efek: sort key = Y → batch texture hanya dalam baris Y yang sama.
-**Jangan** y-sort 8k particle jika tidak perlu — mahal dan memecah run.
+Hindari mengaktifkan Y-sort pada ribuan partikel jika urutan tidak berpengaruh, karena hal ini memecah texture run.
 
-## 4. Culling di luar kamera
+## 4. Off-camera culling
 
-Saat render submit:
+Saat `SceneManager.render(renderer)` berjalan:
 
-1. Ambil view rect dari `@Camera2D.get_view_rect()` (+ margin).
-2. Jika **`@SpatialIndex`** terdaftar:
-   `candidates = set(spatial.query_aabb(...))`
-   node tidak di candidates → **skip submit**, **tetap recurse** children.
-3. Tanpa SpatialIndex: AABB fallback (`get_render_bounds` atau point di world pos).
+1. `SceneUnit` mengambil area pandang dari `@Camera2D.get_view_rect()` (beserta margin).
+2. Jika `@SpatialIndex` terdaftar, `SceneUnit` menjalankan `spatial.query_aabb(...)`. Node di luar area tersebut melewati `render_submit`, tetapi traversal tetap memeriksa child node di bawahnya.
+3. Tanpa `SpatialIndex`, `SceneUnit` memakai pengecekan AABB per node lewat `node.get_render_bounds()` (atau titik di `transform.world.position`).
 
-```python
-# Opt-in di app
-pu.SpatialIndex(cell_size=64.0)
-```
-
-Setelah transform sync, scene memanggil `spatial.refresh_scene(self)` otomatis.
-
-### Bounds
-
-- `NodeUnit.get_render_bounds()` → world **`(x, y, w, h)`**
-- `SpriteRenderer.get_render_bounds()` mengisi ini
-- Tanpa bounds: point AABB di `transform.world.position`
-
-### Best practice cull
-
-| Scene | SpatialIndex | Catatan |
+| Skenario | `SpatialIndex` | Catatan |
 | --- | --- | --- |
-| Open world, banyak node bounded | On | cell_size ~ 2–4× entity |
-| Bunny / flat batch list | **Off** | Tidak ada per-bunny node |
-| UI only | Off / no camera view | view_rect None → no cull |
+| Open world dengan banyak `NodeUnit` ber-bounds | Aktif | Atur `cell_size` sekitar 2 sampai 4 kali ukuran rata-rata entity |
+| Daftar `render_batch` datar (partikel, peluru) | Nonaktif | Tidak ada overhead per-entity `NodeUnit` |
 
-Cull **tidak** menggantikan physics broadphase (pymunk tetap terpisah).
-
-## 5. SpatialIndex manual vs auto
-
-| Mode | API |
-| --- | --- |
-| Auto (disarankan gameplay) | register service → `refresh_scene` tiap fixed update |
-| Manual | `set_bounds(key, min_x, min_y, max_x, max_y)` / `remove` / `query_aabb` |
-
-```python
-spatial = app.one("@SpatialIndex")  # or scene.one_or_none
-hits = spatial.query_aabb(0, 0, 100, 100)
-```
-
-Key = identity `NodeUnit` (atau objek apa pun) — konsisten dengan `remove` di EntityPool release.
-
-## 6. Render state inheritance
-
-DFS scene:
-
-- parent scissor ∩ child scissor
-- blend/shader inherit jika child `None`
-- culled node skip submit tapi children tetap dapat state parent
-
-Jangan set scissor/shader per-entity di crowd besar.
-
-## 7. Checklist urutan & cull
-
-- [ ] Layer konsisten dengan desain (BG / entities / FX / UI)
-- [ ] z default 0 kecuali butuh sorting manual
-- [ ] y-sort hanya layer yang butuh
-- [ ] SpatialIndex hanya jika N node bounded besar
-- [ ] `get_render_bounds` diisi untuk sprite yang ingin di-cull
-- [ ] Bunny / particle flat list: tidak pakai SpatialIndex
-
-## 8. Lihat juga
-
-- [best-practices.md](best-practices.md)
-- [queued-submit.md](queued-submit.md)
-- [../frame-execution-order.md](../frame-execution-order.md)
-- [../batch-render.md](../batch-render.md)
+Lihat [../spatial-index.md](../spatial-index.md) untuk setup dan update inkremental `SpatialIndex`.

@@ -1,77 +1,33 @@
 # plyunit
 
-Lightweight 2D game engine units for Python (raylib / pymunk integrations).
+A 2D game engine for Python (`>=3.13`) built on `raylib` and a unified native Rust extension (`plyunit-native`, PyO3 `abi3-py313`), with optional switchable `pymunk` physics and `ImGui` support.
 
-## Development
+**Status:** Active development (`v0.1.0`, not yet published to PyPI).  
+**License:** [GPL-3.0](https://github.com/ahmaadn/plyunit/blob/main/LICENSE) (copyleft — distributed games and forks must comply with GPL-3.0).
+
+## Why plyunit
+
+- **Rust-backed rendering:** Sprite batching, framebuffers, particles, transforms, and contiguous buffers run in the compiled `plyunit._native` extension on top of `raylib` rather than pure-Python draw loops.
+- **No mandatory NumPy dependency, full Buffer interop:** The engine does not depend on NumPy; user code can freely pass NumPy `ndarray`s (any numeric dtype or strided view) or any Python `Buffer` (`NativeBuffer`, `array.array`, `memoryview`).
+- **Explicit lifecycle:** Games compose `App`, `SceneUnit`, `NodeUnit`, and `Component` and drive stepping and rendering explicitly in `fixed_update(dt, step)` and `update(dt)`.
+- **Lazy optional extras:** `pymunk` (`physics` extra) and `imgui-bundle` (`imgui` extra) are not imported by `import plyunit` unless used.
+- **What it does not do:** There is no visual editor and no pure-Python draw fallback — `Renderer` fails fast if `plyunit._native` cannot be loaded.
+
+## Install
+
+`plyunit` is currently installed from the [monorepo](https://github.com/ahmaadn/plyunit) using [uv](https://docs.astral.sh/uv/) and requires Python `>=3.13` (plus WSL Debian with `cargo-xwin`, `lld`, and `clang` when rebuilding `plyunit._native.pyd`):
 
 ```bash
-uv sync --all-packages
+git clone https://github.com/ahmaadn/plyunit.git
+cd plyunit
 uv sync --package plyunit
-uv run --package plyunit pytest
 ```
 
-Optional extras: `raylib`, `physics`, `imgui`, `native`, `all`.
-
-## Examples & benchmarks (dev-only)
-
-At monorepo root (`examples/`, `benchmarks/`) — not in the published wheel.
+Optional extras (`physics`, `imgui`, `all`):
 
 ```bash
-uv run plyunit-example --list
-uv run plyunit-example --shapes
-uv run python benchmarks/bunny_benchmark.py
+uv sync --package plyunit --extra all
 ```
-
-See [examples-and-cli.md](../../docs/id/examples-and-cli.md).
-
-## Documentation
-
-Docs live at the monorepo root: [`docs/id/`](../../docs/id/) (Bahasa Indonesia)
-and [`docs/en/`](../../docs/en/) (English). Serve them with MkDocs:
-
-```bash
-uv run --group docs mkdocs serve
-```
-
-**Start here:** [docs/id/index.md](../../docs/id/index.md)
-
-| Area | Link |
-| --- | --- |
-| Getting started | [docs/id/getting-started.md](../../docs/id/getting-started.md) |
-| Engine core | [docs/id/engine-core.md](../../docs/id/engine-core.md) |
-| Frame order | [docs/id/frame-execution-order.md](../../docs/id/frame-execution-order.md) |
-| Physics | [docs/id/physics.md](../../docs/id/physics.md) |
-| Input / EventBus | [docs/id/input-and-events.md](../../docs/id/input-and-events.md) |
-| ImGui | [docs/id/imgui.md](../../docs/id/imgui.md) |
-| Audio | [docs/id/audio.md](../../docs/id/audio.md) |
-| DrawScope / custom render | [docs/id/immediate-rendering.md](../../docs/id/immediate-rendering.md) |
-| Rendering best practices | [docs/id/rendering/index.md](../../docs/id/rendering/index.md) |
-| Assets / tilemap / particles | [docs/id/assets-tilemap-particles.md](../../docs/id/assets-tilemap-particles.md) |
-| Configuration schemas | [docs/id/configuration-schemas.md](../../docs/id/configuration-schemas.md) |
-| Naming rules | [docs/id/naming-convention.md](../../docs/id/naming-convention.md) |
-| Examples CLI | [docs/id/examples-and-cli.md](../../docs/id/examples-and-cli.md) |
-| Cheatsheet | [docs/id/cheatsheet.md](../../docs/id/cheatsheet.md) |
-
-## Performance (bunny)
-
-- 8000 sprites @ ≥60 FPS (strict)
-- 10000 sprites @ ≥30 FPS (strict)
-
-Native bulk: package **`plyunit-native`** (`plyunit[native]`).
-Reports: `benchmarks/reports/*_<timestamp>.txt`.
-
-### Platform support
-
-| Platform | plyunit (Python) | plyunit-native (C batch) |
-| --- | --- | --- |
-| Windows x64, Python 3.13 | CI green | CI green (MinGW gcc) |
-| Linux x64, Python 3.13 | CI green | Source builds locally; not in CI |
-| macOS | Community-tested | Source builds locally; not in CI |
-
-Install the native extra with `uv sync --package plyunit --extra native`.
-No `PLYUNIT_BUILD_NATIVE` flag is required. `Renderer` fails fast when the
-native UBR extension cannot be loaded; there is no Python sprite fallback.
-See [packages/plyunit-native/README.md](../plyunit-native/README.md).
 
 ## Quick start
 
@@ -81,9 +37,9 @@ import plyunit as pu
 
 class Main(pu.SceneUnit):
     def on_load(self) -> None:
-        n = pu.NodeUnit(name="Hero")
-        n.transform.set_position(100, 100)
-        self.root.attach(n)
+        node = pu.NodeUnit(name="Hero")
+        node.transform.set_position(100, 100)
+        self.root.attach(node)
 
 
 class App(pu.App):
@@ -106,6 +62,20 @@ class App(pu.App):
 pu.init(App(), pu.AppConfig(title="Game")).run()
 ```
 
-The engine owns frame timing and fixed-step scheduling; the render pipeline
-lives in the user's `update(dt)` hook. See
-[migration.md](../../docs/id/migration.md) for the full hook contract.
+The engine owns frame timing and fixed-step scheduling; your `update(dt)` hook owns the render pass. See the [hook migration & contract guide](https://github.com/ahmaadn/plyunit/blob/main/docs/en/migration.md) for details.
+
+## Native extension & platform notes
+
+- `plyunit-native` builds `plyunit._native` from Rust sources (`buffer`, `batch`, `fb`, `particle`, `transform`) via PyO3 `abi3-py313` using `./scripts/build_native_wsl.sh` inside WSL Debian (keeping Windows disk free of Rust toolchains and `target/` directories). See [plyunit-native](https://github.com/ahmaadn/plyunit/blob/main/packages/plyunit-native/README.md).
+- Regression benchmarks in [`benchmarks/bunny_benchmark.py`](https://github.com/ahmaadn/plyunit/blob/main/benchmarks/bunny_benchmark.py) (`uv run --no-sync python -m benchmarks.bunny_benchmark`) target 8,000 sprites at >=60 FPS and 10,000 sprites at >=30 FPS.
+
+## Documentation & development
+
+- English docs: [docs/en/](https://github.com/ahmaadn/plyunit/tree/main/docs/en) ([Getting started](https://github.com/ahmaadn/plyunit/blob/main/docs/en/getting-started.md), [Engine core](https://github.com/ahmaadn/plyunit/blob/main/docs/en/engine-core.md), [Cheatsheet](https://github.com/ahmaadn/plyunit/blob/main/docs/en/cheatsheet.md))
+- Indonesian docs: [docs/id/](https://github.com/ahmaadn/plyunit/tree/main/docs/id)
+
+Run package tests from the monorepo root:
+
+```bash
+uv run --no-sync --package plyunit pytest
+```

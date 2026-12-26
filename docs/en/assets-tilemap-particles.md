@@ -1,12 +1,18 @@
 # Assets, tilemap, and particles
 
+Overview of `Assets`, `TileMapNode`, `ParticlePool` / `ParticleEmitter`, `Camera2D`, shaders, and text.
+
 ## 1. Assets
 
-The service/bootstrap installs `Assets` on the app (`app.assets` after bootstrap).
+`pu.init` creates `Assets` and attaches it to `app.assets` (also available via `self.one("@Assets", scope="global")`).
 
-**Example:** `plyunit-assets` · `examples/test_assets/`
+Example: `uv run plyunit-example --assets` (`examples/test_assets/`).
 
 ```python
+from pathlib import Path
+import plyunit as pu
+
+
 class MyApp(pu.App):
     def on_load(self) -> None:
         self.assets.set_assets_path(Path(__file__).parent / "data")
@@ -15,176 +21,140 @@ class MyApp(pu.App):
         tex = self.assets.get_asset("player")  # or self.assets["player"]
 ```
 
-Common patterns:
+Complete JSON schemas for assets, spritesheets, and animations are in [configuration-schemas.md](configuration-schemas.md).
 
-- Assets root path → `set_assets_path`
-- JSON sidecars for frames/spritesheets
-- Animations via `plyunit.assets.animations` / player clip data
+### In-memory texture atlas
 
-See the `test_assets` example for the JSON + PNG folder layout.
-Complete image, spritesheet, and animation schema examples live in
-[configuration-schemas.md](configuration-schemas.md).
-
-### Texture atlas (optional, in-memory)
-
-`Assets.build_texture_atlas()` merges every loaded asset into one (or a few)
-texture atlas pages **in memory** — no files are written to disk. One line is
-enough after loading assets:
+`Assets.build_texture_atlas()` packs loaded textures into one or more in-memory atlas pages without writing files to disk:
 
 ```python
 class MyApp(pu.App):
     def on_load(self) -> None:
         self.assets.load_spritesheet("tile/tileset.json")
         self.assets.load_asset("sprites/player.png")
-        self.one("@Assets").build_texture_atlas()  # optional
-        ...
+        self.assets.build_texture_atlas(
+            atlas_id="atlas",
+            max_size=2048,
+            padding=2,
+        )
 ```
 
-Behavior:
+- Asset IDs stay the same; cache entries are redirected to atlas regions.
+- Spritesheet regions and `Animations` frames are remapped automatically, and old standalone textures are unloaded from the GPU.
+- Textures larger than `max_size` remain standalone; overflow assets spill into extra atlas pages.
+- Call `build_texture_atlas()` after loading assets and before scenes or entities cache raw `Texture2D` references (`SpriteRenderer` using `asset_key` resolves lazily per frame).
 
-- Asset IDs **do not change** — cache entries are redirected to atlas regions,
-  so the game runs identically with or without the atlas.
-- Spritesheet regions and `Animations` frames (both `asset_id` and direct
-  `texture` references) are remapped automatically; old textures are unloaded
-  from the GPU.
-- Assets larger than `max_size` (default 2048) stay standalone textures; extra
-  assets flow automatically into additional atlas pages.
-- Benefit: sprites sharing a texture are batched by UBR into a single
-  run/draw call — monitor via `renderer.profile_enabled` →
-  `last_frame_profile["texture_run_count"]`.
-
-Call it after loading assets and **before** other scenes/entities capture raw
-texture references (`SpriteRenderer` with an `asset_key` is safe — resolution
-is lazy per frame; tilemaps are safe when loaded in scene `on_load` as usual).
-
-**Example:** `plyunit-example texture-atlas` · `examples/example_texture_atlas.py`
+Example: `uv run plyunit-example --texture-atlas` (`examples/example_texture_atlas.py`).
 
 ## 2. Tilemap
 
-`TileMapNode` loads maps, culls chunks, renders baked chunks/individual tiles,
-and optionally drives physics.
-
-**Examples:** `plyunit-tilemap`, `plyunit-tilemap-physics`  
-**Sample data:** `examples/tilemap/data/`  
-**Full architecture:** [tilemap-system.md](tilemap-system.md)  
-**JSON schema:** [configuration-schemas.md](configuration-schemas.md#tilemap-and-tileset-configuration)
+`TileMapNode` loads orthogonal JSON maps, culls chunks against the camera, renders baked chunks or individual tiles, and optionally spawns static physics colliders.
 
 ```python
-from plyunit import TileMapNode
-
 class Level(pu.SceneUnit):
     def on_load(self) -> None:
-        self.tilemap = TileMapNode("WorldMap", map_path)
+        self.tilemap = pu.TileMapNode("WorldMap", "data/maps/level.json")
         self.root.attach(self.tilemap)
-        # on_ready: resolve GIDs, bake RTs, spawn statics if physics bridge
 ```
 
-Related features:
-
-| Module | Role |
-| --- | --- |
-| `AutotileProcessor` | Autotile rules (offline) |
-| Chunk store | Streaming + LRU; bakes layer 1 → RenderTexture |
-| Physics baker / bridge | Collision statics + one-way |
-
-Hybrid rendering per layer metadata: `render_mode` (`auto`/`baked`/`tiles`,
-default auto) + `y_sort_enabled` (default false; forces per-tile). Auto ≈ L1
-bake, L>1 per-tile. Map type is orthogonal only. Details:
-[tilemap-system.md](tilemap-system.md).
+See [tilemap-system.md](tilemap-system.md) for chunk streaming, rendering modes, runtime editing, and physics integration, and [configuration-schemas.md](configuration-schemas.md#tilemap-and-tileset-configuration) for the JSON format.
 
 ## 3. Particles
 
-### Path A — explicit ParticlePool
+### Option A: `ParticlePool` service
+
+`ParticlePool` is a global `ServiceUnit` (`@ParticlePool`) backed by a native Rust Structure-of-Arrays (SoA) pool (`plyunit._native.particle`) with explicit batch `ParticleView` methods and optional spritesheet animation.
 
 ```python
-from plyunit.core.particles import Particle, ParticlePool
+import plyunit as pu
 
-self.particles = ParticlePool(renderer=self.renderer)
-self.particles.spawn(
-    Particle(
-        position=(x, y),
-        velocity=(vx, vy),
-        lifetime=0.5,
-        size=4.0,
-        tint=(255, 200, 50, 255),
-    )
+
+@pu.register_particle("fire_puff")
+class FirePuffView(pu.ParticleView):
+    def init(self) -> None:
+        self.set_acc_y(-60.0)
+        self.set_spritesheet("explosion_sheet", fps=12.0, loop=False)
+
+    def behave(self, dt: float) -> None:
+        self.set_alpha_from_life(255.0)
+
+
+# In App.on_load:
+self.particles = pu.ParticlePool()
+
+# Emit particles:
+self.particles.play_effect("explosion", (x, y))
+self.particles.emit_burst(
+    16, behavior="fire_puff", position=(x, y), speed_range=(40.0, 120.0)
 )
+
+# In fixed_update (or pass auto_update=True when constructing ParticlePool):
 self.particles.update(dt)
 
-# render_submit
-self.particles.submit(layer=pu.Layer.EFFECTS)
+# In render_submit:
+self.particles.submit(pass_name="world", layer=2)
 ```
 
-**Example:** `plyunit-particles` · `examples/example_particles.py`
+`ParticleView` animation helpers:
 
-### Path B — component emitter
+- `set_spritesheet("sheet_id", regions=..., fps=..., loop=...)`: uses regions registered in `Assets`.
+- `set_frames(["frame_0", "frame_1"], ...)`: uses ordered `Assets` IDs or `Texture2D` handles.
+- `set_spritesheet_grid("sheet_id", frame_count, sheet_cols, frame_size, ...)`: uniform grid slicing.
+- `set_animation_clip("clip_name", ...)`: uses clips from `Animations`.
 
-`ParticleEmitter` is currently only a spawn helper bound to a pool without a
-renderer; the component does not update or submit automatically. Use an
-explicit `ParticlePool` for the full lifecycle.
+Example: `uv run plyunit-example --particles` (`examples/example_particles.py`).
 
-### Path C — flat batch (maximum performance)
+### Option B: `ParticleEmitter` component
 
-For thousands of simple quads, the bunny pattern:
+Attach `ParticleEmitter` to any `NodeUnit` to emit into `@ParticlePool` at the node's world position:
 
 ```python
-renderer.render_batch(texture=tex, pos_xy=pos_xy, positions=pos_xy, ...)
+emitter = pu.builtin.ParticleEmitter(behavior="spark", rate=40.0, playing=True)
+node.add_component(emitter)
 ```
 
-[rendering/ubr.md](rendering/ubr.md).
+### Option C: Flat sprite batch
+
+For thousands of simple quads without per-particle Python behavior, use `renderer.render_batch(...)` directly. See [batch-render.md](batch-render.md).
 
 ## 4. Camera2D
 
-Center-follow camera with optional easing, dead zone, and bounds. `App` updates
-the active camera automatically once per render frame.
+`Camera2D` is a center-follow camera with optional easing, dead zone, and world limits. Update it once per render frame inside `App.update(dt)`:
 
 ```python
 self.camera = pu.Camera2D(size=(320, 240), position=(0, 0), slowness=0.3)
 self.camera.setup(800, 600)
-self.camera.set_target(player)   # or (x, y)
+self.camera.set_target(player)  # NodeUnit or (x, y)
 self.camera.set_dead_zone(64, 48)
-self.camera.teleport(player)     # snap
-
+self.camera.teleport(player)  # snap immediately
 ```
 
-| Field | Meaning |
+| Member | Meaning |
 | --- | --- |
-| `pos` | Current focus (world center) |
-| `slowness` | Easing; `<= 0` = snap (alias: `lerp_speed`) |
-| `set_dead_zone` | Soft box before follow moves |
-| `set_limits` | Optional clamp on `pos` |
+| `pos` | Current camera focus (world center) |
+| `slowness` | Follow easing; `<= 0` snaps immediately (alias: `lerp_speed`) |
+| `set_dead_zone(w, h)` | Dead zone before the camera starts following |
+| `set_limits(...)` | Optional world-space clamp on `pos` |
 
-Examples: `plyunit-example --tilemap`, `--scissor-camera`.
+Example: `uv run plyunit-example --scissor-camera`.
 
-## 5. Shaders & render targets
+## 5. Shaders, render targets, and text
 
-| CLI | Topic |
+| Example CLI | Topic |
 | --- | --- |
-| `plyunit-shader` | Shader example |
-| `plyunit-render-target` | Offscreen RT |
-| `plyunit-blend-modes` | Blend |
-| `plyunit-stencil` | Stencil masks |
-| `plyunit-streaming-texture` | PBO streaming |
+| `uv run plyunit-example --shader` | Custom shaders (`Shaders`, `Shader`) |
+| `uv run plyunit-example --render-target` | Offscreen `RenderTexture` |
+| `uv run plyunit-example --blend-modes` | `BlendMode` states |
+| `uv run plyunit-example --stencil` | Stencil masking |
+| `uv run plyunit-example --streaming-texture` | `StreamingTexture` updates |
+| `uv run plyunit-example --text-font` | `Text`, `TemplateText`, and `Renderer.render_shaped_text` |
 
-Engine: `Shaders`, `ShaderHandle`, typed `render_*` + state shader.
-
-## 6. Text / fonts
-
-`plyunit-text-font` · `examples/test_text_font/`  
-API: `Text`, `TemplateText`, `Text.push`, and `Renderer.render_shaped_text`.
-
-## 7. Gotchas
+## 6. Common pitfalls
 
 | Issue | Fix |
 | --- | --- |
-| Wrong assets path | Use an absolute/resolved `set_assets_path` |
-| Blank tilemap | Valid map path + tileset JSON |
-| Particles not drawn | Call `submit` in `render_submit` every frame |
-| Leftover physics tiles | Unload the scene / clear statics |
-| Atlas: sprite shows the wrong region | Call `build_texture_atlas` before scenes/entities load |
-
-## 8. See also
-
-- [physics.md](physics.md) tilemap physics  
-- [rendering/index.md](rendering/index.md)  
-- [examples-and-cli.md](examples-and-cli.md)  
+| Assets fail to load | Pass an absolute or resolved path to `set_assets_path` |
+| Blank tilemap | Verify map path and tileset JSON paths |
+| Particles do not appear | Call `particles.submit(...)` inside `render_submit` or `App.update` |
+| Leftover tilemap colliders | Clear statics or unload the scene cleanly |
+| Wrong sprite region after atlas build | Call `build_texture_atlas()` before scenes or entities cache `Texture2D` handles |

@@ -3,6 +3,7 @@ from __future__ import annotations
 import importlib
 import math
 from types import SimpleNamespace
+from typing import cast
 
 import pytest
 
@@ -67,6 +68,32 @@ class ProbeNode(pu.NodeUnit):
             self.traversing_flags.append(self._scene_tree.is_traversing)
 
 
+class RecordingRenderer:
+    """Minimal renderer double that records node contexts and custom submits."""
+
+    def __init__(self) -> None:
+        self.contexts: list[SimpleNamespace] = []
+        self.custom_items: list[dict[str, object]] = []
+
+    def context_for_node(self, **kwargs):
+        context = SimpleNamespace(
+            pass_name=kwargs["pass_name"],
+            layer=kwargs["layer"],
+            z=kwargs["z"],
+            state_id=0,
+            y_sort=kwargs["y_sort"],
+            y_sort_origin=kwargs["y_sort_origin"],
+            screen_space=kwargs.get("screen_space", False),
+            world_transform=kwargs.get("world_transform"),
+            render_transform=kwargs.get("render_transform"),
+        )
+        self.contexts.append(context)
+        return context
+
+    def render_custom(self, **kwargs):
+        self.custom_items.append(kwargs)
+
+
 class LifecycleScene(pu.SceneUnit):
     def __init__(self, name: str) -> None:
         super().__init__(name=name)
@@ -80,11 +107,17 @@ class LifecycleScene(pu.SceneUnit):
         self.unload_calls += 1
 
 
+class _StubWindow(pu.Unit):
+    alpha = 1.0
+
+
 @pytest.fixture()
 def isolated_registry(monkeypatch: pytest.MonkeyPatch) -> pu.UnitRegistry:
     registry = pu.UnitRegistry()
     monkeypatch.setattr(unit_module, "units", registry)
     monkeypatch.setattr(pu, "units", registry, raising=False)
+    window = _StubWindow(name="Window", is_unique=True)
+    registry.register(window)
     return registry
 
 
@@ -220,20 +253,22 @@ def test_draw_override_and_custom_draw_opt_in_submit_custom_item() -> None:
     assert calls[1]["draw_func"].__self__ is opt_in
 
 
-def test_scene_dispatch_supports_legacy_render_submit_signature() -> None:
-    class LegacyNode(pu.NodeUnit):
+def test_scene_dispatch_passes_render_context() -> None:
+    class ContextNode(pu.NodeUnit):
         def __init__(self) -> None:
-            super().__init__(name="Legacy")
+            super().__init__(name="ContextNode")
             self.calls = 0
+            self.context = None
 
-        def render_submit(self, renderer: object) -> None:
+        def render_submit(self, renderer: object, context=None) -> None:
             _ = renderer
             self.calls += 1
+            self.context = context
 
-    scene = pu.SceneUnit(name="LegacyScene")
+    scene = pu.SceneUnit(name="ContextScene")
     scene._attach_subtree(scene.root)
-    legacy = LegacyNode()
-    scene.root.attach(legacy)
+    node = ContextNode()
+    scene.root.attach(node)
 
     class Renderer:
         def context_for_node(self, **kwargs):
@@ -251,7 +286,9 @@ def test_scene_dispatch_supports_legacy_render_submit_signature() -> None:
 
     scene.dispatch_render(Renderer())
 
-    assert legacy.calls == 1
+    assert node.calls == 1
+    assert node.context is node._render_context
+    assert node.context.pass_name == "world"
 
 
 def test_no_camera_render_submit_does_not_query_bounds() -> None:
@@ -444,3 +481,179 @@ def test_scene_rejects_singleton_scoped_attach_and_base_hooks() -> None:
 
     with pytest.raises(ValueError, match="NodeUnit cannot be singleton in SceneTree"):
         scene._attach_subtree(singleton_scoped)
+
+
+def test_moving_node_is_submitted_at_interpolated_transform(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Y-sort origin and context transform follow the drawn (lerped) position."""
+
+    class DrawNode(pu.NodeUnit):
+        def draw(self, canvas: object) -> None:
+            _ = canvas
+
+    class FakeWindow:
+        alpha = 0.5
+
+    scene = pu.SceneUnit(name="Interp")
+    scene._attach_subtree(scene.root)
+    node = DrawNode(name="Mover")
+    node.y_sort_enabled = True
+    scene.root.attach(node)
+
+    node.transform.set_position(100.0, 100.0)
+    scene.sync_hierarchy_and_world_transforms()
+    node.transform.set_position(100.0, 200.0)
+    scene.sync_hierarchy_and_world_transforms()
+
+    window = FakeWindow()
+    monkeypatch.setattr(
+        node,
+        "one",
+        lambda ref, scope="mixed": window if ref == "@Window" else None,
+    )
+
+    renderer = RecordingRenderer()
+    scene.dispatch_render(cast(pu.Renderer, renderer))
+
+    context = node._render_context
+    assert context is not None
+    assert context.world_transform is not None
+    assert context.render_transform is not None
+    assert context.world_transform.position == (100.0, 200.0)
+    assert context.render_transform.position == (100.0, 150.0)
+    assert context.y_sort_origin == 150.0
+    assert renderer.custom_items[-1]["y_sort_origin"] == 150.0
+
+
+def test_scene_traversal_uses_interpolated_transform_and_alpha(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Scene render traversal must not fall back to the raw world transform."""
+
+    class DrawNode(pu.NodeUnit):
+        def draw(self, canvas: object) -> None:
+            _ = canvas
+
+    class FakeWindow:
+        alpha = 0.25
+
+    scene = pu.SceneUnit(name="InterpTraversal")
+    scene._attach_subtree(scene.root)
+    node = DrawNode(name="Mover")
+    node.y_sort_enabled = True
+    scene.root.attach(node)
+
+    node.transform.set_position(10.0, 10.0)
+    scene.sync_hierarchy_and_world_transforms()
+    node.transform.set_position(10.0, 30.0)
+    scene.sync_hierarchy_and_world_transforms()
+
+    window = FakeWindow()
+    monkeypatch.setattr(
+        node,
+        "one",
+        lambda ref, scope="mixed": window if ref == "@Window" else None,
+    )
+
+    renderer = RecordingRenderer()
+    scene.dispatch_render(cast(pu.Renderer, renderer))
+
+    assert node.render_alpha == 0.25
+    context = node._render_context
+    assert context is not None
+    assert context.world_transform is not None
+    assert context.render_transform is not None
+    assert context.world_transform.position == (10.0, 30.0)
+    assert context.render_transform.position == (10.0, 15.0)
+    assert context.y_sort_origin == 15.0
+    assert renderer.custom_items[-1]["y_sort_origin"] == 15.0
+
+
+@pytest.mark.parametrize("render_hz", [30, 60, 120, 144])
+@pytest.mark.parametrize(
+    ("action", "direction"),
+    [
+        ("move_left", (-1.0, 0.0)),
+        ("move_right", (1.0, 0.0)),
+        ("move_up", (0.0, -1.0)),
+        ("move_down", (0.0, 1.0)),
+    ],
+)
+def test_ysort_held_key_motion_stays_continuous_across_fixed_steps(
+    isolated_registry, monkeypatch, render_hz, action, direction
+):
+    from examples.example_ysort import Character
+    from plyunit.services.input import Input
+    from plyunit.services.input import service as input_module
+    from plyunit.services.window import Window
+
+    keys = {
+        "move_left": 65,
+        "move_right": 68,
+        "move_up": 87,
+        "move_down": 83,
+    }
+    from types import SimpleNamespace
+
+    monkeypatch.setattr(
+        input_module, "rl", SimpleNamespace(IsKeyDown=lambda key: key == keys[action])
+    )
+    monkeypatch.setattr(Character, "on_enter_tree", lambda self: None)
+    controls = Input()
+    for name, key in keys.items():
+        controls.map(name, key)
+    isolated_registry.unregister(isolated_registry.one("@Window"))  # drop stub
+    window = Window()
+    window.set_fixed_timestep_hz(60)
+    window.max_frame_delta_time = 0.25
+    scene = pu.SceneUnit(name="SmoothMotion")
+    scene.load()
+    player = Character("Player", (80, 120, 220, 255), is_player=True)
+    scene.root.attach(player)
+    initial = (300.0, 250.0)
+    player.transform.set_position(*initial)
+    scene.sync_hierarchy_and_world_transforms()
+    frame_delta = [0.0]
+    monkeypatch.setattr(window, "get_frame_time", lambda: frame_delta[0])
+    renderer = RecordingRenderer()
+    step_counts = set()
+    previous_distance = 0.0
+    try:
+        for frame in range(120):
+            frame_delta[0] = (0.7, 1.3, 0.9, 1.1)[frame % 4] / render_hz
+            window.start_frame()
+            steps = window.consume_fixed_steps(5)
+            step_counts.add(steps)
+            for _ in range(steps):
+                scene._dispatch_update(window.fixed_delta_time)
+            scene.dispatch_render(cast(pu.Renderer, renderer))
+            render_time = max(0.0, window.total_time - window.fixed_delta_time)
+            expected = tuple(
+                initial[axis] + direction[axis] * player.speed * render_time
+                for axis in (0, 1)
+            )
+            position = player.world_transform_lerp().position
+            assert position == pytest.approx(expected, abs=1e-7)
+            context = player._render_context
+            assert context is not None
+            assert context.render_transform is not None
+            assert context.render_transform.position == pytest.approx(
+                expected, abs=1e-7
+            )
+            assert renderer.custom_items[-1]["y_sort_origin"] == pytest.approx(
+                expected[1], abs=1e-7
+            )
+            distance = sum(
+                (position[axis] - initial[axis]) * direction[axis] for axis in (0, 1)
+            )
+            assert distance >= previous_distance - 1e-7
+            previous_distance = distance
+        if render_hz > 60:
+            assert 0 in step_counts
+        if render_hz < 60:
+            assert max(step_counts) > 1
+    finally:
+        scene.destroy()
+        controls.destroy()
+        window.destroy()

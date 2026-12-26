@@ -17,7 +17,7 @@ from .unit_registry import (
     units,
 )
 
-__all__ = [
+__all__ = (
     "MultipleResultsFound",
     "NoResultFound",
     "NodeUnit",
@@ -28,4 +28,4 @@ __all__ = [
     "Unit",
     "UnitRegistry",
     "units",
-]
+)

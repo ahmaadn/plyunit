@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
-import numpy as np
 import pytest
 
+from plyunit._constants import MAX_SPRITES
+from plyunit.native import load_buffer
 from plyunit.rendering.frame_buffer import (
-    MAX_SPRITES,
     FrameBuffer,
     build_runs,
-    pass_name_hash,
     resolve_uv,
 )
+from rendering_fakes import TextureIdAdapter, make_texture
 
 
 def test_max_sprites_default():
@@ -25,10 +25,27 @@ def test_resolve_uv():
 
 
 def test_build_runs():
-    tex = np.array([1, 2, 2, 1], dtype=np.int32)
+    nb = load_buffer().NativeBuffer
+    tex = nb.from_sequence("i32", [1, 2, 2, 1])
     order, runs = build_runs(tex, 4)
-    assert list(tex[order]) == [1, 1, 2, 2]
-    assert runs.shape[0] == 2
+    assert [tex[i] for i in order] == [1, 1, 2, 2]
+    assert runs.shape == (2, 3)
+
+
+def test_frame_buffer_requires_native_fb_no_python_fallback(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import sys
+
+    monkeypatch.setitem(sys.modules, "plyunit._native", None)
+    with pytest.raises(RuntimeError, match="no pure-Python fallback"):
+        FrameBuffer(capacity=4)
+
+
+@pytest.mark.parametrize("capacity", [0, -2, True, 1.5])
+def test_frame_buffer_rejects_invalid_capacity(capacity: object) -> None:
+    with pytest.raises(ValueError, match="positive integer"):
+        FrameBuffer(capacity=capacity)  # type: ignore[arg-type]
 
 
 def test_frame_buffer_force_flush_on_full():
@@ -67,7 +84,7 @@ def test_renderer_requires_ubr():
 
     from plyunit.rendering.renderer import Renderer
 
-    with pytest.raises(RuntimeError, match="UBR wajib"):
+    with pytest.raises(RuntimeError, match="requires a UnifiedBufferBatch"):
         Renderer(canvas=SimpleNamespace())
 
 
@@ -76,7 +93,7 @@ def test_renderer_submit_and_flush_calls_submit_frame():
 
     from plyunit.rendering.renderer import Renderer
 
-    class FakeUbr:
+    class FakeUbr(TextureIdAdapter):
         capacity = 64
         calls = 0
 
@@ -94,14 +111,13 @@ def test_renderer_submit_and_flush_calls_submit_frame():
     FakeUbr.calls = 0
     ubr = FakeUbr()
     r = Renderer(canvas=SimpleNamespace(), ubr=ubr, max_sprites=64)
-    for name in ("ui", "debug"):
-        p = r.get_pass(name)
-        if p:
-            p.enabled = False
+    r.create_pass("world", order=0, screen_space=False)
     r.reset_frame()
-    tex = SimpleNamespace(id=42, width=8, height=8)
-    r.render_sprite(texture=tex, pos=(1.0, 2.0))
-    r.render_batch(texture=tex, positions=[(0.0, 0.0), (1.0, 1.0)])
+    tex = make_texture(42, 8, 8)
+    r.render_sprite(texture=tex, pos=(1.0, 2.0), pass_name="world")
+    r.render_batch(
+        texture=tex, positions=[(0.0, 0.0), (1.0, 1.0)], pass_name="world"
+    )
     assert r._frame_buffer.count == 3
     r.flush_all()
     assert FakeUbr.calls == 1
@@ -113,7 +129,7 @@ def test_renderer_defers_gpu_initialization_until_requested():
 
     from plyunit.rendering.renderer import Renderer
 
-    class FakeUbr:
+    class FakeUbr(TextureIdAdapter):
         def __init__(self):
             self.init_calls = 0
 
@@ -139,7 +155,7 @@ def test_submit_tile_writes_frame_buffer_soa():
 
     from plyunit.rendering.renderer import Renderer
 
-    class FakeUbr:
+    class FakeUbr(TextureIdAdapter):
         capacity = 64
 
         def init(self, n):
@@ -152,10 +168,12 @@ def test_submit_tile_writes_frame_buffer_soa():
             pass
 
     r = Renderer(canvas=SimpleNamespace(), ubr=FakeUbr(), max_sprites=64)
+    r.create_pass("world", order=0, screen_space=False)
     r.reset_frame()
-    tex = SimpleNamespace(id=7, width=32, height=32)
+    tex = make_texture(7, 32, 32)
     r.render_sprite(
         texture=tex,
+        pass_name="world",
         dest=(10.0, 20.0, 16.0, 16.0),
         source=(0.0, 0.0, 16.0, 16.0),
         tint=(255, 128, 64, 200),
@@ -163,6 +181,7 @@ def test_submit_tile_writes_frame_buffer_soa():
     )
     r.render_sprite(
         texture=tex,
+        pass_name="world",
         dest=(0.0, 0.0, 64.0, 64.0),
         source=(0.0, 0.0, 32.0, 32.0),
     )
@@ -175,22 +194,20 @@ def test_submit_tile_writes_frame_buffer_soa():
     assert float(fb.size_wh[0, 1]) == pytest.approx(16.0)
     assert float(fb.rotation_deg[0]) == pytest.approx(15.0)
     assert list(fb.rgba[0]) == [255, 128, 64, 200]
-    # source (0,0,16,16) on 32x32 → UV half
     assert float(fb.uv_rect[0, 2]) == pytest.approx(0.5)
     assert float(fb.uv_rect[0, 3]) == pytest.approx(0.5)
     assert int(fb.tex_id[1]) == 7
     assert float(fb.size_wh[1, 0]) == pytest.approx(64.0)
 
 
-
 def test_submit_text_shaped_writes_frame_buffer():
     """Shaped text glyphs land in FrameBuffer like sprites (UBR)."""
     from types import SimpleNamespace
 
-    from plyunit.assets.types import ShapedText
     from plyunit.rendering.renderer import Renderer
+    from plyunit.services.text import ShapedText
 
-    class FakeUbr:
+    class FakeUbr(TextureIdAdapter):
         capacity = 64
 
         def init(self, n):
@@ -202,20 +219,26 @@ def test_submit_text_shaped_writes_frame_buffer():
         def submit_frame(self, **kwargs):
             pass
 
+    nb = load_buffer().NativeBuffer
     r = Renderer(canvas=SimpleNamespace(), ubr=FakeUbr(), max_sprites=64)
+    r.create_pass("world", order=0, screen_space=False)
     r.reset_frame()
     shaped = ShapedText(
-        offsets_xy=np.array([[0.0, 0.0], [8.0, 0.0]], dtype=np.float32),
-        sizes_wh=np.array([[8.0, 12.0], [8.0, 12.0]], dtype=np.float32),
-        uv_rects=np.array(
-            [[0.0, 0.0, 0.25, 0.375], [0.25, 0.0, 0.5, 0.375]], dtype=np.float32
-        ),
-        tex_id=11,
+        offsets_xy=nb.from_sequence("f32", [[0.0, 0.0], [8.0, 0.0]], cols=2).freeze(),
+        sizes_wh=nb.from_sequence("f32", [[8.0, 12.0], [8.0, 12.0]], cols=2).freeze(),
+        uv_rects=nb.from_sequence(
+            "f32", [[0.0, 0.0, 0.25, 0.375], [0.25, 0.0, 0.5, 0.375]], cols=4
+        ).freeze(),
+        texture=make_texture(11, 32, 32),
         total_width=16.0,
         total_height=16.0,
     )
     r.render_shaped_text(
-        shaped, pos=(100.0, 50.0), color=(255, 0, 0, 255), origin=(0.0, 0.0)
+        shaped,
+        pos=(100.0, 50.0),
+        pass_name="world",
+        color=(255, 0, 0, 255),
+        origin=(0.0, 0.0),
     )
     fb = r._frame_buffer
     assert fb.count == 2
@@ -226,14 +249,102 @@ def test_submit_text_shaped_writes_frame_buffer():
     assert list(fb.rgba[0]) == [255, 0, 0, 255]
     assert float(fb.size_wh[0, 0]) == pytest.approx(8.0)
 
-    # empty shaped is no-op
     empty = ShapedText(
-        offsets_xy=np.empty((0, 2), np.float32),
-        sizes_wh=np.empty((0, 2), np.float32),
-        uv_rects=np.empty((0, 4), np.float32),
-        tex_id=11,
+        offsets_xy=nb.zeros("f32", (0, 2)).freeze(),
+        sizes_wh=nb.zeros("f32", (0, 2)).freeze(),
+        uv_rects=nb.zeros("f32", (0, 4)).freeze(),
+        texture=make_texture(11, 32, 32),
         total_width=0.0,
         total_height=16.0,
     )
-    r.render_shaped_text(empty, pos=(0, 0))
+    r.render_shaped_text(empty, pos=(0, 0), pass_name="world")
     assert fb.count == 2
+
+
+def test_frame_buffer_and_runs_accept_f64_i64_long_and_strided_buffers() -> None:
+    import array
+
+    from plyunit.rendering.frame_buffer import build_depth_runs, runs_from_ordered
+
+    fb = FrameBuffer(capacity=16)
+
+    # 2D float64 buffer.
+    arr_f64 = array.array("d", [1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+    mv_f64 = memoryview(arr_f64).cast("B").cast("d", shape=(3, 2))
+    written = fb.append_batch(
+        pos_xy=mv_f64,
+        size_wh=(8.0, 8.0),
+        origin_xy=(0.0, 0.0),
+        rotation=0.0,
+        rgba=(255, 255, 255, 255),
+        uv=(0.0, 0.0, 1.0, 1.0),
+        tex_id=1,
+        sort_key=0.0,
+        layer=0,
+        state_id=0,
+        pass_hash=1,
+        submit_index_start=0,
+        depth_sorted=False,
+        screen_space=False,
+    )
+    assert written == 3
+    assert fb.pos_xy[0] == pytest.approx((1.0, 2.0))
+    assert fb.pos_xy[2] == pytest.approx((5.0, 6.0))
+    assert fb.pos_xy.size == 16 * 2
+
+    # Strided non-contiguous and negative-stride float32 views.
+    arr_f32 = array.array("f", [10.0, 11.0, 20.0, 21.0, 30.0, 31.0, 40.0, 41.0])
+    mv_strided = memoryview(arr_f32).cast("B").cast("f", shape=(4, 2))[::2]
+    assert fb.append_batch(
+        pos_xy=mv_strided,
+        size_wh=(4.0, 4.0),
+        origin_xy=(0.0, 0.0),
+        rotation=0.0,
+        rgba=(255, 255, 255, 255),
+        uv=(0.0, 0.0, 1.0, 1.0),
+        tex_id=2,
+        sort_key=0.0,
+        layer=0,
+        state_id=0,
+        pass_hash=1,
+        submit_index_start=3,
+        depth_sorted=False,
+        screen_space=False,
+    ) == 2
+    assert fb.pos_xy[3] == pytest.approx((10.0, 11.0))
+    assert fb.pos_xy[4] == pytest.approx((30.0, 31.0))
+
+    mv_rev = memoryview(arr_f32).cast("B").cast("f", shape=(4, 2))[::-1]
+    assert fb.append_batch(
+        pos_xy=mv_rev,
+        size_wh=(4.0, 4.0),
+        origin_xy=(0.0, 0.0),
+        rotation=0.0,
+        rgba=(255, 255, 255, 255),
+        uv=(0.0, 0.0, 1.0, 1.0),
+        tex_id=3,
+        sort_key=0.0,
+        layer=0,
+        state_id=0,
+        pass_hash=1,
+        submit_index_start=5,
+        depth_sorted=False,
+        screen_space=False,
+    ) == 4
+    assert fb.pos_xy[5] == pytest.approx((40.0, 41.0))
+    assert fb.pos_xy[8] == pytest.approx((10.0, 11.0))
+
+    # runs_from_ordered / build_runs / build_depth_runs with i64, l, and f64.
+    tex_i64 = array.array("q", [2, 2, 1, 1])
+    runs_ord = runs_from_ordered(tex_i64, 4)
+    assert list(runs_ord) == [(0, 2, 2), (2, 2, 1)]
+
+    tex_l = array.array("l", [5, 1, 5, 1])
+    order, runs = build_runs(tex_l, 4)
+    assert [tex_l[i] for i in order] == [1, 1, 5, 5]
+    assert list(runs) == [(0, 2, 1), (2, 2, 5)]
+
+    sort_f64 = array.array("d", [30.0, 10.0, 20.0, 0.0])
+    d_order, d_runs = build_depth_runs(tex_i64, sort_f64, 4)
+    assert list(d_order) == [3, 1, 2, 0]
+    assert list(d_runs) == [(0, 1, 1), (1, 1, 2), (2, 1, 1), (3, 1, 2)]

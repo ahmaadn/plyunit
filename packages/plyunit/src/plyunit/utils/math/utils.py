@@ -1,5 +1,7 @@
 """Misc math utilities."""
 
+import math
+
 
 def lerp_vector2(
     a: tuple[float, float],
@@ -50,3 +52,27 @@ def clamp(value: float, min_value: float, max_value: float) -> float:
         float: The clamped value.
     """
     return max(min_value, min(max_value, value))
+
+
+def snap(value: float) -> int:
+    """Round to the nearest pixel; shared by camera and sprites to avoid jitter."""
+    return math.floor(value + 0.5)
+
+
+def finite_float(value: float, name: str) -> float:
+    """Convert a numeric parameter and reject non-finite native inputs.
+
+    Args:
+        value: Numeric value to convert.
+        name: Parameter name for validation errors.
+
+    Returns:
+        The finite floating-point value.
+
+    Raises:
+        ValueError: If the value is infinite or NaN.
+    """
+    result = float(value)
+    if not math.isfinite(result):
+        raise ValueError(f"{name} must be finite")
+    return result

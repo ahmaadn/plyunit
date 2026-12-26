@@ -1,25 +1,28 @@
-"""Example: Y-Sort Top-Down
+"""Demonstrate Y-sorting in a top-down scene.
 
-Demonstrasi Y-sort untuk game top-down RPG.
-Objek yang lebih dekat ke bawah layar digambar di atas objek yang lebih jauh.
-
-- Pohon-pohon statis dengan Y-sort
-- Karakter yang bisa bergerak, otomatis tersort berdasarkan posisi Y
-- Layer ENTITIES ditandai sebagai Y-sort layer
-
-Kontrol:
-- WASD: gerakkan karakter
+Objects nearer the bottom of the screen appear in front of objects above them.
+Static trees and moving characters share the Y-sorted ``ENTITIES`` layer.
+Use WASD to move the player.
 """
 
 import math
 
-import pyray as pr
+import raylib as rl
+from raylib import defines as rl_defs
 
 import plyunit as pu
+from examples._helpers import (
+    LAYER_BACKGROUND,
+    LAYER_UI,
+    LAYER_WORLD,
+    default_app_config,
+    setup_default_passes,
+)
+from plyunit import Canvas2D, RenderTexture
 
 
 class Tree(pu.NodeUnit):
-    """Pohon statis — di-sort berdasarkan posisi Y (kaki pohon)."""
+    """Draw a static tree, sorted by the Y coordinate at its base."""
 
     def __init__(
         self, color: tuple[int, int, int, int], trunk_height: float = 60.0
@@ -28,13 +31,13 @@ class Tree(pu.NodeUnit):
         self.color = color
         self.trunk_height = trunk_height
         self.y_sort_enabled = True
-        self.layer = pu.Layer.ENTITIES
+        self.layer = LAYER_WORLD
 
-    def draw(self, canvas: pu.Canvas) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         wt = self.world_transform_lerp()
         x, y = wt.position
 
-        # Bayangan
+        # Shadow
         canvas.draw_ellipse(
             center=(x, y + 5),
             radius_h=20.0,
@@ -42,7 +45,7 @@ class Tree(pu.NodeUnit):
             color=(0, 0, 0, 60),
         )
 
-        # Batang
+        # Trunk
         trunk_color = (
             max(0, self.color[0] - 100),
             max(0, self.color[1] - 60),
@@ -54,7 +57,7 @@ class Tree(pu.NodeUnit):
             color=trunk_color,
         )
 
-        # Daun (lingkaran-lingkaran)
+        # Foliage
         leaf_y = y - self.trunk_height
         canvas.draw_circle(center=(x, leaf_y - 10), radius=22.0, color=self.color)
         canvas.draw_circle(
@@ -80,7 +83,10 @@ class Tree(pu.NodeUnit):
 
 
 class Character(pu.NodeUnit):
-    """Karakter yang bisa digerakkan — Y-sort berdasarkan posisi kaki."""
+    """Move a filtered, cached character image, Y-sorted at its feet."""
+
+    SPRITE_SIZE = (40, 68)
+    SPRITE_ORIGIN = (20, 58)
 
     def __init__(
         self,
@@ -92,9 +98,50 @@ class Character(pu.NodeUnit):
         self.body_color = body_color
         self.is_player = is_player
         self.y_sort_enabled = True
-        self.layer = pu.Layer.ENTITIES
+        self.layer = LAYER_WORLD
         self.time = 0.0
         self.speed = 150.0
+        self.blend_mode = pu.BlendMode.ALPHA_PREMULTIPLY
+        self._sprite: RenderTexture | None = None
+        self._canvas: Canvas2D | None = None
+
+    def on_enter_tree(self) -> None:
+        if self._sprite is not None:
+            return
+        canvas: Canvas2D = self.one("@Renderer").canvas
+        target = canvas.load_render_texture(*self.SPRITE_SIZE)
+        try:
+            canvas.begin_texture_mode(target)
+            try:
+                canvas.clear_background((0, 0, 0, 0))
+                rl.rlSetBlendFactorsSeparate(
+                    rl_defs.RL_SRC_ALPHA,
+                    rl_defs.RL_ONE_MINUS_SRC_ALPHA,
+                    rl_defs.RL_ONE,
+                    rl_defs.RL_ONE_MINUS_SRC_ALPHA,
+                    rl_defs.RL_FUNC_ADD,
+                    rl_defs.RL_FUNC_ADD,
+                )
+                canvas.begin_blend_mode(pu.BlendMode.CUSTOM_SEPARATE)
+                try:
+                    self._draw_sprite(canvas, *self.SPRITE_ORIGIN)
+                finally:
+                    canvas.end_blend_mode()
+            finally:
+                canvas.end_texture_mode()
+            canvas.set_texture_filter(target, rl.TEXTURE_FILTER_BILINEAR)
+        except BaseException:
+            canvas.unload_render_texture(target)
+            raise
+        self._canvas = canvas
+        self._sprite = target
+
+    def on_exit_tree(self) -> None:
+        if self._canvas is not None and self._sprite is not None:
+            self._canvas.unload_render_texture(self._sprite)
+            self._sprite = None
+            self._canvas = None
+        super().on_exit_tree()
 
     def update(self, dt: float) -> None:
         self.time += dt
@@ -113,7 +160,7 @@ class Character(pu.NodeUnit):
                     cy + dy * self.speed * dt,
                 )
         else:
-            # NPC: gerakan idle
+            # Idle movement for NPCs
             cx, cy = self.transform.local.position
             base_y = getattr(self, "_base_y", cy)
             if not hasattr(self, "_base_y"):
@@ -122,27 +169,31 @@ class Character(pu.NodeUnit):
             new_y = base_y + math.sin(self.time * 0.8) * 30.0
             self.transform.set_position(cx, new_y)
 
-    def draw(self, canvas: pu.Canvas) -> None:
-        wt = self.world_transform_lerp()
-        x, y = wt.position
+    def draw(self, canvas: Canvas2D) -> None:
+        if self._sprite is None:
+            return
+        x, y = self.world_transform_lerp().position
+        width, height = self.SPRITE_SIZE
+        ox, oy = self.SPRITE_ORIGIN
+        canvas.draw_texture(
+            texture=self._sprite.texture,
+            source=(0, 0, width, -height),
+            dest=(x - ox, y - oy, width, height),
+        )
 
-        # Bayangan
+    def _draw_sprite(self, canvas: Canvas2D, x: float, y: float) -> None:
         canvas.draw_ellipse(
             center=(x, y + 2),
             radius_h=14.0,
             radius_v=5.0,
             color=(0, 0, 0, 60),
         )
-
-        # Badan
         canvas.draw_rectangle(
             rect=(x - 10, y - 30, 20, 30),
             color=self.body_color,
             roundness=0.3,
             segments=6,
         )
-
-        # Kepala
         head_color = (
             min(255, self.body_color[0] + 40),
             min(255, self.body_color[1] + 40),
@@ -150,8 +201,6 @@ class Character(pu.NodeUnit):
             255,
         )
         canvas.draw_circle(center=(x, y - 38), radius=10.0, color=head_color)
-
-        # Label
         if self.is_player:
             canvas.draw_text(
                 text="YOU",
@@ -162,13 +211,13 @@ class Character(pu.NodeUnit):
 
 
 class Ground(pu.NodeUnit):
-    """Grid lantai untuk referensi visual."""
+    """Draw a ground grid for visual reference."""
 
     def __init__(self) -> None:
         super().__init__(name="Ground")
-        self.layer = pu.Layer.BACKGROUND
+        self.layer = LAYER_BACKGROUND
 
-    def draw(self, canvas: pu.Canvas) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         # Grid
         for gx in range(0, 640, 40):
             canvas.draw_line(
@@ -187,15 +236,17 @@ class Ground(pu.NodeUnit):
 
 
 class YSortInfo(pu.NodeUnit):
-    """UI overlay menampilkan info Y-sort."""
+    """Display the current Y-sort order in a screen-space overlay."""
 
     def __init__(self, player: Character, entities: list[pu.NodeUnit]) -> None:
         super().__init__(name="YSortInfo")
         self.player_ref = player
         self.entity_refs = entities
-        self.layer = pu.Layer.UI
+        self.layer = LAYER_UI
+        self.pass_name = "ui"
+        self.screen_space = True
 
-    def draw(self, canvas: pu.Canvas) -> None:
+    def draw(self, canvas: Canvas2D) -> None:
         canvas.draw_text(
             text="WASD: move player | Entities Y-sorted automatically",
             pos=(10, 10),
@@ -203,10 +254,10 @@ class YSortInfo(pu.NodeUnit):
             color=(180, 180, 180, 255),
         )
 
-        # Tampilkan urutan Y-sort
+        # Display the Y-sort order.
         sorted_entities = sorted(
             self.entity_refs,
-            key=lambda e: e.transform.world.position[1],
+            key=lambda e: e.world_transform_lerp().position[1],
         )
 
         y_offset = 30
@@ -218,7 +269,7 @@ class YSortInfo(pu.NodeUnit):
         )
         y_offset += 18
         for i, entity in enumerate(sorted_entities):
-            ey = entity.transform.world.position[1]
+            ey = entity.world_transform_lerp().position[1]
             name = entity.name
             color = (
                 (255, 255, 100, 255)
@@ -236,11 +287,11 @@ class YSortInfo(pu.NodeUnit):
 
 class MainScene(pu.SceneUnit):
     def __init__(self) -> None:
-        super().__init__("Main", tags={"main"})
+        super().__init__("Main", tags={"main"}, pass_name="world")
 
     def on_load(self) -> None:
-        # Tandai layer ENTITIES sebagai Y-sort layer
-        pu.Renderer.enable_y_sort_layer(pu.Layer.ENTITIES)
+        # Enable Y-sorting for the entities layer.
+        pu.Renderer.enable_y_sort_layer(LAYER_WORLD)
 
         # Ground
         ground = Ground()
@@ -248,7 +299,7 @@ class MainScene(pu.SceneUnit):
 
         entities: list[pu.NodeUnit] = []
 
-        # Pohon-pohon
+        # Trees
         tree_data = [
             ((60, 200, 60, 255), (150, 200)),
             ((40, 180, 40, 255), (350, 150)),
@@ -286,11 +337,12 @@ class MainScene(pu.SceneUnit):
 
 class YSortApp(pu.App):
     def on_load(self) -> None:
+        setup_default_passes(self.renderer)
         self.input = pu.Input()
-        self.input.map("move_up", pr.KeyboardKey.KEY_W)
-        self.input.map("move_down", pr.KeyboardKey.KEY_S)
-        self.input.map("move_left", pr.KeyboardKey.KEY_A)
-        self.input.map("move_right", pr.KeyboardKey.KEY_D)
+        self.input.map("move_up", rl.KEY_W)
+        self.input.map("move_down", rl.KEY_S)
+        self.input.map("move_left", rl.KEY_A)
+        self.input.map("move_right", rl.KEY_D)
         self.scene_manager.push(MainScene())
 
     def fixed_update(self, dt: float, step: int) -> None:
@@ -302,20 +354,21 @@ class YSortApp(pu.App):
         _ = dt
         self.renderer.reset_frame()
         self.window.begin_drawing()
-        self.window.clear_background(self.config.background_color)
+        self.window.clear_background((25, 30, 25, 255))
         self.scene_manager.render(self.renderer)
         self.renderer.flush_all()
         self.window.end_drawing()
 
 
 def main():
+    rl.SetConfigFlags(rl.FLAG_VSYNC_HINT | rl.FLAG_MSAA_4X_HINT)
     app = pu.init(
         YSortApp(),
-        pu.AppConfig(
+        default_app_config(
             title="Y-Sort Top-Down Example",
             window_width=640,
             window_height=500,
-            background_color=pr.Color(25, 30, 25, 255),
+            target_fps=0,
         ),
     )
     app.run()

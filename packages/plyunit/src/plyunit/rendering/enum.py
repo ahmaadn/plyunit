@@ -4,12 +4,7 @@ from __future__ import annotations
 
 from enum import Enum, IntEnum, auto
 
-__all__ = [
-    "BlendMode",
-    "Layer",
-    "PrimitiveKind",
-    "RenderKind",
-]
+__all__ = ("BlendMode", "RenderKind")
 
 
 class RenderKind(Enum):
@@ -18,48 +13,14 @@ class RenderKind(Enum):
     Attributes:
         SPRITE: A single sprite.
         SPRITE_BATCH: Many sprites batched together.
-        PRIMITIVE: Primitive shape (pixel, line, circle, etc.).
         TEXT: Text rendered through a font.
         CUSTOM: Custom draw call (Callable).
     """
 
     SPRITE = auto()
     SPRITE_BATCH = auto()
-    PRIMITIVE = auto()
     TEXT = auto()
     CUSTOM = auto()
-
-
-class PrimitiveKind(Enum):
-    """Primitive variant recognized by ``draw_primitive``.
-
-    Attributes:
-        PIXEL: A single pixel.
-        LINE: A single line.
-        CIRCLE: A circle.
-        ELLIPSE: An ellipse.
-        RING: A ring (annulus).
-        RECTANGLE: A single rectangle.
-        TRIANGLE: A single triangle.
-        POLY: A regular polygon.
-        RECTANGLES: Batch of rectangles.
-        CIRCLES: Batch of circles.
-        LINES: Batch of lines.
-        TRIANGLES: Batch of triangles.
-    """
-
-    PIXEL = auto()
-    LINE = auto()
-    CIRCLE = auto()
-    ELLIPSE = auto()
-    RING = auto()
-    RECTANGLE = auto()
-    TRIANGLE = auto()
-    POLY = auto()
-    RECTANGLES = auto()
-    CIRCLES = auto()
-    LINES = auto()
-    TRIANGLES = auto()
 
 
 class BlendMode(IntEnum):
@@ -84,31 +45,3 @@ class BlendMode(IntEnum):
     ALPHA_PREMULTIPLY = 5
     CUSTOM = 6
     CUSTOM_SEPARATE = 7
-
-
-class Layer(IntEnum):
-    """Default render order. Lower values are drawn first.
-
-    Attributes:
-        BACKGROUND: World background.
-        WORLD: General world layer.
-        SHADOW: Entity shadows.
-        ENTITIES: Standard entities (NPCs, objects).
-        PLAYER: Player-specific layer.
-        EFFECTS: Visual effects (damage numbers, spell VFX).
-        UI_WORLD: UI elements bound to a world transform.
-        UI: Screen-space UI elements.
-        OVERLAY: Full-screen overlay (black during transitions).
-        DEBUG: Debug visualizations (colliders, gizmos).
-    """
-
-    BACKGROUND = 0
-    WORLD = 100
-    SHADOW = 200
-    ENTITIES = 300
-    PLAYER = 400
-    EFFECTS = 500
-    UI_WORLD = 600
-    UI = 800
-    OVERLAY = 900
-    DEBUG = 1000

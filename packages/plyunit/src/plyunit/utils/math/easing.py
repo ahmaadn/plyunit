@@ -205,7 +205,7 @@ def get_easing(name: str | EaseFn) -> EaseFn:
     """
     if callable(name):
         return name
-    key = str(name).lower()
+    key = name.lower()
     try:
         return EASINGS[key]
     except KeyError as exc:

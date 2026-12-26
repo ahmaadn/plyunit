@@ -58,12 +58,12 @@ def test_replace_same_property(isolated_registry: UnitRegistry) -> None:
     t.set_position(0.0, 0.0)
     first_done: list[int] = []
     second_done: list[int] = []
-    tweens.to(t, duration=1.0, time_base="wall").position((100.0, 0.0)).on_complete(
-        lambda: first_done.append(1)
-    ).play()
-    tweens.to(t, duration=1.0, time_base="wall").position((0.0, 50.0)).on_complete(
-        lambda: second_done.append(1)
-    ).play()
+    tweens.to(t, duration=1.0, easing="linear", time_base="wall").position(
+        (100.0, 0.0)
+    ).on_complete(lambda: first_done.append(1)).play()
+    tweens.to(t, duration=1.0, easing="linear", time_base="wall").position(
+        (0.0, 50.0)
+    ).on_complete(lambda: second_done.append(1)).play()
     probe.window.unscaled_dt = 1.0
     probe.on_start_frame.emit()
     assert first_done == []
@@ -82,7 +82,9 @@ def test_raw_tween_and_kill(isolated_registry: UnitRegistry) -> None:
         lambda v: box.__setitem__("v", float(v)),
         10.0,
         duration=1.0,
+        easing="linear",
         time_base="fixed",
+        autoplay=True,
     )
     probe.on_fixed_update.emit(0.5)
     assert abs(box["v"] - 5.0) < 1e-6
@@ -99,8 +101,12 @@ def test_sequence(isolated_registry: UnitRegistry) -> None:
     tweens.on_attach(probe)  # type: ignore[arg-type]
     t = TransformState()
     t.set_position(0.0, 0.0)
-    a = tweens.to(t, duration=0.5, time_base="wall").position((10.0, 0.0))
-    b = tweens.to(t, duration=0.5, time_base="wall").position((10.0, 10.0))
+    a = tweens.to(t, duration=0.5, easing="linear", time_base="wall").position(
+        (10.0, 0.0)
+    )
+    b = tweens.to(t, duration=0.5, easing="linear", time_base="wall").position(
+        (10.0, 10.0)
+    )
     done: list[int] = []
     tweens.sequence(a, b).on_complete(lambda: done.append(1)).play()
     probe.window.unscaled_dt = 0.5
@@ -120,8 +126,10 @@ def test_parallel(isolated_registry: UnitRegistry) -> None:
     t = TransformState()
     t.set_position(0.0, 0.0)
     t.set_rotation(0.0)
-    a = tweens.to(t, duration=1.0, time_base="wall").position((10.0, 0.0))
-    b = tweens.to(t, duration=0.5, time_base="wall").rotation(90.0)
+    a = tweens.to(t, duration=1.0, easing="linear", time_base="wall").position(
+        (10.0, 0.0)
+    )
+    b = tweens.to(t, duration=0.5, easing="linear", time_base="wall").rotation(90.0)
     done: list[int] = []
     tweens.parallel(a, b).on_complete(lambda: done.append(1)).play()
     probe.window.unscaled_dt = 0.5
@@ -140,7 +148,9 @@ def test_kill_by_target(isolated_registry: UnitRegistry) -> None:
     tweens.on_attach(probe)  # type: ignore[arg-type]
     t = TransformState()
     t.set_position(0.0, 0.0)
-    tweens.to(t, duration=2.0, time_base="wall").position((100.0, 0.0)).play()
+    tweens.to(t, duration=2.0, easing="linear", time_base="wall").position(
+        (100.0, 0.0)
+    ).play()
     tweens.kill_by_target(t)
     probe.window.unscaled_dt = 2.0
     probe.on_start_frame.emit()
@@ -160,6 +170,7 @@ def test_loop_finite(isolated_registry: UnitRegistry) -> None:
         lambda v: box.__setitem__("v", float(v)),
         1.0,
         duration=0.5,
+        easing="linear",
         time_base="wall",
         autoplay=False,
     )
@@ -183,7 +194,9 @@ def test_app_hooks_integration(isolated_registry: UnitRegistry) -> None:
     tweens = TweenAnimation()
     t = TransformState()
     t.set_position(0.0, 0.0)
-    tweens.to(t, duration=0.1, time_base="fixed").position((5.0, 0.0)).play()
+    tweens.to(t, duration=0.1, easing="linear", time_base="fixed").position(
+        (5.0, 0.0)
+    ).play()
     app.on_fixed_update.emit(0.1)
     assert abs(t.local.position[0] - 5.0) < 1e-6
     app.shutdown()
@@ -197,7 +210,9 @@ def test_pause_and_rotation_scale(isolated_registry: UnitRegistry) -> None:
     t = TransformState()
     t.set_rotation(0.0)
     t.set_scale(1.0, 1.0)
-    tweens.to(t, duration=1.0, time_base="wall").rotation(90.0).scale((2.0, 3.0)).play()
+    tweens.to(t, duration=1.0, easing="linear", time_base="wall").rotation(90.0).scale(
+        (2.0, 3.0)
+    ).play()
     tweens.pause()
     probe.window.unscaled_dt = 1.0
     probe.on_start_frame.emit()
@@ -220,6 +235,7 @@ def test_yoyo_once(isolated_registry: UnitRegistry) -> None:
         lambda v: box.__setitem__("v", float(v)),
         10.0,
         duration=0.5,
+        easing="linear",
         time_base="wall",
         autoplay=False,
     )
@@ -242,11 +258,13 @@ def test_kill_by_tag_and_zero_duration(isolated_registry: UnitRegistry) -> None:
     t = TransformState()
     t.set_position(0.0, 0.0)
     done: list[int] = []
-    tweens.to(t, duration=0.0, time_base="wall", tag="ui").position(
+    tweens.to(t, duration=0.0, easing="linear", time_base="wall", tag="ui").position(
         (9.0, 0.0)
     ).on_complete(lambda: done.append(1)).play()
     assert done == [1]
-    tweens.to(t, duration=2.0, time_base="wall", tag="ui").position((0.0, 0.0)).play()
+    tweens.to(t, duration=2.0, easing="linear", time_base="wall", tag="ui").position(
+        (0.0, 0.0)
+    ).play()
     tweens.kill_by_tag("ui")
     probe.window.unscaled_dt = 2.0
     probe.on_start_frame.emit()
@@ -265,8 +283,10 @@ def test_empty_sequence_parallel_and_kill(isolated_registry: UnitRegistry) -> No
     assert done == ["s", "p"]
     t = TransformState()
     t.set_position(0.0, 0.0)
-    a = tweens.to(t, duration=1.0, time_base="wall").position((1.0, 0.0))
-    b = tweens.to(t, duration=1.0, time_base="wall").rotation(10.0)
+    a = tweens.to(t, duration=1.0, easing="linear", time_base="wall").position(
+        (1.0, 0.0)
+    )
+    b = tweens.to(t, duration=1.0, easing="linear", time_base="wall").rotation(10.0)
     seq = tweens.sequence(a, b).play()
     seq.kill()
     probe.window.unscaled_dt = 1.0
@@ -282,7 +302,7 @@ def test_play_without_tracks_raises(isolated_registry: UnitRegistry) -> None:
     tweens.on_attach(probe)  # type: ignore[arg-type]
     t = TransformState()
     with pytest.raises(ValueError, match="no properties"):
-        tweens.to(t, duration=0.1).play()
+        tweens.to(t, duration=0.1, easing="linear", time_base="wall").play()
     tweens.on_detach(probe)  # type: ignore[arg-type]
 
 

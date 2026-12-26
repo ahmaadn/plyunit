@@ -2,8 +2,8 @@ from types import SimpleNamespace
 
 import pytest
 
-import plyunit.backends.integrations.raylib.drawing.canvas as canvas_module
-from plyunit.rendering.enum import BlendMode, Layer
+import plyunit.rendering.canvas as canvas_module
+from plyunit.rendering.enum import BlendMode
 from plyunit.rendering.renderer import Renderer
 
 class _FakeUbr:
@@ -90,6 +90,7 @@ def test_renderer_pass_management(mock_canvas):
     # pyrefly: ignore [bad-argument-type]
     renderer = Renderer(canvas=mock_canvas["_canvas"], ubr=_FakeUbr())
 
+    renderer.create_pass("world", order=0, screen_space=False)
     assert renderer.get_pass("world") is not None
 
     # Create new pass
@@ -97,11 +98,7 @@ def test_renderer_pass_management(mock_canvas):
     renderer.create_pass("custom_ui", order=10, clear_color=(0, 0, 0, 255))
     assert renderer.get_pass("custom_ui") is not None
 
-    # Can't remove built-in world pass.
-    renderer.remove_pass("world")
-    assert renderer.get_pass("world") is not None
-
-    # Can remove custom pass.
+    # Can remove pass.
     renderer.remove_pass("custom_ui")
     assert renderer.get_pass("custom_ui") is None
 
@@ -118,24 +115,26 @@ def test_renderer_shutdown_releases_ubr_once(mock_canvas):
 def test_renderer_y_sort(mock_canvas):
     # pyrefly: ignore [bad-argument-type]
     renderer = Renderer(canvas=mock_canvas["_canvas"], ubr=_FakeUbr())
+    renderer.create_pass("world", order=0, screen_space=False)
 
-    Renderer.enable_y_sort_layer(Layer.WORLD, enabled=True)
+    Renderer.enable_y_sort_layer(0, enabled=True)
 
-    # Push items with different Y origins
-    renderer.render_circle(z=10, layer=Layer.WORLD, center=(0, 0), radius=1.0, y_sort_origin=50.0)
-    renderer.render_circle(z=0, layer=Layer.WORLD, center=(0, 0), radius=1.0, y_sort_origin=20.0)
-    renderer.render_circle(z=5, layer=Layer.WORLD, center=(0, 0), radius=1.0, y_sort_origin=80.0)
-
-    # Flush should sort them by y_sort_origin: 20.0, 50.0, 80.0
-    renderer.flush()
-    # If it flushes, the items are removed. We verify by the order they were processed?
-    # Since we can't easily intercept the exact item sorted order without more complex mocks,
-    # we just ensure it doesn't crash.
-    Renderer.enable_y_sort_layer(Layer.WORLD, enabled=False)
+    # Submission index breaks ties; Y position takes precedence over z.
+    for z, y in ((10, 50.0), (0, 20.0), (5, 80.0)):
+        renderer.render_custom(
+            z=z, layer=0, pass_name="world", y_sort_origin=y,
+            draw_func=lambda canvas, y=y: canvas.draw_circle(center=(0, y), radius=1.0),
+        )
+    try:
+        renderer.flush()
+        assert [kw["center"][1] for kw in mock_canvas["draw_circle"]] == [20.0, 50.0, 80.0]
+    finally:
+        Renderer.enable_y_sort_layer(0, enabled=False)
 
 def test_renderer_flush_all_passes_with_camera_and_target(mock_canvas):
     # pyrefly: ignore [bad-argument-type]
     renderer = Renderer(canvas=mock_canvas["_canvas"], ubr=_FakeUbr())
+    renderer.create_pass("world", order=0, screen_space=False)
 
     target = SimpleNamespace()
     camera = SimpleNamespace(start_frame=lambda: None, end_frame=lambda: None)
@@ -151,8 +150,11 @@ def test_renderer_flush_all_passes_with_camera_and_target(mock_canvas):
         order=1
     )
 
-    renderer.render_circle(z=0, layer=Layer.WORLD, center=(0, 0), radius=1.0, pass_name="custom")
-    renderer.render_circle(z=0, layer=Layer.WORLD, center=(0, 0), radius=1.0, pass_name="world")
+    for pass_name in ("custom", "world"):
+        renderer.render_custom(
+            z=0, layer=0, pass_name=pass_name,
+            draw_func=lambda canvas: canvas.draw_circle(center=(0, 0), radius=1.0),
+        )
 
     renderer.flush_all()
 
@@ -167,12 +169,13 @@ def test_renderer_flush_all_passes_with_camera_and_target(mock_canvas):
 def test_renderer_error_during_flush_all(mock_canvas):
     # pyrefly: ignore [bad-argument-type]
     renderer = Renderer(canvas=mock_canvas["_canvas"], ubr=_FakeUbr())
+    renderer.create_pass("world", order=0, screen_space=False)
 
     def bad_custom_draw(canvas):
         # Attempt to submit during flush_all.
-        renderer.render_circle(z=0, layer=Layer.WORLD, center=(0, 0), radius=1.0)
+        renderer.render_custom(draw_func=lambda canvas: None, pass_name="world")
 
-    renderer.render_custom(z=0, layer=Layer.WORLD, draw_func=bad_custom_draw)
+    renderer.render_custom(z=0, layer=0, pass_name="world", draw_func=bad_custom_draw)
 
     with pytest.raises(RuntimeError, match="cannot submit to renderer during flush_all"):
         renderer.flush_all()
@@ -180,26 +183,27 @@ def test_renderer_error_during_flush_all(mock_canvas):
 def test_renderer_item_scissor_and_blend_mode(mock_canvas):
     # pyrefly: ignore [bad-argument-type]
     renderer = Renderer(canvas=mock_canvas["_canvas"], ubr=_FakeUbr())
+    renderer.create_pass("world", order=0, screen_space=False)
 
     shader = SimpleNamespace()
 
     # Item with specific state
-    renderer.render_circle(
+    renderer.render_custom(
         z=0,
-        layer=Layer.WORLD,
-        center=(0, 0),
-        radius=1.0,
+        layer=0,
+        pass_name="world",
+        draw_func=lambda canvas: canvas.draw_circle(center=(0, 0), radius=1.0),
         scissor=(0, 0, 50, 50),
         blend_mode=BlendMode.ADDITIVE,
         shader=shader,
     )
 
     # Second item with different state to trigger transitions
-    renderer.render_circle(
+    renderer.render_custom(
         z=1,
-        layer=Layer.WORLD,
-        center=(0, 0),
-        radius=1.0,
+        layer=0,
+        pass_name="world",
+        draw_func=lambda canvas: canvas.draw_circle(center=(0, 0), radius=1.0),
         scissor=(10, 10, 40, 40),
         blend_mode=BlendMode.MULTIPLIED,
         shader=None,
@@ -220,11 +224,10 @@ def test_renderer_viewport_scissor_intersection(mock_canvas):
 
     renderer.create_pass("clip_pass", viewport_scissor=(0, 0, 100, 100))
 
-    renderer.render_circle(
+    renderer.render_custom(
         z=0,
-        layer=Layer.WORLD,
-        center=(0, 0),
-        radius=1.0,
+        layer=0,
+        draw_func=lambda canvas: canvas.draw_circle(center=(0, 0), radius=1.0),
         pass_name="clip_pass",
         scissor=(50, 50, 100, 100),
     )
@@ -233,3 +236,32 @@ def test_renderer_viewport_scissor_intersection(mock_canvas):
 
     # intersection of (0,0,100,100) and (50,50,100,100) is (50, 50, 50, 50)
     assert (50, 50, 50, 50) in mock_canvas["begin_scissor_mode"]
+
+
+def test_renderer_flush_all_updates_camera_viewport_scissor(mock_canvas):
+    # pyrefly: ignore [bad-argument-type]
+    renderer = Renderer(canvas=mock_canvas["_canvas"], ubr=_FakeUbr())
+    renderer.create_pass("world", screen_space=False)
+
+    camera = type(
+        "_Cam",
+        (),
+        {
+            "viewport": (0.0, 0.0, 640.0, 500.0),
+            "start_frame": lambda self: None,
+            "end_frame": lambda self: None,
+            "draw_letterbox": lambda self: None,
+        },
+    )()
+
+    renderer.flush_all(camera=camera)  # pyrefly: ignore [bad-argument-type]
+    assert renderer._render_passes["world"].viewport_scissor == (0.0, 0.0, 640.0, 500.0)
+
+    camera.viewport = (268.8, 0.0, 1382.4, 1080.0)
+    renderer.flush_all(camera=camera)  # pyrefly: ignore [bad-argument-type]
+    assert renderer._render_passes["world"].viewport_scissor == (
+        268.8,
+        0.0,
+        1382.4,
+        1080.0,
+    )

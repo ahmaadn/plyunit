@@ -1,18 +1,14 @@
 # Getting started
 
-How to set up plyunit and create a new game project.
+How to install `plyunit`, scaffold a project, and run your first scene.
 
-plyunit is **not published to PyPI** — install it from the repository.
+`plyunit` is not published to PyPI yet. Install it directly from the monorepo.
 
 ## 1. Requirements
 
-- **[uv](https://docs.astral.sh/uv/)** (package/dependency manager)
-- Python **≥ 3.13**
-- A **C compiler** for the native sprite-batching extension
-  (`plyunit._plyunit_batch`): MSVC Build Tools **or** MinGW-w64
-  (`gcc` on `PATH`, e.g. [MSYS2](https://www.msys2.org/))
-- For 2D raylib games: the **raylib** extra (window + Canvas + Renderer) —
-  included by the setup below
+- [uv](https://docs.astral.sh/uv/)
+- Python 3.13 or newer
+- When rebuilding `plyunit._native.pyd` from source: WSL Debian with `cargo-xwin`, `lld`, and `clang` (`./scripts/build_native_wsl.sh`, or `./scripts/build_native_wsl.sh --rapier` for native Rapier 2D physics)
 
 ## 2. Install
 
@@ -24,60 +20,54 @@ cd plyunit
 ./init.sh
 ```
 
-`init.sh` runs `uv sync` (installs `plyunit[all]` + dev group, compiles the
-native C extension — MinGW gcc is picked automatically when MSVC is absent)
-and verifies the install (`./verify.sh` re-checks at any time).
+`init.sh` runs `uv sync` (which installs `plyunit[all]` and dev tools) and verifies the installation (including `plyunit._native.pyd`). You can re-run `./verify.sh` anytime to check the environment.
 
-Equivalent commands without bash:
+If you are not using bash:
 
 ```bash
 uv sync
 uv run python scripts/verify_install.py
 ```
 
-Extras (already covered by the root setup; shown for `--package` usage):
+Core dependencies are `raylib` and `plyunit-native` (Rust PyO3 `abi3-py313` extension built via WSL Debian `./scripts/build_native_wsl.sh`). The engine itself does not require NumPy as a dependency, and user game code is completely free to use NumPy `ndarray`s (any numeric dtype or strided view) or any Python `Buffer` seamlessly with engine buffer APIs. Physics uses the built-in Rust + Rapier2D feature (`./scripts/build_native_wsl.sh --rapier`), and optional `ImGui` (`imgui-bundle` and `PyOpenGL`) is available as an extra:
 
 ```bash
-uv sync --package plyunit --extra all   # raylib + physics + imgui + native
+uv sync --package plyunit --extra all
 ```
-
-Base dependency: `numpy`. Host backends (raylib, pymunk, imgui) are **optional** via extras.
 
 ## 3. Create a new project
 
-Scaffold a project inside the workspace at `projects/<name>`:
+Scaffold a project in `projects/<name>`:
 
 ```bash
 ./new_project.sh my_project
 uv run python projects/my_project/main.py
 ```
 
-This creates a runnable skeleton — a virtual uv workspace member depending
-on `plyunit[raylib,native]` (engine edits apply immediately). All Python
-scripts live in `scripts/`:
+This creates a workspace member that depends on the local `plyunit` package (engine changes apply immediately):
 
-```
+```text
 projects/my_project/
-  main.py                 # entrypoint — run with uv from repo root
-  scripts/                # all Python scripts here (main_scene.py, player.py, …)
-  data/                   # assets
+  main.py                 # entrypoint (run with uv from repo root)
+  scripts/                # game Python modules (main_scene.py, player.py, ...)
+  data/                   # assets (images, audio, maps)
   pyproject.toml
 ```
 
-Isolated plyunit setup — embed a copy of the engine (source + built C
-extension) so the project runs against its own plyunit, insulated from
-workspace engine changes:
+To isolate your project from workspace engine edits, pass `--isolated`:
 
 ```bash
 ./new_project.sh my_project --isolated
 ```
 
-```
+This copies the `plyunit` source and compiled `.pyd`/`.so` extension into `scripts/plyunit/`:
+
+```text
 projects/my_project/
-  main.py                 # entrypoint — prefers scripts/plyunit at runtime
-  scripts/                # all Python scripts here
-  scripts/plyunit/        # isolated plyunit engine copy (+ .pyd/.so)
-  data/                   # assets
+  main.py                 # entrypoint (prefers scripts/plyunit at runtime)
+  scripts/
+  scripts/plyunit/        # standalone plyunit copy
+  data/
   pyproject.toml
 ```
 
@@ -97,23 +87,22 @@ class MainScene(pu.SceneUnit):
         self.root.attach(player)
 
     def update(self, dt: float) -> None:
-        _ = dt  # scene-level logic optional
+        _ = dt  # optional scene-level logic
 
 
 class GameApp(pu.App):
     def on_load(self) -> None:
+        self.renderer.create_pass("world")
         self.scene_manager.push(MainScene())
 
     def fixed_update(self, dt: float, step: int) -> None:
-        # Simulation: drive the scene tree every fixed substep.
         self.scene_manager.update(dt)
         self.scene_manager.apply_pending()
 
     def update(self, dt: float) -> None:
-        # Per-frame render pipeline (fully user-owned).
         self.renderer.reset_frame()
         self.window.begin_drawing()
-        self.window.clear_background(self.config.background_color)
+        self.window.clear_background((245, 245, 245, 255))
         self.scene_manager.render(self.renderer)
         self.renderer.flush_all()
         self.window.end_drawing()
@@ -126,8 +115,20 @@ def main() -> None:
             title="My Game",
             window_width=1280,
             window_height=720,
+            assets_path="./data",
             target_fps=60,
             fixed_update_hz=60,
+            max_frame_delta_time=0.25,
+            max_substeps_per_frame=5,
+            log_level="INFO",
+            graphics=pu.GraphicsConfig(
+                display_mode="windowed",
+                scale_mode="letterbox",
+                vsync=True,
+                resizable=True,
+                letterbox_color=(0, 0, 0, 255),
+                map_mouse=True,
+            ),
         ),
     )
     app.run()
@@ -137,98 +138,49 @@ if __name__ == "__main__":
     main()
 ```
 
-### Mandatory order
+### Startup order
 
-1. Subclass `App` / `SceneUnit` (optional but recommended)
-2. **`init(app, AppConfig)`** — window, renderer, services
-3. In `App.on_load`: push scene, map input, register callbacks
-4. **`app.run()`** — `on_load`, main loop, then teardown
-5. `App.on_unload()` — application cleanup before services and the window close
+1. Subclass `App` and `SceneUnit`.
+2. Call `pu.init(app, config)` to create the window, renderer, and core services.
+3. In `App.on_load()`, create render passes, map inputs, and push your initial scene.
+4. Call `app.run()` to start the main loop.
+5. Use `App.on_unload()` for custom cleanup before services and the window close.
 
-Do not call `app.run()` before bootstrap.
+Never call `app.run()` before `pu.init(...)`.
 
-`App.run()` owns frame timing and fixed-step scheduling. Implement
-`fixed_update(dt, step)` for deterministic simulation (call
-`SceneManager.update`/`apply_pending` there) and `update(dt)` for the
-per-frame render pipeline — the engine never renders on its own. Use
-`app.quit()` to stop the loop without `sys.exit()`.
+`App.run()` manages frame timing and fixed-step scheduling. You own `fixed_update(dt, step)` (call `scene_manager.update(dt)` and `scene_manager.apply_pending()` there) and `update(dt)` (the render pipeline). Call `app.quit()` to exit cleanly instead of `sys.exit()`.
 
-## 5. Important AppConfig fields
-
-```python
-pu.AppConfig(
-    title="My Game",
-    window_width=1280,
-    window_height=720,
-    target_fps=60,  # 0 = uncapped
-    fixed_update_hz=60,
-    max_frame_delta_time=0.25,
-    max_substeps_per_frame=5,
-    background_color=(245, 245, 245, 255),
-    log_level="INFO",
-    physics=pu.PhysicsConfig(enabled=False, gravity=(0.0, 900.0)),
-    imgui=pu.ImGuiConfig(enabled=False, dark_style=True, no_ini=True),
-)
-```
+## 5. Key AppConfig fields
 
 | Field | Meaning |
 | --- | --- |
-| `target_fps` | Frame cap (raylib); 0 = unlimited |
-| `fixed_update_hz` | Fixed timestep for gameplay/physics |
-| `max_substeps_per_frame` | Clamps the spiral of death |
-| `physics.enabled` | Auto `Physics` + step inside `on_fixed_update` |
-| `imgui.enabled` | Auto `ImGui` service; draw via `ImGui.frame()` |
+| `target_fps` | Frame rate cap (`0` for uncapped) |
+| `fixed_update_hz` | Fixed timestep frequency in Hz for simulation and physics |
+| `max_frame_delta_time` | Clamps large frame spikes (in seconds) |
+| `max_substeps_per_frame` | Maximum fixed steps per frame to avoid a spiral of death |
+| `physics` | Optional `PhysicsConfig` (auto-creates Rapier2D `Physics` and steps it on `on_fixed_update`) |
+| `imgui` | Optional `ImGuiConfig` (auto-creates `ImGui`; call `ImGui.frame(dt)` in `update`) |
+| `audio` | Optional `AudioConfig` (auto-creates `Audio`) |
 
-## 6. Recommended folder structure
+You can also load configuration from JSON via `pu.AppConfig.from_file("config.json")`. See [configuration-schemas.md](configuration-schemas.md) for full field references.
 
-The `new_project.sh` scaffold (see [3. Create a new project](#3-create-a-new-project)) — standard:
-
-```
-projects/my_project/
-  main.py                 # entrypoint — run with uv from repo root
-  scripts/                # all Python scripts here
-    main_scene.py         # SceneUnit classes
-    player.py             # NodeUnit subclasses, components, helpers
-  data/                   # assets
-    images/
-    maps/
-  pyproject.toml          # virtual workspace member; deps: plyunit[raylib,native]
-```
-
-Isolated plyunit setup (`./new_project.sh my_project --isolated`) additionally
-embeds the engine inside `scripts/`:
-
-```
-projects/my_project/
-  main.py                 # entrypoint — prefers scripts/plyunit at runtime
-  scripts/                # all Python scripts here
-    plyunit/              # isolated plyunit engine copy (source + .pyd/.so)
-  data/                   # assets
-  pyproject.toml
-```
-
-The same per-topic layout (scenes/units as scripts) is used in `examples/`
-(monorepo root). Run: `uv run plyunit-example --list`.
-
-## 7. Scenes & tree
+## 6. Scenes and node tree
 
 ```python
 class MainScene(pu.SceneUnit):
     def on_load(self) -> None:
-        # called once when the scene enters the stack (load)
         hero = Player()
         self.root.attach(hero)
 
     def on_unload(self) -> None:
-        # optional cleanup; the tree is destroyed by the engine
         pass
 ```
 
 - `SceneUnit.root` is the root `NodeUnit`.
-- `attach` / `detach` manage parent + TransformStore (in-scene reparent is in-place).
-- Node lifecycle: `on_enter_tree` → `on_ready` (once) → per-frame `update` / `render_submit`.
+- `attach()` and `detach()` manage parent-child relationships and `TransformStore` bindings.
+- Node lifecycle order: `on_enter_tree` -> `on_ready` (once) -> recurring `update(dt)` / `render_submit(renderer, context)`.
 
-## 8. First sprite
+## 7. Adding your first sprite
 
 ```python
 from plyunit.core.components.builtin import SpriteRenderer
@@ -237,8 +189,8 @@ node = pu.NodeUnit(name="Coin")
 node.transform.set_position(200.0, 160.0)
 node.add_component(
     SpriteRenderer(
-        texture=texture,  # raylib Texture / from Assets
-        layer=int(pu.Layer.ENTITIES),
+        texture=texture,  # Texture2D loaded from Assets or Canvas2D
+        layer=0,
         z_index=0,
     )
 )
@@ -247,70 +199,53 @@ scene.root.attach(node)
 
 See [node-rendering-guide.md](node-rendering-guide.md) and [rendering/index.md](rendering/index.md).
 
-## 9. Quick input (poll)
+## 8. Quick input polling
 
 ```python
-import pyray as pr
+import raylib as rl
 
 
 class GameApp(pu.App):
     def on_load(self) -> None:
-        self.input = pu.Input()  # service name "@Input"
-        self.input.map("jump", pr.KEY_SPACE)
+        self.input = pu.Input()
+        self.input.map("jump", rl.KEY_SPACE)
+        self.renderer.create_pass("world")
         self.scene_manager.push(MainScene())
 
     def fixed_update(self, dt: float, step: int) -> None:
-        # is_pressed is once per wall-clock frame (first fixed substep under lag).
         if self.input.is_pressed("jump"):
             ...
         self.scene_manager.update(dt)
         self.scene_manager.apply_pending()
 ```
 
-Event-driven: [input-and-events.md](input-and-events.md).
+See [input-and-events.md](input-and-events.md) for `Mouse`, `Gamepad`, `Touch`, and `EventBus`.
 
-## 10. Physics opt-in
+## 9. Optional physics and ImGui
+
+Enable physics by passing `PhysicsConfig` (requires `./scripts/build_native_wsl.sh --rapier`) to `AppConfig`:
 
 ```python
-app = pu.init(
-    GameApp(),
-    pu.AppConfig(
-        physics=pu.PhysicsConfig(enabled=True, gravity=(0.0, 900.0)),
-    ),
+physics = pu.PhysicsConfig(
+    enabled=True,
+    gravity=(0.0, 900.0),
+    length_unit=100.0,
+    sleep_time_threshold=0.5,
+    idle_speed_threshold=10.0,
+    iterations=4,
+    damping=1.0,
 )
 ```
 
-Do not call `Physics.step` manually when it is already bootstrapped.
-Guide: [physics.md](physics.md). Example: `uv run --package plyunit plyunit-physics`.
+Do not call `Physics.step()` manually when `Physics` is managed by `pu.init`. See [physics.md](physics.md) or run `uv run plyunit-example --physics`.
 
-## 11. ImGui debug UI
+Enable ImGui by passing `ImGuiConfig(enabled=True, dark_style=True, no_ini=True)` to `AppConfig`. Register draw callbacks in `on_load()` with `self.one("@ImGui").add_draw(self._draw_ui)` and call `self.one("@ImGui").frame(dt)` inside `update(dt)` after `renderer.flush_all()` and before `window.end_drawing()`. See [imgui.md](imgui.md) or run `uv run plyunit-example --imgui`.
 
-```python
-pu.AppConfig(imgui=pu.ImGuiConfig(enabled=True))
-# in on_load:
-self.one("@ImGui").add_draw(self._draw_ui)
-# in update(dt), after flush_all and before end_drawing:
-self.one("@ImGui").frame(dt)
-```
-
-[imgui.md](imgui.md) · CLI: `plyunit-imgui`.
-
-## 12. New project checklist
-
-- [ ] `init` + `AppConfig`
-- [ ] One `SceneUnit` pushed in `on_load`
-- [ ] Nodes `attach`ed to `scene.root`
-- [ ] Transforms via `set_position` / `set_rotation` / `set_scale`
-- [ ] Sprites via `SpriteRenderer` or `render_batch` (no arbitrary `draw`)
-- [ ] Physics/ImGui only when needed, via config
-- [ ] No double-stepping physics
-- [ ] Follow [naming-convention.md](naming-convention.md)
-
-## 13. Next steps
+## 10. Next steps
 
 | Topic | Document |
 | --- | --- |
-| How the engine works | [engine-core.md](engine-core.md) |
-| Frame order | [frame-execution-order.md](frame-execution-order.md) |
-| Rendering | [rendering/index.md](rendering/index.md) |
+| Core architecture & units | [engine-core.md](engine-core.md) |
+| Frame execution order | [frame-execution-order.md](frame-execution-order.md) |
+| Rendering guide | [rendering/index.md](rendering/index.md) |
 | Examples CLI | [examples-and-cli.md](examples-and-cli.md) |

@@ -1,70 +1,27 @@
-# Unified Buffer Renderer (UBR) — C-only
+# Unified Buffer Renderer (UBR)
 
-**Tidak ada fallback Python** untuk draw sprite. Satu FFI per flush grup:
-`ubr_submit_frame` (expand + VBO upload + draw runs di native).
+`plyunit` menggambar seluruh sprite dan glyph text melalui `plyunit-native`, yaitu ekstensi Rust PyO3 (`abi3-py313`) yang melakukan ekspansi quad, upload vertex buffer, dan draw call dalam satu pemanggilan FFI per flush group (`ubr_submit_frame`). Tidak ada fallback pure-Python untuk menggambar sprite.
 
-## Install (native builds by default)
+## Instalasi dan build
 
-plyunit belum ada di PyPI — gunakan workspace monorepo:
+`uv sync` di Windows memasang `plyunit-native` sebagai paket metadata ringan dan tidak mengompilasi Rust di Windows. Untuk membangun atau membangun ulang `plyunit._native.pyd`, jalankan script cross-compile di WSL Debian (seluruh artefak Rust tetap berada di WSL `$HOME/.cache/`):
 
 ```bash
-./init.sh   # setup penuh setelah clone, atau:
-uv sync --package plyunit --extra raylib --extra native
+sudo apt update && sudo apt install -y lld clang   # sekali saja di WSL Debian
+./scripts/build_native_wsl.sh
+./verify.sh
 ```
 
-`plyunit-native` **mencoba compile otomatis** saat install jika `cl`/`gcc`/`clang`
-ada di PATH. **Tidak perlu** `PLYUNIT_BUILD_NATIVE=1`. Di Windows, `gcc`
-MinGW-w64 dipilih otomatis saat MSVC tidak ada.
+Jika ekstensi native tidak ditemukan saat runtime, `Renderer` langsung memunculkan `RuntimeError` ketika inisialisasi.
 
-| Situasi | Perilaku |
-|---------|----------|
-| Compiler ada, build OK | `.pyd` terpasang → UBR aktif lewat bootstrap |
-| Compiler tidak ada / build gagal | sync bisa sukses (meta only) → **fail-fast di `Renderer` init** |
-| Skip compile sengaja | `PLYUNIT_SKIP_NATIVE_BUILD=1` |
+## Cara kerja UBR
 
-Fallback MinGW manual (jarang diperlukan):
+1. Pemanggilan `render_sprite`, `render_batch`, `render_sprites`, dan `render_shaped_text` memasukkan data sprite beserta koordinat UV ke dalam `FrameBuffer` Structure-of-Arrays (SoA) native Rust.
+2. `Renderer.flush_all()` mengelompokkan item berdasarkan pass dan layer, lalu mengurutkannya berdasarkan GPU texture ID numerik (atau depth/Y-sort key jika diaktifkan).
+3. Setiap run yang berurutan dikirim lewat `UnifiedBufferBatch` ke `plyunit._native.batch.ubr_submit_frame(...)` untuk ekspansi quad, upload VBO, dan rendering di Rust.
 
-```powershell
-cd packages/plyunit-native
-python setup.py build_ext --inplace --compiler=mingw32
-```
+`UnifiedBufferBatch.submit_frame` menerima `NativeBuffer`, `NativeArrayView`, NumPy `ndarray` (berbagai dtype numerik maupun view ber-stride), atau objek `Buffer` PEP 3118 apa pun. Buffer contiguous dengan dtype `float32`/`uint8`/`int32`/`uint32` sesuai kolom target memakai jalur baca zero-copy.
 
-Tanpa ekstensi → `RuntimeError` fatal di `Renderer` / `ubr.init()`.
+`Texture2D.texture_id` adalah string ID aset logis, sedangkan `UnifiedBufferBatch.texture_id(handle)` menerjemahkannya menjadi GPU texture ID numerik untuk batching.
 
-### Runtime: tidak ada toggle
-
-**Jangan** `app.use_native_rendering()`. Native bukan opsi — sudah di-wire:
-
-`init` → `get_batching_backend()` → `Renderer(ubr=…)` →
-`Renderer` requires a configured native UBR backend and its constructor calls
-`ubr.init()`. In the current composition root, `Renderer` is constructed before
-`app.init(cfg)` initializes the window. Backends that require a live GL context
-must account for this ordering; initialization is not deferred to a frame hook.
-
-Kalau `.pyd` load → dipakai. Kalau tidak → error jelas, bukan silent Python path.
-
-## Layers
-
-| Layer | Peran |
-|--------|--------|
-| Port | `IUnifiedBufferBatch.submit_frame` |
-| Domain | `FrameBuffer` SoA + sort/runs (tanpa trig/UV expand) |
-| Adapter | `raylib/batching/ubr.py` bind rlgl → native |
-| Native | `plyunit._plyunit_batch`: `ubr_init` / `ubr_submit_frame` |
-
-## Flow
-
-```
-submit_*  → FrameBuffer in-place (UV resolved)
-render    → sort texture (opaque) / sort_key (EFFECTS)
-          → ONE ubr_submit_frame(...)  # expand+upload+draw in C
-```
-
-## API native
-
-- `set_rlgl(dict)` — pointer rlgl dari proses pyray
-- `ubr_init(max_sprites)`
-- `ubr_submit_frame(pos, size, origin, rot, rgba, uv, starts, counts, tex, n, n_runs)`
-- `ubr_shutdown()`
-
-`MAX_SPRITES` default **16384** (satu konstanta, parameter `max_sprites`).
+Kapasitas default `FrameBuffer` adalah `16384` sprite (`AppConfig.max_sprites`).

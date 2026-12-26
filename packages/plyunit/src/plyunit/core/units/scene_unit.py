@@ -6,10 +6,9 @@ from __future__ import annotations
 import logging
 import time
 from typing import TYPE_CHECKING
-from warnings import deprecated
 
-from plyunit.rendering.enum import BlendMode, Layer
-from plyunit.utils.geometry import (
+from plyunit.rendering.enum import BlendMode
+from plyunit.utils.math import (
     aabb_intersection,
     aabb_intersects,
     expand_aabb,
@@ -50,6 +49,8 @@ class SceneUnit(Unit):
         *,
         is_unique: bool = False,
         tags: set[str] | None = None,
+        pass_name: str = "",
+        cull_margin: float = 0.0,
     ) -> None:
         """Initialize the scene with an empty root node, registry, and
         ``TransformStore``.
@@ -75,7 +76,8 @@ class SceneUnit(Unit):
         self._pending: list[tuple[str, NodeUnit, NodeUnit | None]] = []
         self._flushing = False
 
-        self._cull_margin = 64.0
+        self.pass_name = pass_name
+        self._cull_margin = float(cull_margin)
         self.profile_enabled = False
         self.frame_profile: dict[str, float] = {}
         self.last_frame_profile: dict[str, float] = {}
@@ -151,11 +153,6 @@ class SceneUnit(Unit):
         render_start = time.perf_counter() if self.profile_enabled else 0.0
         self._is_traversing = True
 
-        # TODO: deprecated in the future — scene-level render submit will be
-        # replaced by the Root Node; the Root Node will be customizable via
-        # the scene's __init__. Root Node rules: it must be named "root" and
-        # carry the "root" tag.
-        self.render_submit(renderer)
         try:
             view_rect = self._get_frustum_cull_rect()
             candidates: set[object] | None = None
@@ -244,7 +241,7 @@ class SceneUnit(Unit):
         skip_submit = False
         # Layers >= UI render in screen space (``ui``/``debug`` passes
         # without a camera) — world camera frustum culling does not apply to them.
-        if view_rect is not None and node.layer < Layer.UI:
+        if view_rect is not None and not node.screen_space:
             if candidates is not None:
                 # SpatialIndex path: skip submit when not in candidates.
                 # Nodes without bounds use point AABB at world position in refresh.
@@ -272,8 +269,7 @@ class SceneUnit(Unit):
             node_scissor_screen = self._world_rect_to_screen(node._scissor_rect)
 
             if resolved_scissor is not None:
-                # Intersect with the parent scissor
-                resolved_scissor = _intersect_rects(
+                resolved_scissor = aabb_intersection(
                     resolved_scissor, node_scissor_screen
                 )
             else:
@@ -289,10 +285,7 @@ class SceneUnit(Unit):
             needs_node_submit = (
                 node._has_render_submit_override or node._should_submit_custom_draw()
             )
-            # Alpha is always 1.0 on this path — identical to
-            # ``transform.world`` without allocating a Transform2D per node
-            # per frame.
-            render_transform = node.transform.world
+            render_transform = node.world_transform_lerp()
             if not needs_node_submit:
                 handled_fast = self._submit_fast_render_components(
                     node,
@@ -323,7 +316,7 @@ class SceneUnit(Unit):
                     shader=shader,
                     render_transform=render_transform,
                 )
-                node._call_render_submit(renderer, context)
+                node.render_submit(renderer, context)
                 node._render_components(renderer, context)
 
             node._render_context = context
@@ -367,7 +360,7 @@ class SceneUnit(Unit):
         """
         y_sort_origin = render_transform.position[1] if node.y_sort_enabled else 0.0
         return renderer.context_for_node(
-            pass_name="ui" if node.layer >= Layer.UI else "world",
+            pass_name=node.pass_name or self.pass_name,
             layer=node.layer,
             z=node.z_index,
             scissor=resolved_scissor,
@@ -375,6 +368,7 @@ class SceneUnit(Unit):
             shader=shader,
             y_sort=node.y_sort_enabled,
             y_sort_origin=y_sort_origin,
+            screen_space=node.screen_space,
             world_transform=node.transform.world,
             render_transform=render_transform,
         )
@@ -419,13 +413,16 @@ class SceneUnit(Unit):
                 shader=shader,
             )
         y_sort_origin = render_transform.position[1] if node.y_sort_enabled else 0.0
-        pass_name = "ui" if node.layer >= Layer.UI else "world"
-        screen_space = node.layer >= Layer.UI
+        pass_name = node.pass_name or self.pass_name
+        screen_space = node.screen_space
 
         for component in components.values():
             if component.is_destroyed or not component.enabled or not component.renders:
                 continue
-            component.render_submit_fast(
+            submit_fast = getattr(component, "render_submit_fast", None)
+            if submit_fast is None:
+                return False
+            submit_fast(
                 renderer,
                 render_transform,
                 pass_name=pass_name,
@@ -532,6 +529,9 @@ class SceneUnit(Unit):
 
         for node in subtree:
             node.on_enter_tree()
+            for comp in list(node.components.values()):
+                if comp.is_started and not comp.is_destroyed:
+                    comp.on_enter_tree()
 
     def _detach_subtree(self, unit: NodeUnit) -> None:
         """Detach unit + descendants: exit_tree children-first, no destroy."""
@@ -545,6 +545,9 @@ class SceneUnit(Unit):
             self.scene_units.unregister(unit)
 
         self.transform_store.unbind(unit)
+        for comp in list(unit.components.values()):
+            if comp.is_started and not comp.is_destroyed:
+                comp.on_exit_tree()
         unit.on_exit_tree()
         unit._scene_tree = None
         unit._skip_update = False
@@ -597,10 +600,11 @@ class SceneUnit(Unit):
         return self._is_traversing or self._flushing
 
     def _begin_step(self) -> None:
-        """Internal hook: open the spawn-gate window for this fixed step."""
+        """Internal hook: open spawn gate and snapshot previous_world transforms."""
         if self._stepping:
             return
         self._stepping = True
+        self.transform_store.snapshot_previous_world()
 
     def _end_step(self) -> None:
         """Internal hook: close the spawn-gate window."""
@@ -651,25 +655,28 @@ class SceneUnit(Unit):
             return
         self._flushing = True
         try:
-            # Process until empty; re-entrant enqueue from exit_tree is OK.
+            # Process in waves until empty; re-entrant enqueue from exit_tree
+            # is capped at 16 waves to guard against infinite loops.
             for _ in range(16):
                 if not self._pending:
                     break
-                kind, unit, parent = self._pending.pop(0)
-                if kind == "destroy":
-                    unit._pending_removal = False
-                    if unit._scene_tree is not None:
-                        self._destroy_subtree(unit)
-                    else:
-                        unit.destroy_all_components()
-                else:
-                    if unit.parent is not parent:
+                batch = self._pending
+                self._pending = []
+                for kind, unit, parent in batch:
+                    if kind == "destroy":
                         unit._pending_removal = False
-                        continue
-                    if parent is not None:
-                        parent.children.remove(unit)
-                    unit.parent = None
-                    self._detach_subtree(unit)
+                        if unit._scene_tree is not None:
+                            self._destroy_subtree(unit)
+                        else:
+                            unit.destroy_all_components()
+                    else:
+                        if unit.parent is not parent:
+                            unit._pending_removal = False
+                            continue
+                        if parent is not None:
+                            parent.children.remove(unit)
+                        unit.parent = None
+                        self._detach_subtree(unit)
             else:
                 if self._pending:
                     logger.error(
@@ -773,12 +780,4 @@ class SceneUnit(Unit):
 
     def update(self, dt: float) -> None:
         """Override for scene-level update logic."""
-        pass
-
-    @deprecated(
-        "Versi mendatang Scene tidak bisa melakaukan render sumbit,"
-        "gunakan node root sebagai gantinya"
-    )
-    def render_submit(self, renderer: Renderer) -> None:
-        """Override for scene-level render submit logic."""
         pass

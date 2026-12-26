@@ -6,7 +6,7 @@
 #   ./new_project.sh <name> --isolated   # isolated plyunit setup
 #
 # Standard structure (virtual uv workspace member):
-#   projects/<name>/pyproject.toml   # deps: plyunit[raylib,native] (workspace)
+#   projects/<name>/pyproject.toml   # deps: plyunit (workspace)
 #   projects/<name>/main.py          # entrypoint — run with uv from repo root
 #   projects/<name>/scripts/         # all Python scripts here
 #   projects/<name>/data/            # assets
@@ -25,39 +25,94 @@ cd "$(dirname "$0")"
 
 usage() {
     cat <<'EOF'
-Usage: ./new_project.sh <name> [--isolated]
+Usage: ./new_project.sh <name> [--isolated] [--physics rapier|pymunk] [--include vfs,build]
 
 Creates a plyunit project scaffold at projects/<name>.
-  --isolated  embed a plyunit engine copy at scripts/plyunit/
+  --isolated                embed a plyunit engine copy at scripts/plyunit/
+  --physics rapier|pymunk   with --isolated, write _build_lock.py for Nuitka
+  --include LIST            comma-separated optional packages (vfs, build)
 EOF
 }
 
 PROJECT_NAME=""
 ISOLATED=0
-for arg in "$@"; do
-    case "$arg" in
+PHYSICS_LOCK=""
+INCLUDE_RAW=""
+while [ $# -gt 0 ]; do
+    case "$1" in
         -h|--help)
             usage
             exit 0
             ;;
         --isolated)
             ISOLATED=1
+            shift
+            ;;
+        --physics)
+            shift
+            if [ "$#" -eq 0 ]; then
+                echo "error: --physics requires 'rapier' or 'pymunk'" >&2
+                exit 2
+            fi
+            PHYSICS_LOCK="$1"
+            if [ "$PHYSICS_LOCK" != "rapier" ] && [ "$PHYSICS_LOCK" != "pymunk" ]; then
+                echo "error: --physics must be 'rapier' or 'pymunk' (got '$PHYSICS_LOCK')" >&2
+                exit 2
+            fi
+            shift
+            ;;
+        --include)
+            if [ $# -lt 2 ]; then
+                echo "error: --include requires a comma-separated list" >&2
+                usage >&2
+                exit 2
+            fi
+            INCLUDE_RAW="$2"
+            shift 2
+            ;;
+        --include=*)
+            INCLUDE_RAW="${1#--include=}"
+            shift
             ;;
         -*)
-            echo "error: unknown option '$arg'" >&2
+            echo "error: unknown option '$1'" >&2
             usage >&2
             exit 2
             ;;
         *)
             if [ -n "$PROJECT_NAME" ]; then
-                echo "error: unexpected argument '$arg'" >&2
+                echo "error: unexpected argument '$1'" >&2
                 usage >&2
                 exit 2
             fi
-            PROJECT_NAME="$arg"
+            PROJECT_NAME="$1"
+            shift
             ;;
     esac
 done
+
+INCLUDE_VFS=0
+INCLUDE_BUILD=0
+if [ -n "$INCLUDE_RAW" ]; then
+    IFS=',' read -r -a INCLUDE_ITEMS <<< "$INCLUDE_RAW"
+    for item in "${INCLUDE_ITEMS[@]}"; do
+        case "$item" in
+            vfs)
+                INCLUDE_VFS=1
+                ;;
+            build)
+                INCLUDE_BUILD=1
+                ;;
+            "")
+                ;;
+            *)
+                echo "error: unknown --include package '$item' (supported: vfs, build)" >&2
+                usage >&2
+                exit 2
+                ;;
+        esac
+    done
+fi
 
 if [ -z "$PROJECT_NAME" ]; then
     usage >&2
@@ -81,6 +136,18 @@ PKG_NAME="$(echo "$PROJECT_NAME" | tr '[:upper:]' '[:lower:]')"
 
 mkdir -p "$PROJECT_DIR/scripts" "$PROJECT_DIR/data"
 
+DEPS_LINES='    "plyunit",'
+SOURCES_LINES='plyunit = { workspace = true }'
+DEV_GROUP_BLOCK=""
+if [ "$INCLUDE_VFS" -eq 1 ]; then
+    DEPS_LINES+=$'\n    "plyunit-vfs",'
+    SOURCES_LINES+=$'\nplyunit-vfs = { workspace = true }'
+fi
+if [ "$INCLUDE_BUILD" -eq 1 ]; then
+    SOURCES_LINES+=$'\nplyunit-build = { workspace = true }'
+    DEV_GROUP_BLOCK=$'\n[dependency-groups]\ndev = ["plyunit-build"]\n'
+fi
+
 cat > "$PROJECT_DIR/pyproject.toml" <<EOF
 [project]
 name = "$PKG_NAME"
@@ -89,7 +156,7 @@ description = "$PROJECT_NAME - a plyunit project"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
-    "plyunit[raylib,native]",
+$DEPS_LINES
 ]
 
 # The project itself is plain source code (run via \`uv run python\`), never
@@ -98,8 +165,8 @@ dependencies = [
 package = false
 
 [tool.uv.sources]
-plyunit = { workspace = true }
-
+$SOURCES_LINES
+$DEV_GROUP_BLOCK
 [tool.pyrefly]
 EOF
 
@@ -125,6 +192,7 @@ from scripts.main_scene import MainScene
 
 class GameApp(pu.App):
     def on_load(self) -> None:
+        self.renderer.create_pass("world", order=0, screen_space=False)
         self.scene_manager.push(MainScene())
 
     def fixed_update(self, dt: float, step: int) -> None:
@@ -136,7 +204,7 @@ class GameApp(pu.App):
         # Per-frame render pipeline (fully user-owned).
         self.renderer.reset_frame()
         self.window.begin_drawing()
-        self.window.clear_background(self.config.background_color)
+        self.window.clear_background((245, 245, 245, 255))
         self.scene_manager.render(self.renderer)
         self.renderer.flush_all()
         self.window.end_drawing()
@@ -149,8 +217,20 @@ def main() -> None:
             title="$PROJECT_NAME",
             window_width=1280,
             window_height=720,
+            assets_path="./data",
             target_fps=60,
             fixed_update_hz=60,
+            max_frame_delta_time=0.25,
+            max_substeps_per_frame=5,
+            log_level="INFO",
+            graphics=pu.GraphicsConfig(
+                display_mode=pu.DisplayMode.WINDOWED,
+                scale_mode=pu.ScaleMode.LETTERBOX,
+                vsync=True,
+                resizable=True,
+                letterbox_color=(0, 0, 0, 255),
+                map_mouse=True,
+            ),
         ),
     )
     app.run()
@@ -174,6 +254,7 @@ from scripts.main_scene import MainScene
 
 class GameApp(pu.App):
     def on_load(self) -> None:
+        self.renderer.create_pass("world", order=0, screen_space=False)
         self.scene_manager.push(MainScene())
 
     def fixed_update(self, dt: float, step: int) -> None:
@@ -185,7 +266,7 @@ class GameApp(pu.App):
         # Per-frame render pipeline (fully user-owned).
         self.renderer.reset_frame()
         self.window.begin_drawing()
-        self.window.clear_background(self.config.background_color)
+        self.window.clear_background((245, 245, 245, 255))
         self.scene_manager.render(self.renderer)
         self.renderer.flush_all()
         self.window.end_drawing()
@@ -198,8 +279,20 @@ def main() -> None:
             title="$PROJECT_NAME",
             window_width=1280,
             window_height=720,
+            assets_path="./data",
             target_fps=60,
             fixed_update_hz=60,
+            max_frame_delta_time=0.25,
+            max_substeps_per_frame=5,
+            log_level="INFO",
+            graphics=pu.GraphicsConfig(
+                display_mode=pu.DisplayMode.WINDOWED,
+                scale_mode=pu.ScaleMode.LETTERBOX,
+                vsync=True,
+                resizable=True,
+                letterbox_color=(0, 0, 0, 255),
+                map_mouse=True,
+            ),
         ),
     )
     app.run()
@@ -219,7 +312,7 @@ from scripts.player import Player
 
 class MainScene(pu.SceneUnit):
     def __init__(self) -> None:
-        super().__init__(name="Main")
+        super().__init__(name="Main", pass_name="world")
 
     def on_load(self) -> None:
         hero = Player()
@@ -259,10 +352,32 @@ if [ "$ISOLATED" -eq 1 ]; then
     find "$PROJECT_DIR/scripts/plyunit" -name "*.pyc" -delete
     EXT_COUNT="$(find "$PROJECT_DIR/scripts/plyunit" -maxdepth 1 \( -name '*.pyd' -o -name '*.so' \) | wc -l)"
     if [ "$EXT_COUNT" -eq 0 ]; then
-        echo "WARNING: no built C extension (.pyd/.so) in the engine copy." >&2
-        echo "  Run ./init.sh (or uv sync --reinstall-package plyunit-native) and" >&2
-        echo "  re-scaffold; without it the project fails at Renderer init." >&2
+        echo "WARNING: no built native extension (.pyd/.so) in the engine copy." >&2
+        echo "  Run ./scripts/build_native_wsl.sh [--rapier] and re-scaffold;" >&2
+        echo "  without it the project fails at Renderer init." >&2
     fi
+    if [ -n "$PHYSICS_LOCK" ]; then
+        uv run --no-sync python scripts/lock_physics_backend.py \
+            --backend "$PHYSICS_LOCK" \
+            --out "$PROJECT_DIR/scripts/plyunit/backends/_build_lock.py"
+    fi
+    if [ "$INCLUDE_VFS" -eq 1 ]; then
+        VFS_SRC="packages/plyunit-vfs/src/plyunit_vfs"
+        if [ -d "$VFS_SRC" ]; then
+            echo "==> Copying isolated plyunit_vfs -> $PROJECT_DIR/scripts/plyunit_vfs"
+            cp -r "$VFS_SRC" "$PROJECT_DIR/scripts/plyunit_vfs"
+            find "$PROJECT_DIR/scripts/plyunit_vfs" -name "__pycache__" -type d -exec rm -rf {} +
+        else
+            echo "error: plyunit_vfs source not found at $VFS_SRC." >&2
+            rm -rf "$PROJECT_DIR"
+            exit 1
+        fi
+    fi
+fi
+
+if [ "$INCLUDE_BUILD" -eq 1 ]; then
+    echo "==> Initializing plyunit-build.json via plyunit-build init"
+    uv run plyunit-build init "$PROJECT_DIR" --force
 fi
 
 if [ "$ISOLATED" -eq 1 ]; then

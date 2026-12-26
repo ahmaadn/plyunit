@@ -32,7 +32,7 @@ class SpatialHash[T]:
 
     __slots__ = ("_cells", "_inv_cell_size", "_item_cells", "cell_size")
 
-    def __init__(self, cell_size: float = 64.0) -> None:
+    def __init__(self, cell_size: float) -> None:
         """Initialize an empty spatial hash with the given cell size.
 
         Args:

@@ -3,7 +3,7 @@
   "name": "adaada",
   "image_path": "background/Background_0.png",
   "texture": {
-    "filter": "nearest",
+    "filter": "point",
     "wrap": "clamp",
     "mipmap": false,
     "premultiply_alpha": false

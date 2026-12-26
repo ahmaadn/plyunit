@@ -1,102 +1,118 @@
 # Input and EventBus
 
-Two input paths: **polling** (directly in `update`) and **events** (EventBus + dual drain).
+`plyunit` supports two input patterns: direct **polling** inside `fixed_update`, and **event-driven** input via `EventBus`.
 
-**Examples:** `plyunit-example --input`, `--event-bus-input`, `--gamepad`
-**Services (opt-in in `on_load`):** `Input`, `Mouse`, `Gamepad`, `Touch`
+Examples: `uv run plyunit-example --input`, `--event-bus-input`, `--gamepad`.
 
-## 1. Poll path (simple)
+The four device services (`Input`, `Mouse`, `Gamepad`, `Touch`) live in `plyunit.services.input` and are lazily exported from `plyunit`. `Input` handles keyboard action maps, while `Gamepad` is a separate device service. Combine their values in your gameplay code.
+
+## 1. Polling (recommended for most games)
 
 ```python
-import pyray as pr
+import raylib as rl
 import plyunit as pu
 
 
 class GameApp(pu.App):
     def on_load(self) -> None:
-        self.input = pu.Input(gamepad=True)  # KB + pad; service "@Input"
+        self.input = pu.Input()
+        self.pad = pu.Gamepad(player=0, deadzone=0.15)
         self.mouse = pu.Mouse()
-        self.input.map("jump", pr.KEY_SPACE, buttons=["a"])
+
+        self.input.map("jump", rl.KEY_SPACE)
         self.input.map_axis(
             "move_x",
-            key_neg=[pr.KEY_A, pr.KEY_LEFT],
-            key_pos=[pr.KEY_D, pr.KEY_RIGHT],
-            pad_axis="left_x",
-            pad_buttons_neg=["dpad_left"],
-            pad_buttons_pos=["dpad_right"],
+            key_neg=[rl.KEY_A, rl.KEY_LEFT],
+            key_pos=[rl.KEY_D, rl.KEY_RIGHT],
         )
+        self.renderer.create_pass("world")
         self.scene_manager.push(MainScene())
 
-    def update(self, dt: float) -> None:
-        if self.input.is_pressed("jump"):
+    def fixed_update(self, dt: float, step: int) -> None:
+        if self.input.is_pressed("jump") or self.pad.is_pressed("a"):
             ...
-        dx = self.input.get_axis("move_x")  # named axis from map_axis
-        # or two actions: self.input.get_axis("left", "right")
+        keyboard_x = self.input.get_axis("move_x")
+        pad_x = self.pad.get_axis("left_x")
+        self.move_x = pad_x if abs(pad_x) > abs(keyboard_x) else keyboard_x
+
         if self.mouse.is_pressed("left"):
             x, y = self.mouse.position
+
+        self.scene_manager.update(dt)
+        self.scene_manager.apply_pending()
 ```
 
-### Input API (summary)
+### Input (keyboard)
 
 | Method | Meaning |
 | --- | --- |
-| `Input(gamepad=True\|0\|Gamepad)` | KB only, or attach/create a Gamepad |
-| `map(action, *keys, buttons=[…])` | Bind keys and/or pad buttons |
-| `map_axis(name, key_neg=…, pad_axis=…)` | Digital + analog axis |
-| `is_pressed` / `is_down` / `is_released` | Edge / level (KB **or** pad) |
-| `get_axis(left, right)` / `get_axis("move_x")` | Two actions **or** a named axis |
-| `load` / `save` | JSON only |
-| `emit_to_bus` | Default True → `key.{action}.*` |
+| `Input(emit_to_bus=False)` | Keyboard action map (unique name `@Input`) |
+| `map(action, *keys)` / `unmap(action, *keys)` | Bind or unbind raylib key codes |
+| `map_axis(name, key_neg=..., key_pos=...)` | Digital keyboard axis |
+| `is_pressed` / `is_down` / `is_released` | Edge and level queries |
+| `get_axis(left, right)` / `get_axis("move_x")` | Read two actions or a named axis |
+| `get_vector("move_x", "move_y")` | Normalized 2D vector from two named axes |
 
-`pu.Input` is the only input action-map service (no `Keyboard` alias).
+### Mouse
 
-### Mouse API (summary)
-
-| Method | Meaning |
+| Member | Meaning |
 | --- | --- |
-| `position`, `x`, `y`, `movement` | Cursor |
-| `is_pressed/down/released(button)` | `"left"`, `"right"`, … |
+| `position`, `x`, `y`, `movement` | Cursor coordinates and delta |
+| `is_pressed` / `is_down` / `is_released(button)` | `"left"`, `"right"`, `"middle"`, etc. |
 
-### Gamepad (device service)
+### Gamepad
 
-Poll-only; usually created by `Input(gamepad=True)`. Standalone: `pu.Gamepad(player=0)`.
+`pu.Gamepad(player=0, deadzone=0.15)` is poll-only and does not emit `EventBus` events.
 
-| Method | Meaning |
+| Member | Meaning |
 | --- | --- |
-| `is_available()` / `name_on_device` | Connection |
-| `is_pressed/down/released("a")` | Button aliases |
-| `get_axis` / `get_vector` | Default deadzone 0.15 |
-| `set_vibration` | Best-effort rumble |
+| `is_available()` / `name_on_device` | Connection status and device name |
+| `is_pressed` / `is_down` / `is_released("a")` | Button queries |
+| `get_axis(axis)` / `get_vector(axis_x, axis_y)` | Analog axes using the configured deadzone |
+| `set_vibration(left, right, duration=...)` | Best-effort controller rumble |
 
-Aliases: `a/b/x/y`, `lb/rb/lt/rt`, `dpad_*`, `start/select/guide`.
-Axes: `left_x/y`, `right_x/y`, `left_trigger`, `right_trigger`.
+Button aliases: `a`, `b`, `x`, `y`, `lb`, `rb`, `lt`, `rt`, `dpad_up`, `dpad_down`, `dpad_left`, `dpad_right`, `start`, `select`, `guide`.
+Axis names: `left_x`, `left_y`, `right_x`, `right_y`, `left_trigger`, `right_trigger`.
 
-### Touch (minimal)
+### Touch
 
-| Method | Meaning |
+| Member | Meaning |
 | --- | --- |
-| `count`, `position` | Primary point |
-| `is_down` / `is_pressed` / `is_released` | Edges from the previous frame |
+| `count`, `position` | Active touch count and primary coordinates |
+| `is_down` / `is_pressed` / `is_released` | Touch state and edge queries |
 
-Queries: `one("@Input")`, `@Mouse`, `@Gamepad`, `@Touch`.
+Query registered services with `one("@Input")`, `one("@Mouse")`, `one("@Gamepad")`, or `one("@Touch")`.
 
 ## 2. EventBus path
 
-EventBus is **not** bootstrapped automatically — add it yourself:
+`EventBus` is opt-in. Construct `EventBus` before creating `Input(emit_to_bus=True)` so the input service finds the bus on attach:
 
 ```python
 class GameApp(pu.App):
     def on_load(self) -> None:
         self.bus = pu.EventBus()
-
-        self.input = pu.Input()
-        self.input.map("jump", pr.KEY_SPACE)
+        self.input = pu.Input(emit_to_bus=True)
+        self.mouse = pu.Mouse()
+        self.input.map("jump", rl.KEY_SPACE)
 
         self.bus.subscribe("key.jump.pressed", self._on_jump, priority=10)
         self.bus.subscribe("mouse.left.pressed", self._on_click)
+        self.on_begin_update.connect(self._poll_input)
+
+    def _poll_input(self, dt: float) -> None:
+        self.input.update(dt)
+        self.mouse.update(dt)
+
+    def fixed_update(self, dt: float, step: int) -> None:
+        self.scene_manager.update(dt)
+        self.scene_manager.apply_pending()
 
     def _on_jump(self, **kwargs) -> None:
         action = kwargs.get("action")
+        ...
+
+    def _on_click(self, **kwargs) -> None:
+        position = kwargs.get("position")
         ...
 ```
 
@@ -105,52 +121,46 @@ class GameApp(pu.App):
 ```python
 bus.subscribe(event_name, listener, *, priority=0)
 bus.unsubscribe(event_name, listener)
-bus.publish(event_name, *args, **kwargs)   # immediate
-bus.defer(event_name, *args, **kwargs)     # queue
-bus.dispatch()                             # App calls this twice per fixed step
+bus.publish(event_name, *args, **kwargs)  # immediate synchronous dispatch
+bus.defer(event_name, *args, **kwargs)    # queued for the next drain
+bus.dispatch()                            # called twice per fixed step by App
 bus.has_listeners(event_name)
 bus.clear_queue()
 ```
 
-### Event names
+### Standard event names
 
 | Pattern | Example | Source |
 | --- | --- | --- |
-| `key.{action}.pressed` | `key.jump.pressed` | Input (KB and/or pad actions) |
-| `key.{action}.down` / `.released` / `.repeat` | | Input |
-| `mouse.{button}.pressed` | `mouse.left.pressed` | Mouse |
-| `touch.pressed` / `.down` / `.released` | | Touch |
+| `key.{action}.pressed` / `.down` / `.released` / `.repeat` | `key.jump.pressed` | `Input` |
+| `mouse.{button}.pressed` / `.down` / `.released` | `mouse.left.pressed` | `Mouse` |
+| `touch.pressed` / `.down` / `.released` | `touch.pressed` | `Touch` |
 
-Typical payload: `action=`, `device=`, `position=` (mouse/touch).
+Payloads include fields such as `action`, `device`, and `position` (for mouse and touch). Events are only queued when at least one listener is subscribed.
 
-Events are only `defer`red when there are listeners (`has_listeners` gate).
+## 3. Dual drain per fixed step
 
-## 3. Dual drain (important)
-
-Per **fixed step** (`App._fixed_step`):
-
-```
-1. on_begin_update     ← Input/Mouse/Touch poll → EventBus.defer
-2. EventBus.dispatch() ← EARLY  (same-frame input before gameplay update)
-3. App.fixed_update(dt, step)  ← application logic (user hook)
-4. SceneManager.update(dt)     ← update tree (called by user)
-5. sync transforms
-6. on_after_update + SceneManager.apply_pending (called by user)
-7. on_fixed_update     ← physics
-8. EventBus.dispatch() ← LATE   (gameplay events deferred during update/physics)
+```text
+SceneManager.begin_step()
+on_begin_update(dt)             # poll Input/Mouse/Touch here for early drain
+EventBus.dispatch()             # EARLY: input events ready before gameplay
+App.fixed_update(dt, step)
+  SceneManager.update(dt)
+  SceneManager.apply_pending()
+on_after_update(dt)
+on_end_update(dt)
+on_fixed_update(dt)             # Physics, Timer, TweenAnimation
+EventBus.dispatch()             # LATE: gameplay and collision events
+SceneManager.end_step()
 ```
 
-| Drain | When | For |
-| --- | --- | --- |
-| Early | After input polling | Same-frame input reactions |
-| Late | After physics | Gameplay / post-collision events |
+- **Early drain**: delivers input events polled in `on_begin_update` before `fixed_update` runs.
+- **Late drain**: delivers events deferred during gameplay or physics.
+- Prefer `defer()` over `publish()` for chained gameplay events so execution stays aligned with frame order.
 
-`publish` = immediate and synchronous (avoid in large hot paths).
-`defer` + drain = frame-order safe.
+## 4. Signals (`@on`)
 
-## 4. Signals (decorator)
-
-Besides EventBus string topics, units have **Signal** + `@on`:
+Services and units can bind to signals using `@on`:
 
 ```python
 from plyunit import on
@@ -161,96 +171,39 @@ class MyService(pu.ServiceUnit):
     def _poll(self, dt: float) -> None: ...
 ```
 
-Wiring happens automatically when the service attaches (see `wire_bindings`).
-Input services use this pattern toward `@App`.
+## 5. ImGui input capture
 
-## 5. ImGui capture
-
-When ImGui is active, check it before game input:
+When `ImGui` is enabled, check capture flags before handling game input:
 
 ```python
 imgui = self.one_or_none("@ImGui", scope="global")
 if imgui is not None and imgui.want_capture_keyboard():
-    return  # do not process game keys
+    return
 if imgui is not None and imgui.want_capture_mouse():
     return
 ```
 
-[imgui.md](imgui.md).
+See [imgui.md](imgui.md).
 
-## 6. One-shot input vs fixed catch-up
+## 6. One-shot input under fixed-step catch-up
 
-Under lag, `App` may run **2–`max_substeps_per_frame`** fixed steps in one wall-clock frame. Raylib `Is*Pressed` latches for the whole frame, so unguarded edge polls in `update` multi-fire (e.g. 1 click → N spawns).
+During frame spikes, `App` may run multiple fixed steps in one wall-clock frame. Raylib's `IsKeyPressed` / `IsMouseButtonPressed` stay true for the entire frame, which would cause raw raylib calls inside `fixed_update` to fire multiple times.
 
-| API | Policy |
-| --- | --- |
-| `Input` / `Mouse` / `Gamepad` / `Touch` edges | **First fixed substep only** (`App.is_first_fixed_step`) |
-| EventBus `*.pressed` / `*.released` / `*.repeat` | Same (via service edges) |
-| `is_down` / `is_up` / EventBus `*.down` | **Every** fixed substep (held movement) |
-| Raw `pr.is_*_pressed` in scene `update` | Still multi-fires — guard with `app.is_first_fixed_step` or use services |
+- `Input`, `Mouse`, `Gamepad`, and `Touch` edge methods (`is_pressed`, `is_released`) automatically fire only on `App.is_first_fixed_step`.
+- Level queries (`is_down`) remain active on every substep for smooth movement.
+- If you call raw `rl.IsKeyPressed(...)`, guard it with `app.is_first_fixed_step`.
+
+## 7. Application-owned binding files
+
+`Input` does not load or save binding files. If your game supports remappable keys, store your own JSON and bind keys with `map()` / `map_axis()`:
 
 ```python
-def update(self, dt: float) -> None:
-    # Continuous sim always runs...
-    self._move_player(dt)
+import json
+from pathlib import Path
 
-    # One-shot: service (auto-gated) or raw + guard
-    if self.input.is_pressed("jump"):
-        self._jump()
-    app = self.one("@App", scope="global")
-    if app.is_first_fixed_step and pr.is_key_pressed(pr.KEY_R):
-        self._reset()
-```
-
-Frames with **0** fixed steps (high FPS / low accumulator) still skip edges — pre-existing behavior.
-
-## 7. Gotchas
-
-| Issue | Fix |
-| --- | --- |
-| Events never arrive | Subscribe **before** the frame; make sure `EventBus` was created while the App is active |
-| No early drain | The App must have `@EventBus` registered |
-| Two Keyboards | Unique service — a second instance can conflict on name |
-| Polling in render | OK, but fixed logic belongs in `fixed_update` |
-| `publish` re-entrancy | Prefer `defer` for chained effects |
-| One-shot multi-fires under lag | Use services **or** `app.is_first_fixed_step` for raw pyray |
-| INI bindings | Not supported — use JSON only |
-
-## 8. Recommended patterns
-
-| Use case | Path |
-| --- | --- |
-| Multi-device movement | `Input(gamepad=True)` + `map_axis` / `get_axis` |
-| Jump on KB + pad | `map(..., buttons=["a"])` + `is_pressed` / `key.jump.pressed` |
-| Pad-only polling | `Gamepad` device service |
-| Raw pyray one-shots | Gate with `app.is_first_fixed_step` |
-| Debug UI | ImGui + want_capture_* |
-| Decoupled gameplay systems | Late EventBus + custom topics like `game.player.died` |
-
-### Input JSON schema
-
-Flat (keyboard only)::
-
-```json
-{ "jump": [32, 38], "shoot": [17] }
-```
-
-Extended (actions + axes)::
-
-```json
-{
-  "actions": {
-    "jump": { "keys": [32], "buttons": ["a"] }
-  },
-  "axes": {
-    "move_x": {
-      "key_neg": [65, 263],
-      "key_pos": [68, 262],
-      "pad_axis": "left_x",
-      "pad_buttons_neg": ["dpad_left"],
-      "pad_buttons_pos": ["dpad_right"],
-      "deadzone": 0.2
-    }
-  }
-}
+bindings = json.loads(Path("data/input.json").read_text(encoding="utf-8"))
+for action, keys in bindings["actions"].items():
+    self.input.map(action, *keys)
+for name, axis in bindings["axes"].items():
+    self.input.map_axis(name, key_neg=axis["key_neg"], key_pos=axis["key_pos"])
 ```

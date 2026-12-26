@@ -1,117 +1,24 @@
-"""``Timer`` — delay, interval, pause, and generator wait/run.
-
-Supports three time bases:
-    - ``"fixed"`` — fixed timestep (subscribes to ``App.on_fixed_update``).
-    - ``"wall"`` — wall-clock (real seconds, unaffected by time scale).
-    - ``"scaled"`` — scaled time (real seconds x time scale).
-
-Additional API:
-    - ``run(generator)`` — run a coroutine that yields ``WaitToken`` or a
-      playable (Tween / SequenceTween / ParallelTween).
-    - ``delay`` / ``interval`` — schedule one-shot / repeating callbacks.
-"""
+"""``Timer`` — delay, interval, pause, and generator wait/run."""
 
 from __future__ import annotations
 
-from collections.abc import Callable, Generator
-from dataclasses import dataclass, field
-from typing import TYPE_CHECKING, Any, Literal
+from collections.abc import Generator
+from typing import TYPE_CHECKING, Any
 
 from plyunit.core.units.service_unit import ServiceUnit
 
+from ._constants import _VALID_BASES
+from ._models import (
+    CoroutineHandle,
+    TimerHandle,
+    WaitToken,
+    _CoroEntry,
+    _TimerEntry,
+)
+from ._types import Callback, TimeBase
+
 if TYPE_CHECKING:
     from plyunit.core.app import App
-
-TimeBase = Literal["fixed", "wall", "scaled"]
-Callback = Callable[[], None]
-_VALID_BASES = frozenset({"fixed", "wall", "scaled"})
-
-
-@dataclass(frozen=True, slots=True)
-class TimerHandle:
-    """Handle referencing one active timer in ``Timer``.
-
-    Attributes:
-        id: Internal timer ID.
-    """
-
-    id: int
-    _service: Timer = field(repr=False, compare=False)
-
-    def cancel(self) -> None:
-        """Cancel the timer (no-op if already finished/cancelled)."""
-        self._service.cancel(self)
-
-    @property
-    def is_alive(self) -> bool:
-        """True if the timer is still present in the service."""
-        return self.id in self._service._entries
-
-
-@dataclass(frozen=True, slots=True)
-class WaitToken:
-    """Yielded from a generator given to ``Timer.run``.
-
-    When ``run`` encounters a ``WaitToken``, it schedules a delay and
-    resumes the generator when the timer matures.
-
-    Attributes:
-        seconds: Delay duration (≥ 0).
-        time_base: Time base (``"fixed"``, ``"wall"``, ``"scaled"``).
-    """
-
-    seconds: float
-    time_base: TimeBase = "fixed"
-
-
-@dataclass(slots=True)
-class CoroutineHandle:
-    """Handle for a coroutine run by ``Timer.run``.
-
-    Attributes:
-        id: Internal coroutine ID.
-    """
-
-    id: int
-    _service: Timer = field(repr=False, compare=False)
-
-    def cancel(self) -> None:
-        """Cancel the coroutine (close generator + kill pending playable)."""
-        self._service.cancel_run(self)
-
-    @property
-    def is_alive(self) -> bool:
-        """True if the coroutine is still registered and not finished."""
-        entry = self._service._coros.get(self.id)
-        return entry is not None and entry.alive and not entry.done
-
-    @property
-    def done(self) -> bool:
-        """True if the coroutine has finished or was already removed."""
-        entry = self._service._coros.get(self.id)
-        return entry is None or entry.done
-
-
-@dataclass(slots=True)
-class _TimerEntry:
-    """Internal record of a single timer entry."""
-
-    remaining: float
-    interval: float | None  # None = one-shot
-    callback: Callback
-    time_base: TimeBase
-    count_left: int | None  # None = infinite interval
-
-
-@dataclass(slots=True)
-class _CoroEntry:
-    """Internal record of a single coroutine entry."""
-
-    gen: Generator[Any, None, None]
-    wait_handle: TimerHandle | None = None
-    playable: Any | None = None
-    alive: bool = True
-    done: bool = False
 
 
 class Timer(ServiceUnit):
@@ -171,7 +78,7 @@ class Timer(ServiceUnit):
         seconds: float,
         callback: Callback,
         *,
-        time_base: TimeBase = "fixed",
+        time_base: TimeBase,
     ) -> TimerHandle:
         """Schedule a one-shot callback after ``seconds``.
 
@@ -190,7 +97,7 @@ class Timer(ServiceUnit):
         seconds: float,
         callback: Callback,
         *,
-        time_base: TimeBase = "fixed",
+        time_base: TimeBase,
         count: int | None = None,
     ) -> TimerHandle:
         """Schedule a repeating callback every ``seconds``.
@@ -210,17 +117,17 @@ class Timer(ServiceUnit):
         period = float(seconds)
         if period <= 0.0:
             raise ValueError("interval period must be > 0")
-        if count is not None and int(count) < 1:
+        if count is not None and count < 1:
             raise ValueError("interval count must be >= 1 or None")
         return self._add(
             period,
             callback,
             time_base,
             interval=period,
-            count=None if count is None else int(count),
+            count=None if count is None else count,
         )
 
-    def wait(self, seconds: float, *, time_base: TimeBase = "fixed") -> WaitToken:
+    def wait(self, seconds: float, *, time_base: TimeBase) -> WaitToken:
         """Create a ``WaitToken`` to ``yield`` inside a ``run`` coroutine.
 
         Args:
@@ -237,7 +144,7 @@ class Timer(ServiceUnit):
             raise ValueError("wait seconds must be >= 0")
         return WaitToken(seconds=float(seconds), time_base=time_base)
 
-    def run(self, gen: Generator[Any, None, None]) -> CoroutineHandle:
+    def run(self, gen: Generator[Any]) -> CoroutineHandle:
         """Run a generator, resuming automatically on ``WaitToken`` or playable yields.
 
         Args:
@@ -400,7 +307,11 @@ class Timer(ServiceUnit):
                 return
 
             # Tween / Sequence / Parallel
-            from plyunit.services.tween.tween import ParallelTween, SequenceTween, Tween
+            from plyunit.services.tween._tween import (
+                ParallelTween,
+                SequenceTween,
+                Tween,
+            )
 
             if isinstance(item, (Tween, SequenceTween, ParallelTween)):
                 entry.playable = item

@@ -1,18 +1,23 @@
 # plyunit
 
-uv workspace monorepo for a 2D game engine (Python >=3.13; raylib/pymunk backends)
-plus a native C sprite-batching extension. Windows is a first-class dev platform
-(MSVC or MinGW-w64 gcc); bootstrap scripts are bash.
+uv workspace monorepo for a 2D game engine (Python >=3.13; raylib core +
+optional switchable pymunk physics backend) plus a unified native Rust
+extension (`plyunit._native`, PyO3 `abi3-py313`). Windows is a first-class dev
+platform; bootstrap scripts are bash and Rust cross-compilation runs in WSL
+Debian via `cargo-xwin`.
 
 ## Layout
 
 - `packages/plyunit` — the engine, src layout. `plyunit/__init__.py` is a lazy
-  facade (`__getattr__`): optional deps (raylib, pymunk, imgui) are not loaded
+  facade (`__getattr__`): optional deps (`pymunk`, `imgui`) are not loaded
   by a plain `import plyunit`.
-- `packages/plyunit-native` — builds `plyunit._plyunit_batch` / `plyunit._fb_fast`.
-  Its setup.py copies the built `.pyd`/`.so` into `packages/plyunit/src/plyunit/`
-  (workspace installs are editable, so they must land there; the binaries are
-  gitignored).
+- `packages/plyunit-native` — Rust PyO3 `abi3-py313` crate that builds a single
+  unified native module `plyunit._native` (exposing `buffer`, `batch`, `fb`,
+  `particle`, and `transform` submodules), loaded centrally via
+  `packages/plyunit/src/plyunit/native.py`. Cross-compiled in WSL Debian by
+  `./scripts/build_native_wsl.sh`, which copies the built `_native.pyd` into
+  `packages/plyunit/src/plyunit/` (workspace installs are editable, so the
+  binary must land there; binaries are gitignored).
 - `projects/*` — scaffolded games (`./new_project.sh <name> [--isolated]`),
   gitignored. Run from repo root: `uv run python projects/<name>/main.py`.
 - `docs/en` + `docs/id` — bilingual MkDocs (mkdocs-static-i18n). Keep both
@@ -22,19 +27,22 @@ plus a native C sprite-batching extension. Windows is a first-class dev platform
 
 ## Native extension (critical)
 
-- Compiles by default during `uv sync` when a compiler exists; opt out with
-  `PLYUNIT_SKIP_NATIVE_BUILD=1`. On Windows, setup.py auto-picks MinGW gcc when
-  MSVC is absent.
+- `uv sync` on Windows installs `plyunit-native` as a lightweight metadata
+  package; it does not compile Rust on Windows.
+- Build/rebuild `_native.pyd` inside WSL Debian (keeping `CARGO_TARGET_DIR` and
+  `XWIN_CACHE_DIR` under WSL `$HOME/.cache/`): `./scripts/build_native_wsl.sh`
+  (one-time prereq in WSL: `sudo apt update && sudo apt install -y lld clang`).
 - `Renderer` fail-fasts at init without the `.pyd` — there is intentionally no
   pure-Python draw fallback. Do not add one.
-- If a sync left the extension missing (e.g. a compiler was installed later):
-  `uv sync --reinstall-package plyunit-native`.
-- Bootstrap: `./init.sh` (sync + build + verify); re-check anytime: `./verify.sh`.
+- The engine itself does not depend on NumPy, while user code is free to pass
+  NumPy `ndarray`s or any PEP 3118 `Buffer` (`NativeBuffer`, `array.array`,
+  `memoryview`) to engine buffer APIs.
+- Bootstrap: `./init.sh` (sync + verify); re-check anytime: `./verify.sh`.
 
 ## Commands
 
 - Tests, full suite: `uv run pytest` (headless — conftest MagicMock-mocks
-  raylib/pyray, no GPU needed; ~600 tests, well under a minute).
+  raylib, no GPU needed; ~600 tests, well under a minute).
 - Single test file: `uv run pytest <path> --no-cov`. Paths inside
   `packages/plyunit` pick up that package's pytest addopts, which enforce
   `--cov-fail-under=85` — partial runs fail the gate without `--no-cov`.
@@ -64,5 +72,135 @@ plus a native C sprite-batching extension. Windows is a first-class dev platform
   `fixed_update(dt, step)`, `render_submit(queue)`, `draw(canvas)`. The `on_`
   prefix is only for one-time/event callbacks (`on_load`, `on_enter_tree`, ...).
   Never add synonyms such as `on_update`.
-- Hexagonal architecture: engine core must not import backends; backends sit
-  behind interfaces (`docs/en/architecture-*.md`).
+- Raylib is the sole game-engine backend and lives directly in `handler.py`,
+  `rendering/` (`Canvas2D`, `UnifiedBufferBatch`), and `services/` (`Window`,
+  `Camera2D`, `Assets`, `Audio`, `Input`/`Mouse`/`Gamepad`/`Touch`, `Shaders`,
+  `Text`). ImGui (`services/imgui/`) is optional and lazy-loaded.
+- Physics implementation lives directly in `services/physics/` (`service.py`
+  wraps `plyunit._native.physics`; no separate port/protocol layer).
+
+## Explicit lookups (no `_resolve_*` helpers)
+
+Look up dependencies directly and explicitly where they are needed. Do not hide
+lookups behind `_resolve_*` / `_get_*` wrappers or hand-written fallbacks.
+`self.one(...)` already raises an error when the target is missing.
+
+Do not:
+
+```py
+def _resolve_assets(self) -> Assets:
+    assets = self.one_or_none("@Assets")
+    if assets is None:
+        raise RuntimeError("Assets not found")  # redundant fallback
+    return assets
+
+
+assets = self._resolve_assets()
+```
+
+Do:
+
+```py
+assets: Assets = self.one("@Assets")  # raises automatically if missing
+```
+
+- Required dependency: use `self.one(...)` with a type annotation on the target.
+- Do not re-check the result for `None` or re-raise a custom error after `one()`.
+- Use `self.one_or_none(...)` only when absence is a valid state with its own
+  behavior, never as a step toward raising an error.
+- When touching code that has such a helper, replace its call sites with the
+  direct lookup and delete the helper.
+
+## Explicit signatures (no `**kwargs` forwarding)
+ 
+Do not accept `**kwargs` in a function only to pass it on to another call. List
+every parameter that is needed, with its type, and pass each one explicitly.
+ 
+Do not:
+ 
+```py
+def call(self, x: int, **kwargs):
+    call_something(x, **kwargs)
+```
+ 
+Do:
+ 
+```py
+def call(self, x: int, y: int, /, *, scale: float = 1.0, visible: bool = True) -> None:
+    call_something(x, y, scale=scale, visible=visible)
+```
+ 
+- Parameters that are identified by order go before `/` (positional-only).
+- Parameters that are identified by name go after `*` (keyword-only).
+- Use only the markers the signature needs: `/` alone, `*` alone, or both.
+- Declare only the parameters that are actually used; add new ones explicitly.
+- When touching code that forwards `**kwargs`, replace it with explicit
+  parameters and update its call sites.
+
+## Service layout
+ 
+Structure each service package like this:
+ 
+```text
+<name_of_service>/
+  __init__.py          # Public API + __all__ (lazy imports)
+  service.py           # Main service orchestrator (e.g., UnitService)
+  schemas.py           # Schemas & loaders
+  exceptions.py        # Domain-specific exceptions
+  _constants.py        # Internal constants & static data
+  _types.py            # Internal types / TypedDict / Enums
+  _utils.py            # Service-local helpers (use global utils if shared)
+  _<domain>.py         # Focused internal module (e.g., _repository.py)
+  _models.py           # Dataclass models
+  components/
+    <name_of_component>.py  # Subclass of `Component`
+```
+
+`__init__.py` must use lazy imports: expose the public names in `__all__` and
+import each one on first access through a module-level `__getattr__`, as the
+`plyunit/__init__.py` facade does.
+
+## Engine scope (engine vs. user code)
+ 
+The engine defines only the engine. Everything user-facing is defined by the
+user, in their own project code (`projects/*`, `examples/`).
+ 
+- Engine code (`services/*`, `rendering/`, `core/`, `utils/`) holds only the
+  types the engine itself needs and its internal constants.
+- Do not add user-side presets, default policies, or convenience wrappers to the
+  engine. If a value or behavior is a choice a game would make, the game makes it.
+- Do not add game-specific conventions (members, names, sizes, or layouts that
+  only make sense for one kind of game).
+- New engine APIs take what they need as explicit parameters instead of baking in
+  defaults that encode a game's policy.
+ 
+This applies to every service and every module in the engine, with no exceptions.
+
+## Uniform memory loading & `load_disk()`
+
+All asset loading in `packages/plyunit` must go through `plyunit.utils.io`
+(`load_disk`, `read_bytes`, `read_text`, `read_json`, `is_file`, `is_dir`,
+`list_dir`, `glob`) so dev mode (`.py` / `FolderVFS`) and built mode (`.exe` /
+`PakVFS`) share the exact same memory-loading code path:
+
+- Do not call `rl.LoadImage`, `rl.LoadSound`, `rl.LoadMusicStream`,
+  `rl.LoadShader`, `rl.LoadFont`, or raw `open()` directly for game assets.
+  (Writable OS outputs such as logs and screenshots stay on the real
+  filesystem.)
+- Do not add `vfs_*` prefixes in service code or `if is_pak_vfs():` branches
+  outside `plyunit/utils/io.py`.
+- For any asset decoded synchronously into C memory (`Image.from_memory`,
+  `rl.LoadWaveFromMemory`, `rl.LoadFontFromMemory`, `load_from_memory`), wrap
+  the raw byte read in `with load_disk(path, base_dir=...) as data:` and
+  explicitly release the caller's local binding (`del data`) immediately after
+  decode, **before** uploading to GPU or creating the owning handle.
+  This prevents raw bytes, decoded CPU buffers, and GPU copies from overlapping
+  in RAM.
+- Exception (use-after-free prevention): streaming resources where Raylib
+  continues reading from the encoded buffer pointer after load (e.g.
+  `rl.LoadMusicStreamFromMemory`) **must not** use `load_disk()` / early
+  `del data`. Retain the buffer on the owner record (e.g. `_Music.buffer`) for
+  the stream's lifetime and clear it (`self.buffer = None`) only **after** the
+  corresponding `rl.Unload*` call succeeds in `release()`.
+
+ 

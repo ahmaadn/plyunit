@@ -306,8 +306,8 @@ class QuadTree[T]:
         min_y: float,
         max_x: float,
         max_y: float,
-        max_items: int = 8,
-        max_depth: int = 8,
+        max_items: int,
+        max_depth: int,
     ) -> None:
         """Initialize the quad tree with world bounds and node capacity.
 

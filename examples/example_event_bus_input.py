@@ -8,24 +8,31 @@ Controls:
 
 from __future__ import annotations
 
-import pyray as pr
+import raylib as rl
 
 import plyunit as pu
+from examples._helpers import (
+    LAYER_UI,
+    LAYER_WORLD,
+    default_app_config,
+    setup_default_passes,
+)
 
 
 class EventBusInputApp(pu.App):
     def on_load(self) -> None:
+        setup_default_passes(self.renderer)
         pu.EventBus()
         self.event_bus = self.one("@EventBus")
 
-        self.input = pu.Input()
+        self.input = pu.Input(emit_to_bus=True)
         self.mouse = pu.Mouse()
 
-        self.input.map("move_up", pr.KeyboardKey.KEY_W, pr.KeyboardKey.KEY_UP)
-        self.input.map("move_down", pr.KeyboardKey.KEY_S, pr.KeyboardKey.KEY_DOWN)
-        self.input.map("move_left", pr.KeyboardKey.KEY_A, pr.KeyboardKey.KEY_LEFT)
-        self.input.map("move_right", pr.KeyboardKey.KEY_D, pr.KeyboardKey.KEY_RIGHT)
-        self.input.map("jump", pr.KeyboardKey.KEY_SPACE)
+        self.input.map("move_up", rl.KEY_W, rl.KEY_UP)
+        self.input.map("move_down", rl.KEY_S, rl.KEY_DOWN)
+        self.input.map("move_left", rl.KEY_A, rl.KEY_LEFT)
+        self.input.map("move_right", rl.KEY_D, rl.KEY_RIGHT)
+        self.input.map("jump", rl.KEY_SPACE)
 
         self._log: list[str] = []
         self._pos = [200.0, 200.0]
@@ -42,6 +49,19 @@ class EventBusInputApp(pu.App):
         )
 
         self.text = pu.Text()
+        self.text.set_template("header", "default", size=16)
+        self.text.set_template("log", "default", size=14)
+        self.assets.store_texture(
+            "event_bus_player",
+            self.canvas.create_texture(
+                28,
+                28,
+                lambda c: c.draw_rectangle(
+                    rect=(0, 0, 28, 28), color=(80, 200, 120, 255)
+                ),
+            ),
+        )
+        self._player_texture = self.assets.get_asset("event_bus_player")
 
     def _on_jump(self, **kwargs) -> None:
         self._log.append(f"bus jump action={kwargs.get('action')}")
@@ -73,28 +93,31 @@ class EventBusInputApp(pu.App):
         self.scene_manager.render(self.renderer)
 
         x, y = self._pos
-        self.renderer.render_rect(
+        self.renderer.render_sprite(
+            pass_name="world",
             z=0,
-            layer=pu.Layer.WORLD,
-            rect=(x, y, 28.0, 28.0),
-            color=(80, 200, 120, 255),
+            layer=LAYER_WORLD,
+            texture=self._player_texture,
+            pos=(x, y),
         )
-        self.text.render(
-            z=0,
-            layer=pu.Layer.UI,
-            text="EventBus input: Space=jump, click=mouse, WASD=poll move",
+        self.text["header"].render(
+            "EventBus input: Space=jump, click=mouse, WASD=poll move",
             pos=(12, 12),
-            font_size=16,
             color=(230, 235, 255, 255),
+            pass_name="ui",
+            z=0,
+            layer=LAYER_UI,
+            screen_space=True,
         )
         for i, line in enumerate(self._log):
-            self.text.render(
-                z=0,
-                layer=pu.Layer.UI,
-                text=line,
+            self.text["log"].render(
+                line,
                 pos=(12, 40 + i * 18),
-                font_size=14,
                 color=(160, 170, 200, 255),
+                pass_name="ui",
+                z=0,
+                layer=LAYER_UI,
+                screen_space=True,
             )
 
         self.renderer.flush_all()
@@ -104,7 +127,7 @@ class EventBusInputApp(pu.App):
 def main() -> None:
     app = pu.init(
         EventBusInputApp(),
-        pu.AppConfig(
+        default_app_config(
             title="EventBus Input Example",
             window_width=640,
             window_height=400,

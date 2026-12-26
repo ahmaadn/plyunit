@@ -1,20 +1,16 @@
 # Getting started
 
-Cara memasang plyunit dan membuat proyek game baru.
+Panduan memasang `plyunit`, membuat project baru, dan menjalankan scene pertama.
 
-plyunit **belum dipublikasikan ke PyPI** — pasang dari repositorinya.
+`plyunit` belum dipublikasikan ke PyPI, jadi pasang langsung dari repositori monorepo.
 
-## 1. Requirements
+## 1. Kebutuhan
 
-- **[uv](https://docs.astral.sh/uv/)** (manajer package/dependency)
-- Python **≥ 3.13**
-- **Compiler C** untuk ekstensi native sprite-batching
-  (`plyunit._plyunit_batch`): MSVC Build Tools **atau** MinGW-w64
-  (`gcc` di `PATH`, mis. [MSYS2](https://www.msys2.org/))
-- Untuk game 2D raylib: extra **raylib** (window + Canvas + Renderer) —
-  sudah termasuk dalam setup di bawah
+- [uv](https://docs.astral.sh/uv/)
+- Python 3.13 atau lebih baru
+- Saat membangun ulang `plyunit._native.pyd` dari source: WSL Debian dengan `cargo-xwin`, `lld`, dan `clang` (`./scripts/build_native_wsl.sh`, atau `./scripts/build_native_wsl.sh --rapier` untuk fisika 2D Rapier native)
 
-## 2. Install
+## 2. Instalasi
 
 Clone repositori lalu jalankan script bootstrap:
 
@@ -24,64 +20,58 @@ cd plyunit
 ./init.sh
 ```
 
-`init.sh` menjalankan `uv sync` (memasang `plyunit[all]` + dev group,
-mengompilasi ekstensi native C — gcc MinGW dipilih otomatis saat MSVC tidak
-ada) lalu memverifikasi instalasi (`./verify.sh` untuk cek ulang kapan saja).
+`init.sh` menjalankan `uv sync` (memasang `plyunit[all]` dan dev tools) lalu memverifikasi instalasi (termasuk `plyunit._native.pyd`). Jalankan `./verify.sh` kapan saja untuk mengecek ulang environment.
 
-Perintah setara tanpa bash:
+Jika tidak memakai bash:
 
 ```bash
 uv sync
 uv run python scripts/verify_install.py
 ```
 
-Extras (sudah tercakup oleh setup root; ditampilkan untuk pemakaian `--package`):
+Dependensi inti adalah `raylib` dan `plyunit-native` (ekstensi Rust PyO3 `abi3-py313` yang dibuild lewat WSL Debian `./scripts/build_native_wsl.sh`). Engine sendiri tidak bergantung pada NumPy, namun kode game Anda bebas menggunakan NumPy `ndarray` (berbagai dtype numerik maupun view ber-stride) atau objek `Buffer` Python apa pun secara langsung dengan API buffer engine. Fisika menggunakan feature Rust + Rapier2D bawaan (`./scripts/build_native_wsl.sh --rapier`), dan `ImGui` opsional (`imgui-bundle` dan `PyOpenGL`) tersedia melalui extra:
 
 ```bash
-uv sync --package plyunit --extra all   # raylib + physics + imgui + native
+uv sync --package plyunit --extra all
 ```
 
-Base dependency: `numpy`. Host backends (raylib, pymunk, imgui) **opsional** via extras.
+## 3. Membuat project baru
 
-## 3. Membuat proyek baru
-
-Scaffold proyek baru di dalam workspace pada `projects/<name>`:
+Buat kerangka project di `projects/<name>`:
 
 ```bash
 ./new_project.sh my_project
 uv run python projects/my_project/main.py
 ```
 
-Ini membuat kerangka yang langsung bisa dijalankan — virtual uv workspace
-member yang bergantung pada `plyunit[raylib,native]` (perubahan engine
-langsung terpakai). Semua script Python berada di `scripts/`:
+Perintah ini membuat workspace member yang memakai package `plyunit` lokal (perubahan pada engine langsung terasa):
 
-```
+```text
 projects/my_project/
-  main.py                 # entrypoint — dijalankan dengan uv dari root repo
-  scripts/                # semua script Python di sini (main_scene.py, player.py, …)
-  data/                   # aset
+  main.py                 # entrypoint (jalankan dengan uv dari root repo)
+  scripts/                # script Python game (main_scene.py, player.py, ...)
+  data/                   # aset (gambar, audio, map)
   pyproject.toml
 ```
 
-Isolated plyunit setup — sematkan salinan engine (source + C extension hasil
-build) agar proyek berjalan dengan plyunit-nya sendiri, terisolasi dari
-perubahan engine di workspace:
+Jika ingin project terisolasi dari perubahan engine di workspace, tambahkan `--isolated`:
 
 ```bash
 ./new_project.sh my_project --isolated
 ```
 
-```
+Opsi ini menyalin source `plyunit` beserta file `.pyd`/`.so` ke dalam `scripts/plyunit/`:
+
+```text
 projects/my_project/
-  main.py                 # entrypoint — memakai scripts/plyunit saat runtime
-  scripts/                # semua script Python di sini
-  scripts/plyunit/        # salinan engine plyunit terisolasi (+ .pyd/.so)
-  data/                   # aset
+  main.py                 # entrypoint (memakai scripts/plyunit saat runtime)
+  scripts/
+  scripts/plyunit/        # salinan standalone plyunit
+  data/
   pyproject.toml
 ```
 
-## 4. Minimal game
+## 4. Contoh game minimal
 
 ```python
 import plyunit as pu
@@ -97,23 +87,22 @@ class MainScene(pu.SceneUnit):
         self.root.attach(player)
 
     def update(self, dt: float) -> None:
-        _ = dt  # scene-level logic optional
+        _ = dt  # logika level scene (opsional)
 
 
 class GameApp(pu.App):
     def on_load(self) -> None:
+        self.renderer.create_pass("world")
         self.scene_manager.push(MainScene())
 
     def fixed_update(self, dt: float, step: int) -> None:
-        # Simulation: drive the scene tree every fixed substep.
         self.scene_manager.update(dt)
         self.scene_manager.apply_pending()
 
     def update(self, dt: float) -> None:
-        # Per-frame render pipeline (fully user-owned).
         self.renderer.reset_frame()
         self.window.begin_drawing()
-        self.window.clear_background(self.config.background_color)
+        self.window.clear_background((245, 245, 245, 255))
         self.scene_manager.render(self.renderer)
         self.renderer.flush_all()
         self.window.end_drawing()
@@ -126,8 +115,20 @@ def main() -> None:
             title="My Game",
             window_width=1280,
             window_height=720,
+            assets_path="./data",
             target_fps=60,
             fixed_update_hz=60,
+            max_frame_delta_time=0.25,
+            max_substeps_per_frame=5,
+            log_level="INFO",
+            graphics=pu.GraphicsConfig(
+                display_mode="windowed",
+                scale_mode="letterbox",
+                vsync=True,
+                resizable=True,
+                letterbox_color=(0, 0, 0, 255),
+                map_mouse=True,
+            ),
         ),
     )
     app.run()
@@ -137,98 +138,49 @@ if __name__ == "__main__":
     main()
 ```
 
-### Urutan wajib
+### Urutan startup
 
-1. Subclass `App` / `SceneUnit` (opsional tapi disarankan)
-2. **`init(app, AppConfig)`** — window, renderer, services
-3. Di `App.on_load`: push scene, map input, daftar callback
-4. **`app.run()`** — `on_load`, main loop, lalu teardown
-5. `App.on_unload()` — cleanup aplikasi sebelum services dan window ditutup
+1. Buat subclass `App` dan `SceneUnit`.
+2. Panggil `pu.init(app, config)` untuk membuat window, renderer, dan service inti.
+3. Di `App.on_load()`, buat render pass, atur mapping input, dan push scene awal.
+4. Panggil `app.run()` untuk memulai main loop.
+5. Gunakan `App.on_unload()` untuk cleanup sebelum service dan window ditutup.
 
-Jangan `app.run()` sebelum bootstrap.
+Jangan memanggil `app.run()` sebelum `pu.init(...)`.
 
-`App.run()` owns frame timing and fixed-step scheduling. Implement
-`fixed_update(dt, step)` for deterministic simulation (call
-`SceneManager.update`/`apply_pending` there) and `update(dt)` for the
-per-frame render pipeline — the engine never renders on its own. Use
-`app.quit()` to stop the loop without `sys.exit()`.
+`App.run()` mengatur frame timing dan jadwal fixed step. Anda mengisi `fixed_update(dt, step)` (panggil `scene_manager.update(dt)` dan `scene_manager.apply_pending()` di sini) serta `update(dt)` untuk render pipeline. Gunakan `app.quit()` untuk keluar dengan rapi alih-alih `sys.exit()`.
 
-## 5. AppConfig penting
+## 5. Field penting di AppConfig
 
-```python
-pu.AppConfig(
-    title="My Game",
-    window_width=1280,
-    window_height=720,
-    target_fps=60,  # 0 = uncapped
-    fixed_update_hz=60,
-    max_frame_delta_time=0.25,
-    max_substeps_per_frame=5,
-    background_color=(245, 245, 245, 255),
-    log_level="INFO",
-    physics=pu.PhysicsConfig(enabled=False, gravity=(0.0, 900.0)),
-    imgui=pu.ImGuiConfig(enabled=False, dark_style=True, no_ini=True),
-)
-```
-
-| Field | Arti |
+| Field | Fungsi |
 | --- | --- |
-| `target_fps` | Cap frame (raylib); 0 = unlimited |
-| `fixed_update_hz` | Fixed timestep gameplay/physics |
-| `max_substeps_per_frame` | Clamp spiral-of-death |
-| `physics.enabled` | Auto `Physics` + step di `on_fixed_update` |
-| `imgui.enabled` | Auto `ImGui` service; draw via `ImGui.frame()` |
+| `target_fps` | Batas FPS (`0` berarti tanpa batas) |
+| `fixed_update_hz` | Frekuensi fixed timestep (Hz) untuk simulasi dan physics |
+| `max_frame_delta_time` | Batas maksimum delta time (detik) saat frame spike |
+| `max_substeps_per_frame` | Batas maksimum fixed step per frame agar tidak terjadi spiral of death |
+| `physics` | `PhysicsConfig` opsional (otomatis membuat `Physics` Rapier2D dan step di `on_fixed_update`) |
+| `imgui` | `ImGuiConfig` opsional (otomatis membuat `ImGui`; panggil `ImGui.frame(dt)` di `update`) |
+| `audio` | `AudioConfig` opsional (otomatis membuat `Audio`) |
 
-## 6. Struktur folder disarankan
+Konfigurasi juga bisa dimuat dari file JSON lewat `pu.AppConfig.from_file("config.json")`. Lihat [configuration-schemas.md](configuration-schemas.md) untuk daftar field lengkap.
 
-Scaffold dari `new_project.sh` (lihat [3. Membuat proyek baru](#3-membuat-proyek-baru)) — standard:
-
-```
-projects/my_project/
-  main.py                 # entrypoint — dijalankan dengan uv dari root repo
-  scripts/                # semua script Python di sini
-    main_scene.py         # class SceneUnit
-    player.py             # subclass NodeUnit, komponen, helper
-  data/                   # aset
-    images/
-    maps/
-  pyproject.toml          # virtual workspace member; deps: plyunit[raylib,native]
-```
-
-Isolated plyunit setup (`./new_project.sh my_project --isolated`) juga
-menyematkan engine di dalam `scripts/`:
-
-```
-projects/my_project/
-  main.py                 # entrypoint — memakai scripts/plyunit saat runtime
-  scripts/                # semua script Python di sini
-    plyunit/              # salinan engine plyunit terisolasi (source + .pyd/.so)
-  data/                   # aset
-  pyproject.toml
-```
-
-Layout per-topik yang sama (scene/unit sebagai script) dipakai di `examples/`
-(root monorepo). Run: `uv run plyunit-example --list`.
-
-## 7. Scene & tree
+## 6. Scene dan node tree
 
 ```python
 class MainScene(pu.SceneUnit):
     def on_load(self) -> None:
-        # dipanggil sekali saat scene masuk stack (load)
         hero = Player()
         self.root.attach(hero)
 
     def on_unload(self) -> None:
-        # cleanup opsional; tree di-destroy oleh engine
         pass
 ```
 
-- `SceneUnit.root` adalah `NodeUnit` root.
-- `attach` / `detach` mengelola parent + TransformStore (in-scene reparent in-place).
-- Lifecycle node: `on_enter_tree` → `on_ready` (sekali) → per-frame `update` / `render_submit`.
+- `SceneUnit.root` adalah `NodeUnit` akar di dalam scene.
+- `attach()` dan `detach()` mengatur relasi parent-child sekaligus binding `TransformStore`.
+- Urutan lifecycle node: `on_enter_tree` -> `on_ready` (sekali) -> `update(dt)` / `render_submit(renderer, context)` tiap step/frame.
 
-## 8. Sprite pertama
+## 7. Menampilkan sprite pertama
 
 ```python
 from plyunit.core.components.builtin import SpriteRenderer
@@ -237,8 +189,8 @@ node = pu.NodeUnit(name="Coin")
 node.transform.set_position(200.0, 160.0)
 node.add_component(
     SpriteRenderer(
-        texture=texture,  # raylib Texture / dari Assets
-        layer=int(pu.Layer.ENTITIES),
+        texture=texture,  # Texture2D dari Assets atau Canvas2D
+        layer=0,
         z_index=0,
     )
 )
@@ -247,70 +199,53 @@ scene.root.attach(node)
 
 Lihat [node-rendering-guide.md](node-rendering-guide.md) dan [rendering/index.md](rendering/index.md).
 
-## 9. Input cepat (poll)
+## 8. Input polling cepat
 
 ```python
-import pyray as pr
+import raylib as rl
 
 
 class GameApp(pu.App):
     def on_load(self) -> None:
-        self.input = pu.Input()  # service name "@Input"
-        self.input.map("jump", pr.KEY_SPACE)
+        self.input = pu.Input()
+        self.input.map("jump", rl.KEY_SPACE)
+        self.renderer.create_pass("world")
         self.scene_manager.push(MainScene())
 
     def fixed_update(self, dt: float, step: int) -> None:
-        # is_pressed is once per wall-clock frame (first fixed substep under lag).
         if self.input.is_pressed("jump"):
             ...
         self.scene_manager.update(dt)
         self.scene_manager.apply_pending()
 ```
 
-Event-driven: [input-and-events.md](input-and-events.md).
+Lihat [input-and-events.md](input-and-events.md) untuk penggunaan `Mouse`, `Gamepad`, `Touch`, dan `EventBus`.
 
-## 10. Physics opt-in
+## 9. Physics dan ImGui opsional
+
+Aktifkan physics dengan mengisi `PhysicsConfig` (perlu `./scripts/build_native_wsl.sh --rapier`) di `AppConfig`:
 
 ```python
-app = pu.init(
-    GameApp(),
-    pu.AppConfig(
-        physics=pu.PhysicsConfig(enabled=True, gravity=(0.0, 900.0)),
-    ),
+physics = pu.PhysicsConfig(
+    enabled=True,
+    gravity=(0.0, 900.0),
+    length_unit=100.0,
+    sleep_time_threshold=0.5,
+    idle_speed_threshold=10.0,
+    iterations=4,
+    damping=1.0,
 )
 ```
 
-Jangan panggil `Physics.step` manual jika sudah di-bootstrap.
-Panduan: [physics.md](physics.md). Contoh: `uv run --package plyunit plyunit-physics`.
+Jangan memanggil `Physics.step()` secara manual jika `Physics` sudah dikelola oleh `pu.init`. Lihat [physics.md](physics.md) atau jalankan `uv run plyunit-example --physics`.
 
-## 11. ImGui debug UI
+Aktifkan ImGui dengan `ImGuiConfig(enabled=True, dark_style=True, no_ini=True)` di `AppConfig`. Daftarkan draw callback di `on_load()` lewat `self.one("@ImGui").add_draw(self._draw_ui)` lalu panggil `self.one("@ImGui").frame(dt)` di dalam `update(dt)` setelah `renderer.flush_all()` dan sebelum `window.end_drawing()`. Lihat [imgui.md](imgui.md) atau jalankan `uv run plyunit-example --imgui`.
 
-```python
-pu.AppConfig(imgui=pu.ImGuiConfig(enabled=True))
-# in on_load:
-self.one("@ImGui").add_draw(self._draw_ui)
-# in update(dt), after flush_all and before end_drawing:
-self.one("@ImGui").frame(dt)
-```
-
-[imgui.md](imgui.md) · CLI: `plyunit-imgui`.
-
-## 12. Checklist proyek baru
-
-- [ ] `init` + `AppConfig`
-- [ ] Satu `SceneUnit` di-push di `on_load`
-- [ ] Node di-`attach` ke `scene.root`
-- [ ] Transform lewat `set_position` / `set_rotation` / `set_scale`
-- [ ] Sprite lewat `SpriteRenderer` atau `render_batch` (bukan `draw` sembarangan)
-- [ ] Physics/ImGui hanya jika needed via config
-- [ ] Tidak double-step physics
-- [ ] Ikuti [naming-convention.md](naming-convention.md)
-
-## 13. Lanjut
+## 10. Langkah selanjutnya
 
 | Topik | Dokumen |
 | --- | --- |
-| Cara kerja engine | [engine-core.md](engine-core.md) |
-| Urutan frame | [frame-execution-order.md](frame-execution-order.md) |
-| Render | [rendering/index.md](rendering/index.md) |
-| Examples CLI | [examples-and-cli.md](examples-and-cli.md) |
+| Arsitektur inti & unit | [engine-core.md](engine-core.md) |
+| Urutan eksekusi frame | [frame-execution-order.md](frame-execution-order.md) |
+| Panduan rendering | [rendering/index.md](rendering/index.md) |
+| Contoh CLI | [examples-and-cli.md](examples-and-cli.md) |

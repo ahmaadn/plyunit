@@ -1,34 +1,62 @@
-"""Rendering subpackage: queue, passes, renderer, and draw-call types.
+"""Raylib rendering pipeline, 2D canvas, UBR, frame buffers, and render state."""
 
-Contains the rendering pipeline, render state, draw queue, batch system,
-and the renderer facades (debug, particles, tilemap, UI) for the raylib
-based 2D engine.
-"""
+from typing import TYPE_CHECKING
 
-from .draw_scope import DrawScope
-from .enum import BlendMode, Layer, PrimitiveKind, RenderKind
-from .frame_buffer import MAX_SPRITES, FrameBuffer
-from .render_context import RenderContext
-from .render_state import (
-    DEFAULT_RENDER_STATE,
-    RenderPass,
-    RenderState,
-    RenderStateCache,
-)
-from .renderer import Renderer
+from plyunit._lazy import create_lazy_loader
 
-__all__ = [
-    "DEFAULT_RENDER_STATE",
-    "MAX_SPRITES",
+if TYPE_CHECKING:
+    from .canvas import Canvas2D as Canvas2D
+    from .enum import BlendMode, RenderKind
+    from .frame_buffer import FrameBuffer
+    from .render_context import RenderContext
+    from .render_state import RenderPass, RenderState, RenderStateCache
+    from .renderer import Renderer
+    from .scopes import (
+        blend_mode as blend_mode,
+        scissor_mode as scissor_mode,
+        shader_mode as shader_mode,
+        stencil_mode as stencil_mode,
+        texture_mode as texture_mode,
+    )
+    from .ubr import UnifiedBufferBatch as UnifiedBufferBatch
+
+__all__ = (
     "BlendMode",
-    "DrawScope",
+    "Canvas2D",
     "FrameBuffer",
-    "Layer",
-    "PrimitiveKind",
     "RenderContext",
     "RenderKind",
     "RenderPass",
     "RenderState",
     "RenderStateCache",
     "Renderer",
-]
+    "UnifiedBufferBatch",
+    "blend_mode",
+    "scissor_mode",
+    "shader_mode",
+    "stencil_mode",
+    "texture_mode",
+)
+
+__getattr__, __dir__ = create_lazy_loader(
+    package_name=__name__,
+    lazy_modules={
+        "BlendMode": "plyunit.rendering.enum",
+        "RenderKind": "plyunit.rendering.enum",
+        "FrameBuffer": "plyunit.rendering.frame_buffer",
+        "RenderContext": "plyunit.rendering.render_context",
+        "RenderPass": "plyunit.rendering.render_state",
+        "RenderState": "plyunit.rendering.render_state",
+        "RenderStateCache": "plyunit.rendering.render_state",
+        "Renderer": "plyunit.rendering.renderer",
+        "Canvas2D": "plyunit.rendering.canvas",
+        "UnifiedBufferBatch": "plyunit.rendering.ubr",
+        "blend_mode": "plyunit.rendering.scopes",
+        "scissor_mode": "plyunit.rendering.scopes",
+        "shader_mode": "plyunit.rendering.scopes",
+        "stencil_mode": "plyunit.rendering.scopes",
+        "texture_mode": "plyunit.rendering.scopes",
+    },
+    global_dict=globals(),
+    all_exports=__all__,
+)

@@ -6,6 +6,11 @@ dist/
 wheels/
 *.egg-info
 
+# Native binaries & Rust target
+*.pyd
+*.so
+target/
+
 # Virtual environments
 .venv
 .coverage
@@ -20,3 +25,11 @@ logs/*
 
 # MkDocs build output
 site/
+
+.ply-editor/
+imgui.ini
+projects/*/.build/
+projects/*/dist/
+
+# Generated Nuitka physics backend build lock
+packages/plyunit/src/plyunit/backends/_build_lock.py
