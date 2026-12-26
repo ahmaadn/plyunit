@@ -246,6 +246,17 @@ EXAMPLES: tuple[ExampleMeta, ...] = (
             "Heavy-on-light stacks from 1:10 to 1:100000 with adjustable iterations."
         ),
     ),
+    ExampleMeta(
+        number=24,
+        slug="card-house",
+        category="collision",
+        title="Card House",
+        target="examples.physics.collision.card_house:CardHouseScene",
+        summary=(
+            "Multi-level triangular house of cards testing thin-body friction and "
+            "solver stability."
+        ),
+    ),
 )
 
 
