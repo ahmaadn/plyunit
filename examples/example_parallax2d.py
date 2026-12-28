@@ -1,7 +1,8 @@
-"""Interactive showcase for the ``Parallax2D`` node.
+"""Interactive showcase for the ``Parallax2D`` node using real image assets.
 
 Demonstrates multi-layer camera-relative scroll scaling, ``autoscroll``, and
-horizontal tiling (``repeat_size`` + ``repeat_times``).
+horizontal tiling (``repeat_size`` + ``repeat_times``) with sprites loaded from
+``examples/data`` via ``Assets`` and ``SpriteRenderer``.
 
 Controls:
     WASD / Arrow   Pan camera horizontally / vertically
@@ -13,6 +14,7 @@ Controls:
 from __future__ import annotations
 
 import math
+from pathlib import Path
 
 import raylib as rl
 
@@ -25,183 +27,130 @@ from examples._helpers import (
     default_graphics_config,
     setup_default_passes,
 )
-from plyunit import Canvas2D
 
-WINDOW_W = 960
-WINDOW_H = 540
+DATA_DIR = Path(__file__).parent / "data"
+VIRTUAL_W = 768
+VIRTUAL_H = 416
+WINDOW_W = 1152
+WINDOW_H = 624
 
-
-class StarTile(pu.NodeUnit):
-    """Repeating distant starfield tile."""
-
-    def __init__(self) -> None:
-        super().__init__(name="StarTile")
-        self.layer = LAYER_BACKGROUND
-
-    def draw(self, canvas: Canvas2D) -> None:
-        for i in range(18):
-            x = (i * 97) % 480 - 240
-            y = (i * 71) % 300 - 150
-            r = 1.5 + (i % 3) * 0.8
-            canvas.draw_circle(center=(x, y), radius=r, color=(210, 228, 255, 200))
+SKY_W = 768.0
+SKY_H = 416.0
+GRASS_W = 352.0
+GRASS_H = 416.0
+STATUE_W = 112.0
+STATUE_H = 224.0
 
 
-class CloudTile(pu.NodeUnit):
-    """Drifting cloud silhouette driven by ``autoscroll``."""
-
-    def __init__(self) -> None:
-        super().__init__(name="CloudTile")
-        self.layer = LAYER_BACKGROUND + 10
-
-    def draw(self, canvas: Canvas2D) -> None:
-        for cx, cy, rw in ((-140, -110, 62), (120, -70, 50)):
-            canvas.draw_ellipse(
-                center=(cx, cy),
-                radius_h=rw,
-                radius_v=20,
-                color=(165, 200, 240, 85),
-            )
-            canvas.draw_ellipse(
-                center=(cx + 28, cy - 10),
-                radius_h=rw * 0.65,
-                radius_v=18,
-                color=(190, 220, 255, 95),
-            )
-
-
-class MountainTile(pu.NodeUnit):
-    """Repeating mountain ridge tile."""
-
-    def __init__(
-        self,
-        *,
-        layer: int,
-        base_y: float,
-        height: float,
-        color: tuple[int, int, int, int],
-    ) -> None:
-        super().__init__(name="MountainTile")
-        self.layer = layer
-        self._base_y = base_y
-        self._height = height
-        self._color = color
-
-    def draw(self, canvas: Canvas2D) -> None:
-        w = 480.0
-        canvas.draw_triangle(
-            v1=(-w * 0.5, self._base_y),
-            v2=(-w * 0.12, self._base_y - self._height),
-            v3=(w * 0.2, self._base_y),
-            color=self._color,
+def _make_sprite_layer(
+    *,
+    name: str,
+    asset_key: str,
+    pivot: tuple[float, float],
+    layer: int,
+    scroll_scale: tuple[float, float],
+    repeat_size: tuple[float, float],
+    repeat_times: int,
+    scroll_offset: tuple[float, float] = (0.0, 0.0),
+    autoscroll: tuple[float, float] = (0.0, 0.0),
+    position: tuple[float, float] = (0.0, 0.0),
+    scale: float = 1.0,
+    tint: tuple[int, int, int, int] = (255, 255, 255, 255),
+) -> pu.Parallax2D:
+    parallax = pu.Parallax2D(
+        name=name,
+        scroll_scale=scroll_scale,
+        scroll_offset=scroll_offset,
+        autoscroll=autoscroll,
+        repeat_size=repeat_size,
+        repeat_times=repeat_times,
+    )
+    sprite_node = pu.NodeUnit(name=f"{name}Sprite")
+    sprite_node.layer = layer
+    sprite_node.transform.set_position(position[0], position[1])
+    sprite_node.add_component(
+        pu.SpriteRenderer(
+            asset_key=asset_key,
+            pivot=pivot,
+            scale=scale,
+            tint=tint,
+            layer=layer,
         )
-        canvas.draw_triangle(
-            v1=(-w * 0.05, self._base_y),
-            v2=(w * 0.28, self._base_y - self._height * 0.82),
-            v3=(w * 0.52, self._base_y),
-            color=self._color,
-        )
-        canvas.draw_rectangle(
-            rect=(-w * 0.5, self._base_y, w, 240.0),
-            color=self._color,
-        )
-
-
-class ForegroundMarkers(pu.NodeUnit):
-    """True world-space pillars at scroll_scale=1.0 for depth reference."""
-
-    def __init__(self) -> None:
-        super().__init__(name="ForegroundMarkers")
-        self.layer = LAYER_WORLD
-
-    def draw(self, canvas: Canvas2D) -> None:
-        for gx in range(-1920, 2400, 180):
-            canvas.draw_rectangle(
-                rect=(gx - 10, 120, 20, 140),
-                color=(90, 200, 165, 225),
-                roundness=0.2,
-                segments=4,
-            )
-            canvas.draw_circle(
-                center=(gx, 114),
-                radius=14,
-                color=(255, 215, 110, 235),
-            )
-        canvas.draw_rectangle(
-            rect=(-2400, 220, 4800, 320),
-            color=(24, 42, 48, 255),
-        )
+    )
+    parallax.attach(sprite_node)
+    return parallax
 
 
 class ParallaxScene(pu.SceneUnit):
-    """Layers sky, clouds, far mountains, near hills, and foreground world."""
+    """Layers sky, far grass, near grass, and repeating foreground statues."""
 
     def __init__(self) -> None:
         super().__init__("ParallaxDemo", tags={"main"}, pass_name="world")
         self.camera: pu.Camera2D | None = None
-        self.far_layer: pu.Parallax2D | None = None
 
     def on_load(self) -> None:
-        # Distant stars (scroll very slowly)
-        stars = pu.Parallax2D(
-            name="Stars",
-            scroll_scale=(0.12, 0.08),
-            repeat_size=(480.0, 0.0),
-            repeat_times=3,
+        # Distant night sky & moon (slow parallax + gentle cloud drift)
+        self.root.attach(
+            _make_sprite_layer(
+                name="SkyBackground",
+                asset_key="bg_sky",
+                pivot=(SKY_W * 0.5, SKY_H * 0.5),
+                layer=LAYER_BACKGROUND,
+                scroll_scale=(0.12, 0.06),
+                autoscroll=(8.0, 0.0),
+                repeat_size=(SKY_W, 0.0),
+                repeat_times=3,
+            )
         )
-        stars.attach(StarTile())
-        self.root.attach(stars)
 
-        # Autoscrolling clouds
-        clouds = pu.Parallax2D(
-            name="Clouds",
-            scroll_scale=(0.25, 0.12),
-            autoscroll=(38.0, 0.0),
-            repeat_size=(480.0, 0.0),
-            repeat_times=3,
-        )
-        clouds.attach(CloudTile())
-        self.root.attach(clouds)
-
-        # Far mountains
-        self.far_layer = pu.Parallax2D(
-            name="FarMountains",
-            scroll_scale=(0.35, 0.2),
-            repeat_size=(480.0, 0.0),
-            repeat_times=3,
-        )
-        self.far_layer.attach(
-            MountainTile(
+        # Far graveyard silhouette (dimmed cool tint, shifted horizontally)
+        self.root.attach(
+            _make_sprite_layer(
+                name="FarGrass",
+                asset_key="bg_grass",
+                pivot=(GRASS_W * 0.5, GRASS_H * 0.5),
                 layer=LAYER_BACKGROUND + 20,
-                base_y=120.0,
-                height=190.0,
-                color=(40, 58, 92, 255),
+                scroll_scale=(0.35, 0.14),
+                scroll_offset=(GRASS_W * 0.5, 0.0),
+                repeat_size=(GRASS_W, 0.0),
+                repeat_times=5,
+                position=(0.0, -18.0),
+                tint=(140, 155, 190, 235),
             )
         )
-        self.root.attach(self.far_layer)
 
-        # Near hills
-        near = pu.Parallax2D(
-            name="NearHills",
-            scroll_scale=(0.65, 0.35),
-            repeat_size=(480.0, 0.0),
-            repeat_times=3,
-        )
-        near.attach(
-            MountainTile(
+        # Near graveyard grass & tombstones
+        self.root.attach(
+            _make_sprite_layer(
+                name="NearGrass",
+                asset_key="bg_grass",
+                pivot=(GRASS_W * 0.5, GRASS_H * 0.5),
                 layer=LAYER_BACKGROUND + 40,
-                base_y=180.0,
-                height=120.0,
-                color=(32, 74, 86, 255),
+                scroll_scale=(0.65, 0.24),
+                repeat_size=(GRASS_W, 0.0),
+                repeat_times=5,
+                position=(0.0, 12.0),
             )
         )
-        self.root.attach(near)
 
-        # World-space foreground (1:1 camera movement)
-        self.root.attach(ForegroundMarkers())
+        # World-space foreground statues (1:1 camera movement, infinitely tiled)
+        self.root.attach(
+            _make_sprite_layer(
+                name="ForegroundStatues",
+                asset_key="fg_statue",
+                pivot=(STATUE_W * 0.5, STATUE_H),
+                layer=LAYER_WORLD,
+                scroll_scale=(1.0, 1.0),
+                repeat_size=(420.0, 0.0),
+                repeat_times=5,
+                position=(0.0, 188.0),
+                scale=0.65,
+            )
+        )
 
         self.camera = pu.Camera2D(
             name="MainCamera",
-            size=(WINDOW_W, WINDOW_H),
+            size=(VIRTUAL_W, VIRTUAL_H),
             current=True,
             position_smoothing_speed=8.0,
         )
@@ -211,10 +160,19 @@ class ParallaxScene(pu.SceneUnit):
 
 
 class ParallaxApp(pu.App):
-    """App showcasing ``Parallax2D`` depth layers."""
+    """App showcasing ``Parallax2D`` depth layers with real sprite assets."""
 
     def on_load(self) -> None:
         setup_default_passes(self.renderer)
+
+        assets: pu.Assets = self.one("@Assets")
+        assets.load_asset("Background_0.png", asset_id="bg_sky")
+        assets.load_asset("Grass_background_1.png", asset_id="bg_grass")
+        assets.load_asset("Salt.png", asset_id="fg_statue")
+        for key in ("bg_sky", "bg_grass", "fg_statue"):
+            pu.Canvas2D.set_texture_filter(
+                assets.get_asset(key), rl.TEXTURE_FILTER_POINT
+            )
 
         self.input = pu.Input(emit_to_bus=False)
         self.input.bind_axis(
@@ -232,7 +190,7 @@ class ParallaxApp(pu.App):
         self.input.bind("quit", pu.KeyBinding(rl.KEY_ESCAPE))
 
         self.text = pu.Text()
-        self.text.set_template("ui", "default", size=15)
+        self.text.set_template("ui", "default", size=14)
         self.text["ui"]
 
         self._auto = True
@@ -249,6 +207,7 @@ class ParallaxApp(pu.App):
         if self.input.is_pressed("toggle_auto"):
             self._auto = not self._auto
         if self.input.is_pressed("reset") and self.scene.camera is not None:
+            self._time = 0.0
             self.scene.camera.transform.set_position(0.0, 0.0)
             self.scene.camera.reset_smoothing()
 
@@ -259,14 +218,14 @@ class ParallaxApp(pu.App):
                 self._auto = False
                 cx, cy = self.scene.camera.transform.local.position
                 self.scene.camera.transform.set_position(
-                    cx + dx * 280.0 * dt,
-                    max(-160.0, min(120.0, cy + dy * 180.0 * dt)),
+                    cx + dx * 220.0 * dt,
+                    max(-36.0, min(24.0, cy + dy * 120.0 * dt)),
                 )
             elif self._auto:
                 self._time += dt
                 self.scene.camera.transform.set_position(
-                    self._time * 120.0,
-                    math.sin(self._time * 0.7) * 32.0,
+                    self._time * 100.0,
+                    math.sin(self._time * 0.7) * 16.0,
                 )
 
         self.scene_manager.update(dt)
@@ -279,7 +238,7 @@ class ParallaxApp(pu.App):
 
         self.renderer.reset_frame()
         self.window.begin_drawing()
-        self.window.clear_background((12, 18, 34, 255))
+        self.window.clear_background((14, 19, 39, 255))
         self.scene_manager.render(self.renderer)
 
         cam_pos = (
@@ -291,10 +250,10 @@ class ParallaxApp(pu.App):
         self.text.render(
             f"Parallax2D Node  [{mode}]  cam=({cam_pos[0]:.0f}, {cam_pos[1]:.0f})\n"
             "WASD/Arrows: Pan | SPACE: Auto-pan | R: Reset | ESC: Quit",
-            pos=(20, 18),
+            pos=(16, 14),
             color=(220, 236, 255, 255),
             pass_name="ui",
-            font_size=15,
+            font_size=14,
             layer=LAYER_UI,
             screen_space=True,
         )
@@ -310,17 +269,18 @@ def main() -> None:
             title="Parallax2D Node Example",
             window_width=WINDOW_W,
             window_height=WINDOW_H,
+            assets_path=DATA_DIR,
             target_fps=60,
             graphics=default_graphics_config(
-                virtual_size=(WINDOW_W, WINDOW_H),
+                virtual_size=(VIRTUAL_W, VIRTUAL_H),
                 scale_mode=pu.ScaleMode.LETTERBOX,
                 stretch_mode=pu.StretchMode.CANVAS_ITEMS,
+                texture_filter="point",
                 vsync=True,
                 msaa_4x=True,
                 map_mouse=True,
             ),
         ),
-        asset=None,
         animations=None,
     )
     app.run()
