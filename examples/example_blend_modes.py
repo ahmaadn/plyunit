@@ -301,9 +301,7 @@ def main():
     app = pu.init(
         BlendModeApp(),
         default_app_config(
-            title="Blend Modes Example",
-            window_width=640,
-            window_height=480,
+            title="Blend Modes Example", window_width=640, window_height=480
         ),
     )
     app.run()

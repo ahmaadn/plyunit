@@ -17,7 +17,7 @@ if TYPE_CHECKING:
         MouseWheelBinding,
         TouchBinding,
     )
-    from ._events import AxisBinding, InputEvents, MouseEvents
+    from ._events import MouseEvents
     from ._gamepad import Gamepad
     from ._mouse import Mouse
     from ._touch import Touch
@@ -26,7 +26,6 @@ if TYPE_CHECKING:
     from .service import Input
 
 __all__ = (
-    "AxisBinding",
     "CursorShape",
     "Gamepad",
     "GamepadAxis",
@@ -37,7 +36,6 @@ __all__ = (
     "InputBinding",
     "InputDeviceName",
     "InputError",
-    "InputEvents",
     "KeyBinding",
     "Mouse",
     "MouseButton",
@@ -69,8 +67,6 @@ __getattr__, __dir__ = create_lazy_loader(
         "MouseButtonBinding": "plyunit.services.input._bindings",
         "MouseWheelBinding": "plyunit.services.input._bindings",
         "TouchBinding": "plyunit.services.input._bindings",
-        "AxisBinding": "plyunit.services.input._events",
-        "InputEvents": "plyunit.services.input._events",
         "MouseEvents": "plyunit.services.input._events",
     },
     global_dict=globals(),

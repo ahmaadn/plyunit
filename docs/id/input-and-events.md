@@ -9,7 +9,6 @@ Keempat service input (`Input`, `Mouse`, `Gamepad`, `Touch`) berada di `plyunit.
 ## 1. Polling (disarankan untuk kebanyakan game)
 
 ```python
-import raylib as rl
 import plyunit as pu
 
 
@@ -19,11 +18,15 @@ class GameApp(pu.App):
         self.pad = pu.Gamepad(player=0, deadzone=0.15)
         self.mouse = pu.Mouse()
 
-        self.input.map("jump", rl.KEY_SPACE)
-        self.input.map_axis(
+        self.input.bind("jump", pu.KeyBinding.KEY_SPACE)
+        self.input.bind(
+            "select_all",
+            pu.KeyBinding.KEY_A.with_mods(ctrl=True),
+        )
+        self.input.bind_axis(
             "move_x",
-            key_neg=[rl.KEY_A, rl.KEY_LEFT],
-            key_pos=[rl.KEY_D, rl.KEY_RIGHT],
+            negative=(pu.KeyBinding.KEY_A, pu.KeyBinding.KEY_LEFT),
+            positive=(pu.KeyBinding.KEY_D, pu.KeyBinding.KEY_RIGHT),
         )
         self.renderer.create_pass("world")
         self.scene_manager.push(MainScene())
@@ -42,16 +45,33 @@ class GameApp(pu.App):
         self.scene_manager.apply_pending()
 ```
 
-### Input (keyboard)
+### Input (action map terpadu)
 
 | Method | Fungsi |
 | --- | --- |
-| `Input(emit_to_bus=False)` | Action map keyboard (nama unik `@Input`) |
-| `map(action, *keys)` / `unmap(action, *keys)` | Bind atau unbind key code raylib |
-| `map_axis(name, key_neg=..., key_pos=...)` | Axis digital dari tombol keyboard |
-| `is_pressed` / `is_down` / `is_released` | Cek status tekan, tahan, atau lepas |
+| `Input(emit_to_bus=False)` | Action map lintas perangkat (nama unik `@Input`) |
+| `bind(action, *bindings)` / `unbind(action, *bindings)` | Bind atau unbind `InputBinding` (`KeyBinding.KEY_*`, mouse, gamepad, touch) |
+| `rebind(action, old, new)` / `clear_action(action)` | Ganti satu binding atau hapus seluruh binding pada suatu action |
+| `get_bindings(action)` | Mengembalikan tuple binding yang terdaftar untuk action |
+| `bind_axis(name, negative=..., positive=...)` | Axis 1D bernama dari sequence `InputBinding` |
+| `is_pressed` / `is_pressed_repeat` / `is_down` / `is_released` / `is_up` | Cek status tekan, ulang, tahan, atau lepas |
 | `get_axis(left, right)` / `get_axis("move_x")` | Membaca dua action atau satu axis bernama |
 | `get_vector("move_x", "move_y")` | Vektor 2D ternormalisasi dari dua axis |
+| `to_dict()` / `load_dict(data, replace=True)` | Serialisasi dan pemulihan binding dalam format dict ramah JSON |
+
+#### `KeyBinding` dan kombinasi modifier
+
+- Gunakan konstanta siap pakai (`pu.KeyBinding.KEY_A`, `pu.KeyBinding.KEY_SPACE`, `pu.KeyBinding.KEY_LEFT_CONTROL`) atau konstruktor langsung (`pu.KeyBinding(rl.KEY_A)`).
+- Tentukan kombinasi modifier secara eksplisit lewat flag konstruktor atau `.with_mods(...)`:
+  - Flag sisi spesifik: `left_ctrl`, `right_ctrl`, `left_shift`, `right_shift`, `left_alt`, `right_alt`, `left_super`, `right_super`.
+  - Alias umum (kiri ATAU kanan): `ctrl`, `shift`, `alt`, `super`.
+- **Pencocokan strict:** modifier aktif harus sesuai dengan binding. Contohnya, `Shift+W` tidak cocok dengan `KeyBinding.KEY_W`.
+- Saat tombol modifier itu sendiri dijadikan key utama (misalnya `KeyBinding.KEY_LEFT_SHIFT`), flag modifier tombol tersebut diabaikan agar menahan Left Shift saja tetap cocok, sementara `Left Ctrl + Left Shift` tidak cocok.
+- `.with_mods(...)` mengganti seluruh flag modifier dalam satu panggilan (flag yang tidak disebutkan bernilai `False`).
+
+#### `MouseButtonBinding`
+
+- Gunakan konstanta siap pakai (`pu.MouseButtonBinding.left`, `.right`, `.middle`, `.side`, `.extra`, `.forward`, `.back`) atau konstruktor langsung (`pu.MouseButtonBinding("left")`).
 
 ### Mouse
 
@@ -92,10 +112,10 @@ class GameApp(pu.App):
     def on_load(self) -> None:
         self.bus = pu.EventBus()
         self.input = pu.Input(emit_to_bus=True)
-        self.mouse = pu.Mouse()
-        self.input.map("jump", rl.KEY_SPACE)
+        self.mouse = pu.Mouse(emit_to_bus=True)
+        self.input.bind("jump", pu.KeyBinding.KEY_SPACE)
 
-        self.bus.subscribe("key.jump.pressed", self._on_jump, priority=10)
+        self.bus.subscribe("action.jump.pressed", self._on_jump, priority=10)
         self.bus.subscribe("mouse.left.pressed", self._on_click)
         self.on_begin_update.connect(self._poll_input)
 
@@ -132,7 +152,7 @@ bus.clear_queue()
 
 | Pola | Contoh | Sumber |
 | --- | --- | --- |
-| `key.{action}.pressed` / `.down` / `.released` / `.repeat` | `key.jump.pressed` | `Input` |
+| `action.{action}.pressed` / `.down` / `.released` / `.repeat` | `action.jump.pressed` | `Input` |
 | `mouse.{button}.pressed` / `.down` / `.released` | `mouse.left.pressed` | `Mouse` |
 | `touch.pressed` / `.down` / `.released` | `touch.pressed` | `Touch` |
 
@@ -195,15 +215,19 @@ Saat terjadi frame spike, `App` bisa menjalankan beberapa fixed step sekaligus d
 
 ## 7. Menyimpan konfigurasi key binding
 
-`Input` tidak membaca atau menyimpan file konfigurasi. Jika game Anda mendukung remap tombol, simpan JSON sendiri lalu daftarkan lewat `map()` / `map_axis()`:
+`Input` tidak membaca atau menulis file ke disk. Jika game Anda mendukung remap tombol, serialisasikan dengan `to_dict()` dan muat kembali lewat `load_dict()`:
 
 ```python
 import json
 from pathlib import Path
 
-bindings = json.loads(Path("data/input.json").read_text(encoding="utf-8"))
-for action, keys in bindings["actions"].items():
-    self.input.map(action, *keys)
-for name, axis in bindings["axes"].items():
-    self.input.map_axis(name, key_neg=axis["key_neg"], key_pos=axis["key_pos"])
+Path("data/input.json").write_text(
+    json.dumps(self.input.to_dict(), indent=2),
+    encoding="utf-8",
+)
+
+payload = json.loads(Path("data/input.json").read_text(encoding="utf-8"))
+self.input.load_dict(payload)
 ```
+
+Untuk `KeyBinding`, hanya modifier bernilai `True` yang disertakan (contoh: `{"type": "key", "key": 65}` atau `{"type": "key", "key": 65, "ctrl": true}`).

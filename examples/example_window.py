@@ -157,26 +157,26 @@ class WindowExampleApp(pu.App):
         self.text.set_template("hud", "default", size=14)
         self.text["hud"]
 
-        self.input.map("move_up", rl.KEY_W, rl.KEY_UP)
-        self.input.map("move_down", rl.KEY_S, rl.KEY_DOWN)
-        self.input.map("move_left", rl.KEY_A, rl.KEY_LEFT)
-        self.input.map("move_right", rl.KEY_D, rl.KEY_RIGHT)
+        self.input.bind("move_up", pu.KeyBinding.KEY_W, pu.KeyBinding.KEY_UP)
+        self.input.bind("move_down", pu.KeyBinding.KEY_S, pu.KeyBinding.KEY_DOWN)
+        self.input.bind("move_left", pu.KeyBinding.KEY_A, pu.KeyBinding.KEY_LEFT)
+        self.input.bind("move_right", pu.KeyBinding.KEY_D, pu.KeyBinding.KEY_RIGHT)
 
-        self.input.map("scale_letterbox", rl.KEY_ONE)
-        self.input.map("scale_integer", rl.KEY_TWO)
-        self.input.map("scale_stretch", rl.KEY_THREE)
-        self.input.map("scale_expand", rl.KEY_FOUR)
+        self.input.bind("scale_letterbox", pu.KeyBinding.KEY_ONE)
+        self.input.bind("scale_integer", pu.KeyBinding.KEY_TWO)
+        self.input.bind("scale_stretch", pu.KeyBinding.KEY_THREE)
+        self.input.bind("scale_expand", pu.KeyBinding.KEY_FOUR)
 
-        self.input.map("res_720", rl.KEY_FIVE)
-        self.input.map("res_900", rl.KEY_SIX)
-        self.input.map("res_1080", rl.KEY_SEVEN)
-        self.input.map("res_monitor", rl.KEY_EIGHT)
+        self.input.bind("res_720", pu.KeyBinding.KEY_FIVE)
+        self.input.bind("res_900", pu.KeyBinding.KEY_SIX)
+        self.input.bind("res_1080", pu.KeyBinding.KEY_SEVEN)
+        self.input.bind("res_monitor", pu.KeyBinding.KEY_EIGHT)
 
-        self.input.map("toggle_fullscreen", rl.KEY_F)
-        self.input.map("toggle_borderless", rl.KEY_B)
-        self.input.map("toggle_vsync", rl.KEY_V)
-        self.input.map("cycle_filter", rl.KEY_T)
-        self.input.map("screenshot", rl.KEY_P)
+        self.input.bind("toggle_fullscreen", pu.KeyBinding.KEY_F)
+        self.input.bind("toggle_borderless", pu.KeyBinding.KEY_B)
+        self.input.bind("toggle_vsync", pu.KeyBinding.KEY_V)
+        self.input.bind("cycle_filter", pu.KeyBinding.KEY_T)
+        self.input.bind("screenshot", pu.KeyBinding.KEY_P)
 
         self.scene_manager.push(MainScene())
         self._filter_idx = 0

@@ -1,5 +1,3 @@
-import raylib as ry
-
 import plyunit as pu
 from examples._helpers import LAYER_WORLD, default_app_config, setup_default_passes
 
@@ -79,10 +77,10 @@ class MyApp(pu.App):
         if not hasattr(self, "input"):
             self.input = pu.Input()
 
-        self.input.map("move_up", ry.KEY_W, ry.KEY_UP)
-        self.input.map("move_down", ry.KEY_S, ry.KEY_DOWN)
-        self.input.map("move_left", ry.KEY_A, ry.KEY_LEFT)
-        self.input.map("move_right", ry.KEY_D, ry.KEY_RIGHT)
+        self.input.bind("move_up", pu.KeyBinding.KEY_W, pu.KeyBinding.KEY_UP)
+        self.input.bind("move_down", pu.KeyBinding.KEY_S, pu.KeyBinding.KEY_DOWN)
+        self.input.bind("move_left", pu.KeyBinding.KEY_A, pu.KeyBinding.KEY_LEFT)
+        self.input.bind("move_right", pu.KeyBinding.KEY_D, pu.KeyBinding.KEY_RIGHT)
 
         self.assets.store_texture(
             "input_player",

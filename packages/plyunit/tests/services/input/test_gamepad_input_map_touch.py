@@ -5,8 +5,9 @@ from types import SimpleNamespace
 import pytest
 
 import plyunit as pu
+import plyunit.services.input._action_map as action_map_mod
 import plyunit.services.input._gamepad as gamepad_mod
-import plyunit.services.input.service as input_mod
+from plyunit.services.input._bindings import KeyBinding
 from plyunit.services.input._gamepad import Gamepad, _apply_deadzone
 from plyunit.services.input.service import Input
 
@@ -92,7 +93,7 @@ def test_input_keyboard_only(
     isolated_registry.register(bus)
     state = {"pressed": set(), "down": set(), "released": set(), "repeat": set()}
     monkeypatch.setattr(
-        input_mod,
+        action_map_mod,
         "rl",
         SimpleNamespace(
             IsKeyPressed=lambda k: k in state["pressed"],
@@ -104,11 +105,11 @@ def test_input_keyboard_only(
     )
     inp = Input(emit_to_bus=True)
     isolated_registry.register(inp)
-    inp.map("jump", 32)
+    inp.bind("jump", KeyBinding.KEY_SPACE)
 
     received: list[str] = []
-    bus.subscribe("key.jump.pressed", lambda **kw: received.append("p"))
-    bus.subscribe("key.jump.down", lambda **kw: received.append("d"))
+    bus.subscribe("action.jump.pressed", lambda **kw: received.append("p"))
+    bus.subscribe("action.jump.down", lambda **kw: received.append("d"))
     state["pressed"] = {32}
     state["down"] = {32}
     assert inp.is_pressed("jump")
@@ -130,7 +131,7 @@ def test_input_virtual_axis_from_keys(
     _ = isolated_registry
     state = {"pressed": set(), "down": set(), "released": set(), "repeat": set()}
     monkeypatch.setattr(
-        input_mod,
+        action_map_mod,
         "rl",
         SimpleNamespace(
             IsKeyPressed=lambda k: k in state["pressed"],
@@ -141,11 +142,14 @@ def test_input_virtual_axis_from_keys(
         ),
     )
     inp = Input()
-    inp.map_axis("move_x", key_neg=[65], key_pos=[68])
+    inp.bind_axis(
+        "move_x",
+        negative=(KeyBinding.KEY_A,),
+        positive=(KeyBinding.KEY_D,),
+    )
 
     state["down"] = {65}
     assert inp.get_axis("move_x") == -1.0
-    state["down"] = set()
     state["down"] = {68}
     assert inp.get_axis("move_x") == 1.0
     state["down"] = {65, 68}
@@ -153,6 +157,75 @@ def test_input_virtual_axis_from_keys(
     state["down"] = set()
     assert inp.get_axis("move_x") == 0.0
     assert inp.get_axis("unmapped") == 0.0
+
+
+def test_strict_modifier_combos(
+    isolated_registry: pu.UnitRegistry,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    _ = isolated_registry
+    from raylib.enums import KeyboardKey
+
+    lc = int(KeyboardKey.KEY_LEFT_CONTROL)
+    rc = int(KeyboardKey.KEY_RIGHT_CONTROL)
+    ls = int(KeyboardKey.KEY_LEFT_SHIFT)
+    la = int(KeyboardKey.KEY_LEFT_ALT)
+    key_a = KeyBinding.KEY_A.key
+    key_w = KeyBinding.KEY_W.key
+
+    state: dict[str, set[int]] = {
+        "pressed": set(),
+        "down": set(),
+        "released": set(),
+        "repeat": set(),
+    }
+    monkeypatch.setattr(
+        action_map_mod,
+        "rl",
+        SimpleNamespace(
+            IsKeyPressed=lambda k: k in state["pressed"],
+            IsKeyDown=lambda k: k in state["down"],
+            IsKeyReleased=lambda k: k in state["released"],
+            IsKeyPressedRepeat=lambda k: k in state["repeat"],
+        ),
+    )
+
+    inp = Input()
+    inp.bind("forward", KeyBinding.KEY_W)
+    inp.bind("select_all", KeyBinding.KEY_A.with_mods(ctrl=True))
+    inp.bind("left_ctrl_a", KeyBinding.KEY_A.with_mods(left_ctrl=True))
+    inp.bind("ctrl_alt_a", KeyBinding.KEY_A.with_mods(left_ctrl=True, left_alt=True))
+    inp.bind("sprint", KeyBinding.KEY_LEFT_SHIFT)
+
+    # Strict: Shift+W must not match plain KEY_W.
+    state["down"] = {key_w}
+    assert inp.is_down("forward") is True
+    state["down"] = {key_w, ls}
+    assert inp.is_down("forward") is False
+    state["down"] = {key_w, lc}
+    assert inp.is_down("forward") is False
+
+    # Generic ctrl alias matches either Left Ctrl or Right Ctrl, rejects extra Alt.
+    state["pressed"] = {key_a}
+    state["down"] = {key_a, lc}
+    assert inp.is_pressed("select_all") is True
+    assert inp.is_pressed("left_ctrl_a") is True
+    assert inp.is_pressed("ctrl_alt_a") is False
+
+    state["down"] = {key_a, rc}
+    assert inp.is_pressed("select_all") is True
+    assert inp.is_pressed("left_ctrl_a") is False
+
+    state["down"] = {key_a, lc, la}
+    assert inp.is_pressed("select_all") is False
+    assert inp.is_pressed("ctrl_alt_a") is True
+
+    # Self-modifier key binding matches itself, rejects extra modifiers.
+    state["pressed"] = set()
+    state["down"] = {ls}
+    assert inp.is_down("sprint") is True
+    state["down"] = {ls, lc}
+    assert inp.is_down("sprint") is False
 
 
 def test_touch_edges(monkeypatch: pytest.MonkeyPatch) -> None:

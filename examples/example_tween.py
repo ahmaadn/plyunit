@@ -8,8 +8,6 @@
 
 from __future__ import annotations
 
-import raylib as rl
-
 import plyunit as pu
 from examples._helpers import (
     LAYER_UI,
@@ -26,8 +24,8 @@ class TweenApp(pu.App):
         pu.TweenAnimation()
 
         self.input = pu.Input()
-        self.input.map("replay", rl.KEY_SPACE)
-        self.input.map("pause", rl.KEY_P)
+        self.input.bind("replay", pu.KeyBinding.KEY_SPACE)
+        self.input.bind("pause", pu.KeyBinding.KEY_P)
 
         self.box_a = pu.TransformState()
         self.box_b = pu.TransformState()

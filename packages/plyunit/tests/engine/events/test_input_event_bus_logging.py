@@ -10,10 +10,11 @@ import pytest
 
 import plyunit as pu
 import plyunit.services.input as input_module
-import plyunit.services.input.service as keyboard_module
+import plyunit.services.input._action_map as action_map_module
 import plyunit.services.input._mouse as mouse_module
 from plyunit.core.logging import configure_logging
 from plyunit.events.event_bus import EventBus
+from plyunit.services.input._bindings import KeyBinding
 
 unit_module = importlib.import_module("plyunit.core.units.unit")
 
@@ -124,17 +125,17 @@ def test_input_map_and_action_queries(
         IsKeyUp=lambda key: key in state["up"],
     )
 
-    monkeypatch.setattr(keyboard_module, "rl", fake_rl)
+    monkeypatch.setattr(action_map_module, "rl", fake_rl)
 
     input_service = input_module.Input()
 
-    input_service.map("left", 1)
-    input_service.map("right", 2)
-    input_service.map("jump", 3, 4)
+    input_service.bind("left", KeyBinding(1))
+    input_service.bind("right", KeyBinding(2))
+    input_service.bind("jump", KeyBinding(3), KeyBinding(4))
 
-    assert input_service.actions["left"] == {1}
-    assert input_service.actions["right"] == {2}
-    assert input_service.actions["jump"] == {3, 4}
+    assert input_service.get_bindings("left") == (KeyBinding(1),)
+    assert input_service.get_bindings("right") == (KeyBinding(2),)
+    assert input_service.get_bindings("jump") == (KeyBinding(3), KeyBinding(4))
 
     state["pressed"] = {1}
     assert input_service.is_pressed("left") is True
@@ -161,11 +162,11 @@ def test_input_map_and_action_queries(
     state["up"] = {1}
     assert input_service.is_up("left") is True
 
-    input_service.unmap("jump", 3)
-    assert input_service.actions["jump"] == {4}
+    input_service.unbind("jump", KeyBinding(3))
+    assert input_service.get_bindings("jump") == (KeyBinding(4),)
 
-    input_service.unmap("jump", 4)
-    assert "jump" not in input_service.actions
+    input_service.unbind("jump", KeyBinding(4))
+    assert input_service.get_bindings("jump") == ()
 
 
 def test_mouse_update_and_cursor_controls(

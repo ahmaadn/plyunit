@@ -31,6 +31,7 @@ mock_module.enums = enums_mod
 mock_module.defines = defines_mod
 for _enum_cls in (
     enums_mod.ConfigFlags,
+    enums_mod.KeyboardKey,
     enums_mod.ShaderUniformDataType,
     enums_mod.TextureFilter,
     enums_mod.TextureWrap,

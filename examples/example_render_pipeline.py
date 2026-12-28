@@ -23,7 +23,6 @@ from __future__ import annotations
 
 import math
 
-import raylib as rl
 from raylib.enums import ShaderUniformDataType
 
 import plyunit as pu
@@ -331,22 +330,22 @@ class RenderPipelineApp(pu.App):
         self.text["hud"]
 
         # Input bindings for interactive stage toggles and camera control.
-        self.input.bind("toggle_chromatic", pu.KeyBinding(rl.KEY_ONE))
-        self.input.bind("toggle_blur", pu.KeyBinding(rl.KEY_TWO))
-        self.input.bind("toggle_crt", pu.KeyBinding(rl.KEY_THREE))
-        self.input.bind("toggle_frame", pu.KeyBinding(rl.KEY_FOUR))
-        self.input.bind("toggle_bypass", pu.KeyBinding(rl.KEY_SPACE))
-        self.input.bind("reset", pu.KeyBinding(rl.KEY_R))
-        self.input.bind("quit", pu.KeyBinding(rl.KEY_ESCAPE))
+        self.input.bind("toggle_chromatic", pu.KeyBinding.KEY_ONE)
+        self.input.bind("toggle_blur", pu.KeyBinding.KEY_TWO)
+        self.input.bind("toggle_crt", pu.KeyBinding.KEY_THREE)
+        self.input.bind("toggle_frame", pu.KeyBinding.KEY_FOUR)
+        self.input.bind("toggle_bypass", pu.KeyBinding.KEY_SPACE)
+        self.input.bind("reset", pu.KeyBinding.KEY_R)
+        self.input.bind("quit", pu.KeyBinding.KEY_ESCAPE)
         self.input.bind_axis(
             "cam_x",
-            negative=(pu.KeyBinding(rl.KEY_A), pu.KeyBinding(rl.KEY_LEFT)),
-            positive=(pu.KeyBinding(rl.KEY_D), pu.KeyBinding(rl.KEY_RIGHT)),
+            negative=(pu.KeyBinding.KEY_A, pu.KeyBinding.KEY_LEFT),
+            positive=(pu.KeyBinding.KEY_D, pu.KeyBinding.KEY_RIGHT),
         )
         self.input.bind_axis(
             "cam_y",
-            negative=(pu.KeyBinding(rl.KEY_W), pu.KeyBinding(rl.KEY_UP)),
-            positive=(pu.KeyBinding(rl.KEY_S), pu.KeyBinding(rl.KEY_DOWN)),
+            negative=(pu.KeyBinding.KEY_W, pu.KeyBinding.KEY_UP),
+            positive=(pu.KeyBinding.KEY_S, pu.KeyBinding.KEY_DOWN),
         )
 
         # State

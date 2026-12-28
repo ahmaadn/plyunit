@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import raylib as rl
+from raylib.enums import KeyboardKey
 
 from ._bindings import (
     GamepadAxisBinding,
@@ -25,6 +26,74 @@ __all__ = (
     "poll_binding_released",
     "poll_binding_repeat",
 )
+
+_KEY_LEFT_CONTROL = int(KeyboardKey.KEY_LEFT_CONTROL)
+_KEY_RIGHT_CONTROL = int(KeyboardKey.KEY_RIGHT_CONTROL)
+_KEY_LEFT_SHIFT = int(KeyboardKey.KEY_LEFT_SHIFT)
+_KEY_RIGHT_SHIFT = int(KeyboardKey.KEY_RIGHT_SHIFT)
+_KEY_LEFT_ALT = int(KeyboardKey.KEY_LEFT_ALT)
+_KEY_RIGHT_ALT = int(KeyboardKey.KEY_RIGHT_ALT)
+_KEY_LEFT_SUPER = int(KeyboardKey.KEY_LEFT_SUPER)
+_KEY_RIGHT_SUPER = int(KeyboardKey.KEY_RIGHT_SUPER)
+
+
+def _family_matches(
+    *,
+    key: int,
+    left_key: int,
+    right_key: int,
+    alias_flag: bool,
+    left_flag: bool,
+    right_flag: bool,
+) -> bool:
+    left_down = bool(rl.IsKeyDown(left_key))
+    right_down = bool(rl.IsKeyDown(right_key))
+    eff_left = False if key == left_key else left_down
+    eff_right = False if key == right_key else right_down
+    if alias_flag:
+        if not (left_down or right_down):
+            return False
+        if left_flag and not left_down:
+            return False
+        return not (right_flag and not right_down)
+    return eff_left == left_flag and eff_right == right_flag
+
+
+def _modifiers_match(binding: KeyBinding) -> bool:
+    return (
+        _family_matches(
+            key=binding.key,
+            left_key=_KEY_LEFT_CONTROL,
+            right_key=_KEY_RIGHT_CONTROL,
+            alias_flag=binding.ctrl,
+            left_flag=binding.left_ctrl,
+            right_flag=binding.right_ctrl,
+        )
+        and _family_matches(
+            key=binding.key,
+            left_key=_KEY_LEFT_SHIFT,
+            right_key=_KEY_RIGHT_SHIFT,
+            alias_flag=binding.shift,
+            left_flag=binding.left_shift,
+            right_flag=binding.right_shift,
+        )
+        and _family_matches(
+            key=binding.key,
+            left_key=_KEY_LEFT_ALT,
+            right_key=_KEY_RIGHT_ALT,
+            alias_flag=binding.alt,
+            left_flag=binding.left_alt,
+            right_flag=binding.right_alt,
+        )
+        and _family_matches(
+            key=binding.key,
+            left_key=_KEY_LEFT_SUPER,
+            right_key=_KEY_RIGHT_SUPER,
+            alias_flag=binding.super,
+            left_flag=binding.left_super,
+            right_flag=binding.right_super,
+        )
+    )
 
 
 def binding_device(binding: InputBinding) -> InputDeviceName:
@@ -73,7 +142,7 @@ def _touch_is_down(binding: TouchBinding) -> bool:
 
 def binding_strength(binding: InputBinding) -> float:
     if isinstance(binding, KeyBinding):
-        return 1.0 if rl.IsKeyDown(binding.key) else 0.0
+        return 1.0 if (rl.IsKeyDown(binding.key) and _modifiers_match(binding)) else 0.0
     if isinstance(binding, MouseButtonBinding):
         code = MAP_BUTTON_MOUSE.get(binding.button)
         return 1.0 if (code is not None and rl.IsMouseButtonDown(code)) else 0.0
@@ -95,7 +164,7 @@ def binding_strength(binding: InputBinding) -> float:
 
 def poll_binding_down(binding: InputBinding) -> bool:
     if isinstance(binding, KeyBinding):
-        return bool(rl.IsKeyDown(binding.key))
+        return bool(rl.IsKeyDown(binding.key)) and _modifiers_match(binding)
     if isinstance(binding, MouseButtonBinding):
         code = MAP_BUTTON_MOUSE.get(binding.button)
         return bool(code is not None and rl.IsMouseButtonDown(code))
@@ -115,7 +184,7 @@ def poll_binding_pressed(
     binding: InputBinding, prev_analog_down: dict[InputBinding, bool]
 ) -> bool:
     if isinstance(binding, KeyBinding):
-        return bool(rl.IsKeyPressed(binding.key))
+        return bool(rl.IsKeyPressed(binding.key)) and _modifiers_match(binding)
     if isinstance(binding, MouseButtonBinding):
         code = MAP_BUTTON_MOUSE.get(binding.button)
         return bool(code is not None and rl.IsMouseButtonPressed(code))
@@ -135,7 +204,7 @@ def poll_binding_released(
     binding: InputBinding, prev_analog_down: dict[InputBinding, bool]
 ) -> bool:
     if isinstance(binding, KeyBinding):
-        return bool(rl.IsKeyReleased(binding.key))
+        return bool(rl.IsKeyReleased(binding.key)) and _modifiers_match(binding)
     if isinstance(binding, MouseButtonBinding):
         code = MAP_BUTTON_MOUSE.get(binding.button)
         return bool(code is not None and rl.IsMouseButtonReleased(code))
@@ -153,5 +222,5 @@ def poll_binding_released(
 
 def poll_binding_repeat(binding: InputBinding) -> bool:
     if isinstance(binding, KeyBinding):
-        return bool(rl.IsKeyPressedRepeat(binding.key))
+        return bool(rl.IsKeyPressedRepeat(binding.key)) and _modifiers_match(binding)
     return False

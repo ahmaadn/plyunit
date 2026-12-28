@@ -5,11 +5,12 @@ from types import SimpleNamespace
 import pytest
 
 import plyunit as pu
-import plyunit.services.input.service as input_module
+import plyunit.services.input._action_map as action_map_module
 import plyunit.services.input._mouse as mouse_module
 from plyunit.events.event_bus import EventBus
-from plyunit.services.input.service import Input
+from plyunit.services.input._bindings import KeyBinding
 from plyunit.services.input._mouse import Mouse
+from plyunit.services.input.service import Input
 
 unit_module = __import__("plyunit.core.units.unit", fromlist=["units"])
 
@@ -37,7 +38,7 @@ def test_keyboard_defers_key_events(
 
     state = {"pressed": set(), "down": set(), "released": set(), "repeat": set()}
     monkeypatch.setattr(
-        input_module,
+        action_map_module,
         "rl",
         SimpleNamespace(
             IsKeyPressed=lambda k: k in state["pressed"],
@@ -52,13 +53,13 @@ def test_keyboard_defers_key_events(
     isolated_registry.register(kb)
     kb._bus = bus
     kb.emit_to_bus = True
-    kb.map("jump", 32)
+    kb.bind("jump", KeyBinding.KEY_SPACE)
 
     received: list[str] = []
-    bus.subscribe("key.jump.pressed", lambda **kw: received.append("pressed"))
-    bus.subscribe("key.jump.down", lambda **kw: received.append("down"))
-    bus.subscribe("key.jump.released", lambda **kw: received.append("released"))
-    bus.subscribe("key.jump.repeat", lambda **kw: received.append("repeat"))
+    bus.subscribe("action.jump.pressed", lambda **kw: received.append("pressed"))
+    bus.subscribe("action.jump.down", lambda **kw: received.append("down"))
+    bus.subscribe("action.jump.released", lambda **kw: received.append("released"))
+    bus.subscribe("action.jump.repeat", lambda **kw: received.append("repeat"))
 
     state["pressed"] = {32}
     state["down"] = {32}
@@ -86,7 +87,7 @@ def test_keyboard_no_bus_is_noop(
 ) -> None:
     _ = isolated_registry
     monkeypatch.setattr(
-        input_module,
+        action_map_module,
         "rl",
         SimpleNamespace(
             IsKeyPressed=lambda k: True,
@@ -97,7 +98,7 @@ def test_keyboard_no_bus_is_noop(
         ),
     )
     kb = Input()
-    kb.map("jump", 1)
+    kb.bind("jump", KeyBinding(1))
     kb.update(0.016)  # no EventBus registered
 
 
@@ -108,7 +109,7 @@ def test_keyboard_emit_to_bus_false(
     bus = EventBus()
     isolated_registry.register(bus)
     monkeypatch.setattr(
-        input_module,
+        action_map_module,
         "rl",
         SimpleNamespace(
             IsKeyPressed=lambda k: True,
@@ -120,8 +121,8 @@ def test_keyboard_emit_to_bus_false(
     )
     kb = Input()
     isolated_registry.register(kb)
-    kb.map("jump", 1)
-    bus.subscribe("key.jump.pressed", lambda **kw: None)
+    kb.bind("jump", KeyBinding(1))
+    bus.subscribe("action.jump.pressed", lambda **kw: None)
     kb.emit_to_bus = False
     kb.update(0.016)
     assert bus._queue == []
@@ -232,7 +233,7 @@ def test_keyboard_edges_once_per_multi_substep(
 
     state = {"pressed": set(), "down": set(), "released": set(), "repeat": set()}
     monkeypatch.setattr(
-        input_module,
+        action_map_module,
         "rl",
         SimpleNamespace(
             IsKeyPressed=lambda k: k in state["pressed"],
@@ -245,12 +246,12 @@ def test_keyboard_edges_once_per_multi_substep(
 
     kb = Input(emit_to_bus=True)
     isolated_registry.register(kb)
-    kb.map("jump", 32)
+    kb.bind("jump", KeyBinding.KEY_SPACE)
 
     received: list[str] = []
-    bus.subscribe("key.jump.pressed", lambda **kw: received.append("pressed"))
-    bus.subscribe("key.jump.down", lambda **kw: received.append("down"))
-    bus.subscribe("key.jump.repeat", lambda **kw: received.append("repeat"))
+    bus.subscribe("action.jump.pressed", lambda **kw: received.append("pressed"))
+    bus.subscribe("action.jump.down", lambda **kw: received.append("down"))
+    bus.subscribe("action.jump.repeat", lambda **kw: received.append("repeat"))
 
     state["pressed"] = {32}
     state["down"] = {32}
@@ -353,16 +354,16 @@ def test_edge_fallback_without_app(
     """Without App, edges stay enabled so isolated unit tests keep working."""
     _ = isolated_registry
     monkeypatch.setattr(
-        input_module,
+        action_map_module,
         "rl",
         SimpleNamespace(
             IsKeyPressed=lambda k: True,
-            IsKeyDown=lambda k: True,
+            IsKeyDown=lambda k: False,
             IsKeyReleased=lambda k: False,
             IsKeyPressedRepeat=lambda k: False,
             IsKeyUp=lambda k: False,
         ),
     )
     kb = Input()
-    kb.map("jump", 1)
+    kb.bind("jump", KeyBinding(1))
     assert kb.is_pressed("jump") is True

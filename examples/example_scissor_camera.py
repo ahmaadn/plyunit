@@ -11,8 +11,6 @@ Controls:
 
 import math
 
-import raylib as rl
-
 import plyunit as pu
 from examples._helpers import (
     LAYER_UI,
@@ -149,10 +147,14 @@ class ScrollingText(pu.NodeUnit):
 
 
 class MainScene(pu.SceneUnit):
-    def __init__(self) -> None:
+    def __init__(self, camera: pu.Camera2D) -> None:
         super().__init__("Main", tags={"main"}, pass_name="world")
+        self._camera = camera
 
     def on_load(self) -> None:
+        self.root.attach(self._camera)
+        self._camera.reset_smoothing()
+
         # Main panel (red)
         main_panel = ScissorPanel(350, 300, "World Panel (Scissor)", (255, 80, 80, 255))
         self.root.attach(main_panel)
@@ -197,11 +199,11 @@ class ScissorCameraApp(pu.App):
     def on_load(self) -> None:
         self.input = pu.Input()
         self.mouse = pu.Mouse()
-        self.input.map("cam_right", rl.KEY_RIGHT)
-        self.input.map("cam_left", rl.KEY_LEFT)
-        self.input.map("cam_down", rl.KEY_DOWN)
-        self.input.map("cam_up", rl.KEY_UP)
-        self.input.map("reset", rl.KEY_R)
+        self.input.bind("cam_right", pu.KeyBinding.KEY_RIGHT)
+        self.input.bind("cam_left", pu.KeyBinding.KEY_LEFT)
+        self.input.bind("cam_down", pu.KeyBinding.KEY_DOWN)
+        self.input.bind("cam_up", pu.KeyBinding.KEY_UP)
+        self.input.bind("reset", pu.KeyBinding.KEY_R)
 
         # Free-look Camera2D(NodeUnit): snap, no smoothing lag.
         self.camera = pu.Camera2D(
@@ -213,7 +215,7 @@ class ScissorCameraApp(pu.App):
         self._zoom = 1.0
 
         setup_default_passes(self.renderer)
-        self.scene_manager.push(MainScene())
+        self.scene_manager.push(MainScene(self.camera))
         self.text = pu.Text()
         self.text.set_template("ui", "default", size=16)
         self.text["ui"]

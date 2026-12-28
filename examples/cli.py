@@ -30,7 +30,6 @@ EXAMPLES: dict[str, str] = {
     "ysort": "examples.example_ysort:main",
     "blend-modes": "examples.example_blend_modes:main",
     "shader": "examples.example_shader:main",
-    "scissor": "examples.test_scissor:main",
     "scissor-camera": "examples.example_scissor_camera:main",
     "render-target": "examples.example_render_target:main",
     "render-pipeline": "examples.example_render_pipeline:main",

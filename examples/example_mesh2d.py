@@ -161,8 +161,8 @@ class Mesh2DApp(pu.App):
             rl.UnloadImage(img)
 
         self.input = pu.Input(emit_to_bus=False)
-        self.input.bind("toggle_pause", pu.KeyBinding(rl.KEY_SPACE))
-        self.input.bind("quit", pu.KeyBinding(rl.KEY_ESCAPE))
+        self.input.bind("toggle_pause", pu.KeyBinding.KEY_SPACE)
+        self.input.bind("quit", pu.KeyBinding.KEY_ESCAPE)
 
         self.text = pu.Text()
         self.text.set_template("ui", "default", size=15)

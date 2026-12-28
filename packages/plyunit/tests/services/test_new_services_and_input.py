@@ -65,24 +65,54 @@ def test_unified_input_bind_rebind_and_serialization() -> None:
     inp = Input()
     inp.bind(
         "jump",
-        KeyBinding(32),
-        MouseButtonBinding("left"),
+        KeyBinding.KEY_SPACE,
+        MouseButtonBinding.left,
         MouseWheelBinding(1),
         GamepadButtonBinding("a", player=0),
         GamepadAxisBinding("right_trigger", player=0, threshold=0.4),
         TouchBinding(0),
     )
+    assert KeyBinding.KEY_SPACE == KeyBinding(32)
+    assert isinstance(KeyBinding.KEY_A, KeyBinding)
+    assert MouseButtonBinding.left == MouseButtonBinding("left")
+    assert isinstance(MouseButtonBinding.right, MouseButtonBinding)
+    for btn in ("left", "right", "middle", "side", "extra", "forward", "back"):
+        assert getattr(MouseButtonBinding, btn) == MouseButtonBinding(btn)  # type: ignore[arg-type]
     assert len(inp.get_bindings("jump")) == 6
-    inp.rebind("jump", KeyBinding(32), KeyBinding(87))
-    assert KeyBinding(87) in inp.get_bindings("jump")
-    assert KeyBinding(32) not in inp.get_bindings("jump")
+    inp.rebind("jump", KeyBinding.KEY_SPACE, KeyBinding.KEY_W)
+    assert KeyBinding.KEY_W in inp.get_bindings("jump")
+    assert KeyBinding.KEY_SPACE not in inp.get_bindings("jump")
+
+    ctrl_alt_a = KeyBinding.KEY_A.with_mods(ctrl=True, alt=True)
+    assert ctrl_alt_a == KeyBinding(KeyBinding.KEY_A.key, ctrl=True, alt=True)
+    # with_mods replaces all modifier flags (omitted default to False).
+    assert ctrl_alt_a.with_mods(left_shift=True) == KeyBinding(
+        KeyBinding.KEY_A.key, left_shift=True
+    )
+    inp.bind("combo", ctrl_alt_a, KeyBinding.KEY_S.with_mods(left_ctrl=True))
 
     payload = inp.to_dict()
+    assert payload["actions"]["jump"][0] == {"type": "key", "key": KeyBinding.KEY_W.key}
+    assert payload["actions"]["combo"][0] == {
+        "type": "key",
+        "key": KeyBinding.KEY_A.key,
+        "ctrl": True,
+        "alt": True,
+    }
+    assert payload["actions"]["combo"][1] == {
+        "type": "key",
+        "key": KeyBinding.KEY_S.key,
+        "left_ctrl": True,
+    }
+
     inp2 = Input()
     inp2.load_dict(payload)
     assert inp2.get_bindings("jump") == inp.get_bindings("jump")
+    assert inp2.get_bindings("combo") == inp.get_bindings("combo")
 
     with pytest.raises(ValueError):
         inp2.load_dict({"actions": {"broken": [{"type": "nope"}]}})
+    with pytest.raises(ValueError, match="must be a bool"):
+        inp2.load_dict({"actions": {"broken": [{"type": "key", "key": 65, "ctrl": 1}]}})
     # Atomic failure leaves existing bindings intact.
     assert len(inp2.get_bindings("jump")) == 6

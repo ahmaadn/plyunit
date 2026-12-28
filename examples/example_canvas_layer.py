@@ -21,8 +21,6 @@ from __future__ import annotations
 
 import math
 
-import raylib as rl
-
 import plyunit as pu
 from examples._helpers import (
     LAYER_BACKGROUND,
@@ -206,28 +204,28 @@ class CanvasLayerApp(pu.App):
         self.mouse = pu.Mouse()
         self.input.bind_axis(
             "cam_x",
-            negative=(pu.KeyBinding(rl.KEY_A), pu.KeyBinding(rl.KEY_LEFT)),
-            positive=(pu.KeyBinding(rl.KEY_D), pu.KeyBinding(rl.KEY_RIGHT)),
+            negative=(pu.KeyBinding.KEY_A, pu.KeyBinding.KEY_LEFT),
+            positive=(pu.KeyBinding.KEY_D, pu.KeyBinding.KEY_RIGHT),
         )
         self.input.bind_axis(
             "cam_y",
-            negative=(pu.KeyBinding(rl.KEY_W), pu.KeyBinding(rl.KEY_UP)),
-            positive=(pu.KeyBinding(rl.KEY_S), pu.KeyBinding(rl.KEY_DOWN)),
+            negative=(pu.KeyBinding.KEY_W, pu.KeyBinding.KEY_UP),
+            positive=(pu.KeyBinding.KEY_S, pu.KeyBinding.KEY_DOWN),
         )
         self.input.bind_axis(
             "layer_rot",
-            negative=(pu.KeyBinding(rl.KEY_Q),),
-            positive=(pu.KeyBinding(rl.KEY_E),),
+            negative=(pu.KeyBinding.KEY_Q,),
+            positive=(pu.KeyBinding.KEY_E,),
         )
         self.input.bind_axis(
             "layer_scale",
-            negative=(pu.KeyBinding(rl.KEY_Z),),
-            positive=(pu.KeyBinding(rl.KEY_X),),
+            negative=(pu.KeyBinding.KEY_Z,),
+            positive=(pu.KeyBinding.KEY_X,),
         )
-        self.input.bind("reset", pu.KeyBinding(rl.KEY_R))
-        self.input.bind("toggle_stretch", pu.KeyBinding(rl.KEY_M))
-        self.input.bind("toggle_fullscreen", pu.KeyBinding(rl.KEY_F))
-        self.input.bind("quit", pu.KeyBinding(rl.KEY_ESCAPE))
+        self.input.bind("reset", pu.KeyBinding.KEY_R)
+        self.input.bind("toggle_stretch", pu.KeyBinding.KEY_M)
+        self.input.bind("toggle_fullscreen", pu.KeyBinding.KEY_F)
+        self.input.bind("quit", pu.KeyBinding.KEY_ESCAPE)
 
         self.text = pu.Text()
         self.text.set_template("ui", "default", size=10)
@@ -333,6 +331,7 @@ def main() -> None:
                 virtual_size=(WINDOW_W, WINDOW_H),
                 scale_mode=pu.ScaleMode.LETTERBOX,
                 stretch_mode=pu.StretchMode.CANVAS_ITEMS,
+                resizable=True,
                 vsync=True,
                 msaa_4x=True,
                 map_mouse=True,

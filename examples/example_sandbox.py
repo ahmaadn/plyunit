@@ -266,7 +266,7 @@ class HudOverlay(pu.CanvasLayer):
         panel.transform.set_position(16.0, 16.0)
         panel.add_component(
             pu.NinePatchRenderer(
-                size=(440.0, 152.0),
+                size=(460.0, 140.0),
                 npatch_info=pu.core.types.NPatchInfo(
                     source=(0.0, 0.0, 32.0, 32.0),
                     left=_PANEL_BORDER,
@@ -503,14 +503,14 @@ class SandboxApp(pu.App):
         self.input.bind_axis(
             "move_x",
             negative=(
-                pu.KeyBinding(rl.KEY_A),
-                pu.KeyBinding(rl.KEY_LEFT),
+                pu.KeyBinding.KEY_A,
+                pu.KeyBinding.KEY_LEFT,
                 pu.GamepadButtonBinding("dpad_left"),
                 pu.GamepadAxisBinding("left_x", direction=-1, threshold=0.2),
             ),
             positive=(
-                pu.KeyBinding(rl.KEY_D),
-                pu.KeyBinding(rl.KEY_RIGHT),
+                pu.KeyBinding.KEY_D,
+                pu.KeyBinding.KEY_RIGHT,
                 pu.GamepadButtonBinding("dpad_right"),
                 pu.GamepadAxisBinding("left_x", direction=1, threshold=0.2),
             ),
@@ -518,30 +518,30 @@ class SandboxApp(pu.App):
         self.input.bind_axis(
             "move_y",
             negative=(
-                pu.KeyBinding(rl.KEY_W),
-                pu.KeyBinding(rl.KEY_UP),
+                pu.KeyBinding.KEY_W,
+                pu.KeyBinding.KEY_UP,
                 pu.GamepadButtonBinding("dpad_up"),
                 pu.GamepadAxisBinding("left_y", direction=-1, threshold=0.2),
             ),
             positive=(
-                pu.KeyBinding(rl.KEY_S),
-                pu.KeyBinding(rl.KEY_DOWN),
+                pu.KeyBinding.KEY_S,
+                pu.KeyBinding.KEY_DOWN,
                 pu.GamepadButtonBinding("dpad_down"),
                 pu.GamepadAxisBinding("left_y", direction=1, threshold=0.2),
             ),
         )
         self.input.bind(
             "boost_save",
-            pu.KeyBinding(rl.KEY_SPACE),
-            pu.MouseButtonBinding("left"),
+            pu.KeyBinding.KEY_SPACE,
+            pu.MouseButtonBinding.left,
             pu.GamepadButtonBinding("a"),
             pu.TouchBinding(0),
         )
         self.input.bind("zoom_in", pu.MouseWheelBinding(direction=1))
         self.input.bind("zoom_out", pu.MouseWheelBinding(direction=-1))
-        self.input.bind("toggle_pipeline", pu.KeyBinding(rl.KEY_P))
-        self.input.bind("reset", pu.KeyBinding(rl.KEY_R))
-        self.input.bind("quit", pu.KeyBinding(rl.KEY_ESCAPE))
+        self.input.bind("toggle_pipeline", pu.KeyBinding.KEY_P)
+        self.input.bind("reset", pu.KeyBinding.KEY_R)
+        self.input.bind("quit", pu.KeyBinding.KEY_ESCAPE)
 
         self.scene = MainWorld(self)
         self.scene_manager.push(self.scene)
@@ -612,8 +612,8 @@ class SandboxApp(pu.App):
                 f"Beacon: {vis} (in={b.entered_count}, out={b.exited_count}) | "
                 f"Pipeline: {pipe}\n"
                 f"Storage: {self._status}\n"
-                "WASD/Stick Move | Wheel Zoom | Space/Click Boost+Save | "
-                "P Pipeline | R Reset"
+                "WASD/Stick Move | Wheel Zoom | Space/Click Boost+Save\n"
+                "P Pipeline | R Reset | ESC Quit"
             )
 
         self.renderer.reset_frame()

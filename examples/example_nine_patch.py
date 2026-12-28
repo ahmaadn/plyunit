@@ -173,17 +173,17 @@ class NinePatchApp(pu.App):
         self.input = pu.Input(emit_to_bus=False)
         self.input.bind_axis(
             "resize_x",
-            negative=(pu.KeyBinding(rl.KEY_A), pu.KeyBinding(rl.KEY_LEFT)),
-            positive=(pu.KeyBinding(rl.KEY_D), pu.KeyBinding(rl.KEY_RIGHT)),
+            negative=(pu.KeyBinding.KEY_A, pu.KeyBinding.KEY_LEFT),
+            positive=(pu.KeyBinding.KEY_D, pu.KeyBinding.KEY_RIGHT),
         )
         self.input.bind_axis(
             "resize_y",
-            negative=(pu.KeyBinding(rl.KEY_W), pu.KeyBinding(rl.KEY_UP)),
-            positive=(pu.KeyBinding(rl.KEY_S), pu.KeyBinding(rl.KEY_DOWN)),
+            negative=(pu.KeyBinding.KEY_W, pu.KeyBinding.KEY_UP),
+            positive=(pu.KeyBinding.KEY_S, pu.KeyBinding.KEY_DOWN),
         )
-        self.input.bind("toggle_pulse", pu.KeyBinding(rl.KEY_SPACE))
-        self.input.bind("reset", pu.KeyBinding(rl.KEY_R))
-        self.input.bind("quit", pu.KeyBinding(rl.KEY_ESCAPE))
+        self.input.bind("toggle_pulse", pu.KeyBinding.KEY_SPACE)
+        self.input.bind("reset", pu.KeyBinding.KEY_R)
+        self.input.bind("quit", pu.KeyBinding.KEY_ESCAPE)
 
         self.text = pu.Text()
         self.text.set_template("ui", "default", size=15)

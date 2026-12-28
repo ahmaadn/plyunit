@@ -17,8 +17,6 @@ from __future__ import annotations
 
 import math
 
-import raylib as rl
-
 import plyunit as pu
 from examples._helpers import (
     LAYER_UI,
@@ -148,8 +146,8 @@ class ShapeComponentApp(pu.App):
         setup_default_passes(self.renderer)
 
         self.input = pu.Input(emit_to_bus=False)
-        self.input.bind("toggle_pause", pu.KeyBinding(rl.KEY_SPACE))
-        self.input.bind("quit", pu.KeyBinding(rl.KEY_ESCAPE))
+        self.input.bind("toggle_pause", pu.KeyBinding.KEY_SPACE)
+        self.input.bind("quit", pu.KeyBinding.KEY_ESCAPE)
 
         self.text = pu.Text()
         self.text.set_template("ui", "default", size=15)
