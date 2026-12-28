@@ -137,28 +137,143 @@ def call(self, x: int, y: int, /, *, scale: float = 1.0, visible: bool = True) -
 - When touching code that forwards `**kwargs`, replace it with explicit
   parameters and update its call sites.
 
-## Service layout
- 
-Structure each service package like this:
- 
+## Package layout
+
+Everything below is under `packages/plyunit/src/plyunit/`. Services, nodes and
+components are placed by lifetime: a service lives as long as the app, a node
+lives in a scene's node tree, and a component attaches to a node.
+
+`App`, `Service`, `Scene` and `Node` all derive from `Unit`, so they share one
+query API (`one`, `one_or_none`, `group`, ...). `Component` attaches to a `Node`
+only and is unique: a node cannot hold two components of the same type.
+
 ```text
-<name_of_service>/
+plyunit/
+  __init__.py  _lazy.py  # Lazy facade (module-level __getattr__)
+  handler.py  native.py  _bootstrap.py  _config.py  _constants.py  _version.py
+  core/                    # Base classes only, no concrete implementations
+    app.py                 # App
+    units/                 # Unit, NodeUnit, SceneUnit, ServiceUnit, registry, ...
+    components/            # Component base class + registry only
+      component.py  component_registry.py
+    logging.py  schema_config.py  types.py
+  events/                  # event_bus, signal
+  nodes/                   # Generic nodes, not tied to one service
+    <name_of_node>.py      # Subclass of `Node` (e.g. camera2d.py -> Camera2D)
+    <name_of_node>/        # Node that needs several files (e.g. tilemap/)
+      __init__.py  node.py  _<domain>.py  ...
+  components/              # Generic components, not tied to one service
+    <name_of_component>.py # Subclass of `Component` (e.g. sprite.py -> Sprite)
+  rendering/               # Canvas, Renderer, frame buffer, UBR, ...
+  services/                # Service(Unit), attached to the App
+    <name_of_service>/     # e.g. assets, audio, input, physics, tilemap, ...
+      __init__.py          # Public API + __all__ (lazy imports)
+      service.py           # Main service orchestrator (e.g., Physics)
+      schemas.py           # Schemas & loaders
+      exceptions.py        # Domain-specific exceptions
+      _constants.py        # Internal constants & static data
+      _types.py            # Internal types / TypedDict / Enums
+      _utils.py            # Service-local helpers
+      _<domain>.py         # Focused internal module (e.g., _atlas.py)
+      _models.py           # Dataclass models
+      nodes/               # Nodes that only make sense with this service
+        <name_of_node>.py       # e.g. physics/nodes/raycast2d.py -> RayCast2D
+      components/          # Components that only make sense with this service
+        <name_of_component>.py  # Subclass of `Component`
+  utils/                   # Stateless helpers shared by several services
+    io.py  paths.py  ffi.py  math/  data_structures/ ...
+```
+
+`nodes/`, `components/` and `services/` are siblings: each holds one kind of
+thing. `core/` holds only the base classes they derive from.
+
+### Where does a new thing go?
+
+| What it is | Location |
+| --- | --- |
+| Base class (`Unit`, `Component`, registries) | `core/` |
+| Service (app-lifetime) | `services/<name_of_service>/` |
+| Node that only works with one service (e.g. `RayCast2D` needs `Physics`) | `services/<name_of_service>/nodes/` |
+| Node usable without any specific service | `nodes/` |
+| Component that only works with one service (e.g. `PhysicsBody`) | `services/<name_of_service>/components/` |
+| Component usable without any specific service | `components/` |
+| Helper used by one service only | `_utils.py` or `_<domain>.py` in that service |
+| Stateless pure function used by several services (e.g. file and JSON reading in `utils/io.py`) | `utils/` |
+| Needs state or app access (e.g. asset path resolution, caches) | Its own service (e.g. `Assets`), called via `self.one("@Assets")` |
+| Shared types, Protocols, dataclasses | `schemas.py` / `_types.py` of the owning service, exported in its `__init__.py` |
+
+Rules:
+
+- `core/` never holds a concrete node, component or service. Implementations
+  go to `nodes/`, `components/` or `services/`.
+- A service-bound node or component does not go in the top-level `nodes/` or
+  `components/` just because it is convenient. If removing the service would
+  make it useless, it belongs inside that service.
+- Create `nodes/` and `components/` inside a service only when there is
+  something to put in them.
+- A node or component reaches its service with an explicit lookup, never an
+  import of the service internals:
+  `physics: Physics = self.one("@Physics")` (raises automatically if the
+  service is not active).
+- Component or node: a component is unique per node. If a node needs several
+  of the same thing, model it as child nodes, not components.
+- Between services, runtime access goes through `one(...)`; import another
+  service only for types, and only from its public `__init__.py`, never from
+  its `_` modules. `utils/` must not call services.
+- `__init__.py` must use lazy imports: expose the public names in `__all__` and
+  import each one on first access through a module-level `__getattr__`, as the
+  `plyunit/__init__.py` facade does.
+- When adding a public class, export it from the owning `__init__.py` and update
+  `docs/en` and `docs/id` together.
+
+### Nodes and components with many files
+
+Many files do not make something a service. A service exists only if it is
+attached to the App for the app's lifetime. A node stays a node however many
+files it has.
+
+One node (or component) that needs several files gets a folder named after it,
+laid out like a service without `service.py`:
+
+```text
+nodes/<name_of_node>/              # e.g. nodes/tilemap/
   __init__.py          # Public API + __all__ (lazy imports)
-  service.py           # Main service orchestrator (e.g., UnitService)
+  node.py              # The node class (e.g. TilemapNode)
   schemas.py           # Schemas & loaders
   exceptions.py        # Domain-specific exceptions
   _constants.py        # Internal constants & static data
   _types.py            # Internal types / TypedDict / Enums
-  _utils.py            # Service-local helpers (use global utils if shared)
-  _<domain>.py         # Focused internal module (e.g., _repository.py)
   _models.py           # Dataclass models
-  components/
-    <name_of_component>.py  # Subclass of `Component`
+  _utils.py            # Helpers local to this node
+  _<domain>.py         # Focused internal module (e.g., _autotile.py, _mesher.py)
 ```
 
-`__init__.py` must use lazy imports: expose the public names in `__all__` and
-import each one on first access through a module-level `__getattr__`, as the
-`plyunit/__init__.py` facade does.
+A component uses the same layout with `component.py` as the main file
+(`components/<name_of_component>/`).
+
+- Start with a single file `<name>.py`. Turn it into a folder as soon as it needs
+  private helpers, its own types, schemas or exceptions.
+- Use only the file names you need; all of them are optional except
+  `__init__.py` and the main file.
+- `_` prefixed modules are private to the folder. Code outside imports only from
+  the folder's `__init__.py`, never from its `_` modules.
+- Algorithms and helpers used by that node alone stay in its private modules. If
+  another node or service needs them: stateless and pure goes to `utils/`,
+  stateful goes to a service reached via `self.one(...)`.
+- One folder holds one node. Do not use a folder to group unrelated nodes.
+- Grouping several nodes of one domain (e.g. `raycast2d.py` and `shapecast2d.py`)
+  is a different case: a plain folder with one file per node and an `__init__.py`
+  that exports them. If the domain needs a service, the folder goes inside the
+  service (`services/physics/nodes/`), not into `nodes/`.
+
+Known layout deviations (move when touched, do not add more):
+
+- `core/components/` still holds concrete components (`sprite.py`,
+  `transform.py`, `shape.py`, `mesh2d.py`, `nine_patch.py`, ...); they belong in
+  top-level `components/`.
+- `core/components/builtin.py` is to be deleted, not moved.
+- `nodes/physics/` (`raycast2d.py`, `shapecast2d.py`) belongs in
+  `services/physics/nodes/`.
 
 ## Engine scope (engine vs. user code)
  
@@ -202,5 +317,3 @@ All asset loading in `packages/plyunit` must go through `plyunit.utils.io`
   `del data`. Retain the buffer on the owner record (e.g. `_Music.buffer`) for
   the stream's lifetime and clear it (`self.buffer = None`) only **after** the
   corresponding `rl.Unload*` call succeeds in `release()`.
-
- 

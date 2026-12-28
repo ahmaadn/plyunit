@@ -25,7 +25,6 @@ if TYPE_CHECKING:
     from plyunit.rendering import Canvas2D, Renderer
     from plyunit.services.animations import Animations
     from plyunit.services.assets import Assets
-    from plyunit.services.camera2d import Camera2D
     from plyunit.services.scene_manager import SceneManager
     from plyunit.services.window import Window
 
@@ -88,7 +87,6 @@ class App(ServiceUnit):
         self.scene_manager: SceneManager = cast("SceneManager", None)
         self.assets: Assets = cast("Assets", None)
         self.animations: Animations = cast("Animations", None)
-        self.camera: Camera2D = cast("Camera2D", None)
 
         # Fixed-step catch-up bookkeeping (set each wall-clock frame).
         self._last_fixed_steps: int = 0
@@ -146,17 +144,6 @@ class App(ServiceUnit):
                 graphics=self.config.graphics,
                 target_fps=self.config.target_fps,
             )
-
-            if self.camera is not None:
-                if self.config.graphics.virtual_size is not None:
-                    cam_w, cam_h = self.config.graphics.virtual_size
-                elif self.config.graphics.detect_monitor and isinstance(
-                    self.window.window_size, (tuple, list)
-                ):
-                    cam_w, cam_h = self.window.window_size
-                else:
-                    cam_w, cam_h = self.config.window_width, self.config.window_height
-                self.camera.setup(cam_w, cam_h)
 
             if self.renderer is not None:
                 self.renderer.init()
@@ -217,7 +204,15 @@ class App(ServiceUnit):
                 self._start_frame()
                 self.step_fixed()
                 frame_dt = self.window.dt if self.window is not None else 0.0
-                self.update(frame_dt)
+                if self.window is not None and self.window.has_virtual_canvas:
+                    with self.window.virtual_frame():
+                        self.update(frame_dt)
+                    if getattr(self.window, "stretch_mode", None) != "canvas_items":
+                        self.window.begin_drawing()
+                        self.window.present_virtual()
+                        self.window.end_drawing()
+                else:
+                    self.update(frame_dt)
                 self._end_frame()
         except BaseException as exc:
             loop_error = exc
@@ -282,7 +277,6 @@ class App(ServiceUnit):
         self.animations = cast("Animations", None)
         self.assets = cast("Assets", None)
         self.renderer = cast("Renderer", None)
-        self.camera = cast("Camera2D", None)
         self.global_units.unregister(self)
 
         if failures:
@@ -384,12 +378,11 @@ class App(ServiceUnit):
         .. code-block:: python
 
             def update(self, dt: float) -> None:
-                self.camera.update(self.window.unscaled_dt)
                 self.renderer.reset_frame()
                 self.window.begin_drawing()
                 self.window.clear_background((24, 32, 48, 255))
                 self.scene_manager.render(self.renderer)
-                self.renderer.flush_all(camera=self.camera)
+                self.renderer.flush_all()
                 self.window.end_drawing()
 
         There is no default render fallback: if this hook does not render,

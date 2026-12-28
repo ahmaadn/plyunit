@@ -12,7 +12,7 @@ from plyunit.rendering.render_context import RenderContext
 
 if TYPE_CHECKING:
     from plyunit.handler import RenderTexture, Shader
-    from plyunit.services.camera2d import Camera2D
+    from plyunit.nodes.camera2d import Camera2D
 
     from .canvas import Canvas2D
 

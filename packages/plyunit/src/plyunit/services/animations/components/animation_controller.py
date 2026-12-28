@@ -110,7 +110,7 @@ class AnimationController(Component):
     def on_attach(self) -> None:
         """Lifecycle hook: validates that a ``SpriteRenderer`` exists on the same
         unit."""
-        from plyunit.core.components.sprite import SpriteRenderer
+        from plyunit.components.sprite import SpriteRenderer
 
         if not self.unit.has_component(SpriteRenderer):
             raise ValueError(

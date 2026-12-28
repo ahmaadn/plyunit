@@ -136,7 +136,14 @@ class MainScene(pu.SceneUnit):
         player = Player()
         self.root.attach(player)
         player.transform.set_position(WORLD_SIZE * 0.5, WORLD_SIZE * 0.5)
-        self.one("@Camera2D", scope="global").set_target(player)
+        self.camera = pu.Camera2D(
+            name="MainCamera",
+            size=(640, 360),
+            current=True,
+            position_smoothing_speed=8.0,
+        )
+        player.attach(self.camera)
+        self.camera.reset_smoothing()
 
 
 class WindowExampleApp(pu.App):
@@ -171,13 +178,6 @@ class WindowExampleApp(pu.App):
         self.input.map("cycle_filter", rl.KEY_T)
         self.input.map("screenshot", rl.KEY_P)
 
-        self.camera = pu.Camera2D(
-            size=(640, 360),
-            position=(WORLD_SIZE * 0.5, WORLD_SIZE * 0.5),
-            slowness=0.12,
-        )
-        self.camera.setup(640, 360)
-        self.camera.teleport((WORLD_SIZE * 0.5, WORLD_SIZE * 0.5))
         self.scene_manager.push(MainScene())
         self._filter_idx = 0
         self._last_shot = "none"
@@ -237,18 +237,16 @@ class WindowExampleApp(pu.App):
     def update(self, dt: float) -> None:
         _ = dt
         self._handle_hotkeys()
-        self.camera.update(self.window.unscaled_dt)
+        scene = self.scene_manager.current
+        if scene is not None and scene.active_camera is not None:
+            scene.active_camera.update(self.window.unscaled_dt)
         self.renderer.reset_frame()
 
-        with self.window.virtual_frame():
-            self.window.clear_background((22, 26, 36, 255))
-            self.scene_manager.render(self.renderer)
-            self._render_hud()
-            self.renderer.flush_all(camera=self.camera)
-
-        self.window.begin_drawing()
-        self.window.present_virtual()
-        self.window.end_drawing()
+        self.renderer.reset_frame()
+        self.window.clear_background((22, 26, 36, 255))
+        self.scene_manager.render(self.renderer)
+        self._render_hud()
+        self.renderer.flush_all()
 
     def _render_hud(self) -> None:
         win_w, win_h = self.window.window_size

@@ -24,6 +24,7 @@ from ._layout import (
 from ._types import (
     DisplayMode,
     ScaleMode,
+    StretchMode,
     Viewport,
 )
 
@@ -54,6 +55,7 @@ class Window(ServiceUnit):
 
         self._display_mode: DisplayMode = DisplayMode.WINDOWED
         self._scale_mode: ScaleMode = ScaleMode.LETTERBOX
+        self._stretch_mode: StretchMode = StretchMode.VIEWPORT
         self._texture_filter: TextureFilter | None = None
         self._letterbox_color: ColorType = (0, 0, 0, 0)
         self._windowed_size: tuple[int, int] = (0, 0)
@@ -85,6 +87,11 @@ class Window(ServiceUnit):
     def scale_mode(self) -> ScaleMode:
         """Current virtual-canvas scaling mode."""
         return self._scale_mode
+
+    @property
+    def stretch_mode(self) -> StretchMode:
+        """Current stretch mode (``VIEWPORT`` offscreen RT or ``CANVAS_ITEMS``)."""
+        return self._stretch_mode
 
     @property
     def texture_filter(self) -> TextureFilter | None:
@@ -186,6 +193,7 @@ class Window(ServiceUnit):
 
         self._display_mode = DisplayMode.WINDOWED
         self._scale_mode = ScaleMode(cfg.scale_mode)
+        self._stretch_mode = StretchMode(cfg.stretch_mode)
         self._texture_filter = (
             None if cfg.texture_filter is None else TextureFilter(cfg.texture_filter)
         )
@@ -303,11 +311,23 @@ class Window(ServiceUnit):
         self._letterbox_color = color
 
     def begin_drawing(self) -> None:
-        """Start a new drawing frame on the physical window backbuffer."""
+        """Start a new drawing frame on the physical window backbuffer.
+
+        When a :meth:`virtual_frame` is active, this is a no-op because
+        rendering is already routed into the virtual render target.
+        """
+        if self._virtual_active:
+            return
         rl.BeginDrawing()
 
     def end_drawing(self) -> None:
-        """Capture any pending screenshot, finish the frame, and swap buffers."""
+        """Capture any pending screenshot, finish the frame, and swap buffers.
+
+        When a :meth:`virtual_frame` is active, this is a no-op; the enclosing
+        loop presents the virtual target and swaps buffers.
+        """
+        if self._virtual_active:
+            return
         pending = self._pending_screenshot
         self._pending_screenshot = None
         try:
@@ -332,6 +352,17 @@ class Window(ServiceUnit):
         self._scale_mode = ScaleMode(mode)
         self._sync_layout(force=True)
 
+    def set_stretch_mode(self, mode: StretchMode | str) -> None:
+        """Switch between ``VIEWPORT`` (offscreen RT) and ``CANVAS_ITEMS`` (native)."""
+        target = StretchMode(mode)
+        if target is self._stretch_mode:
+            return
+        self._stretch_mode = target
+        if target is StretchMode.CANVAS_ITEMS and self._virtual_target is not None:
+            rl.UnloadRenderTexture(self._virtual_target)
+            self._virtual_target = None
+        self._sync_layout(force=True)
+
     def set_virtual_size(self, width: int, height: int) -> None:
         """Set the base virtual canvas dimensions ``(width, height)``."""
         if width <= 0 or height <= 0:
@@ -341,12 +372,46 @@ class Window(ServiceUnit):
 
     @contextmanager
     def virtual_frame(self) -> Generator[None]:
-        """Route draw calls into the virtual canvas ``RenderTexture``."""
+        """Route draw calls into the virtual canvas or native scaled viewport.
+
+        In :attr:`StretchMode.VIEWPORT`, draws into an offscreen
+        ``RenderTexture`` sized to :attr:`virtual_size` (presented later by
+        :meth:`present_virtual`).
+
+        In :attr:`StretchMode.CANVAS_ITEMS`, draws directly to the physical
+        backbuffer at native window resolution using a viewport scissor and
+        ``rlgl`` transform matrix so shapes, lines, meshes, and fonts stay
+        razor-sharp at any window size or fullscreen.
+        """
         if not self._window_open:
             raise RuntimeError("Window must be initialized before virtual_frame()")
         if self._base_virtual_size is None:
             self._base_virtual_size = self._window_size
             self._sync_layout(force=True)
+
+        if self._stretch_mode is StretchMode.CANVAS_ITEMS:
+            vp = self._viewport
+            self._virtual_active = True
+            rl.BeginDrawing()
+            rl.ClearBackground(self._letterbox_color)
+            rl.BeginScissorMode(int(vp.x), int(vp.y), int(vp.width), int(vp.height))
+            self.apply_virtual_matrix()
+            try:
+                yield
+            finally:
+                rl.rlDrawRenderBatchActive()
+                rl.rlSetMatrixModelview(rl.MatrixIdentity())
+                rl.EndScissorMode()
+                self._virtual_active = False
+                pending = self._pending_screenshot
+                self._pending_screenshot = None
+                try:
+                    if pending is not None:
+                        rl.TakeScreenshot(bstr(str(pending)))
+                finally:
+                    rl.EndDrawing()
+            return
+
         target = self._ensure_virtual_target()
         self._virtual_active = True
         rl.BeginTextureMode(target)
@@ -356,13 +421,42 @@ class Window(ServiceUnit):
             self._virtual_active = False
             rl.EndTextureMode()
 
+    def virtual_matrix(self) -> rl.Matrix:
+        """Return the ``CANVAS_ITEMS`` modelview matrix mapping virtual to window px."""
+        vp = self._viewport
+        return rl.MatrixMultiply(
+            rl.MatrixScale(vp.scale_x, vp.scale_y, 1.0),
+            rl.MatrixTranslate(vp.x, vp.y, 0.0),
+        )
+
+    def apply_virtual_matrix(self) -> None:
+        """Apply the active ``CANVAS_ITEMS`` viewport matrix to RLGL modelview."""
+        if not (
+            self._virtual_active and self._stretch_mode is StretchMode.CANVAS_ITEMS
+        ):
+            return
+        rl.rlDrawRenderBatchActive()
+        rl.rlSetMatrixModelview(self.virtual_matrix())
+
     def rebind_virtual_target(self) -> None:
-        """Re-bind the virtual render texture if a virtual frame is currently active."""
-        if self._virtual_active and self._virtual_target is not None:
+        """Re-bind the virtual render texture or restore ``CANVAS_ITEMS`` state."""
+        if not self._virtual_active:
+            return
+        if self._stretch_mode is StretchMode.CANVAS_ITEMS:
+            vp = self._viewport
+            rl.BeginScissorMode(int(vp.x), int(vp.y), int(vp.width), int(vp.height))
+            self.apply_virtual_matrix()
+        elif self._virtual_target is not None:
             rl.BeginTextureMode(self._virtual_target)
 
     def present_virtual(self, clear_color: ColorType | None = None) -> None:
-        """Clear the backbuffer and blit the virtual canvas into :attr:`viewport`."""
+        """Clear the backbuffer and blit the virtual canvas into :attr:`viewport`.
+
+        No-op in :attr:`StretchMode.CANVAS_ITEMS` because rendering already
+        wrote directly to the physical backbuffer.
+        """
+        if self._stretch_mode is StretchMode.CANVAS_ITEMS:
+            return
         if self._virtual_target is None:
             raise RuntimeError("present_virtual() called before virtual_frame()")
         vp = self._viewport
@@ -609,6 +703,15 @@ class Window(ServiceUnit):
         if self._display_mode is DisplayMode.WINDOWED:
             self._windowed_size = size
         if self._base_virtual_size is None:
+            self._virtual_size = size
+            self._viewport = Viewport(
+                0.0,
+                0.0,
+                float(size[0]),
+                float(size[1]),
+                1.0,
+                1.0,
+            )
             return
         self._rebuild_virtual_layout()
 

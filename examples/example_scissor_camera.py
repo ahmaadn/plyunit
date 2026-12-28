@@ -203,10 +203,13 @@ class ScissorCameraApp(pu.App):
         self.input.map("cam_up", rl.KEY_UP)
         self.input.map("reset", rl.KEY_R)
 
-        # Free-look: snap, no dead zone / slowness lag.
-        self.camera = pu.Camera2D(size=(640, 500), position=(320, 250), slowness=0.0)
-        self.camera.setup(640, 500)
-        self.camera.teleport((320, 250))
+        # Free-look Camera2D(NodeUnit): snap, no smoothing lag.
+        self.camera = pu.Camera2D(
+            name="MainCamera",
+            size=(640, 500),
+            current=True,
+        )
+        self.camera.transform.set_position(320, 250)
         self._zoom = 1.0
 
         setup_default_passes(self.renderer)
@@ -221,20 +224,19 @@ class ScissorCameraApp(pu.App):
         wheel = self.mouse.get_wheel_move()
         if wheel != 0:
             self._zoom = max(0.3, min(3.0, self._zoom + wheel * 0.1))
-            self.camera.set_zoom(self._zoom)
+            self.camera.zoom = self._zoom
 
         if self.input.is_pressed("reset"):
-            self.camera.teleport((320, 250))
+            self.camera.transform.set_position(320, 250)
             self._zoom = 1.0
-            self.camera.set_zoom(self._zoom)
+            self.camera.zoom = self._zoom
 
         speed = 260.0 * dt
         dx = self.input.get_axis("cam_left", "cam_right")
         dy = self.input.get_axis("cam_up", "cam_down")
         if dx or dy:
-            self.camera.move((dx * speed, dy * speed))
-            cx, cy = self.camera.pos
-            self.camera.set_target((float(cx), float(cy)))
+            cx, cy = self.camera.transform.local.position
+            self.camera.transform.set_position(cx + dx * speed, cy + dy * speed)
 
         self.scene_manager.update(dt)
         self.scene_manager.apply_pending()

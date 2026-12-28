@@ -17,7 +17,7 @@ logger = logging.getLogger(__name__)
 
 
 class CameraCanvas2D(plyunit.Camera2D):
-    """2D camera with explicit, clamped zoom and fit-to-rect helpers."""
+    """2D camera node with explicit, clamped zoom and editor pan/fit helpers."""
 
     def __init__(
         self,
@@ -34,15 +34,27 @@ class CameraCanvas2D(plyunit.Camera2D):
         self.zoom_min = zoom_min
         self.zoom_max = zoom_max
         clamped = min(max(zoom, zoom_min), zoom_max)
+        pos_speed = 0.0 if slowness <= 0.0 else (1.0 / slowness)
         super().__init__(
+            name="EditorCamera",
             size=size,
-            position=position,
-            pivot=pivot,
-            rotation=rotation,
             zoom=clamped,
-            slowness=slowness,
+            offset=pivot,
+            position_smoothing_speed=pos_speed,
         )
         self._user_zoom: float = clamped
+        self.pos: list[float] = [float(position[0]), float(position[1])]
+        self.rotation: float = float(rotation)
+        self.transform.set_position(self.pos[0], self.pos[1])
+        self.transform.set_rotation(self.rotation)
+        self.reset_smoothing()
+
+    def setup(
+        self, window_width: int | None = None, window_height: int | None = None
+    ) -> None:
+        """Bind explicit target pixel size for headless/editor viewports."""
+        if window_width is not None and window_height is not None:
+            self.bind_target_size(float(window_width), float(window_height))
 
     @property
     def zoom(self) -> float:
@@ -55,7 +67,8 @@ class CameraCanvas2D(plyunit.Camera2D):
     def set_zoom(self, zoom: float) -> None:
         clamped = min(max(float(zoom), self.zoom_min), self.zoom_max)
         self._user_zoom = clamped
-        super().set_zoom(clamped)
+        self._zoom = clamped
+        self._recalc_viewport()
 
     def zoom_by(self, delta: float) -> float:
         self.set_zoom(self._user_zoom * (1.0 + delta))
@@ -70,10 +83,18 @@ class CameraCanvas2D(plyunit.Camera2D):
             )
             return self._user_zoom
 
+    def set_target(self, target: object) -> None:
+        if isinstance(target, tuple) and len(target) == 2:
+            self.pos[0] = float(target[0])
+            self.pos[1] = float(target[1])
+            self.transform.set_position(self.pos[0], self.pos[1])
+            self.reset_smoothing()
+
     def center_on(self, world_x: float, world_y: float) -> None:
         self.pos[0] = float(world_x)
         self.pos[1] = float(world_y)
-        self.set_target((float(world_x), float(world_y)))
+        self.transform.set_position(self.pos[0], self.pos[1])
+        self.reset_smoothing()
 
     def pan_by(self, dx: float, dy: float) -> None:
         self.center_on(self.pos[0] + dx, self.pos[1] + dy)

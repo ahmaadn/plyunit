@@ -15,7 +15,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from plyunit.core.app import App
-from plyunit.core.components.builtin import ParticleEmitter
+from plyunit.services.particles.components import ParticleEmitter
 from plyunit.core.units.node_unit import NodeUnit
 from plyunit.core.units.unit_registry import NoResultFound, UnitRegistry
 from plyunit.rendering.canvas import Canvas2D
@@ -515,8 +515,8 @@ def test_tilemap_collider_with_tilemap_node_like_and_inelastic_stop() -> None:
 
 
 def test_tilemap_collider_with_real_tilemap_node_and_require_physics() -> None:
-    from plyunit.services.tilemap._node import TileMapNode
-    from plyunit.services.tilemap.schemas import parse_map_config
+    from plyunit.nodes.tilemap import TileMapNode
+    from plyunit.nodes.tilemap.schemas import parse_map_config
 
     tilemap = TileMapNode(
         "Arena",

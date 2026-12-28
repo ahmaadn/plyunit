@@ -7,9 +7,9 @@ from collections import OrderedDict
 from collections.abc import Iterable, Iterator
 from typing import TYPE_CHECKING
 
+from plyunit.components.transform import TransformState
 from plyunit.core.components.component import Component
 from plyunit.core.components.component_registry import components as component_registry
-from plyunit.core.components.transform import TransformState
 from plyunit.rendering.enum import BlendMode
 from plyunit.utils.math import aabb_union
 
@@ -38,6 +38,9 @@ class NodeUnit(Unit):
     custom_draw_enabled = False
     """Global flag (overridable per-instance via :meth:`enable_custom_draw`)
     for whether :meth:`draw` must be submitted explicitly to the renderer."""
+
+    _is_canvas_layer: bool = False
+    _is_parallax2d: bool = False
 
     def __init__(
         self,

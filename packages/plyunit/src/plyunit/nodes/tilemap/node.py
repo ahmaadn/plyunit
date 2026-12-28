@@ -13,20 +13,30 @@ from raylib.enums import TextureFilter
 
 from plyunit.core.units.node_unit import NodeUnit
 from plyunit.events.signal import Signal
-from plyunit.utils.io import read_json
-
-from ._chunk_tile import ChunkTile
-from ._physics_baker import bake_all_chunks_runtime
-from ._physics_bridge import TileMapPhysicsBridge
-from ._types import GID, BakedStaticBody, ChunkKey, LayerID, _GidEntry
-from ._utils import get_decoder, tile_dest_rect, tile_is_oversized, tile_overhang
-from .schemas import (
+from plyunit.nodes.tilemap._chunk_tile import ChunkTile
+from plyunit.nodes.tilemap._physics_baker import bake_all_chunks_runtime
+from plyunit.nodes.tilemap._physics_bridge import TileMapPhysicsBridge
+from plyunit.nodes.tilemap._types import (
+    GID,
+    BakedStaticBody,
+    ChunkKey,
+    LayerID,
+    _GidEntry,
+)
+from plyunit.nodes.tilemap._utils import (
+    get_decoder,
+    tile_dest_rect,
+    tile_is_oversized,
+    tile_overhang,
+)
+from plyunit.nodes.tilemap.schemas import (
     ChunkRT,
     LayerMeta,
     MapConfig,
     ObjectData,
     parse_map_config,
 )
+from plyunit.utils.io import read_json
 
 if TYPE_CHECKING:
     from plyunit.handler import RenderTexture
@@ -493,7 +503,7 @@ class TileMapNode(NodeUnit):
 
     def _rebake_chunk_physics(self, key: ChunkKey, chunk: ChunkRT) -> None:
         """Re-bakes physics for one chunk and respawns it into Physics."""
-        from ._physics_baker import (
+        from plyunit.nodes.tilemap._physics_baker import (
             bake_chunk_from_arrays,
             build_gid_physics_map_runtime,
         )
@@ -530,7 +540,9 @@ class TileMapNode(NodeUnit):
             return
 
         cfg = self.config
-        from ._physics_baker import build_gid_physics_map_runtime
+        from plyunit.nodes.tilemap._physics_baker import (
+            build_gid_physics_map_runtime,
+        )
 
         gid_physics = build_gid_physics_map_runtime(cfg.tilesets)
         if not gid_physics:
@@ -855,7 +867,9 @@ class TileMapNode(NodeUnit):
         if self.config is None:
             return set()
 
-        camera = self.one_or_none("@Camera2D", scope="global")
+        camera = (
+            self._scene_tree.active_camera if self._scene_tree is not None else None
+        )
         if camera is None:
             return set(self.config.chunks)
 

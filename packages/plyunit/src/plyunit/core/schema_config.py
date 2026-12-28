@@ -16,7 +16,7 @@ from raylib.enums import TextureFilter
 
 from plyunit._constants import MAX_SPRITES
 from plyunit.core.types import ColorType
-from plyunit.services.window._types import DisplayMode, ScaleMode
+from plyunit.services.window._types import DisplayMode, ScaleMode, StretchMode
 from plyunit.utils.io import read_json
 
 logger = logging.getLogger(__name__)
@@ -272,10 +272,14 @@ class GraphicsConfig:
     texture_filter: TextureFilter | int | str | None = None
     """Sampling filter override (None/'auto', 'point', 'bilinear', or TextureFilter)."""
 
+    stretch_mode: StretchMode | str = StretchMode.VIEWPORT
+    """Render target strategy (``viewport`` offscreen RT or ``canvas_items`` native)."""
+
     def validate(self) -> None:
         """Validate and normalize enum, dimension, and color fields."""
         self.display_mode = DisplayMode(self.display_mode)
         self.scale_mode = ScaleMode(self.scale_mode)
+        self.stretch_mode = StretchMode(self.stretch_mode)
         self.texture_filter = _normalize_texture_filter(self.texture_filter)
         if self.virtual_size is not None:
             self.virtual_size = _normalize_size_pair(self.virtual_size, "virtual_size")

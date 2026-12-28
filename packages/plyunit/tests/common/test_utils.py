@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import math
 
-from plyunit.core.components.transform import Transform2D, TransformState
+from plyunit.components.transform import Transform2D, TransformState
 from plyunit.utils.math import clamp, lerp, lerp_vector2
 
 

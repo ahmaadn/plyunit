@@ -10,7 +10,7 @@ from plyunit.core.types import RectType
 from .enum import BlendMode
 
 if TYPE_CHECKING:
-    from plyunit.core.components.transform import Transform2D
+    from plyunit.components.transform import Transform2D
     from plyunit.handler import Shader
 
 

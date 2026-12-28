@@ -56,7 +56,7 @@ Perlu gambar apa?
 
 ```python
 import plyunit as pu
-from plyunit.core.components.builtin import SpriteRenderer
+from plyunit.components.sprite import SpriteRenderer
 
 
 class Player(pu.NodeUnit):

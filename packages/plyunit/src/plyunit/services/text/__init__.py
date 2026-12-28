@@ -12,6 +12,7 @@ if TYPE_CHECKING:
     from ._cache import ShapeCache
     from ._models import ShapedText, TemplateText
     from ._types import ShapeKey
+    from .components import TextAlign, TextRenderer, TextVAlign
     from .exceptions import TextError
     from .schemas import TemplateConfig
     from .service import Text
@@ -24,7 +25,10 @@ __all__ = (
     "TemplateConfig",
     "TemplateText",
     "Text",
+    "TextAlign",
     "TextError",
+    "TextRenderer",
+    "TextVAlign",
 )
 
 
@@ -33,7 +37,10 @@ __getattr__, __dir__ = create_lazy_loader(
     lazy_modules={
         "Font": "plyunit.handler",
         "Text": "plyunit.services.text.service",
+        "TextAlign": "plyunit.services.text.components.text_renderer",
         "TextError": "plyunit.services.text.exceptions",
+        "TextRenderer": "plyunit.services.text.components.text_renderer",
+        "TextVAlign": "plyunit.services.text.components.text_renderer",
         "ShapeCache": "plyunit.services.text._cache",
         "ShapeKey": "plyunit.services.text._types",
         "ShapedText": "plyunit.services.text._models",

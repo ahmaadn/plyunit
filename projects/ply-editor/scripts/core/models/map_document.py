@@ -1,4 +1,4 @@
-"""Pure-Python tilemap document model mirroring ``plyunit.services.tilemap`` schemas.
+"""Pure-Python tilemap document model mirroring ``plyunit.nodes.tilemap`` schemas.
 
 This module intentionally does NOT import ``plyunit`` so ``scripts/core`` stays
 dependency-free and testable headless. Encoding, decoding, schema validation,
@@ -464,7 +464,7 @@ class MapDocument(Document):
         _ = path
         raise RuntimeError(
             "MapDocument must be saved via MapIOService / DocumentService "
-            "so encoding and physics baking run through plyunit.services.tilemap."
+            "so encoding and physics baking run through plyunit.nodes.tilemap."
         )
 
     def mark_dirty(self) -> None:

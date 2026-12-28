@@ -544,6 +544,201 @@ impl NativeFrameBuffer {
         })
     }
 
+    #[allow(clippy::too_many_arguments)]
+    fn append_nine_patch(
+        &mut self,
+        px: f32,
+        py: f32,
+        dest_w: f32,
+        dest_h: f32,
+        ox: f32,
+        oy: f32,
+        rot: f32,
+        u0: f32,
+        v0: f32,
+        u1: f32,
+        v1: f32,
+        tex_w: f32,
+        tex_h: f32,
+        left_px: f32,
+        top_px: f32,
+        right_px: f32,
+        bottom_px: f32,
+        layout_code: u8,
+        r: u8,
+        g: u8,
+        b: u8,
+        a: u8,
+        tex_id: i32,
+        sort_key: f32,
+        layer: i32,
+        state_id: i32,
+        pass_hash: i32,
+        submit_index_start: i32,
+        depth_sorted: bool,
+        screen_space: bool,
+    ) -> PyResult<usize> {
+        if layout_code > 2 {
+            return Err(PyValueError::new_err(format!(
+                "invalid nine-patch layout_code {layout_code}; expected 0, 1, or 2"
+            )));
+        }
+        if dest_w <= 0.0 || dest_h <= 0.0 || tex_w <= 0.0 || tex_h <= 0.0 {
+            return Ok(0);
+        }
+
+        let src_w_px = (u1 - u0).abs() * tex_w;
+        let src_h_px = (v1 - v0).abs() * tex_h;
+
+        let l_raw = left_px.max(0.0);
+        let r_raw = right_px.max(0.0);
+        let t_raw = top_px.max(0.0);
+        let b_raw = bottom_px.max(0.0);
+
+        let (sl, sr) = if l_raw + r_raw > src_w_px && (l_raw + r_raw) > 0.0 {
+            let scale = src_w_px / (l_raw + r_raw);
+            (l_raw * scale, r_raw * scale)
+        } else {
+            (l_raw, r_raw)
+        };
+        let (st, sb) = if t_raw + b_raw > src_h_px && (t_raw + b_raw) > 0.0 {
+            let scale = src_h_px / (t_raw + b_raw);
+            (t_raw * scale, b_raw * scale)
+        } else {
+            (t_raw, b_raw)
+        };
+
+        let (dl, dr) = if sl + sr > dest_w && (sl + sr) > 0.0 {
+            let scale = dest_w / (sl + sr);
+            (sl * scale, sr * scale)
+        } else {
+            (sl, sr)
+        };
+        let (dt, db) = if st + sb > dest_h && (st + sb) > 0.0 {
+            let scale = dest_h / (st + sb);
+            (st * scale, sb * scale)
+        } else {
+            (st, sb)
+        };
+
+        let dc_w = (dest_w - dl - dr).max(0.0);
+        let dc_h = (dest_h - dt - db).max(0.0);
+
+        let u_sign = if u1 >= u0 { 1.0 } else { -1.0 };
+        let v_sign = if v1 >= v0 { 1.0 } else { -1.0 };
+        let du_l = (sl / tex_w) * u_sign;
+        let du_r = (sr / tex_w) * u_sign;
+        let dv_t = (st / tex_h) * v_sign;
+        let dv_b = (sb / tex_h) * v_sign;
+
+        let mut x_cuts = [0.0f32; 4];
+        let mut y_cuts = [0.0f32; 4];
+        let mut u_cuts = [0.0f32; 4];
+        let mut v_cuts = [0.0f32; 4];
+        let (cols, rows) = match layout_code {
+            0 => {
+                x_cuts = [0.0, dl, dl + dc_w, dest_w];
+                y_cuts = [0.0, dt, dt + dc_h, dest_h];
+                u_cuts = [u0, u0 + du_l, u1 - du_r, u1];
+                v_cuts = [v0, v0 + dv_t, v1 - dv_b, v1];
+                (3usize, 3usize)
+            }
+            1 => {
+                x_cuts[0] = 0.0;
+                x_cuts[1] = dest_w;
+                y_cuts = [0.0, dt, dt + dc_h, dest_h];
+                u_cuts[0] = u0;
+                u_cuts[1] = u1;
+                v_cuts = [v0, v0 + dv_t, v1 - dv_b, v1];
+                (1usize, 3usize)
+            }
+            _ => {
+                x_cuts = [0.0, dl, dl + dc_w, dest_w];
+                y_cuts[0] = 0.0;
+                y_cuts[1] = dest_h;
+                u_cuts = [u0, u0 + du_l, u1 - du_r, u1];
+                v_cuts[0] = v0;
+                v_cuts[1] = v1;
+                (3usize, 1usize)
+            }
+        };
+
+        let mut slices = [(0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32, 0.0f32); 9];
+        let mut n_slices = 0usize;
+        for ry in 0..rows {
+            let y_off = y_cuts[ry];
+            let sh = y_cuts[ry + 1] - y_off;
+            if sh <= 1e-6 {
+                continue;
+            }
+            let sv0 = v_cuts[ry];
+            let sv1 = v_cuts[ry + 1];
+            for cx in 0..cols {
+                let x_off = x_cuts[cx];
+                let sw = x_cuts[cx + 1] - x_off;
+                if sw <= 1e-6 {
+                    continue;
+                }
+                slices[n_slices] = (x_off, y_off, sw, sh, u_cuts[cx], sv0, u_cuts[cx + 1], sv1);
+                n_slices += 1;
+            }
+        }
+
+        if n_slices == 0 {
+            return Ok(0);
+        }
+        if self.capacity - self.count < n_slices {
+            return Err(PyIndexError::new_err("NativeFrameBuffer full"));
+        }
+
+        let (sin_r, cos_r) = if rot != 0.0 {
+            (rot * std::f32::consts::PI / 180.0).sin_cos()
+        } else {
+            (0.0, 1.0)
+        };
+        let depth_u8 = u8::from(depth_sorted);
+        let screen_u8 = u8::from(screen_space);
+        let i0 = self.count;
+
+        for (k, &(x_off, y_off, sw, sh, su0, sv0, su1, sv1)) in
+            slices.iter().take(n_slices).enumerate()
+        {
+            let dst = i0 + k;
+            let lx = x_off - ox;
+            let ly = y_off - oy;
+            let (wx, wy) = if rot == 0.0 {
+                (lx + px, ly + py)
+            } else {
+                (lx * cos_r - ly * sin_r + px, lx * sin_r + ly * cos_r + py)
+            };
+            self.pos_xy[dst * 2] = wx;
+            self.pos_xy[dst * 2 + 1] = wy;
+            self.size_wh[dst * 2] = sw;
+            self.size_wh[dst * 2 + 1] = sh;
+            self.origin_xy[dst * 2] = 0.0;
+            self.origin_xy[dst * 2 + 1] = 0.0;
+            self.rotation_deg[dst] = rot;
+            self.rgba[dst * 4] = r;
+            self.rgba[dst * 4 + 1] = g;
+            self.rgba[dst * 4 + 2] = b;
+            self.rgba[dst * 4 + 3] = a;
+            self.uv_rect[dst * 4] = su0;
+            self.uv_rect[dst * 4 + 1] = sv0;
+            self.uv_rect[dst * 4 + 2] = su1;
+            self.uv_rect[dst * 4 + 3] = sv1;
+            self.tex_id[dst] = tex_id;
+            self.sort_key[dst] = sort_key;
+            self.layer[dst] = layer;
+            self.state_id[dst] = state_id;
+            self.pass_hash[dst] = pass_hash;
+            self.submit_index[dst] = submit_index_start + k as i32;
+            self.depth_sorted[dst] = depth_u8;
+            self.screen_space[dst] = screen_u8;
+        }
+        self.count = i0 + n_slices;
+        Ok(n_slices)
+    }
+
     #[pyo3(signature = (pass_hashes=None, min_layer=None, max_layer=None))]
     fn filter_pass(
         &mut self,

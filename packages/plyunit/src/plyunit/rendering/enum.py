@@ -20,6 +20,7 @@ class RenderKind(Enum):
     SPRITE = auto()
     SPRITE_BATCH = auto()
     TEXT = auto()
+    MESH = auto()
     CUSTOM = auto()
 
 

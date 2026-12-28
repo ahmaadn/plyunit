@@ -8,8 +8,27 @@ from plyunit._lazy import create_lazy_loader
 from plyunit._version import __version__ as __version__
 
 if TYPE_CHECKING:
-    from plyunit import services
+    from plyunit import nodes, services
     from plyunit._bootstrap import init
+    from plyunit.components.mesh2d import (
+        Mesh2D as Mesh2D,
+        MeshPrimitive as MeshPrimitive,
+    )
+    from plyunit.components.nine_patch import (
+        NinePatchRenderer as NinePatchRenderer,
+    )
+    from plyunit.components.shape import (
+        CircleShapeSpec as CircleShapeSpec,
+        EllipseShapeSpec as EllipseShapeSpec,
+        LineShapeSpec as LineShapeSpec,
+        PolygonShapeSpec as PolygonShapeSpec,
+        RectShapeSpec as RectShapeSpec,
+        RingShapeSpec as RingShapeSpec,
+        ShapeRenderer as ShapeRenderer,
+        ShapeSpec as ShapeSpec,
+    )
+    from plyunit.components.sprite import SpriteRenderer as SpriteRenderer
+    from plyunit.components.transform import TransformState as TransformState
     from plyunit.core.app import (
         App as App,
         AppConfig as AppConfig,
@@ -23,10 +42,8 @@ if TYPE_CHECKING:
         ComponentNotFoundError as ComponentNotFoundError,
         ComponentRegistry as ComponentRegistry,
         UnitNotSetError as UnitNotSetError,
-        builtin as builtin,
         components as components,
     )
-    from plyunit.core.components.transform import TransformState as TransformState
     from plyunit.core.logging import configure_logging as configure_logging
     from plyunit.core.units import (
         MultipleResultsFound as MultipleResultsFound,
@@ -51,6 +68,23 @@ if TYPE_CHECKING:
         Texture2D as Texture2D,
         TextureTarget as TextureTarget,
     )
+    from plyunit.nodes.camera2d import Camera2D as Camera2D
+    from plyunit.nodes.canvas_layer import CanvasLayer as CanvasLayer
+    from plyunit.nodes.line2d import (
+        Line2D as Line2D,
+        LineCapMode as LineCapMode,
+        LineJointMode as LineJointMode,
+        LineTextureMode as LineTextureMode,
+    )
+    from plyunit.nodes.parallax2d import Parallax2D as Parallax2D
+    from plyunit.nodes.path2d import Path2D as Path2D
+    from plyunit.nodes.tilemap import (
+        AutotileProcessor as AutotileProcessor,
+        TileMapNode as TileMapNode,
+    )
+    from plyunit.nodes.visibility_notifier import (
+        VisibleOnScreenNotifier2D as VisibleOnScreenNotifier2D,
+    )
     from plyunit.rendering import (
         BlendMode as BlendMode,
         Canvas2D as Canvas2D,
@@ -72,13 +106,19 @@ if TYPE_CHECKING:
     )
     from plyunit.services.assets import Assets as Assets
     from plyunit.services.audio import Audio as Audio, VoiceId as VoiceId
-    from plyunit.services.camera2d import Camera2D as Camera2D
     from plyunit.services.imgui import ImGui as ImGui
     from plyunit.services.input import (
         Gamepad as Gamepad,
+        GamepadAxisBinding as GamepadAxisBinding,
+        GamepadButtonBinding as GamepadButtonBinding,
         Input as Input,
+        InputBinding as InputBinding,
+        KeyBinding as KeyBinding,
         Mouse as Mouse,
+        MouseButtonBinding as MouseButtonBinding,
+        MouseWheelBinding as MouseWheelBinding,
         Touch as Touch,
+        TouchBinding as TouchBinding,
     )
     from plyunit.services.particles import (
         ParticlePool as ParticlePool,
@@ -95,12 +135,14 @@ if TYPE_CHECKING:
         CollisionFilter as CollisionFilter,
         CollisionInfo as CollisionInfo,
         JointHandle as JointHandle,
+        JointKind as JointKind,
         KinematicCollision as KinematicCollision,
         Physics as Physics,
         PhysicsArea as PhysicsArea,
         PhysicsBody as PhysicsBody,
         PhysicsDebugDraw as PhysicsDebugDraw,
         PhysicsHandle as PhysicsHandle,
+        PhysicsJoint as PhysicsJoint,
         PhysicsShape as PhysicsShape,
         PolygonShape as PolygonShape,
         RayCast2D as RayCast2D,
@@ -109,6 +151,11 @@ if TYPE_CHECKING:
         ShapeCastHit as ShapeCastHit,
         StaticBody as StaticBody,
     )
+    from plyunit.services.render_pipeline import (
+        PipelineStage as PipelineStage,
+        RenderPipeline as RenderPipeline,
+        RenderPipelineError as RenderPipelineError,
+    )
     from plyunit.services.scene_manager import SceneManager as SceneManager
     from plyunit.services.shaders import Shaders as Shaders
     from plyunit.services.spatial_index import SpatialIndex as SpatialIndex
@@ -116,10 +163,7 @@ if TYPE_CHECKING:
         ShapedText as ShapedText,
         TemplateText as TemplateText,
         Text as Text,
-    )
-    from plyunit.services.tilemap import (
-        AutotileProcessor as AutotileProcessor,
-        TileMapNode as TileMapNode,
+        TextRenderer as TextRenderer,
     )
     from plyunit.services.timers import (
         CoroutineHandle as CoroutineHandle,
@@ -128,11 +172,21 @@ if TYPE_CHECKING:
         WaitToken as WaitToken,
     )
     from plyunit.services.tween import Tween as Tween, TweenAnimation as TweenAnimation
+    from plyunit.services.user_storage import (
+        PathTraversalError as PathTraversalError,
+        UserStorage as UserStorage,
+        UserStorageError as UserStorageError,
+    )
     from plyunit.services.window import (
         DisplayMode as DisplayMode,
         ScaleMode as ScaleMode,
+        StretchMode as StretchMode,
         Viewport as Viewport,
         Window as Window,
+    )
+    from plyunit.utils.math import (
+        Curve2D as Curve2D,
+        CurvePoint2D as CurvePoint2D,
     )
 
 
@@ -152,46 +206,76 @@ __all__ = (
     "BoxShape",
     "Camera2D",
     "Canvas2D",
+    "CanvasLayer",
     "CircleShape",
+    "CircleShapeSpec",
     "CollisionFilter",
     "CollisionInfo",
     "Component",
     "ComponentNotFoundError",
     "ComponentRegistry",
     "CoroutineHandle",
+    "Curve2D",
+    "CurvePoint2D",
     "DisplayMode",
+    "EllipseShapeSpec",
     "EventBus",
     "Font",
     "Gamepad",
+    "GamepadAxisBinding",
+    "GamepadButtonBinding",
     "GraphicsConfig",
     "ImGui",
     "ImGuiConfig",
     "Image",
     "Input",
+    "InputBinding",
     "JointHandle",
+    "JointKind",
+    "KeyBinding",
     "KinematicCollision",
+    "Line2D",
+    "LineCapMode",
+    "LineJointMode",
+    "LineShapeSpec",
+    "LineTextureMode",
+    "Mesh2D",
+    "MeshPrimitive",
     "Mouse",
+    "MouseButtonBinding",
+    "MouseWheelBinding",
     "MultipleResultsFound",
+    "NinePatchRenderer",
     "NoResultFound",
     "NodeUnit",
+    "Parallax2D",
     "ParticlePool",
     "ParticleView",
+    "Path2D",
+    "PathTraversalError",
     "Physics",
     "PhysicsArea",
     "PhysicsBody",
     "PhysicsConfig",
     "PhysicsDebugDraw",
     "PhysicsHandle",
+    "PhysicsJoint",
     "PhysicsShape",
+    "PipelineStage",
     "PixelBuffer",
     "PolygonShape",
+    "PolygonShapeSpec",
     "QueryScope",
     "RayCast2D",
+    "RectShapeSpec",
     "RenderContext",
     "RenderPass",
+    "RenderPipeline",
+    "RenderPipelineError",
     "RenderState",
     "RenderTexture",
     "Renderer",
+    "RingShapeSpec",
     "ScaleMode",
     "SceneManager",
     "SceneUnit",
@@ -201,14 +285,19 @@ __all__ = (
     "Shaders",
     "ShapeCast2D",
     "ShapeCastHit",
+    "ShapeRenderer",
+    "ShapeSpec",
     "ShapedText",
     "Signal",
     "SpatialIndex",
+    "SpriteRenderer",
     "SpriteSheetAnimation",
     "StaticBody",
     "StreamingTexture",
+    "StretchMode",
     "TemplateText",
     "Text",
+    "TextRenderer",
     "Texture2D",
     "TextureTarget",
     "TileMapCollider",
@@ -216,6 +305,7 @@ __all__ = (
     "Timer",
     "TimerHandle",
     "Touch",
+    "TouchBinding",
     "TransformState",
     "Tween",
     "TweenAnimation",
@@ -223,16 +313,19 @@ __all__ = (
     "Unit",
     "UnitNotSetError",
     "UnitRegistry",
+    "UserStorage",
+    "UserStorageError",
     "Viewport",
+    "VisibleOnScreenNotifier2D",
     "VoiceId",
     "WaitToken",
     "Window",
     "__version__",
     "blend_mode",
-    "builtin",
     "components",
     "configure_logging",
     "init",
+    "nodes",
     "on",
     "particle_effect",
     "register_particle",
@@ -247,6 +340,7 @@ __all__ = (
 __getattr__, __dir__ = create_lazy_loader(
     package_name=__name__,
     lazy_modules={
+        "nodes": "plyunit",
         "services": "plyunit",
         # _bootstrap
         "init": "plyunit._bootstrap",
@@ -262,9 +356,21 @@ __getattr__, __dir__ = create_lazy_loader(
         "ComponentNotFoundError": "plyunit.core.components",
         "ComponentRegistry": "plyunit.core.components",
         "UnitNotSetError": "plyunit.core.components",
-        "builtin": "plyunit.core.components",
         "components": "plyunit.core.components",
-        "TransformState": "plyunit.core.components.transform",
+        # Generic Components
+        "Mesh2D": "plyunit.components.mesh2d",
+        "MeshPrimitive": "plyunit.components.mesh2d",
+        "NinePatchRenderer": "plyunit.components.nine_patch",
+        "CircleShapeSpec": "plyunit.components.shape",
+        "EllipseShapeSpec": "plyunit.components.shape",
+        "LineShapeSpec": "plyunit.components.shape",
+        "PolygonShapeSpec": "plyunit.components.shape",
+        "RectShapeSpec": "plyunit.components.shape",
+        "RingShapeSpec": "plyunit.components.shape",
+        "ShapeRenderer": "plyunit.components.shape",
+        "ShapeSpec": "plyunit.components.shape",
+        "SpriteRenderer": "plyunit.components.sprite",
+        "TransformState": "plyunit.components.transform",
         # Core Logging
         "configure_logging": "plyunit.core.logging",
         # Core Units
@@ -277,6 +383,19 @@ __getattr__, __dir__ = create_lazy_loader(
         "Unit": "plyunit.core.units",
         "UnitRegistry": "plyunit.core.units",
         "units": "plyunit.core.units",
+        # Nodes
+        "Camera2D": "plyunit.nodes.camera2d",
+        "CanvasLayer": "plyunit.nodes.canvas_layer",
+        "Line2D": "plyunit.nodes.line2d",
+        "LineCapMode": "plyunit.nodes.line2d",
+        "LineJointMode": "plyunit.nodes.line2d",
+        "LineTextureMode": "plyunit.nodes.line2d",
+        "Parallax2D": "plyunit.nodes.parallax2d",
+        "Path2D": "plyunit.nodes.path2d",
+        "VisibleOnScreenNotifier2D": "plyunit.nodes.visibility_notifier",
+        # Math
+        "Curve2D": "plyunit.utils.math.curve2d",
+        "CurvePoint2D": "plyunit.utils.math.curve2d",
         # Events
         "EventBus": "plyunit.events.event_bus",
         "Signal": "plyunit.events.signal",
@@ -311,12 +430,18 @@ __getattr__, __dir__ = create_lazy_loader(
         "AnimationFrame": "plyunit.services.animations",
         "Animations": "plyunit.services.animations",
         "Assets": "plyunit.services.assets",
-        "Camera2D": "plyunit.services.camera2d",
         "ImGui": "plyunit.services.imgui",
         "Gamepad": "plyunit.services.input",
+        "GamepadAxisBinding": "plyunit.services.input",
+        "GamepadButtonBinding": "plyunit.services.input",
         "Input": "plyunit.services.input",
+        "InputBinding": "plyunit.services.input",
+        "KeyBinding": "plyunit.services.input",
         "Mouse": "plyunit.services.input",
+        "MouseButtonBinding": "plyunit.services.input",
+        "MouseWheelBinding": "plyunit.services.input",
         "Touch": "plyunit.services.input",
+        "TouchBinding": "plyunit.services.input",
         # Particle Service
         "ParticlePool": "plyunit.services.particles",
         "ParticleView": "plyunit.services.particles",
@@ -332,26 +457,35 @@ __getattr__, __dir__ = create_lazy_loader(
         "CollisionFilter": "plyunit.services.physics",
         "CollisionInfo": "plyunit.services.physics",
         "JointHandle": "plyunit.services.physics",
+        "JointKind": "plyunit.services.physics",
         "KinematicCollision": "plyunit.services.physics",
         "Physics": "plyunit.services.physics",
         "PhysicsArea": "plyunit.services.physics",
         "PhysicsBody": "plyunit.services.physics",
         "PhysicsDebugDraw": "plyunit.services.physics",
         "PhysicsHandle": "plyunit.services.physics",
+        "PhysicsJoint": "plyunit.services.physics",
         "PhysicsShape": "plyunit.services.physics",
         "PolygonShape": "plyunit.services.physics",
-        "RayCast2D": "plyunit.services.physics",
+        "RayCast2D": "plyunit.services.physics.nodes",
         "SegmentShape": "plyunit.services.physics",
-        "ShapeCast2D": "plyunit.services.physics",
+        "ShapeCast2D": "plyunit.services.physics.nodes",
         "ShapeCastHit": "plyunit.services.physics",
         "StaticBody": "plyunit.services.physics",
         # Remaining Services
+        "PipelineStage": "plyunit.services.render_pipeline",
+        "RenderPipeline": "plyunit.services.render_pipeline",
+        "RenderPipelineError": "plyunit.services.render_pipeline",
         "SceneManager": "plyunit.services.scene_manager",
         "Shaders": "plyunit.services.shaders",
         "SpatialIndex": "plyunit.services.spatial_index",
         "ShapedText": "plyunit.services.text",
         "TemplateText": "plyunit.services.text",
         "Text": "plyunit.services.text",
+        "TextRenderer": "plyunit.services.text",
+        "PathTraversalError": "plyunit.services.user_storage",
+        "UserStorage": "plyunit.services.user_storage",
+        "UserStorageError": "plyunit.services.user_storage",
         "CoroutineHandle": "plyunit.services.timers",
         "Timer": "plyunit.services.timers",
         "TimerHandle": "plyunit.services.timers",
@@ -360,11 +494,12 @@ __getattr__, __dir__ = create_lazy_loader(
         "TweenAnimation": "plyunit.services.tween",
         "DisplayMode": "plyunit.services.window",
         "ScaleMode": "plyunit.services.window",
+        "StretchMode": "plyunit.services.window",
         "Viewport": "plyunit.services.window",
         "Window": "plyunit.services.window",
         # Tilemap
-        "AutotileProcessor": "plyunit.services.tilemap",
-        "TileMapNode": "plyunit.services.tilemap",
+        "AutotileProcessor": "plyunit.nodes.tilemap",
+        "TileMapNode": "plyunit.nodes.tilemap",
     },
     global_dict=globals(),
     all_exports=__all__,

@@ -6,9 +6,9 @@ from types import SimpleNamespace
 import pytest
 
 import plyunit as pu
+from plyunit.components.sprite import SpriteRenderer
 from plyunit.services.animations import AnimationClip, AnimationFrame, Animations
-from plyunit.core.components.builtin import AnimationController
-from plyunit.core.components.builtin import SpriteRenderer
+from plyunit.services.animations.components import AnimationController
 
 unit_module = importlib.import_module("plyunit.core.units.unit")
 

@@ -25,7 +25,7 @@ from examples._helpers import (
     default_app_config,
     setup_default_passes,
 )
-from plyunit.services.tilemap.schemas import parse_map_config
+from plyunit.nodes.tilemap.schemas import parse_map_config
 
 
 @pu.register_particle("spark")

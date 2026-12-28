@@ -273,7 +273,14 @@ class MainScene(pu.SceneUnit):
         minimap = MinimapRenderer(player, houses)
         self.root.attach(minimap)
 
-        self.one("@Camera2D").set_target(player)
+        self.camera = pu.Camera2D(
+            name="MainCamera",
+            size=(640, 500),
+            current=True,
+            position_smoothing_speed=10.0,
+        )
+        player.attach(self.camera)
+        self.camera.reset_smoothing()
 
 
 class RenderTargetApp(pu.App):
@@ -285,10 +292,7 @@ class RenderTargetApp(pu.App):
         self.input.map("move_left", rl.KEY_A)
         self.input.map("move_right", rl.KEY_D)
 
-        # Follow the player with a short smoothing interval.
-        self.camera = pu.Camera2D(size=(640, 500), position=(400, 300), slowness=0.1)
-        self.camera.setup(640, 500)
-        self.camera.teleport((400, 300))
+        # Camera lives as a Camera2D(NodeUnit) inside MainScene.
         self.scene_manager.push(MainScene())
         self.text = pu.Text()
         self.text.set_template("ui", "default", size=14)
@@ -300,7 +304,9 @@ class RenderTargetApp(pu.App):
 
     def update(self, dt: float) -> None:
         _ = dt
-        self.camera.update(self.window.unscaled_dt)
+        scene = self.scene_manager.current
+        if scene is not None and scene.active_camera is not None:
+            scene.active_camera.update(self.window.unscaled_dt)
         self.renderer.reset_frame()
         self.window.begin_drawing()
         self.window.clear_background((20, 25, 20, 255))
@@ -316,7 +322,7 @@ class RenderTargetApp(pu.App):
             screen_space=True,
         )
 
-        self.renderer.flush_all(camera=self.camera)
+        self.renderer.flush_all()
         self.window.end_drawing()
 
 

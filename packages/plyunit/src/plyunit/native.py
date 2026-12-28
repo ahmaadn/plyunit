@@ -13,6 +13,8 @@ if TYPE_CHECKING:
         NativeBufferModule as NativeBufferModule,
         NativeFrameBuffer as NativeFrameBuffer,
         NativeFrameBufferModule as NativeFrameBufferModule,
+        NativeMeshGeometry as NativeMeshGeometry,
+        NativeMeshModule as NativeMeshModule,
         NativeModule as NativeModule,
         NativeParticleModule as NativeParticleModule,
         NativeParticlePool as NativeParticlePool,
@@ -33,6 +35,8 @@ else:
     NativeBufferModule = Any
     NativeFrameBuffer = Any
     NativeFrameBufferModule = Any
+    NativeMeshGeometry = Any
+    NativeMeshModule = Any
     NativeModule = Any
     NativeParticleModule = Any
     NativeParticlePool = Any
@@ -48,6 +52,8 @@ __all__ = (
     "NativeBufferModule",
     "NativeFrameBuffer",
     "NativeFrameBufferModule",
+    "NativeMeshGeometry",
+    "NativeMeshModule",
     "NativeModule",
     "NativeParticleModule",
     "NativeParticlePool",
@@ -55,10 +61,12 @@ __all__ = (
     "NativePhysicsWorld",
     "NativeTransformModule",
     "NativeTransformStore",
+    "has_mesh",
     "has_physics",
     "load_batch",
     "load_buffer",
     "load_fb",
+    "load_mesh",
     "load_native",
     "load_particle",
     "load_physics",
@@ -94,6 +102,28 @@ def load_batch() -> NativeBatchModule:
 def load_fb() -> NativeFrameBufferModule:
     """Return the native FrameBuffer submodule from ``plyunit._native``."""
     return load_native().fb
+
+
+def has_mesh() -> bool:
+    """Return ``True`` when ``plyunit._native.mesh`` is present in the binary."""
+    try:
+        return getattr(load_native(), "mesh", None) is not None
+    except RuntimeError:
+        return False
+
+
+def load_mesh() -> NativeMeshModule:
+    """Return the native mesh submodule from ``plyunit._native`` or fail fast."""
+    native = load_native()
+    sub = getattr(native, "mesh", None)
+    if sub is None:
+        raise RuntimeError(
+            "Rust mesh module plyunit._native.mesh is not built into "
+            "plyunit._native.pyd (no pure-Python fallback). Rebuild inside WSL "
+            "Debian:\n"
+            "  ./scripts/build_native_wsl.sh --rapier"
+        )
+    return cast("NativeMeshModule", sub)
 
 
 def load_particle() -> NativeParticleModule:

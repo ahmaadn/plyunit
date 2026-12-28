@@ -1,6 +1,6 @@
 # ply-editor guide
 
-`ply-editor` (`projects/ply-editor/`) is the desktop editor for `plyunit`. It lets you browse a game project folder, edit orthogonal `plyunit.services.tilemap` JSON maps (`version = "2.0"`), configure image and spritesheet regions, and edit animations.
+`ply-editor` (`projects/ply-editor/`) is the desktop editor for `plyunit`. It lets you browse a game project folder, edit orthogonal `plyunit.nodes.tilemap` JSON maps (`version = "2.0"`), configure image and spritesheet regions, and edit animations.
 
 `plyunit` has no JSON scene format (scenes and nodes are written in Python), so `ply-editor` handles tilemap maps, assets, and animations. It does not edit Python scenes.
 
@@ -52,7 +52,7 @@ Click `Play` in the top-right menu bar to run the active project's `main.py` via
 
 ## 4. Editing tilemap maps
 
-Create a map with `File > New Map` (`Ctrl+N`) or open an existing JSON file with `File > Open Map...` or by clicking it in `Explorer`. Maps use the `plyunit.services.tilemap` schema (`version = "2.0"`) described in [tilemap-system.md](tilemap-system.md) and [configuration-schemas.md](configuration-schemas.md#tilemap-and-tileset-configuration).
+Create a map with `File > New Map` (`Ctrl+N`) or open an existing JSON file with `File > Open Map...` or by clicking it in `Explorer`. Maps use the `plyunit.nodes.tilemap` schema (`version = "2.0"`) described in [tilemap-system.md](tilemap-system.md) and [configuration-schemas.md](configuration-schemas.md#tilemap-and-tileset-configuration).
 
 ### Map tools
 

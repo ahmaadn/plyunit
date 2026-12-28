@@ -4,7 +4,7 @@ Instructions for coding agents working in `projects/ply-editor`. Inherits root m
 
 ## Project Overview
 
-`ply-editor` is a 2D **tilemap map**, asset, and animation editor built on `plyunit` (raylib renderer + Dear ImGui chrome). `packages/plyunit` has no JSON scene format — scenes and nodes are authored directly in Python code — so `ply-editor` focuses exclusively on `plyunit.services.tilemap` JSON maps (zero scene-editor compatibility).
+`ply-editor` is a 2D **tilemap map**, asset, and animation editor built on `plyunit` (raylib renderer + Dear ImGui chrome). `packages/plyunit` has no JSON scene format — scenes and nodes are authored directly in Python code — so `ply-editor` focuses exclusively on `plyunit.nodes.tilemap` JSON maps (zero scene-editor compatibility).
 
 ## Commands
 
@@ -30,7 +30,7 @@ Dependencies flow strictly one way (enforced by `.importlinter`):
   - `commands/` — Concrete undoable commands for tilemaps (`map_commands.py`), regions (`region_commands.py`), assets (`asset_commands.py`), and animations (`animation_commands.py`).
   - `serialization/` — Atomic JSON I/O (`json_io.py`, lazy `__init__.py`).
   - `models/` — Pure dataclasses/enums (`document.py`, `map_document.py`, `asset_document.py`, `animation_document.py`, `editor_state.py`, `project.py`, `settings.py`, `ui.py`, `workspace.py`, `file_tree_types.py`, `scan_types.py`, `tab_actions.py`, `texture_params.py`, `color.py`).
-- `scripts/utils/` — Non-service shared utilities (lazy `__init__.py`, zero `pyray`/`imgui_bundle`): `dialog.py` (native open/save dialogs), `file_tree.py` (`FileTree` builder), `clipboard.py` (tile-rect & object clipboard), `map_io.py` (sole `plyunit.services.tilemap` adapter), `viewport.py` (`ViewportProvider`, `ViewportRect`).
+- `scripts/utils/` — Non-service shared utilities (lazy `__init__.py`, zero `pyray`/`imgui_bundle`): `dialog.py` (native open/save dialogs), `file_tree.py` (`FileTree` builder), `clipboard.py` (tile-rect & object clipboard), `map_io.py` (sole `plyunit.nodes.tilemap` adapter), `viewport.py` (`ViewportProvider`, `ViewportRect`).
 - `scripts/services/` — Lazy facade + package-per-service layout matching root `AGENTS.md` (`<name>/__init__.py` lazy + `service.py`): `assets/`, `documents/`, `history/`, `jobs/`, `logs/`, `play/`, `project/`, `scan/`, `region_overlay/`, `editor_camera/`.
 - `scripts/canvases/` — Lazy facade + package-per-canvas layout (`<name>/__init__.py` lazy + `service.py`): `map_canvas/` (with `_tools.py`, `_render.py`, `_chunk_cache.py`, `_grid.py`), `image_canvas/`, `animation_canvas/`, plus shared `_canvas_input.py`.
 - `scripts/ui/` — Sole layer allowed to import `imgui_bundle` directly:
@@ -45,7 +45,7 @@ Dependencies flow strictly one way (enforced by `.importlinter`):
 
 1. Only `scripts/ui/` may directly import `imgui_bundle` (`scripts.app` uses `allow_indirect_imports = True` in `.importlinter` so it can compose `scripts.ui`).
 2. `scripts/core/` and `scripts/ui/` must not import `raylib` or `pyray`.
-3. `scripts/core/` must not import `plyunit`; isolate `plyunit.services.tilemap` in `scripts/utils/map_io.py`.
+3. `scripts/core/` must not import `plyunit`; isolate `plyunit.nodes.tilemap` in `scripts/utils/map_io.py`.
 4. Every `imgui.begin*()` must be paired with `end*()` in `finally` (use `imgui_ctx.py` or `theme.disabled()`).
 5. Route all document mutations through `HistoryService` using explicit `Command` subclasses with gesture coalescing for drags — never add `else: doc.mark_dirty()` bypass fallbacks or duplicate per-document undo stacks.
 6. Explicit lookups, single-phase init, & required dependencies: never add `_resolve_*` / `_get_*` service lookup wrappers, redundant `None` checks after `one()`, two-phase `bind()` / `bind_project()` methods, or `Service | None = None` optional dependency parameters. If a class or function needs a dependency, require it explicitly in `__init__()` (or its signature).

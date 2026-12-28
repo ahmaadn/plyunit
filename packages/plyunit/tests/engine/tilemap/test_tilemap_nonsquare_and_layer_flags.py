@@ -4,13 +4,13 @@ from unittest.mock import MagicMock
 
 from engine.tilemap._fakes import FakeRenderTexture, gid_entry, make_texture
 
-from plyunit.services import tilemap
-from plyunit.services.tilemap._mesher import (
+from plyunit.nodes import tilemap
+from plyunit.nodes.tilemap._mesher import (
     generate_merged_rectangles,
     generate_merged_rectangles_grouped,
 )
-from plyunit.services.tilemap._node import TileMapNode
-from plyunit.services.tilemap.schemas import parse_map_config
+from plyunit.nodes.tilemap import TileMapNode
+from plyunit.nodes.tilemap.schemas import parse_map_config
 
 
 def test_public_tilemap_helper_exports() -> None:

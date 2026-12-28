@@ -252,8 +252,18 @@ class PhysicsDebugDraw(Component):
     def draw(self, canvas: Canvas2D) -> None:
         _ = canvas
 
+    def _active_scene_camera(self, renderer: Renderer | None = None):
+        scene = self.unit._scene_tree if self.unit is not None else None
+        if scene is not None and scene.active_camera is not None:
+            return scene.active_camera
+        if renderer is not None:
+            world_pass = renderer.get_pass("world")
+            if world_pass is not None and world_pass.camera is not None:
+                return world_pass.camera
+        return None
+
     def _ensure_debug_pass(self, renderer: Renderer) -> None:
-        camera = self.unit.one_or_none("@Camera2D", scope="global")
+        camera = self._active_scene_camera(renderer)
         renderer.create_pass(
             _DEBUG_PASS,
             order=5,
@@ -261,11 +271,13 @@ class PhysicsDebugDraw(Component):
             max_layer=None,
             screen_space=False,
             camera=camera,
-            viewport_scissor=camera.viewport if camera is not None else None,
+            viewport_scissor=getattr(camera, "viewport", None)
+            if camera is not None
+            else None,
         )
 
     def _view_bb(self) -> tuple[float, float, float, float] | None:
-        camera = self.unit.one_or_none("@Camera2D", scope="global")
+        camera = self._active_scene_camera()
         if camera is None or not hasattr(camera, "get_view_rect"):
             return None
 

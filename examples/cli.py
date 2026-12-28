@@ -33,6 +33,15 @@ EXAMPLES: dict[str, str] = {
     "scissor": "examples.test_scissor:main",
     "scissor-camera": "examples.example_scissor_camera:main",
     "render-target": "examples.example_render_target:main",
+    "render-pipeline": "examples.example_render_pipeline:main",
+    "nine-patch": "examples.example_nine_patch:main",
+    "mesh2d": "examples.example_mesh2d:main",
+    "shape-component": "examples.example_shape_component:main",
+    "canvas-layer": "examples.example_canvas_layer:main",
+    "line2d": "examples.example_line2d:main",
+    "parallax2d": "examples.example_parallax2d:main",
+    "path2d": "examples.example_path2d:main",
+    "visibility-notifier": "examples.example_visibility_notifier:main",
     "stencil": "examples.example_stencil:main",
     "streaming-texture": "examples.example_streaming_texture:main",
     "text-font": "examples.test_text_font.main:main",
@@ -47,6 +56,7 @@ EXAMPLES: dict[str, str] = {
     "transition-scene": "examples.transition_scene:main",
     "tween": "examples.example_tween:main",
     "window": "examples.example_window:main",
+    "sandbox": "examples.example_sandbox:main",
 }
 
 

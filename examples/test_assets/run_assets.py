@@ -4,6 +4,7 @@ from pathlib import Path
 
 import plyunit as pu
 from examples._helpers import LAYER_UI, default_app_config, setup_default_passes
+from plyunit.services.animations.components import AnimationController
 
 logger = logging.Logger(__name__)
 
@@ -47,11 +48,9 @@ class PlayerNode(pu.NodeUnit):
     def __init__(self) -> None:
         super().__init__("Player", tags={"player"})
 
-        self.add_component(pu.builtin.SpriteRenderer(asset_key="player:run_0"))
+        self.add_component(pu.SpriteRenderer(asset_key="player:run_0"))
         animation = self.add_component(
-            pu.builtin.AnimationController(
-                clip_name="player.run", group="player_animations"
-            )
+            AnimationController(clip_name="player.run", group="player_animations")
         )
 
         animation.play("player.run")
@@ -89,19 +88,22 @@ class TestScreen(pu.SceneUnit):
         player.transform.set_position(200, 200)
 
         well_node = pu.NodeUnit("WellNode")
-        well_node.add_component(pu.builtin.SpriteRenderer(asset_key="well"))
+        well_node.add_component(pu.SpriteRenderer(asset_key="well"))
         self.root.attach(well_node)
         well_node.transform.set_position(100, 100)
 
-        self.one("@Camera2D").teleport(player)
-        self.one("@Camera2D").set_pivot(0.5, 0.5)
+        camera = pu.Camera2D(
+            name="MainCamera",
+            size=(320, 180),
+            current=True,
+        )
+        player.attach(camera)
+        camera.reset_smoothing()
 
 
 class TestAssetsApp(pu.App):
     def on_load(self) -> None:
         setup_default_passes(self.renderer)
-        self.camera: pu.Camera2D = pu.Camera2D((320, 180), (0.0, 0.0))
-        self.camera.setup(1280, 720)
 
         pu.configure_logging("DEBUG", "./logs/test_assets.log")
 
@@ -127,12 +129,14 @@ class TestAssetsApp(pu.App):
         self.scene_manager.apply_pending()
 
     def update(self, dt: float) -> None:
-        self.camera.update(self.window.unscaled_dt)
+        scene = self.scene_manager.current
+        if scene is not None and scene.active_camera is not None:
+            scene.active_camera.update(self.window.unscaled_dt)
         self.renderer.reset_frame()
         self.window.begin_drawing()
         self.window.clear_background((245, 245, 245, 255))
         self.scene_manager.render(self.renderer)
-        self.renderer.flush_all(camera=self.camera)
+        self.renderer.flush_all()
         self.window.end_drawing()
 
 

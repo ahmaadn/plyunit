@@ -18,6 +18,7 @@ def default_graphics_config(
     *,
     display_mode: pu.DisplayMode | str = pu.DisplayMode.WINDOWED,
     scale_mode: pu.ScaleMode | str = pu.ScaleMode.LETTERBOX,
+    stretch_mode: pu.StretchMode | str = pu.StretchMode.VIEWPORT,
     virtual_size: tuple[int, int] | None = None,
     min_window_size: tuple[int, int] | None = None,
     detect_monitor: bool = False,
@@ -35,6 +36,7 @@ def default_graphics_config(
     return pu.GraphicsConfig(
         display_mode=display_mode,
         scale_mode=scale_mode,
+        stretch_mode=stretch_mode,
         virtual_size=virtual_size,
         min_window_size=min_window_size,
         detect_monitor=detect_monitor,

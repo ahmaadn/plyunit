@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from ._types import ChunkKey
 
 if TYPE_CHECKING:
-    from ._node import TileMapNode
+    from plyunit.nodes.tilemap.node import TileMapNode
 
 
 class ChunkTile:

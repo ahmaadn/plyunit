@@ -20,8 +20,8 @@ from unittest.mock import MagicMock
 import pytest
 from engine.tilemap._fakes import FakeCanvas, make_assets, make_texture
 
-from plyunit.services.tilemap._node import TileMapNode
-from plyunit.services.tilemap.schemas import parse_map_config
+from plyunit.nodes.tilemap import TileMapNode
+from plyunit.nodes.tilemap.schemas import parse_map_config
 
 TILE = 16
 CHUNK = 2

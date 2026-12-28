@@ -21,8 +21,8 @@ from plyunit.services.physics import (
     PhysicsBody,
     StaticBody,
 )
-from plyunit.services.tilemap._physics_bridge import TileMapPhysicsBridge
-from plyunit.services.tilemap._types import BakedStaticBody
+from plyunit.nodes.tilemap._physics_bridge import TileMapPhysicsBridge
+from plyunit.nodes.tilemap._types import BakedStaticBody
 
 
 def _make_physics(*, gravity: tuple[float, float] = (0.0, 900.0)) -> Physics:

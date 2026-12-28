@@ -1,6 +1,6 @@
 # Panduan ply-editor
 
-`ply-editor` (`projects/ply-editor/`) adalah editor desktop untuk `plyunit`. Kamu bisa menelusuri folder proyek game, mengedit map JSON orthogonal `plyunit.services.tilemap` (`version = "2.0"`), mengatur region image dan spritesheet, serta mengedit animasi.
+`ply-editor` (`projects/ply-editor/`) adalah editor desktop untuk `plyunit`. Kamu bisa menelusuri folder proyek game, mengedit map JSON orthogonal `plyunit.nodes.tilemap` (`version = "2.0"`), mengatur region image dan spritesheet, serta mengedit animasi.
 
 `plyunit` tidak memakai format scene JSON karena scene dan node ditulis langsung di Python. Editor ini hanya menangani map tilemap, asset, dan animasi.
 
@@ -52,7 +52,7 @@ Klik `Play` di sisi kanan menu bar atas untuk menjalankan `main.py` milik proyek
 
 ## 4. Mengedit map tilemap
 
-Buat map baru melalui `File > New Map` (`Ctrl+N`) atau buka file JSON yang sudah ada melalui `File > Open Map...` maupun dengan mengkliknya di `Explorer`. Format map mengikuti skema `plyunit.services.tilemap` (`version = "2.0"`) yang dijelaskan di [tilemap-system.md](tilemap-system.md) dan [configuration-schemas.md](configuration-schemas.md#tilemap-and-tileset-configuration).
+Buat map baru melalui `File > New Map` (`Ctrl+N`) atau buka file JSON yang sudah ada melalui `File > Open Map...` maupun dengan mengkliknya di `Explorer`. Format map mengikuti skema `plyunit.nodes.tilemap` (`version = "2.0"`) yang dijelaskan di [tilemap-system.md](tilemap-system.md) dan [configuration-schemas.md](configuration-schemas.md#tilemap-and-tileset-configuration).
 
 ### Tool map
 

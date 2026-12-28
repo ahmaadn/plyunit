@@ -12,8 +12,8 @@ from plyunit.core.types import RectType
 from plyunit.handler import RenderTexture, Texture2D, TextureTarget
 from plyunit.services.assets import Assets
 from plyunit.services.assets.schemas import TextureProperty
-from plyunit.services.tilemap._utils import tile_is_oversized
-from plyunit.services.tilemap._types import _GidEntry
+from plyunit.nodes.tilemap._utils import tile_is_oversized
+from plyunit.nodes.tilemap._types import _GidEntry
 
 
 @dataclass(frozen=True, slots=True)
