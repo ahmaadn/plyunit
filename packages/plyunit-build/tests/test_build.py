@@ -34,6 +34,10 @@ def test_codegen_custom_entry_and_safe_repr() -> None:
 
     with pytest.raises(ConfigError):
         entry_to_module("../escape.py")
+    with pytest.raises(ConfigError, match=r"\.py"):
+        entry_to_module("src/game.txt")
+    with pytest.raises(ConfigError, match="valid Python module"):
+        entry_to_module("src/not-a-module.py")
 
 
 def test_nuitka_command_explicit_flags(tmp_path: Path) -> None:
@@ -222,3 +226,53 @@ def test_run_build_dry_run_warns_and_redacts_key(
         encoding="utf-8"
     )
     assert "super-secret-key" not in wrapper_text
+
+
+def test_packer_edge_cases(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import types
+
+    from plyunit_build.exceptions import BuildError
+
+    src = tmp_path / "assets"
+    src.mkdir()
+    (src / "a.txt").write_text("x" * 200, encoding="utf-8")
+    (src / "empty.txt").write_bytes(b"")
+    (src / ".gitkeep").write_bytes(b"")
+    (src / "subdir").mkdir()
+    out = tmp_path / "out.pak"
+
+    # Missing source directory.
+    with pytest.raises(BuildError, match="Source directory not found"):
+        pack_directory(tmp_path / "nope", out)
+
+    # Encryption requires key.
+    with pytest.raises(BuildError, match="requires a key"):
+        pack_directory(src, out, encryption="xor")
+
+    # Unsupported compression.
+    with pytest.raises(BuildError, match="Unsupported compression"):
+        pack_directory(src, out, compression="brotli")
+
+    # Compression="none" succeeds and skips .gitkeep / dirs.
+    res = pack_directory(src, out, compression="none")
+    assert res.entry_count == 2
+    assert [i["path"] for i in inspect_pak(out, verify=True)] == ["a.txt", "empty.txt"]
+
+    # max_entry_bytes limit.
+    with pytest.raises(BuildError, match="max_entry_size"):
+        pack_directory(src, out, max_entry_bytes=10)
+
+    # Fake zstandard module to test zstd branch without requiring optional dep.
+    fake_zstd = types.ModuleType("zstandard")
+
+    class _FakeCompressor:
+        def __init__(self, level: int = 3) -> None:
+            self.level = level
+
+        def compress(self, data: bytes) -> bytes:
+            return b"Z" * max(1, len(data) // 10)
+
+    fake_zstd.ZstdCompressor = _FakeCompressor  # type: ignore[attr-defined]
+    monkeypatch.setitem(sys.modules, "zstandard", fake_zstd)
+    res_zstd = pack_directory(src, out, compression="zstd")
+    assert res_zstd.entry_count == 2

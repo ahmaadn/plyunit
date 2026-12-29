@@ -414,3 +414,61 @@ def test_native_fb_submit_ubr_ysort_cache_and_chunked_flush(
     assert int(small_renderer.frame_profile.get("force_flush_count", 0.0)) >= 2
 
     big_pool.destroy()
+
+
+def test_particle_view_batch_methods_and_properties() -> None:
+    tex = _make_fake_texture(42, 32.0, 32.0)
+
+    class _FullView(ParticleView):
+        def init(self) -> None:
+            assert self.count >= 1
+            u = self.rand_uniform(1.0, 2.0)
+            i = self.rand_int(0, 5)
+            assert 1.0 <= u <= 2.0
+            assert 0 <= i < 5
+            self.set_pos(10.0, 20.0)
+            self.add_pos(1.0, 2.0)
+            self.set_vel(5.0, 6.0)
+            self.set_vel_x(1.0)
+            self.set_vel_y(2.0)
+            self.add_vel(1.0, 1.0)
+            self.add_vel_x(0.5)
+            self.add_vel_y(0.5)
+            self.mul_vel(2.0, 2.0)
+            self.set_acc(1.0, 2.0)
+            self.set_acc_x(3.0)
+            self.set_vel_cap_y(100.0)
+            self.set_norm_y(0.9)
+            self.set_age(0.1)
+            self.set_size(4.0)
+            self.add_size(1.0)
+            self.set_rotation(15.0)
+            self.set_rotation_random(0.0, 90.0)
+            self.set_angular_velocity_random(-10.0, 10.0)
+            self.set_vel_random((-5.0, 5.0), (-5.0, 5.0))
+            self.add_vel_x_random(-1.0, 1.0, scale=0.5)
+            self.set_anim_phase_random(0.0, 1.0)
+            self.set_texture(tex)
+            self.set_source_rect((0.0, 0.0, 16.0, 16.0))
+            assert self.asset_id == "tex_42"
+            assert self.spritesheet is None
+
+        def behave(self, dt: float) -> None:
+            self.lerp_size_by_life(8.0, 2.0)
+            self.lerp_tint_by_life((255.0, 255.0, 255.0, 255.0), (0.0, 0.0, 0.0, 0.0))
+
+    register_particle("full_view")(_FullView)
+
+    pool = ParticlePool(initial_capacity=8, max_alive=16)
+    pool.emit("full_view", (0.0, 0.0), lifetime=2.0)
+    pool.emit("full_view", (1.0, 1.0), lifetime=2.0)
+    pool.update(0.1)
+
+    empty_view = ParticleView(pool)
+    empty_view._bind_range(0, 0)
+    assert empty_view.count == 0
+    assert empty_view.asset_id is None
+    assert empty_view.spritesheet is None
+
+    pool.destroy()
+
