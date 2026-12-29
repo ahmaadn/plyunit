@@ -25,7 +25,11 @@ _PRIM_CODES: dict[str, int] = {"triangles": 0, "triangle_strip": 1}
 
 
 def _pack_vec2(data: Sequence[Vec2Type] | Buffer, label: str) -> tuple[Buffer, int]:
-    if isinstance(data, Buffer) and not isinstance(data, (bytes, bytearray)):
+    if isinstance(data, (bytes, bytearray)):
+        raise TypeError(
+            f"{label} must be a sequence of (x, y) pairs or a non-bytes buffer"
+        )
+    if isinstance(data, Buffer):
         buf = load_buffer().NativeBuffer.from_buffer("f32", data)
         if buf.ndim == 2:
             if buf.cols != 2:
@@ -42,7 +46,11 @@ def _pack_vec2(data: Sequence[Vec2Type] | Buffer, label: str) -> tuple[Buffer, i
 
 
 def _pack_colors(data: Sequence[ColorType] | Buffer) -> tuple[Buffer, int]:
-    if isinstance(data, Buffer) and not isinstance(data, (bytes, bytearray)):
+    if isinstance(data, (bytes, bytearray)):
+        raise TypeError(
+            "colors must be a sequence of RGBA tuples or a non-bytes buffer"
+        )
+    if isinstance(data, Buffer):
         buf = load_buffer().NativeBuffer.from_buffer("u8", data)
         if buf.ndim == 2:
             if buf.cols != 4:

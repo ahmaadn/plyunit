@@ -29,7 +29,11 @@ _TEX_CODES: dict[str, int] = {"none": 0, "tile": 1, "stretch": 2}
 
 
 def _normalize_points(points: Sequence[Vec2Type] | Buffer) -> list[Vec2Type]:
-    if isinstance(points, Buffer) and not isinstance(points, (bytes, bytearray)):
+    if isinstance(points, (bytes, bytearray)):
+        raise TypeError(
+            "points must be a sequence of (x, y) pairs or a non-bytes buffer"
+        )
+    if isinstance(points, Buffer):
         buf = load_buffer().NativeBuffer.from_buffer("f32", points)
         if buf.ndim == 2:
             if buf.cols != 2:
