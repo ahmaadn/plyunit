@@ -297,6 +297,7 @@ class MapInspectorPanel(DockPanel):
                     updated = meta.clone()
                     updated.name = new_name
                     self._commit_layer(doc, layer_id, meta, updated)
+                    meta = updated
 
             with widgets.form_row("Visible", stretch_width=False):
                 changed, new_vis = imgui.checkbox("##layer_vis", meta.visible)
@@ -304,6 +305,7 @@ class MapInspectorPanel(DockPanel):
                     updated = meta.clone()
                     updated.visible = new_vis
                     self._commit_layer(doc, layer_id, meta, updated)
+                    meta = updated
 
             with widgets.form_row("Opacity"):
                 changed, new_op = imgui.slider_float(
@@ -313,6 +315,7 @@ class MapInspectorPanel(DockPanel):
                     updated = meta.clone()
                     updated.opacity = max(0.0, min(1.0, float(new_op)))
                     self._commit_layer(doc, layer_id, meta, updated)
+                    meta = updated
 
             with widgets.form_row("Z Offset"):
                 changed, new_z = imgui.input_int("##layer_z", meta.z_offset)
@@ -320,6 +323,7 @@ class MapInspectorPanel(DockPanel):
                     updated = meta.clone()
                     updated.z_offset = new_z
                     self._commit_layer(doc, layer_id, meta, updated)
+                    meta = updated
 
             with widgets.form_row("Physics", stretch_width=False):
                 changed, new_phys = imgui.checkbox("##layer_phys", meta.physics_enabled)
@@ -327,6 +331,7 @@ class MapInspectorPanel(DockPanel):
                     updated = meta.clone()
                     updated.physics_enabled = new_phys
                     self._commit_layer(doc, layer_id, meta, updated)
+                    meta = updated
 
             with widgets.form_row("Y-Sort", stretch_width=False):
                 changed, new_ys = imgui.checkbox("##layer_ysort", meta.y_sort_enabled)
@@ -334,6 +339,7 @@ class MapInspectorPanel(DockPanel):
                     updated = meta.clone()
                     updated.y_sort_enabled = new_ys
                     self._commit_layer(doc, layer_id, meta, updated)
+                    meta = updated
 
             with widgets.form_row("Render Mode"):
                 mode_idx = (

@@ -188,3 +188,120 @@ def test_animation_document_edge_cases_and_clip_crud(tmp_path: Path) -> None:
     assert bad_clip.frames[0].asset_id == "ok"
     assert bad_clip.frames[0].duration == 0.1
     assert bad_clip.frames[0].source_rect is None
+
+
+def test_animation_document_selection_playhead_and_frame_ops(tmp_path: Path) -> None:
+    from unittest.mock import patch
+
+    from scripts.core.models.animation_document import (
+        clip_total_duration,
+        frame_at_time,
+        frame_start_times,
+        proportional_block_width,
+    )
+
+    doc = AnimationDocument.new_empty()
+    assert doc.title == "Untitled Animation"
+    assert doc.path is None
+    assert doc.selected_frame is None
+    assert doc.select_clip("missing") is False
+    assert doc.select_frame(0) is False
+    assert doc.duplicate_clip("missing") is None
+    assert doc.delete_clip("missing") is False
+    assert doc.duplicate_frame(0) is False
+    assert doc.delete_frame(0) is False
+    assert doc.move_frame(0, 1) is False
+    assert doc.rename_clip("idle", "   ") is False
+    assert doc.rename_clip("idle", "idle") is True
+    assert doc.add_frames([]) == 0
+
+    # Empty clip playhead math
+    clip = doc.active_clip
+    assert clip is not None
+    assert frame_at_time(clip, 0.5) == (-1, 0.0)
+    assert frame_start_times(clip) == []
+    assert clip_total_duration(clip) == 0.0
+    assert proportional_block_width(0.1, px_per_sec=100, zoom=2.0, min_width=12) == 20.0
+    assert proportional_block_width(-1.0, px_per_sec=100, zoom=2.0, min_width=12) == 12.0
+    doc.set_playhead_time(1.0)
+    assert doc.playhead_time == 0.0
+    assert doc.selected_frame_index == -1
+
+    # Add frames, insert_after, duplicate, move, delete
+    assert doc.add_frames(["a", "b"]) == 2
+    assert doc.add_frames(["x"], insert_after=0) == 1
+    assert [f.asset_id for f in clip.frames] == ["a", "x", "b"]
+    assert doc.selected_frame is not None
+    assert doc.selected_frame.asset_id == "x"
+
+    assert doc.select_frame(2, sync_playhead=False) is True
+    assert doc.selected_frame_index == 2
+    assert doc.select_frame(0, sync_playhead=True) is True
+    assert doc.playhead_time == 0.0
+
+    doc.set_playhead_time(0.25)
+    assert doc.selected_frame_index == 2
+    assert doc.playhead_time == pytest.approx(0.25)
+
+    assert doc.duplicate_frame(1) is True
+    assert [f.asset_id for f in clip.frames] == ["a", "x", "x", "b"]
+
+    assert doc.move_frame(0, 0) is False
+    assert doc.move_frame(0, -1) is False
+    assert doc.move_frame(0, 2) is True
+    assert [f.asset_id for f in clip.frames] == ["x", "x", "a", "b"]
+
+    assert doc.delete_frame(0) is True
+    assert doc.delete_frame(0) is True
+    assert doc.delete_frame(0) is True
+    assert doc.delete_frame(0) is True
+    assert doc.selected_frame_index == -1
+    assert doc.is_playing is False
+
+    # Clip management: unique names, rename collision, select, delete last clip
+    c1 = doc.add_clip("run")
+    c2 = doc.add_clip("run")
+    assert c1.name == "run"
+    assert c2.name == "run_2"
+    assert doc.rename_clip("run", "run_2") is False
+    assert doc.rename_clip("run_2", "sprint") is True
+    assert doc.active_clip_name == "sprint"
+    assert doc.select_clip("idle") is True
+    assert doc.delete_clip("idle") is True
+    assert doc.delete_clip("run") is True
+    assert doc.delete_clip("sprint") is True
+    assert doc.active_clip is None
+    assert doc.selected_frame is None
+    assert doc.playhead_time == 0.0
+    doc.sync_playhead_to_selected_frame()
+    assert doc.playhead_time == 0.0
+
+    # from_dict ignores malformed clips/frames/rects/durations
+    parsed = AnimationDocument.from_dict(
+        {
+            "animations": {
+                "not_dict": "skip",
+                "good": {
+                    "default": "bad",
+                    "frames": [
+                        "not_dict",
+                        {"asset_id": "f0", "duration": "oops", "source_rect": ["a", "b", "c", "d"]},
+                    ],
+                },
+            }
+        }
+    )
+    assert list(parsed.clips.keys()) == ["good"]
+    assert parsed.clips["good"].frames[0].duration == 0.1
+    assert parsed.clips["good"].frames[0].source_rect is None
+
+    # load_from_file missing raises ValueError; save write failure raises OSError
+    with pytest.raises(ValueError, match="Failed to read animation JSON"):
+        AnimationDocument.load_from_file(tmp_path / "does_not_exist.json")
+
+    parsed.file_path = tmp_path / "out.json"
+    with patch(
+        "scripts.core.models.animation_document.write_json_atomic", return_value=False
+    ):
+        with pytest.raises(OSError, match="Failed to write animation file"):
+            parsed.save()

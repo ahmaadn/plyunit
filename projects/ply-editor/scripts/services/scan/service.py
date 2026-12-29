@@ -90,7 +90,11 @@ def iter_files(
         return
 
     stack: list[tuple[Path, str]] = [(base, "")]
-    seen_dirs: set[str] = set()
+    try:
+        root_real = os.path.realpath(base)
+    except OSError:
+        root_real = str(base)
+    seen_dirs: set[str] = {root_real}
 
     while stack:
         if should_cancel is not None and should_cancel():
@@ -197,6 +201,7 @@ def scan_project(
     result.audio.sort(key=lambda e: e.relative.lower())
     result.animations.sort(key=lambda e: e.relative.lower())
     result.fonts.sort(key=lambda e: e.relative.lower())
+    result.image_configs.sort(key=lambda e: e.relative.lower())
     result.images.sort(key=lambda e: e.relative.lower())
     result.json_files.sort(key=lambda e: e.relative.lower())
     result.maps.sort(key=lambda e: e.relative.lower())

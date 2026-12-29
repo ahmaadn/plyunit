@@ -118,7 +118,7 @@ _DEFAULT_PALETTES: Final[dict[str, dict[str, ColorFloat]]] = {
 
 
 def _positive_float(value: object, default: float, *, minimum: float = 0.0) -> float:
-    if not isinstance(value, (int, float, str)):
+    if isinstance(value, bool) or not isinstance(value, (int, float, str)):
         return default
     try:
         parsed = float(value)
@@ -441,8 +441,12 @@ class GlobalConfig:
     def prune_missing(self) -> int:
         before = len(self.recent_projects)
         self.recent_projects = [r for r in self.recent_projects if r.exists]
-        if self.last_project and not Path(self.last_project).is_dir():
-            self.last_project = None
+        if self.last_project:
+            try:
+                if not Path(self.last_project).is_dir():
+                    self.last_project = None
+            except OSError:
+                self.last_project = None
         return before - len(self.recent_projects)
 
     def valid_last_project(self) -> Path | None:
@@ -485,12 +489,15 @@ class GlobalConfig:
         last = data.get("last_project")
         out.last_project = last if isinstance(last, str) and last.strip() else None
 
-        if window_height := data.get("window_height"):
-            out.window_height = window_height
-        if window_width := data.get("window_width"):
-            out.window_width = window_width
-        if window_maximized := data.get("window_maximized"):
-            out.window_maximized = window_maximized
+        raw_wh = data.get("window_height")
+        if isinstance(raw_wh, int) and not isinstance(raw_wh, bool) and raw_wh > 0:
+            out.window_height = raw_wh
+        raw_ww = data.get("window_width")
+        if isinstance(raw_ww, int) and not isinstance(raw_ww, bool) and raw_ww > 0:
+            out.window_width = raw_ww
+        raw_wm = data.get("window_maximized")
+        if isinstance(raw_wm, bool):
+            out.window_maximized = raw_wm
 
         raw_theme = data.get("theme")
         if raw_theme in ("dark", "light"):

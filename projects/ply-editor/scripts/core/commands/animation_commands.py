@@ -254,11 +254,14 @@ class AddFramesCommand(Command):
     label: str = "Add Frames"
     _insert_pos: int = field(default=0, init=False)
     _prev_selected: int = field(default=-1, init=False)
+    _did_execute: bool = field(default=False, init=False)
 
     def execute(self) -> None:
         clip = self.doc.clips.get(self.clip_name)
         if clip is None or not self.asset_ids:
+            self._did_execute = False
             return
+        self._did_execute = True
         self._prev_selected = self.doc.selected_frame_index
         if self.insert_after is None:
             pos = (
@@ -276,6 +279,8 @@ class AddFramesCommand(Command):
         self.doc.mark_dirty()
 
     def undo(self) -> None:
+        if not self._did_execute:
+            return
         clip = self.doc.clips.get(self.clip_name)
         if clip is None or not self.asset_ids:
             return
@@ -294,11 +299,14 @@ class DuplicateFrameCommand(Command):
     index: int
     label: str = "Duplicate Frame"
     _prev_selected: int = field(default=-1, init=False)
+    _did_execute: bool = field(default=False, init=False)
 
     def execute(self) -> None:
         clip = self.doc.clips.get(self.clip_name)
         if clip is None or not (0 <= self.index < len(clip.frames)):
+            self._did_execute = False
             return
+        self._did_execute = True
         self._prev_selected = self.doc.selected_frame_index
         clip.frames.insert(self.index + 1, clip.frames[self.index].clone())
         self.doc.selected_frame_index = self.index + 1
@@ -306,6 +314,8 @@ class DuplicateFrameCommand(Command):
         self.doc.mark_dirty()
 
     def undo(self) -> None:
+        if not self._did_execute:
+            return
         clip = self.doc.clips.get(self.clip_name)
         if clip is None or not (0 <= self.index + 1 < len(clip.frames)):
             return
@@ -325,11 +335,14 @@ class DeleteFrameCommand(Command):
     label: str = "Delete Frame"
     _removed: AnimationFrameEntry | None = field(default=None, init=False)
     _prev_selected: int = field(default=-1, init=False)
+    _did_execute: bool = field(default=False, init=False)
 
     def execute(self) -> None:
         clip = self.doc.clips.get(self.clip_name)
         if clip is None or not (0 <= self.index < len(clip.frames)):
+            self._did_execute = False
             return
+        self._did_execute = True
         self._prev_selected = self.doc.selected_frame_index
         self._removed = clip.frames.pop(self.index)
         if not clip.frames:
@@ -361,6 +374,7 @@ class MoveFrameCommand(Command):
     delta: int
     label: str = "Move Frame"
     _prev_selected: int = field(default=-1, init=False)
+    _did_execute: bool = field(default=False, init=False)
 
     def execute(self) -> None:
         clip = self.doc.clips.get(self.clip_name)
@@ -371,7 +385,9 @@ class MoveFrameCommand(Command):
             or not (0 <= target < len(clip.frames))
             or self.delta == 0
         ):
+            self._did_execute = False
             return
+        self._did_execute = True
         self._prev_selected = self.doc.selected_frame_index
         frame = clip.frames.pop(self.index)
         clip.frames.insert(target, frame)
@@ -380,6 +396,8 @@ class MoveFrameCommand(Command):
         self.doc.mark_dirty()
 
     def undo(self) -> None:
+        if not self._did_execute:
+            return
         clip = self.doc.clips.get(self.clip_name)
         target = self.index + self.delta
         if (

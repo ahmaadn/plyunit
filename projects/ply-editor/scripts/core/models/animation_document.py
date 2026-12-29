@@ -43,7 +43,7 @@ def _parse_rect4i(raw: object) -> Rect4i | None:
 
 
 def _positive_float(raw: object, default: float) -> float:
-    if not isinstance(raw, (int, float, str)):
+    if isinstance(raw, bool) or not isinstance(raw, (int, float, str)):
         return default
     try:
         value = float(raw)
@@ -507,6 +507,8 @@ class AnimationDocument(Document):
         raw = read_json_safe(resolved)
         if raw is None:
             raise ValueError(f"Failed to read animation JSON: {resolved}")
+        if not isinstance(raw, dict):
+            raise ValueError(f"Expected JSON object in animation file: {resolved}")
         return cls.from_dict(raw, path=resolved)
 
     def save(self, path: Path | None = None) -> Path:

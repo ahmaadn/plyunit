@@ -228,7 +228,7 @@ class AnimationCanvas(plyunit.ServiceUnit):
                 _, _, rw, rh = override_rect
                 return (
                     None,
-                    (0.0, 0.0, float(max(1, rw)), float(max(1, rh))),
+                    (0.0, 0.0, float(max(1, abs(rw))), float(max(1, abs(rh)))),
                     float(max(16, abs(rw))),
                     float(max(16, abs(rh))),
                 )

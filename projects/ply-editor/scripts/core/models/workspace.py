@@ -41,7 +41,13 @@ class WorkspaceState:
         except OSError:
             resolved = path
         for i, tab in enumerate(self.tabs):
-            if tab.path is not None and tab.path == resolved:
+            if tab.path is None:
+                continue
+            try:
+                tab_resolved = tab.path.resolve()
+            except OSError:
+                tab_resolved = tab.path
+            if tab_resolved == resolved:
                 return i
         return -1
 
