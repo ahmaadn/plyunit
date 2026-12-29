@@ -973,3 +973,24 @@ def test_scene_unit_deferred_pending_ops_and_spawn_gate() -> None:
     assert spawner._child._skip_update is False
 
     scene.unload()
+
+
+def test_scene_unload_then_load_recreates_registry() -> None:
+    """Regression: load() after unload() must recreate scene_units registry."""
+    scene = pu.SceneUnit(name="Reloadable")
+    scene.load()
+    node = pu.NodeUnit(name="Hero")
+    scene.root.attach(node)
+    assert scene.scene_units is not None
+    assert scene.scene_units.one("Hero") is node
+
+    scene.unload()
+    assert scene.scene_units is None
+
+    scene.load()
+    assert scene.scene_units is not None
+    assert scene.units is scene.scene_units
+    new_node = pu.NodeUnit(name="Hero2")
+    scene.root.attach(new_node)
+    assert scene.scene_units.one("Hero2") is new_node
+    scene.unload()

@@ -604,6 +604,9 @@ class Window(ServiceUnit):
         """Consume at most ``max_steps`` fixed updates from the accumulator."""
         if max_steps <= 0:
             raise ValueError("max_steps must be > 0")
+        if self.fixed_delta_time <= 0.0:
+            self.alpha = 0.0
+            return 0
 
         steps = 0
         while self.accumulator >= self.fixed_delta_time and steps < max_steps:

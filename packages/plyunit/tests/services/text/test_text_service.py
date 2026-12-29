@@ -531,3 +531,19 @@ def test_text_renderer_on_start_validation() -> None:
         TextRenderer("hi").on_start()
     with pytest.raises(ValueError, match="font_size"):
         TextRenderer("hi", font_name="ui").on_start()
+
+
+def test_text_renderer_detached_unit_guard(env) -> None:
+    from unittest.mock import Mock
+
+    from plyunit.services.text.components.text_renderer import TextRenderer
+
+    env.text.set_template("base", "default", size=16)
+    tr = TextRenderer("hello", template_name="base")
+    tr._text_service = env.text
+    tr._shaped = env.text["base"].shape("hello")
+    assert tr.unit is None
+    assert tr.get_render_bounds() is None
+    renderer = Mock()
+    tr.render_submit(renderer)
+    renderer.render_shaped_text.assert_not_called()

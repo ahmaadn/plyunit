@@ -167,22 +167,39 @@ class TileMapNode(NodeUnit):
         self._bake_all_chunks()
         self._chunk_tile.update(self._visible_chunk_keys())
 
-    def destroy(self) -> None:
-        """Tear-down: removes physics bodies, unloads RTs, calls the parent destroy."""
-        physics = self.one_or_none("@Physics", scope="global")
-        if physics is not None:
-            for ids in self._spawned_physics.values():
-                for sid in ids:
-                    if isinstance(sid, int):
-                        physics.remove_static(sid)
-
-        self._spawned_physics.clear()
+    def _teardown_resources(self) -> None:
+        """Removes spawned physics bodies and unloads baked render textures."""
+        if self._spawned_physics:
+            physics = self.one_or_none("@Physics", scope="global")
+            if physics is not None:
+                for ids in self._spawned_physics.values():
+                    for sid in ids:
+                        if isinstance(sid, int):
+                            physics.remove_static(sid)
+            self._spawned_physics.clear()
 
         if self._baked_render:
             canvas: Canvas2D = self.one("@Renderer").canvas
             for rt in self._baked_render.values():
                 canvas.unload_render_texture(rt)
-        self._baked_render.clear()
+            self._baked_render.clear()
+
+    def on_exit_tree(self) -> None:
+        """Lifecycle hook: tear down physics bodies and baked RTs when detached."""
+        self._teardown_resources()
+        super().on_exit_tree()
+
+    def destroy(self) -> None:
+        """Tear-down: removes physics bodies, unloads RTs, calls the parent destroy.
+
+        When the scene defers tree operations (``_defer_tree_ops``), resource
+        teardown is deferred until :meth:`on_exit_tree` runs during flush.
+        """
+        scene = self._scene_tree
+        if scene is not None and scene._defer_tree_ops:
+            super().destroy()
+            return
+        self._teardown_resources()
         super().destroy()
 
     def get_render_bounds(self) -> tuple[float, float, float, float] | None:

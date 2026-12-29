@@ -130,7 +130,12 @@ def validate_config(cfg: BuildConfig, project_dir: Path | None = None) -> None:
         raise ConfigError(f"Invalid 'entry_callable': {cfg.entry_callable!r}")
     if not cfg.assets_dir:
         raise ConfigError("'assets_dir' must be non-empty")
-    if not cfg.pak_name or "/" in cfg.pak_name or "\\" in cfg.pak_name:
+    if (
+        not cfg.pak_name
+        or cfg.pak_name in (".", "..")
+        or "/" in cfg.pak_name
+        or "\\" in cfg.pak_name
+    ):
         raise ConfigError(f"'pak_name' must be a filename, got: {cfg.pak_name!r}")
     if cfg.mode not in VALID_MODES:
         raise ConfigError(
@@ -161,14 +166,23 @@ def validate_config(cfg: BuildConfig, project_dir: Path | None = None) -> None:
         raise ConfigError("'compression_level' for zstd must be in 1..22")
 
     if project_dir is not None:
-        entry_path = (project_dir / cfg.entry).resolve()
+        project_root = project_dir.resolve()
+        entry_path = (project_root / cfg.entry).resolve()
         if not entry_path.is_file():
             raise ConfigError(f"Entry file not found: {entry_path}")
-        assets_path = (project_dir / cfg.assets_dir).resolve()
+        assets_path = (project_root / cfg.assets_dir).resolve()
+        if not assets_path.is_relative_to(project_root):
+            raise ConfigError(
+                f"'assets_dir' escapes project directory: {cfg.assets_dir!r}"
+            )
         if not assets_path.is_dir():
             raise ConfigError(f"Assets directory not found: {assets_path}")
-        if cfg.icon and not (project_dir / cfg.icon).resolve().is_file():
-            raise ConfigError(f"Icon file not found: {project_dir / cfg.icon}")
+        if cfg.icon:
+            icon_path = (project_root / cfg.icon).resolve()
+            if not icon_path.is_relative_to(project_root):
+                raise ConfigError(f"'icon' escapes project directory: {cfg.icon!r}")
+            if not icon_path.is_file():
+                raise ConfigError(f"Icon file not found: {icon_path}")
 
 
 def load_config(
@@ -310,7 +324,7 @@ def resolve_pak_key(key_file: Path | None = None) -> bytes | None:
     if key_file is not None:
         if not key_file.is_file():
             raise ConfigError(f"Key file not found: {key_file}")
-        data = key_file.read_bytes().strip()
+        data = key_file.read_bytes().rstrip(b"\r\n")
         if not data:
             raise ConfigError(f"Key file is empty: {key_file}")
         return data

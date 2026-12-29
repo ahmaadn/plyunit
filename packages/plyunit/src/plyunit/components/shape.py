@@ -312,8 +312,10 @@ class ShapeRenderer(Component):
         return self._geometry
 
     def get_render_bounds(self) -> RectType | None:
-        if not self.visible or (
-            self._fill_color is None and self._stroke_color is None
+        if (
+            self.unit is None
+            or not self.visible
+            or (self._fill_color is None and self._stroke_color is None)
         ):
             return None
         lb = _local_shape_bounds(self._shape, self._stroke_width)
@@ -350,7 +352,7 @@ class ShapeRenderer(Component):
     def render_submit(
         self, renderer: Renderer, context: RenderContext | None = None
     ) -> None:
-        if not self.visible:
+        if self.unit is None or not self.visible:
             return
         geom = self._ensure_geometry()
         if geom is None or geom.vertex_count == 0:

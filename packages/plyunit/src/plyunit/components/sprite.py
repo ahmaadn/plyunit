@@ -261,11 +261,19 @@ class SpriteRenderer(Component):
             import math
 
             rad = math.radians(transform.rotation)
-            cos_r = abs(math.cos(rad))
-            sin_r = abs(math.sin(rad))
-            rw = w * cos_r + h * sin_r
-            rh = w * sin_r + h * cos_r
-            return (px - ox, py - oy, rw, rh)
+            cos_r = math.cos(rad)
+            sin_r = math.sin(rad)
+            corners = (
+                (-ox, -oy),
+                (w - ox, -oy),
+                (w - ox, h - oy),
+                (-ox, h - oy),
+            )
+            xs = [cx * cos_r - cy * sin_r + px for cx, cy in corners]
+            ys = [cx * sin_r + cy * cos_r + py for cx, cy in corners]
+            bx = min(xs)
+            by = min(ys)
+            return (bx, by, max(xs) - bx, max(ys) - by)
 
         return (px - ox, py - oy, w, h)
 

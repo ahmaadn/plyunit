@@ -258,3 +258,69 @@ def test_orphan_joint_map_pruned_on_remove_body() -> None:
 
     world.remove_joint(last_joint_id)
     assert world.joint_count() == 0
+
+
+def test_add_distance_joint_default_stiffness_works() -> None:
+    physics = _make_physics(gravity=(0.0, 0.0))
+    try:
+        a = physics.create_body(
+            position=(0.0, 0.0),
+            body_type=BodyType.KINEMATIC,
+            shapes=[CircleShape(radius=8.0, friction=0.0)],
+            mass=1.0,
+        )
+        b = physics.create_body(
+            position=(50.0, 0.0),
+            body_type=BodyType.DYNAMIC,
+            shapes=[CircleShape(radius=8.0, friction=0.0)],
+            mass=1.0,
+        )
+        jh = physics.add_distance_joint(a, b)
+        assert physics._world.joint_count() == 1
+        physics.step(1.0 / 60.0)
+        physics.remove_joint(jh)
+        assert physics._world.joint_count() == 0
+    finally:
+        physics.destroy()
+
+
+def test_physics_joint_handle_liveness_and_cleanup() -> None:
+    from plyunit.core.units.node_unit import NodeUnit
+    from plyunit.core.units.scene_unit import SceneUnit
+    from plyunit.services.physics import PhysicsBody, PhysicsJoint
+
+    physics = _make_physics(gravity=(0.0, 0.0))
+    try:
+        scene = SceneUnit("joint_scene")
+        node_a = NodeUnit("a")
+        node_a.transform.set_position(0.0, 0.0)
+        body_a = node_a.add_component(PhysicsBody(body_type=BodyType.KINEMATIC, mass=1.0))
+        body_a.add_shape(CircleShape(radius=8.0, friction=0.0))
+
+        node_b = NodeUnit("b")
+        node_b.transform.set_position(40.0, 0.0)
+        body_b = node_b.add_component(PhysicsBody(body_type=BodyType.DYNAMIC, mass=1.0))
+        body_b.add_shape(CircleShape(radius=8.0, friction=0.0))
+
+        joint = node_a.add_component(PhysicsJoint(kind="distance", target=node_b))
+        scene.root.attach(node_a)
+        scene.root.attach(node_b)
+
+        joint.on_start()
+        assert joint.is_attached is True
+        assert joint.handle is not None
+        assert physics._world.joint_count() == 1
+
+        joint.on_destroy()
+        assert joint.is_attached is False
+        assert joint.handle is None
+        assert physics._world.joint_count() == 0
+
+        # Reattach and verify destroying target body marks handle dead.
+        joint.recreate()
+        assert joint.is_attached is True
+        physics.unregister_body(body_b)
+        assert joint.handle is None
+        assert joint.is_attached is False
+    finally:
+        physics.destroy()

@@ -240,3 +240,55 @@ def test_mesh_backend_gl_helpers_and_failure_paths() -> None:
             mb.submit(geom, pos=(0.0, 0.0), active_shader=bad_shader)  # type: ignore[arg-type]
             ext_ok.mesh_init.assert_called_once()
             ext_ok.mesh_submit.assert_called_once()
+
+
+def test_mesh_backend_custom_shader_cache_evicts_on_gc() -> None:
+    """Regression: GC'd custom shaders must be evicted from _custom_shaders."""
+    import gc
+
+    ext = _make_fake_mesh_ext()
+    fake_default = SimpleNamespace(
+        shader_id=1,
+        sampler_loc=5,
+        loc_mvp=0,
+        loc_diff=1,
+        uniform_vec4=2,
+        white=object(),
+    )
+    fake_custom = SimpleNamespace(
+        shader_id=9,
+        sampler_loc=8,
+        loc_mvp=0,
+        loc_diff=1,
+        uniform_vec4=2,
+        white=fake_default.white,
+    )
+
+    class _WeakShader:
+        def __init__(self, raw_id: int) -> None:
+            self._valid = True
+            self.raw_shader = SimpleNamespace(id=raw_id, locs=None)
+
+    with (
+        patch("plyunit.rendering.mesh_backend.load_mesh", return_value=ext),
+        patch(
+            "plyunit.rendering.mesh_backend._resolve_default_shader_state",
+            return_value=fake_default,
+        ),
+        patch("plyunit.rendering.mesh_backend._bind_dispatch"),
+        patch(
+            "plyunit.rendering.mesh_backend._resolve_custom_shader_state",
+            new=lambda _shader, _white: fake_custom,
+        ),
+    ):
+        mb = MeshBackend(max_vertices=64, max_indices=128)
+        mb.init()
+        shader: _WeakShader | None = _WeakShader(raw_id=9)
+        state, is_custom = mb._shader_state_for(shader)  # type: ignore[arg-type]
+        assert is_custom is True
+        assert state is fake_custom
+        assert len(mb._custom_shaders) == 1
+
+        shader = None
+        gc.collect()
+        assert len(mb._custom_shaders) == 0

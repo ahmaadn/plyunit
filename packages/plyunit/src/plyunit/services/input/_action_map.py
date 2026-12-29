@@ -107,11 +107,14 @@ def binding_device(binding: InputBinding) -> InputDeviceName:
 
 
 def _apply_deadzone(value: float, deadzone: float) -> float:
+    if deadzone >= 1.0:
+        return 0.0
+    dz = 0.0 if deadzone < 0.0 else deadzone
     mag = abs(value)
-    if mag <= deadzone:
+    if mag <= dz:
         return 0.0
     sign = 1.0 if value >= 0.0 else -1.0
-    return sign * min(1.0, (mag - deadzone) / (1.0 - deadzone))
+    return sign * min(1.0, (mag - dz) / (1.0 - dz))
 
 
 def _gamepad_axis_strength(binding: GamepadAxisBinding) -> float:
@@ -204,7 +207,7 @@ def poll_binding_released(
     binding: InputBinding, prev_analog_down: dict[InputBinding, bool]
 ) -> bool:
     if isinstance(binding, KeyBinding):
-        return bool(rl.IsKeyReleased(binding.key)) and _modifiers_match(binding)
+        return bool(rl.IsKeyReleased(binding.key))
     if isinstance(binding, MouseButtonBinding):
         code = MAP_BUTTON_MOUSE.get(binding.button)
         return bool(code is not None and rl.IsMouseButtonReleased(code))

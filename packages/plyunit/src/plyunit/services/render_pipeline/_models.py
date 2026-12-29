@@ -38,10 +38,13 @@ class PingPongPool:
         key = (width, height)
         pair = self._pairs.get(key)
         if pair is None:
-            pair = [
-                load_render_texture(width, height),
-                load_render_texture(width, height),
-            ]
+            first = load_render_texture(width, height)
+            try:
+                second = load_render_texture(width, height)
+            except BaseException:
+                unload_render_texture(first)
+                raise
+            pair = [first, second]
             self._pairs[key] = pair
         return pair[0], pair[1]
 

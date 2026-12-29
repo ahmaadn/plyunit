@@ -177,3 +177,127 @@ def test_pak_aes256gcm_optional_roundtrip_and_tamper(tmp_path: Path) -> None:
 
     with PakVFS(pak, key=b"secret") as good:
         assert good.read_json("config.json")["title"] == "demo"
+
+
+def test_pak_and_folder_glob_consistency(tmp_path: Path) -> None:
+    from plyunit_vfs import FolderVFS
+
+    src = _make_sample_assets(tmp_path)
+    (src / "sprites" / "sub").mkdir()
+    (src / "sprites" / "sub" / "boss.png").write_bytes(b"\x89PNG" + b"B" * 20)
+    pak = tmp_path / "glob.pak"
+    pack_directory(src, pak, compression="none")
+
+    with FolderVFS(src) as folder, PakVFS(pak) as archive:
+        for directory, pattern in (
+            ("", "*.json"),
+            ("", "*.png"),
+            ("", "**/*.png"),
+            ("sprites", "*.png"),
+            ("sprites", "**/*.png"),
+            ("", "sprites/**/boss.png"),
+        ):
+            assert archive.glob(directory, pattern) == folder.glob(directory, pattern)
+
+        with pytest.raises(PathTraversalError):
+            archive.glob("", "../*.png")
+        with pytest.raises(PathTraversalError):
+            archive.glob("", "/*.png")
+
+
+def test_layered_vfs_read_bytes_traversal_not_masked(tmp_path: Path) -> None:
+    from plyunit_vfs import FolderVFS, LayeredVFS
+
+    base_dir = tmp_path / "base"
+    base_dir.mkdir()
+    with LayeredVFS() as vfs:
+        vfs.add("base", FolderVFS(base_dir), priority=0)
+        with pytest.raises(PathTraversalError):
+            vfs.read_bytes("../secret.txt")
+        with pytest.raises(PathTraversalError):
+            vfs.read_bytes("/etc/passwd")
+        with pytest.raises(AssetNotFoundError):
+            vfs.read_bytes("missing.txt")
+
+
+def test_pak_invalid_utf8_path_raises_format_error(tmp_path: Path) -> None:
+    import hashlib
+
+    from plyunit_vfs._format import (
+        CODEC_NONE,
+        ENTRY_FIXED_STRUCT,
+        FLAG_TOC_HASH,
+        FORMAT_VERSION,
+        MAGIC,
+        PATH_LEN_STRUCT,
+    )
+
+    payload = b"hello"
+    bad_path = b"\xff\xfe.txt"
+    index_bytes = (
+        PATH_LEN_STRUCT.pack(len(bad_path))
+        + bad_path
+        + ENTRY_FIXED_STRUCT.pack(
+            HEADER_STRUCT.size, len(payload), len(payload), CODEC_NONE, 0
+        )
+    )
+    header = HEADER_STRUCT.pack(
+        MAGIC,
+        FORMAT_VERSION,
+        FLAG_TOC_HASH,
+        1,
+        HEADER_STRUCT.size + len(payload),
+        len(index_bytes),
+        0,
+    )
+    digest = hashlib.sha256(index_bytes).digest()
+    pak = tmp_path / "bad_utf8.pak"
+    pak.write_bytes(header + payload + index_bytes + digest)
+
+    with pytest.raises(PakFormatError, match="Invalid UTF-8"):
+        PakVFS(pak)
+
+
+def test_pak_truncated_zlib_stream_raises_integrity_error(tmp_path: Path) -> None:
+    import hashlib
+    import zlib
+
+    from plyunit_vfs._format import (
+        ENTRY_FIXED_STRUCT,
+        FLAG_TOC_HASH,
+        FORMAT_VERSION,
+        MAGIC,
+        PATH_LEN_STRUCT,
+    )
+
+    raw = b"A" * 200
+    comp = zlib.compress(raw)
+    truncated = comp[:-4]
+    path_bytes = b"a.txt"
+    index_bytes = (
+        PATH_LEN_STRUCT.pack(len(path_bytes))
+        + path_bytes
+        + ENTRY_FIXED_STRUCT.pack(
+            HEADER_STRUCT.size,
+            len(truncated),
+            len(raw),
+            CODEC_ZLIB,
+            zlib.crc32(raw) & 0xFFFFFFFF,
+        )
+    )
+    header = HEADER_STRUCT.pack(
+        MAGIC,
+        FORMAT_VERSION,
+        FLAG_TOC_HASH,
+        1,
+        HEADER_STRUCT.size + len(truncated),
+        len(index_bytes),
+        0,
+    )
+    digest = hashlib.sha256(index_bytes).digest()
+    pak = tmp_path / "trunc_zlib.pak"
+    pak.write_bytes(header + truncated + index_bytes + digest)
+
+    with PakVFS(pak, verify_crc=False) as vfs:
+        with pytest.raises(PakIntegrityError, match="Truncated zlib"):
+            vfs.read_bytes("a.txt")

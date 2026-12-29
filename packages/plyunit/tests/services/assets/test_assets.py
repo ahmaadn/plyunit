@@ -510,3 +510,25 @@ def test_image_rejects_invalid_dimensions_and_resize_mode(
     assert [
         call for call in native.method_calls if call[0].startswith("Image")
     ] == []
+
+
+def test_put_failure_unloads_uploaded_texture(
+    manager: Assets, images: FakeImages, gpu: FakeGPU, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def _boom(_handle: Texture2D) -> None:
+        raise RuntimeError("cache insert failed")
+
+    monkeypatch.setattr(manager, "_put", _boom)
+
+    with pytest.raises(RuntimeError, match="cache insert failed"):
+        manager.load_from_memory("mem_fail", b"png", ".png")
+    assert len(gpu.unloaded) == 1
+
+    with pytest.raises(RuntimeError, match="cache insert failed"):
+        manager.load_from_image("img_fail", Image(RawImage(4, 4)), take_ownership=True)
+    assert len(gpu.unloaded) == 2
+
+    (tmp_path / "file_fail.png").touch()
+    with pytest.raises(RuntimeError, match="cache insert failed"):
+        manager.load_asset("file_fail.png")
+    assert len(gpu.unloaded) == 3

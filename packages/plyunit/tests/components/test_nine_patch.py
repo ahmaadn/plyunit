@@ -130,3 +130,13 @@ def test_nine_patch_renderer_errors() -> None:
         comp.texture()
     with pytest.raises(ValueError, match="asset_key or texture"):
         comp.set_texture()
+
+
+def test_nine_patch_unattached_returns_none_and_skips_submit() -> None:
+    info = NPatchInfo(source=(0.0, 0.0, 16.0, 16.0), left=4, top=4, right=4, bottom=4)
+    fake_tex = SimpleNamespace(id=42)
+    comp = NinePatchRenderer(size=(32.0, 32.0), npatch_info=info, texture=fake_tex)  # type: ignore[arg-type]
+    assert comp.get_render_bounds() is None
+    renderer = MagicMock()
+    comp.render_submit(renderer)
+    renderer.render_nine_patch.assert_not_called()

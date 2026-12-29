@@ -14,6 +14,8 @@ from plyunit_vfs._format import (
     CODEC_ZLIB,
     CODEC_ZSTD,
     DEFAULT_MAX_ENTRY_BYTES,
+    DEFAULT_MAX_ENTRY_COUNT,
+    DEFAULT_MAX_PATH_LEN,
     ENTRY_FIXED_STRUCT,
     FLAG_AES256GCM,
     FLAG_TOC_HASH,
@@ -117,8 +119,18 @@ def pack_directory(
             continue
         if rel in seen:
             raise BuildError(f"Duplicate normalized asset path: {rel}")
+        rel_bytes_len = len(rel.encode("utf-8"))
+        if rel_bytes_len > DEFAULT_MAX_PATH_LEN:
+            raise BuildError(
+                f"Asset path exceeds max length "
+                f"({rel_bytes_len} > {DEFAULT_MAX_PATH_LEN}): {rel}"
+            )
         seen.add(rel)
         files.append((rel, p))
+        if len(files) > DEFAULT_MAX_ENTRY_COUNT:
+            raise BuildError(
+                f"Too many assets ({len(files)} > {DEFAULT_MAX_ENTRY_COUNT})"
+            )
 
     flags = 0
     if encryption == "xor":
@@ -136,67 +148,77 @@ def pack_directory(
     offset = HEADER_STRUCT.size
     has_zstd = False
 
-    with open(tmp_out, "wb") as f:
-        f.write(b"\x00" * HEADER_STRUCT.size)
-        for rel, file_path in files:
-            raw = file_path.read_bytes()
-            raw_size = len(raw)
-            if raw_size > max_entry_bytes:
-                raise BuildError(
-                    f"Asset exceeds max_entry_size "
-                    f"({raw_size} > {max_entry_bytes}): {rel}"
+    try:
+        with open(tmp_out, "wb") as f:
+            f.write(b"\x00" * HEADER_STRUCT.size)
+            for rel, file_path in files:
+                stat_size = file_path.stat().st_size
+                if stat_size > max_entry_bytes:
+                    raise BuildError(
+                        f"Asset exceeds max_entry_size "
+                        f"({stat_size} > {max_entry_bytes}): {rel}"
+                    )
+                raw = file_path.read_bytes()
+                raw_size = len(raw)
+                if raw_size > max_entry_bytes:
+                    raise BuildError(
+                        f"Asset exceeds max_entry_size "
+                        f"({raw_size} > {max_entry_bytes}): {rel}"
+                    )
+                total_raw += raw_size
+                crc = zlib.crc32(raw) & 0xFFFFFFFF
+                payload, codec = _compress(
+                    raw, file_path.suffix.lower(), compression, compression_level
                 )
-            total_raw += raw_size
-            crc = zlib.crc32(raw) & 0xFFFFFFFF
-            payload, codec = _compress(
-                raw, file_path.suffix.lower(), compression, compression_level
+                if codec == CODEC_ZSTD:
+                    has_zstd = True
+                if encryption == "xor":
+                    assert key is not None
+                    payload = xor_bytes(payload, key)
+                elif encryption == "aes256gcm":
+                    assert key is not None
+                    payload = encrypt_aes256gcm(payload, key, rel.encode("utf-8"))
+
+                f.write(payload)
+                stored_size = len(payload)
+                rel_bytes = rel.encode("utf-8")
+                index_buf += PATH_LEN_STRUCT.pack(len(rel_bytes))
+                index_buf += rel_bytes
+                index_buf += ENTRY_FIXED_STRUCT.pack(
+                    offset, stored_size, raw_size, codec, crc
+                )
+                offset += stored_size
+
+            if has_zstd:
+                flags |= FLAG_ZSTD
+
+            index_bytes = bytes(index_buf)
+            index_offset = offset
+            f.write(index_bytes)
+            if verify_toc_hash:
+                if key and encryption == "aes256gcm":
+                    digest = hmac.new(key, index_bytes, hashlib.sha256).digest()
+                else:
+                    digest = hashlib.sha256(index_bytes).digest()
+                f.write(digest)
+
+            f.seek(0)
+            f.write(
+                HEADER_STRUCT.pack(
+                    MAGIC,
+                    FORMAT_VERSION,
+                    flags,
+                    len(files),
+                    index_offset,
+                    len(index_bytes),
+                    0,
+                )
             )
-            if codec == CODEC_ZSTD:
-                has_zstd = True
-            if encryption == "xor":
-                assert key is not None
-                payload = xor_bytes(payload, key)
-            elif encryption == "aes256gcm":
-                assert key is not None
-                payload = encrypt_aes256gcm(payload, key, rel.encode("utf-8"))
 
-            f.write(payload)
-            stored_size = len(payload)
-            rel_bytes = rel.encode("utf-8")
-            index_buf += PATH_LEN_STRUCT.pack(len(rel_bytes))
-            index_buf += rel_bytes
-            index_buf += ENTRY_FIXED_STRUCT.pack(
-                offset, stored_size, raw_size, codec, crc
-            )
-            offset += stored_size
-
-        if has_zstd:
-            flags |= FLAG_ZSTD
-
-        index_bytes = bytes(index_buf)
-        index_offset = offset
-        f.write(index_bytes)
-        if verify_toc_hash:
-            if key and encryption == "aes256gcm":
-                digest = hmac.new(key, index_bytes, hashlib.sha256).digest()
-            else:
-                digest = hashlib.sha256(index_bytes).digest()
-            f.write(digest)
-
-        f.seek(0)
-        f.write(
-            HEADER_STRUCT.pack(
-                MAGIC,
-                FORMAT_VERSION,
-                flags,
-                len(files),
-                index_offset,
-                len(index_bytes),
-                0,
-            )
-        )
-
-    tmp_out.replace(out)
+        tmp_out.replace(out)
+    except BaseException:
+        tmp_out.unlink(missing_ok=True)
+        raise
     return PackResult(
         output_path=out,
         entry_count=len(files),

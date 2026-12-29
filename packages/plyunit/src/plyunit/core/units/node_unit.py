@@ -419,7 +419,6 @@ class NodeUnit(Unit):
                 component.unit = None
             return  # Already destroyed, no need to call on_destroy again
 
-        component.on_destroy()
         component._destroyed = True
 
         if self.components.get(ctype, None) is component:
@@ -428,8 +427,11 @@ class NodeUnit(Unit):
             self._any_updating_components = any(
                 c.updates for c in self.components.values()
             )
-        # pyrefly: ignore[bad-assignment]
-        component.unit = None
+        try:
+            component.on_destroy()
+        finally:
+            # pyrefly: ignore[bad-assignment]
+            component.unit = None
 
     def destroy_all_components(self) -> None:
         """Destroy every component attached to this unit."""

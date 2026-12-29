@@ -89,3 +89,44 @@ def test_cli_pack_and_inspect(tmp_path: Path) -> None:
     bad_pak.write_bytes(b"not a pak")
     res_bad = runner.invoke(cli_main, ["inspect", str(bad_pak), "--verify"])
     assert res_bad.exit_code != 0
+
+
+def test_cli_build_revalidates_overrides_and_wraps_vfs_errors(tmp_path: Path) -> None:
+    proj = _setup_project(tmp_path)
+    (proj / "plyunit-build.json").write_text(
+        '{"compression": "zlib", "compression_level": 0}', encoding="utf-8"
+    )
+    runner = CliRunner()
+    # Overriding compression to zstd with level 0 must fail validation cleanly.
+    res = runner.invoke(
+        cli_main,
+        ["build", str(proj), "--compression", "zstd", "--dry-run"],
+    )
+    assert res.exit_code != 0
+    assert "zstd" in res.output
+
+    # Encrypted pak without key raises PakFormatError (VFSError) -> ClickException.
+    pak = tmp_path / "enc.pak"
+    res_pack = runner.invoke(
+        cli_main,
+        [
+            "pack",
+            str(proj / "data"),
+            "-o",
+            str(pak),
+            "--encryption",
+            "xor",
+            "--key-file",
+            str(_write_key(tmp_path)),
+        ],
+    )
+    assert res_pack.exit_code == 0
+    res_inspect = runner.invoke(cli_main, ["inspect", str(pak)])
+    assert res_inspect.exit_code != 0
+    assert "Error:" in res_inspect.output
+
+
+def _write_key(root: Path) -> Path:
+    key = root / "pak.key"
+    key.write_bytes(b"secret")
+    return key

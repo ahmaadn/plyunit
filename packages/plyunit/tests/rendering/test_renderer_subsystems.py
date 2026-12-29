@@ -400,3 +400,107 @@ def test_renderer_bulk_and_direct_alias_paths(monkeypatch: pytest.MonkeyPatch) -
 
     assert len(renderer._items) == 4
     assert renderer._frame_buffer.count == 2
+
+
+def test_renderer_resets_last_active_state_and_restores_pass_camera() -> None:
+    """Regression: stale _last_active_state, flush_all camera mutation, and target scissor."""
+    calls: list[tuple[str, object]] = []
+
+    class FakeUbr(TextureIdAdapter):
+        capacity = 64
+
+        def init(self, n: int) -> None:
+            pass
+
+        def shutdown(self) -> None:
+            pass
+
+        def submit_frame(self, **kwargs) -> None:
+            pass
+
+    class FakeCanvasMod:
+        @staticmethod
+        def draw_rectangle(**kwargs):
+            pass
+
+        @staticmethod
+        def begin_scissor_mode(*args):
+            calls.append(("scissor_begin", args))
+
+        @staticmethod
+        def end_scissor_mode():
+            calls.append(("scissor_end", None))
+
+        @staticmethod
+        def begin_blend_mode(m):
+            calls.append(("blend_begin", m))
+
+        @staticmethod
+        def end_blend_mode():
+            calls.append(("blend_end", None))
+
+        @staticmethod
+        def begin_shader_mode(s):
+            calls.append(("shader_begin", s))
+
+        @staticmethod
+        def end_shader_mode():
+            calls.append(("shader_end", None))
+
+        @staticmethod
+        def begin_texture_mode(t):
+            pass
+
+        @staticmethod
+        def end_texture_mode():
+            pass
+
+        @staticmethod
+        def clear_background(c):
+            pass
+
+    # pyrefly: ignore [bad-argument-type]
+    renderer = renderer_module.Renderer(
+        canvas=FakeCanvasMod, ubr=FakeUbr(), max_sprites=64
+    )
+    rp = renderer.create_pass("world", order=0, screen_space=False)
+    camera = SimpleNamespace(
+        viewport=(10, 20, 300, 200),
+        start_frame=lambda: None,
+        end_frame=lambda: None,
+        draw_letterbox=lambda: None,
+    )
+
+    # Bug 2: flush_all(camera=...) must restore pass camera & viewport_scissor.
+    renderer.render_custom(
+        pass_name="world",
+        draw_func=lambda canvas: canvas.draw_rectangle(
+            rect=(0, 0, 1, 1), color=(255, 255, 255, 255)
+        ),
+        blend_mode=BlendMode.ADDITIVE,
+    )
+    renderer.flush_all(camera=camera)
+    assert rp.camera is None
+    assert rp.viewport_scissor is None
+    # Bug 1: _last_active_state must be reset after pass and reset_frame().
+    assert renderer._last_active_state == 0
+
+    renderer._last_active_state = 999
+    renderer.reset_frame()
+    assert renderer._last_active_state == 0
+
+    # Bug 4: _apply_state passes render_pass.target to _map_scissor_to_physical.
+    seen_targets: list[object] = []
+    orig_map = renderer._map_scissor_to_physical
+
+    def spy_map(rect, target):
+        seen_targets.append(target)
+        return orig_map(rect, target)
+
+    renderer._map_scissor_to_physical = spy_map  # type: ignore[method-assign]
+    target = FakeRenderTexture(make_texture(5, 64, 64))
+    # pyrefly: ignore [bad-argument-type]
+    renderer.create_pass("offscreen", target=target, order=1, viewport_scissor=(0, 0, 32, 32))
+    state_id = renderer.intern_state(scissor=(2, 4, 16, 16))
+    renderer._apply_state(0, state_id, (0, 0, 32, 32), True, target)
+    assert seen_targets == [target]

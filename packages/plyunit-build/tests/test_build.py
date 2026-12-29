@@ -276,3 +276,49 @@ def test_packer_edge_cases(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> N
     monkeypatch.setitem(sys.modules, "zstandard", fake_zstd)
     res_zstd = pack_directory(src, out, compression="zstd")
     assert res_zstd.entry_count == 2
+
+
+def test_packer_cleans_tmp_and_enforces_limits(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import plyunit_build.packer as packer_mod
+    from plyunit_build.exceptions import BuildError
+
+    src = tmp_path / "assets"
+    src.mkdir()
+    big = src / "big.bin"
+    big.write_bytes(b"x" * 64)
+    out = tmp_path / "out.pak"
+    tmp_out = out.with_suffix(out.suffix + ".tmp")
+
+    # Reject oversized file via stat() without reading its contents into RAM.
+    def _fail_read_bytes(self: Path) -> bytes:
+        raise AssertionError("read_bytes should not be called for oversized file")
+
+    monkeypatch.setattr(Path, "read_bytes", _fail_read_bytes)
+    with pytest.raises(BuildError, match="max_entry_size"):
+        pack_directory(src, out, max_entry_bytes=16)
+    assert not tmp_out.exists()
+    monkeypatch.undo()
+
+    # Reject path length exceeding DEFAULT_MAX_PATH_LEN.
+    monkeypatch.setattr(packer_mod, "DEFAULT_MAX_PATH_LEN", 3)
+    with pytest.raises(BuildError, match="max length"):
+        pack_directory(src, out)
+    monkeypatch.undo()
+
+    # Reject entry count exceeding DEFAULT_MAX_ENTRY_COUNT.
+    (src / "second.bin").write_bytes(b"y")
+    monkeypatch.setattr(packer_mod, "DEFAULT_MAX_ENTRY_COUNT", 1)
+    with pytest.raises(BuildError, match="Too many assets"):
+        pack_directory(src, out)
+    monkeypatch.undo()
+
+    # Unlink .tmp when write/replace raises unexpectedly.
+    def _boom(*_args: object, **_kwargs: object) -> tuple[bytes, int]:
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(packer_mod, "_compress", _boom)
+    with pytest.raises(RuntimeError, match="boom"):
+        pack_directory(src, out)
+    assert not tmp_out.exists()

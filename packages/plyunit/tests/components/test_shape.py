@@ -167,3 +167,11 @@ def test_shape_renderer_rejects_invalid_specs(bad_spec) -> None:
 def test_shape_renderer_rejects_unknown_spec_type() -> None:
     with pytest.raises(TypeError, match="unsupported shape spec"):
         ShapeRenderer("not_a_shape")  # type: ignore[arg-type]
+
+
+def test_shape_renderer_unattached_returns_none_and_skips_submit() -> None:
+    comp = ShapeRenderer(RectShapeSpec(width=10.0, height=10.0), fill_color=(255, 0, 0, 255))
+    assert comp.get_render_bounds() is None
+    renderer = MagicMock()
+    comp.render_submit(renderer)
+    renderer.render_mesh.assert_not_called()

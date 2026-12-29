@@ -410,3 +410,26 @@ def test_mouse_gamepad_wheel_and_touch_polling() -> None:
         assert poll_binding_pressed(gb, {}) is False
         assert poll_binding_released(gb, {}) is False
         assert binding_strength(ga) == 0.0
+
+
+def test_action_map_apply_deadzone_bounds() -> None:
+    assert action_map_mod._apply_deadzone(0.5, 1.0) == 0.0
+    assert action_map_mod._apply_deadzone(1.0, 1.5) == 0.0
+    assert action_map_mod._apply_deadzone(-0.5, -0.2) == pytest.approx(-0.5)
+
+
+def test_poll_binding_released_ignores_modifier_release_order(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from raylib.enums import KeyboardKey
+
+    ctrl_key = KeyBinding(key=int(KeyboardKey.KEY_S), ctrl=True)
+    monkeypatch.setattr(
+        action_map_mod,
+        "rl",
+        SimpleNamespace(
+            IsKeyReleased=lambda k: k == int(KeyboardKey.KEY_S),
+            IsKeyDown=lambda _k: False,  # Modifier already released before main key.
+        ),
+    )
+    assert action_map_mod.poll_binding_released(ctrl_key, {}) is True

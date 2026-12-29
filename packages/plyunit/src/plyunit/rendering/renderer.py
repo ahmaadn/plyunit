@@ -173,6 +173,7 @@ class Renderer(ServiceUnit):
         self._items.clear()
         self._frame_buffer.reset()
         self._next_submit_index = 0
+        self._last_active_state = 0
         self.state_cache.clear()
         if self.profile_enabled:
             self.frame_profile = {
@@ -1120,12 +1121,11 @@ class Renderer(ServiceUnit):
                         or render_pass.camera is effective_camera
                     )
                 ):
-                    if camera is None and render_pass.camera is None:
-                        previous_pass_state.append((
-                            render_pass,
-                            render_pass.camera,
-                            render_pass.viewport_scissor,
-                        ))
+                    previous_pass_state.append((
+                        render_pass,
+                        render_pass.camera,
+                        render_pass.viewport_scissor,
+                    ))
                     render_pass.camera = effective_camera
                     render_pass.viewport_scissor = getattr(
                         effective_camera, "viewport", None
@@ -1280,6 +1280,7 @@ class Renderer(ServiceUnit):
             return
 
         flush_start = time.perf_counter() if self.profile_enabled else 0.0
+        self._last_active_state = 0
         if render_pass.target is not None:
             self.canvas.begin_texture_mode(render_pass.target)
         camera_active = False
@@ -1311,6 +1312,7 @@ class Renderer(ServiceUnit):
                     + (time.perf_counter() - flush_start) * 1000.0
                 )
             self._reset_state(self._last_active_state, viewport_active)
+            self._last_active_state = 0
             if camera_active and render_pass.camera is not None:
                 render_pass.camera.end_frame()
             if render_pass.target is not None:
@@ -1334,7 +1336,7 @@ class Renderer(ServiceUnit):
         viewport = render_pass.viewport_scissor
         for state_id, start, end in groups:
             active_state = self._apply_state(
-                active_state, state_id, viewport, viewport_active
+                active_state, state_id, viewport, viewport_active, render_pass.target
             )
             use_direct, n_sprites, n_runs = fb.native.prepare_flush_ordered_range(
                 start, end
@@ -1385,6 +1387,7 @@ class Renderer(ServiceUnit):
                 state_id,
                 render_pass.viewport_scissor,
                 viewport_active,
+                render_pass.target,
             )
             if kind == "s":
                 layer0 = records[k][0]
@@ -1432,6 +1435,7 @@ class Renderer(ServiceUnit):
         next_state_id: int,
         viewport: RectType | None,
         viewport_active: bool,
+        target: RenderTexture | None = None,
     ) -> int:
         """Transitions GPU state, returning the new active state id.
 
@@ -1443,6 +1447,7 @@ class Renderer(ServiceUnit):
             next_state_id: State id to transition to.
             viewport: Active viewport scissor rect, if any.
             viewport_active: Whether a viewport scissor is currently set.
+            target: Active render target texture, if any.
 
         Returns:
             The new active state id.
@@ -1458,10 +1463,13 @@ class Renderer(ServiceUnit):
                 else state.scissor
             )
             self.canvas.begin_scissor_mode(
-                *(int(v) for v in self._map_scissor_to_physical((sx, sy, sw, sh), None))
+                *(
+                    int(v)
+                    for v in self._map_scissor_to_physical((sx, sy, sw, sh), target)
+                )
             )
         elif viewport_active and viewport is not None:
-            vx, vy, vw, vh = self._map_scissor_to_physical(viewport, None)
+            vx, vy, vw, vh = self._map_scissor_to_physical(viewport, target)
             self.canvas.begin_scissor_mode(int(vx), int(vy), int(vw), int(vh))
         if state.blend_mode != BlendMode.ALPHA:
             self.canvas.begin_blend_mode(int(state.blend_mode))

@@ -1174,3 +1174,21 @@ def test_service_pause_resume_and_area_monitoring_sync(physics: Physics) -> None
     physics.unregister_area(area)
     physics.unregister_area(area)
 
+
+def test_distance_joint_default_stiffness_parity(physics: Physics) -> None:
+    ha = physics.create_body(
+        position=(0.0, 0.0),
+        body_type=BodyType.KINEMATIC,
+        shapes=[CircleShape(radius=10.0, friction=0.0)],
+        mass=1.0,
+    )
+    hb = physics.create_body(
+        position=(40.0, 0.0),
+        body_type=BodyType.DYNAMIC,
+        shapes=[CircleShape(radius=10.0, friction=0.0)],
+        mass=1.0,
+    )
+    jh = physics.add_distance_joint(ha, hb)
+    physics.step(1.0 / 60.0)
+    physics.remove_joint(jh)
+

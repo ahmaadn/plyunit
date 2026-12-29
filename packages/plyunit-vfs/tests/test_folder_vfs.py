@@ -36,3 +36,37 @@ def test_folder_vfs_rejects_traversal_and_missing(tmp_path: Path) -> None:
         vfs.read_bytes("a\x00b.txt")
     with pytest.raises(AssetNotFoundError):
         vfs.read_bytes("does_not_exist.bin")
+
+
+def test_folder_vfs_glob_validation_and_recursion(tmp_path: Path) -> None:
+    root = tmp_path / "assets"
+    (root / "sub").mkdir(parents=True)
+    (root / "top.json").write_text("{}", encoding="utf-8")
+    (root / "sub" / "nested.json").write_text("{}", encoding="utf-8")
+
+    vfs = FolderVFS(root)
+    assert vfs.glob("", "*.json") == ["top.json"]
+    assert vfs.glob("", "**/*.json") == ["sub/nested.json", "top.json"]
+    assert vfs.glob("", "sub/*.json") == ["sub/nested.json"]
+
+    with pytest.raises(PathTraversalError):
+        vfs.glob("", "../*.json")
+    with pytest.raises(PathTraversalError):
+        vfs.glob("", "/*.json")
+    with pytest.raises(PathTraversalError):
+        vfs.glob("", "C:/*.json")
+    with pytest.raises(PathTraversalError):
+        vfs.glob("", "a\x00.json")
+    with pytest.raises(PathTraversalError):
+        vfs.glob("", ".")
+
+    outside = tmp_path / "outside.json"
+    outside.write_text("{}", encoding="utf-8")
+    link = root / "escape.json"
+    try:
+        link.symlink_to(outside)
+    except OSError:
+        pytest.skip("Symlink creation requires elevated privileges on this OS")
+
+    with pytest.raises(PathTraversalError):
+        vfs.glob("", "*.json")

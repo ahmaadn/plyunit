@@ -335,3 +335,34 @@ def test_service_unit_query_always_uses_global_scope(
     assert service.one("Enemy", scope="scene") is global_enemy
     assert service.one("Enemy", scope="mixed") is global_enemy
     assert service.one("Enemy", scope="global") is global_enemy
+
+
+def test_destroy_component_marks_destroyed_and_unregisters_before_on_destroy() -> None:
+    """Regression: component must be marked destroyed & removed before on_destroy()."""
+    from plyunit.core.components.component_registry import (
+        components as component_registry,
+    )
+
+    unit = DummyNodeUnit(name="DestroyOrder")
+    observed: dict[str, object] = {}
+
+    class FailingComponent(pu.Component):
+        def on_destroy(self) -> None:
+            observed["is_destroyed"] = self.is_destroyed
+            observed["in_unit"] = unit.has_component(FailingComponent)
+            observed["unit_still_set"] = self.unit is unit
+            raise RuntimeError("boom during on_destroy")
+
+    comp = unit.add_component(FailingComponent())
+    with pytest.raises(RuntimeError, match="boom during on_destroy"):
+        unit.destroy_component(comp)
+
+    assert observed == {
+        "is_destroyed": True,
+        "in_unit": False,
+        "unit_still_set": True,
+    }
+    assert comp.is_destroyed is True
+    assert comp.unit is None
+    assert unit.has_component(FailingComponent) is False
+    assert unit not in component_registry.units_with(FailingComponent)

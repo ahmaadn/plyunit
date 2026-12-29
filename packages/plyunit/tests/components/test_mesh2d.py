@@ -134,3 +134,14 @@ def test_mesh2d_validation_errors() -> None:
             positions=((0.0, 0.0), (1.0, 0.0), (0.0, 1.0)),
             colors=array.array("B", [255, 0, 0]),
         )
+
+
+def test_mesh2d_unattached_returns_none_and_skips_submit() -> None:
+    comp = Mesh2D(
+        positions=((0.0, 0.0), (10.0, 0.0), (5.0, 10.0)),
+        indices=(0, 1, 2),
+    )
+    assert comp.get_render_bounds() is None
+    renderer = MagicMock()
+    comp.render_submit(renderer)
+    renderer.render_mesh.assert_not_called()

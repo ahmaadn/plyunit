@@ -236,7 +236,9 @@ def test_update_playback_loop_non_loop_paused_and_pending_fit(tmp_path: Path) ->
     canvas, _, camera, _, _ = _setup_canvas(doc)
     canvas._pending_fit = True
 
-    with patch("scripts.canvases.animation_canvas.service.pr") as mock_pr:
+    with patch(
+        "scripts.canvases.animation_canvas.service.pr", new=MagicMock()
+    ) as mock_pr:
         mock_pr.is_key_down.return_value = False
         mock_pr.get_screen_width.return_value = 1280
         mock_pr.get_screen_height.return_value = 720
@@ -249,7 +251,9 @@ def test_update_playback_loop_non_loop_paused_and_pending_fit(tmp_path: Path) ->
     assert doc.selected_frame_index == 1
 
     # Looping wraps around total (0.4)
-    with patch("scripts.canvases.animation_canvas.service.pr") as mock_pr:
+    with patch(
+        "scripts.canvases.animation_canvas.service.pr", new=MagicMock()
+    ) as mock_pr:
         mock_pr.is_key_down.return_value = False
         canvas.update(0.2)
     assert doc.playhead_time == pytest.approx(0.1)
@@ -258,7 +262,9 @@ def test_update_playback_loop_non_loop_paused_and_pending_fit(tmp_path: Path) ->
     # Paused clip does not advance
     doc.active_clip.paused = True  # type: ignore[union-attr]
     prev_time = doc.playhead_time
-    with patch("scripts.canvases.animation_canvas.service.pr") as mock_pr:
+    with patch(
+        "scripts.canvases.animation_canvas.service.pr", new=MagicMock()
+    ) as mock_pr:
         mock_pr.is_key_down.return_value = False
         canvas.update(0.1)
     assert doc.playhead_time == pytest.approx(prev_time)
@@ -266,7 +272,9 @@ def test_update_playback_loop_non_loop_paused_and_pending_fit(tmp_path: Path) ->
     # Non-looping stops at end
     doc.active_clip.paused = False  # type: ignore[union-attr]
     doc.active_clip.loop = False  # type: ignore[union-attr]
-    with patch("scripts.canvases.animation_canvas.service.pr") as mock_pr:
+    with patch(
+        "scripts.canvases.animation_canvas.service.pr", new=MagicMock()
+    ) as mock_pr:
         mock_pr.is_key_down.return_value = False
         canvas.update(5.0)
     assert doc.playhead_time == pytest.approx(0.4)
@@ -300,7 +308,9 @@ def test_fit_animation_zoom_actual_and_center_origin(tmp_path: Path) -> None:
     # Hidden bottom -> sets pending_fit
     doc = _make_doc(tmp_path)
     canvas, _, cam, _, vp = _setup_canvas(doc, show_bottom=False)
-    with patch("scripts.canvases.animation_canvas.service.pr") as mock_pr:
+    with patch(
+        "scripts.canvases.animation_canvas.service.pr", new=MagicMock()
+    ) as mock_pr:
         mock_pr.get_screen_width.return_value = 1000
         mock_pr.get_screen_height.return_value = 800
         canvas.fit_animation()
@@ -324,7 +334,9 @@ def test_fit_animation_zoom_actual_and_center_origin(tmp_path: Path) -> None:
     vp.viewport = _FakeViewportRect(10.0, 10.0, 400.0, 300.0)
     cam.effective_zoom.return_value = 0.0
     cam.reset_mock()
-    with patch("scripts.canvases.animation_canvas.service.pr") as mock_pr:
+    with patch(
+        "scripts.canvases.animation_canvas.service.pr", new=MagicMock()
+    ) as mock_pr:
         mock_pr.get_screen_width.return_value = 800
         mock_pr.get_screen_height.return_value = 600
         canvas.zoom_actual()
@@ -447,7 +459,13 @@ def test_draw_callbacks_checkerboard_missing_and_origin(tmp_path: Path) -> None:
     canvas, _, _, _, _ = _setup_canvas(doc, textures={"f0": FakeTexture(32, 32)})
     mock_canvas = MagicMock()
 
-    with patch("scripts.canvases.animation_canvas.service.pr") as mock_pr:
+    with (
+        patch(
+            "scripts.canvases.animation_canvas.service.pr", new=MagicMock()
+        ) as mock_pr,
+        patch("scripts.canvases._canvas_input.pr") as mock_input_pr,
+    ):
+        mock_input_pr.Color.side_effect = lambda r, g, b, a=255: (r, g, b, a)
         mock_pr.Color.side_effect = lambda r, g, b, a=255: (r, g, b, a)
         mock_pr.Rectangle.side_effect = lambda x, y, w, h: (x, y, w, h)
 
@@ -465,7 +483,9 @@ def test_draw_callbacks_checkerboard_missing_and_origin(tmp_path: Path) -> None:
 
     # No document -> draw callbacks safely return early
     empty_canvas, _, _, _, _ = _setup_canvas(None)
-    with patch("scripts.canvases.animation_canvas.service.pr") as mock_pr:
+    with patch(
+        "scripts.canvases.animation_canvas.service.pr", new=MagicMock()
+    ) as mock_pr:
         empty_canvas._draw_checkerboard(mock_canvas)
         empty_canvas._draw_missing_frame(mock_canvas)
         empty_canvas._draw_origin_and_bounds(mock_canvas)

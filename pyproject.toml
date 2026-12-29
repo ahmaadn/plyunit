@@ -133,9 +133,9 @@ combine_as_imports = true
 project-includes = ["**/*.py*", "**/*.ipynb"]
 search-path = [
     "packages/plyunit/tests",
-    "packages/plyunit/tests/engine/assets",
-    "packages/plyunit/tests/engine/audio",
-    "packages/plyunit/tests/engine/rendering",
+    "packages/plyunit/tests/services/assets",
+    "packages/plyunit/tests/services/audio",
+    "packages/plyunit/tests/rendering",
     "projects/ply-editor",
 ]
 [tool.pyrefly.errors]

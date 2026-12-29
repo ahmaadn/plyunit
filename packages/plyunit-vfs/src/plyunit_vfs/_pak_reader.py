@@ -140,7 +140,10 @@ class PakReader:
                 raise PakFormatError(f"Invalid entry path length: {path_len}")
             if pos + path_len + ENTRY_FIXED_STRUCT.size > total:
                 raise PakFormatError("Truncated PAK index (entry record)")
-            raw_path = index_bytes[pos : pos + path_len].decode("utf-8")
+            try:
+                raw_path = index_bytes[pos : pos + path_len].decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise PakFormatError(f"Invalid UTF-8 in PAK entry path: {exc}") from exc
             pos += path_len
             norm = normalize_vfs_path(raw_path)
             if norm in entries:
@@ -234,6 +237,8 @@ class PakReader:
             out = decomp.decompress(payload, max_length=entry.raw_size + 1)
             if decomp.unconsumed_tail or len(out) > entry.raw_size:
                 raise PakIntegrityError(f"Decompression bomb detected for {entry.path}")
+            if not decomp.eof:
+                raise PakIntegrityError(f"Truncated zlib stream for {entry.path}")
             return out
         if entry.codec == CODEC_ZSTD:
             try:

@@ -50,6 +50,7 @@ EXAMPLES: dict[str, str] = {
     "gamepad": "examples.example_gamepad:main",
     "imgui": "examples.example_imgui:main",
     "physics": "examples.physics.runner:main",
+    "physics-joints": "examples.example_physics_joints:main",
     "assets": "examples.test_assets:main",
     "texture-atlas": "examples.example_texture_atlas:main",
     "transition-scene": "examples.transition_scene:main",

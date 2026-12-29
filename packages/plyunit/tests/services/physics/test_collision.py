@@ -756,3 +756,51 @@ def test_physics_area_overlap_lifecycle_and_signals() -> None:
     finally:
         physics.destroy()
 
+
+@pytest.mark.parametrize("is_sensor", [False, True])
+def test_exit_event_liveness_symmetric(is_sensor: bool) -> None:
+    physics = _make_physics(gravity=(0.0, 0.0))
+    try:
+        scene = SceneUnit("exit_sym_scene")
+        node_a = NodeUnit("a")
+        body_a = node_a.add_component(PhysicsBody(body_type=BodyType.DYNAMIC, mass=1.0))
+        body_a.add_shape(CircleShape(radius=10.0, friction=0.0, is_sensor=is_sensor))
+        scene.root.attach(node_a)
+
+        node_b = NodeUnit("b")
+        body_b = node_b.add_component(PhysicsBody(body_type=BodyType.DYNAMIC, mass=1.0))
+        body_b.add_shape(CircleShape(radius=10.0, friction=0.0, is_sensor=is_sensor))
+        scene.root.attach(node_b)
+
+        body_a.on_start()
+        body_b.on_start()
+        assert body_a._physics_handle is not None
+        assert body_b._physics_handle is not None
+        id_a = int(body_a._physics_handle)
+        id_b = int(body_b._physics_handle)
+        key = (id_a, id_b) if id_a <= id_b else (id_b, id_a)
+
+        exits_a: list[object] = []
+        exits_b: list[object] = []
+        def _on_exit_a(other: object) -> None:
+            exits_a.append(other)
+
+        def _on_exit_b(other: object) -> None:
+            exits_b.append(other)
+
+        body_a.on_collision_exit.connect(_on_exit_a)
+        body_b.on_collision_exit.connect(_on_exit_b)
+
+        # Simulate active overlap/collision, then mark target `a` destroyed while keeping entry in map.
+        if is_sensor:
+            physics._active_overlaps[key] = 1
+        else:
+            physics._active_collisions[key] = 1
+        body_a._destroyed = True
+
+        physics._dispatch_events([(False, is_sensor, id_a, id_b, 0.0, 0.0, 0.0, 0.0, 0.0)])
+        assert exits_a == []
+        assert exits_b == [body_a]
+    finally:
+        physics.destroy()
+

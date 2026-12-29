@@ -173,7 +173,7 @@ class TextRenderer(Component):
         return (float(shaped.total_width), float(shaped.total_height))
 
     def get_render_bounds(self) -> RectType | None:
-        if not self.visible or not self._text:
+        if not self.visible or not self._text or self.unit is None:
             return None
         shaped = self._ensure_shaped()
         if shaped is None:
@@ -204,7 +204,7 @@ class TextRenderer(Component):
     def render_submit(
         self, renderer: Renderer, context: RenderContext | None = None
     ) -> None:
-        if not self.visible:
+        if not self.visible or self.unit is None:
             return
         shaped = self._ensure_shaped()
         if shaped is None:

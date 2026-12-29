@@ -232,14 +232,17 @@ def test_get_render_bounds_cases() -> None:
     node.add_component(comp)
     assert comp.get_render_bounds() == (46.0, 58.0, 64.0, 32.0)
 
-    # Rotated 90 degrees swaps width/height
+    # Rotated 90 degrees around pivot (4, 2) at pos (50, 60) with size (64, 32):
+    # corners relative to pivot: (-4, -2), (60, -2), (60, 30), (-4, 30)
+    # after +90 deg (x' = -y, y' = x) + (50, 60):
+    # (52, 56), (52, 120), (20, 120), (20, 56) -> (20, 56, 32, 64)
     node.transform.set_rotation(90.0)
     node.transform.recalc_world(None)
     node.transform.reset_interpolation()
     comp.use_interpolation = True
     bounds = comp.get_render_bounds()
     assert bounds is not None
-    assert math.isclose(bounds[0], 46.0, abs_tol=1e-6)
-    assert math.isclose(bounds[1], 58.0, abs_tol=1e-6)
+    assert math.isclose(bounds[0], 20.0, abs_tol=1e-6)
+    assert math.isclose(bounds[1], 56.0, abs_tol=1e-6)
     assert math.isclose(bounds[2], 32.0, abs_tol=1e-6)
     assert math.isclose(bounds[3], 64.0, abs_tol=1e-6)

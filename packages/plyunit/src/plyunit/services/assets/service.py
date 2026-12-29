@@ -555,7 +555,11 @@ class Assets(ServiceUnit):
             raw.get("texture") or {}, default=self._texture_default
         )
         root = self._texture_from_file(image_path, resolved_id, prop, regions=regions)
-        self._put(root)
+        try:
+            self._put(root)
+        except BaseException:
+            self._unload_texture(root.raw_texture)
+            raise
         if config_path is not None:
             self._config_paths[resolved_id] = config_path
 
@@ -611,9 +615,12 @@ class Assets(ServiceUnit):
             raise FileNotFoundError(f"Image file not found: {asset_path}")
         resolved_id = asset_id or asset_path.stem
         self._check_asset_id(resolved_id)
-        self._put(
-            self._texture_from_file(asset_path, resolved_id, self._texture_default)
-        )
+        handle = self._texture_from_file(asset_path, resolved_id, self._texture_default)
+        try:
+            self._put(handle)
+        except BaseException:
+            self._unload_texture(handle.raw_texture)
+            raise
         logger.info(f"Loaded asset '{resolved_id}'")
 
     def load_folder(
@@ -752,7 +759,11 @@ class Assets(ServiceUnit):
             texture or self._texture_default,
             source=f"memory:{asset_id}",
         )
-        self._put(handle)
+        try:
+            self._put(handle)
+        except BaseException:
+            self._unload_texture(handle.raw_texture)
+            raise
         logger.info(f"Loaded asset '{asset_id}' from memory")
 
     def load_from_image(
@@ -788,7 +799,11 @@ class Assets(ServiceUnit):
             if take_ownership:
                 image.unload()
 
-        self._put(handle)
+        try:
+            self._put(handle)
+        except BaseException:
+            self._unload_texture(handle.raw_texture)
+            raise
         logger.info(f"Loaded asset '{asset_id}' from image")
 
     def create_solid_color(

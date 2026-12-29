@@ -111,3 +111,27 @@ def test_render_pipeline_execute_and_shutdown() -> None:
         rp.shutdown()  # idempotent
         with pytest.raises(RuntimeError, match="after shutdown"):
             rp.execute(src)  # type: ignore[arg-type]
+
+
+def test_ping_pong_pool_unloads_first_on_second_failure() -> None:
+    from plyunit.services.render_pipeline._models import PingPongPool
+
+    pool = PingPongPool()
+    first = _fake_rt()
+    calls = 0
+
+    def _load(_w: int, _h: int):
+        nonlocal calls
+        calls += 1
+        if calls == 1:
+            return first
+        raise RuntimeError("second allocation failed")
+
+    with (
+        patch("plyunit.services.render_pipeline._models.load_render_texture", side_effect=_load),
+        patch("plyunit.services.render_pipeline._models.unload_render_texture") as mock_unload,
+    ):
+        with pytest.raises(RuntimeError, match="second allocation failed"):
+            pool.acquire_pair(320, 180)
+        mock_unload.assert_called_once_with(first)
+        assert pool._pairs == {}

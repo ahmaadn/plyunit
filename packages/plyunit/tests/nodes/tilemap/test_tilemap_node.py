@@ -367,3 +367,44 @@ def test_tilemap_service_render_submit_culling(tilemap_service):
 
     # 10,10 is still culled; 0,0 submitted again → total 2 submissions.
     assert queue.render_sprite.call_count == 2
+
+
+def test_tilemap_destroy_defers_teardown_when_scene_defers_ops(tilemap_service):
+    """Regression: destroy() during _defer_tree_ops must defer physics/RT teardown."""
+    physics = MagicMock()
+    canvas = tilemap_service._test_canvas
+
+    def resolve_one(query, *args, **kwargs):
+        if query == "@Physics":
+            return physics
+        if query == "@Renderer":
+            return SimpleNamespace(canvas=canvas)
+        return None
+
+    tilemap_service.one_or_none = MagicMock(side_effect=resolve_one)
+    tilemap_service.one = MagicMock(side_effect=resolve_one)
+
+    tilemap_service._spawned_physics[("0,0", "col")] = [101, 102]
+    rt = FakeRenderTexture(make_texture("baked", 32, 32))
+    tilemap_service._baked_render[("0,0", "1")] = rt
+
+    enqueued: list[object] = []
+    scene = SimpleNamespace(
+        _defer_tree_ops=True,
+        _enqueue_destroy=lambda node: enqueued.append(node),
+    )
+    tilemap_service._scene_tree = scene  # type: ignore[assignment]
+
+    # Deferred destroy keeps resources alive until on_exit_tree runs.
+    tilemap_service.destroy()
+    assert enqueued == [tilemap_service]
+    assert tilemap_service._spawned_physics == {("0,0", "col"): [101, 102]}
+    assert tilemap_service._baked_render == {("0,0", "1"): rt}
+    physics.remove_static.assert_not_called()
+
+    # Flush runs on_exit_tree -> tears down physics and baked RTs.
+    tilemap_service.on_exit_tree()
+    assert tilemap_service._spawned_physics == {}
+    assert tilemap_service._baked_render == {}
+    assert physics.remove_static.call_count == 2
+    assert rt in canvas.unloaded

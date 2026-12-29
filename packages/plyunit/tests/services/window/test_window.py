@@ -438,3 +438,13 @@ def test_time_scale_rejects_nonfinite_values(value: float) -> None:
     with pytest.raises(ValueError, match="finite"):
         window.set_time_scale(value)
     assert window.time_scale == 1.0
+
+
+def test_consume_fixed_steps_zero_fixed_delta_time() -> None:
+    window = Window()
+    window.fixed_delta_time = 0.0
+    window.accumulator = 0.5
+    window.alpha = 0.75
+    assert window.consume_fixed_steps(4) == 0
+    assert window.alpha == 0.0
+    assert window.fixed_steps == 0

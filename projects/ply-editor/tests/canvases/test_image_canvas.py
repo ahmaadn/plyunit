@@ -124,7 +124,9 @@ def _setup_canvas(
 
 
 def test_truncate_text_handles_empty_fit_and_ellipsis() -> None:
-    with patch("scripts.canvases.image_canvas.service.pr") as mock_pr:
+    with patch(
+        "scripts.canvases.image_canvas.service.pr", new=MagicMock()
+    ) as mock_pr:
         mock_pr.measure_text.side_effect = lambda text, _sz: len(text) * 6
 
         assert _truncate_text("", 100.0, 12) == ""
@@ -279,7 +281,13 @@ def test_draw_callbacks_missing_overlay_grid_and_labels(tmp_path: Path) -> None:
     canvas, _, _, _, _, _, _ = _setup_canvas(doc, texture=tex)
     mock_canvas = MagicMock()
 
-    with patch("scripts.canvases.image_canvas.service.pr") as mock_pr:
+    with (
+        patch(
+            "scripts.canvases.image_canvas.service.pr", new=MagicMock()
+        ) as mock_pr,
+        patch("scripts.canvases._canvas_input.pr") as mock_input_pr,
+    ):
+        mock_input_pr.Color.side_effect = lambda r, g, b, a=255: (r, g, b, a)
         mock_pr.Color.side_effect = lambda r, g, b, a=255: (r, g, b, a)
         mock_pr.Rectangle.side_effect = lambda x, y, w, h: (x, y, w, h)
         mock_pr.Vector2.side_effect = lambda x, y: (x, y)
@@ -311,7 +319,13 @@ def test_draw_region_labels_selected_outside_small_rect(tmp_path: Path) -> None:
         doc, texture=tex, vp_rect=_FakeViewportRect(0.0, 0.0, 0.0, 0.0)
     )
 
-    with patch("scripts.canvases.image_canvas.service.pr") as mock_pr:
+    with (
+        patch(
+            "scripts.canvases.image_canvas.service.pr", new=MagicMock()
+        ) as mock_pr,
+        patch("scripts.canvases._canvas_input.pr") as mock_input_pr,
+    ):
+        mock_input_pr.Color.side_effect = lambda r, g, b, a=255: (r, g, b, a)
         mock_pr.Color.side_effect = lambda r, g, b, a=255: (r, g, b, a)
         mock_pr.measure_text.side_effect = lambda text, _sz: len(text) * 7
         canvas._draw_region_labels(MagicMock())

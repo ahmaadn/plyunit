@@ -54,14 +54,14 @@ def resolve_area_root(
         else:
             env_base = os.environ.get("APPDATA") or os.environ.get("LOCALAPPDATA")
             base = Path(env_base) if env_base else home / "AppData" / "Roaming"
-        return _join_app(base, org_name, app_name).resolve()
+        return (_join_app(base, org_name, app_name) / area).resolve()
 
     if sys.platform == "darwin":
         if area == "cache":
             base = home / "Library" / "Caches"
         else:
             base = home / "Library" / "Application Support"
-        return _join_app(base, org_name, app_name).resolve()
+        return (_join_app(base, org_name, app_name) / area).resolve()
 
     # Linux / POSIX (XDG Base Directory Specification)
     if area == "config":

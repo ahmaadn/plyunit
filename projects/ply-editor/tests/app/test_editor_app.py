@@ -345,8 +345,8 @@ def test_update_draw_ui_and_main(tmp_path: Path) -> None:
     app.bus.subscribe(events.APP_SAVE, lambda: save_calls.append("saved"))
 
     with (
-        patch.object(editor_app_mod.pr, "get_mouse_x", return_value=10),
-        patch.object(editor_app_mod.pr, "get_mouse_y", return_value=10),
+        patch.object(editor_app_mod.pr, "get_mouse_x", return_value=10, create=True),
+        patch.object(editor_app_mod.pr, "get_mouse_y", return_value=10, create=True),
     ):
         app.update(0.016)
 
