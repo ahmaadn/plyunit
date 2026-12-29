@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
+import weakref
 from collections.abc import Mapping
 from dataclasses import dataclass
 
@@ -31,6 +32,7 @@ logger = logging.getLogger(__name__)
 
 DEFAULT_MAX_MESH_VERTICES = 16384
 DEFAULT_MAX_MESH_INDICES = 49152
+_MAX_CUSTOM_SHADERS = 256
 
 _GL_TEXTURE0 = 0x84C0
 _GL_TEXTURE_2D = 0x0DE1
@@ -195,7 +197,9 @@ class MeshBackend:
         self._max_indices = max_indices
         self._ext: NativeMeshModule | None = None
         self._default_shader: _MeshShaderState | None = None
-        self._custom_shaders: dict[int, tuple[int, _MeshShaderState]] = {}
+        self._custom_shaders: dict[
+            tuple[int, int], tuple[weakref.ref[Shader] | None, _MeshShaderState]
+        ] = {}
 
     @property
     def is_ready(self) -> bool:
@@ -266,17 +270,36 @@ class MeshBackend:
         raw = active_shader.raw_shader
         if not active_shader._valid or raw is None or raw.id <= 0:
             return self._default_shader, False
-        key = id(active_shader)
-        raw_id = int(raw.id)
+        key = (id(active_shader), int(raw.id))
         cached = self._custom_shaders.get(key)
-        if cached is not None and cached[0] == raw_id:
-            return cached[1], True
+        if cached is not None:
+            ref, state = cached
+            if ref is None or ref() is active_shader:
+                return state, True
+            self._custom_shaders.pop(key, None)
         resolved = _resolve_custom_shader_state(
             active_shader, self._default_shader.white
         )
         if resolved is None:
             return self._default_shader, False
-        self._custom_shaders[key] = (raw_id, resolved)
+        if len(self._custom_shaders) >= _MAX_CUSTOM_SHADERS:
+            stale = [
+                k
+                for k, (r, _) in self._custom_shaders.items()
+                if r is not None and r() is None
+            ]
+            for k in stale:
+                self._custom_shaders.pop(k, None)
+            if len(self._custom_shaders) >= _MAX_CUSTOM_SHADERS:
+                self._custom_shaders.pop(next(iter(self._custom_shaders)), None)
+        cache = self._custom_shaders
+        try:
+            shader_ref: weakref.ref[Shader] | None = weakref.ref(
+                active_shader, lambda _ref, k=key: cache.pop(k, None)
+            )
+        except TypeError:
+            shader_ref = None
+        cache[key] = (shader_ref, resolved)
         return resolved, True
 
     def submit(

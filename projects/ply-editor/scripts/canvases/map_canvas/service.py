@@ -504,9 +504,11 @@ class MapCanvas(plyunit.ServiceUnit):
         tw: int,
         th: int,
         cs: int,
-        zoom: float,
+        thickness: float,
     ) -> None:
-        _map_render._draw_collision_overlay(self, doc, visible_chunks, tw, th, cs, zoom)
+        _map_render._draw_collision_overlay(
+            self, doc, visible_chunks, tw, th, cs, thickness
+        )
 
     def _draw_objects_overlay(
         self,

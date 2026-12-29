@@ -31,6 +31,7 @@ class ExplorerPanel(Panel):
 
     def __init__(self, ctx: ProjectService, bus: plyunit.EventBus) -> None:
         super().__init__(ctx, bus)
+        self._file_tree: FileTree | None = None
         self._synced_root: Path | None = None
         self.relevant_only: bool = False
         self.search: str = ""
@@ -53,7 +54,7 @@ class ExplorerPanel(Panel):
                 return
 
             tree = self._file_tree
-            if tree.is_empty:
+            if tree is None or tree.is_empty:
                 imgui.text_disabled("(Empty Project)")
             elif self.search.strip():
                 self._draw_search_results(tree)
@@ -101,7 +102,7 @@ class ExplorerPanel(Panel):
         )
 
         tree = self._file_tree
-        if tree.root_path != Path():
+        if tree is not None and tree.root_path != Path():
             shown = tree.root.total_files(relevant_only=self.relevant_only)
             imgui.text_disabled(f"{shown} files - {tree.root_path.name}")
 
@@ -239,7 +240,7 @@ class ExplorerPanel(Panel):
         with widgets.context_menu(
             f"##dirctx_{node.relative}", header=node.relative or "(root)"
         ) as opened:
-            if not opened:
+            if not opened or self._file_tree is None:
                 return
             root = self._file_tree.root_path
             target_dir = root / node.relative if node.relative else root
@@ -251,6 +252,8 @@ class ExplorerPanel(Panel):
                 self.bus.publish(events.EXPLORER_REVEAL_REQUESTED, target_dir)
 
     def _draw_background_context_menu(self) -> None:
+        if self._file_tree is None:
+            return
         header = self._file_tree.root_path.name or "(root project)"
         with widgets.context_menu(
             "##explorer_bg_ctx", header=header, window=True

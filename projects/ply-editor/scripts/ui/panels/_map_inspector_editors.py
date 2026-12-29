@@ -220,6 +220,7 @@ def _draw_tile_physics_section(panel: MapInspectorPanel, doc: MapDocument) -> No
                     panel._history.execute(
                         SetTilePhysicsCommand(doc, entry.gid, phys.clone(), np)
                     )
+                    phys = np
             with widgets.form_row("Size"):
                 c_sz, n_sz = imgui.input_float2("##box_sz", [float(sw), float(sh)])
                 if c_sz:
@@ -231,6 +232,7 @@ def _draw_tile_physics_section(panel: MapInspectorPanel, doc: MapDocument) -> No
                     panel._history.execute(
                         SetTilePhysicsCommand(doc, entry.gid, phys.clone(), np)
                     )
+                    phys = np
         elif shape_kind == "circle":
             ox, oy = phys.shape.get("offset", (tw / 2.0, th / 2.0))
             rad = float(phys.shape.get("radius", min(tw, th) / 2.0))
@@ -297,6 +299,7 @@ def _draw_tile_physics_section(panel: MapInspectorPanel, doc: MapDocument) -> No
                 panel._history.execute(
                     SetTilePhysicsCommand(doc, entry.gid, phys.clone(), np)
                 )
+                phys = np
 
         with widgets.form_row("Mask"):
             c_msk, n_msk = imgui.input_int("##phys_mask", phys.mask)
@@ -306,6 +309,7 @@ def _draw_tile_physics_section(panel: MapInspectorPanel, doc: MapDocument) -> No
                 panel._history.execute(
                     SetTilePhysicsCommand(doc, entry.gid, phys.clone(), np)
                 )
+                phys = np
 
         with widgets.form_row("One-Way", stretch_width=False):
             c_ow, n_ow = imgui.checkbox("##phys_oneway", phys.is_one_way)
@@ -315,6 +319,7 @@ def _draw_tile_physics_section(panel: MapInspectorPanel, doc: MapDocument) -> No
                 panel._history.execute(
                     SetTilePhysicsCommand(doc, entry.gid, phys.clone(), np)
                 )
+                phys = np
 
         with widgets.form_row("Friction"):
             c_fr, n_fr = imgui.slider_float(
@@ -326,6 +331,7 @@ def _draw_tile_physics_section(panel: MapInspectorPanel, doc: MapDocument) -> No
                 panel._history.execute(
                     SetTilePhysicsCommand(doc, entry.gid, phys.clone(), np)
                 )
+                phys = np
 
         with widgets.form_row("Restitution"):
             c_re, n_re = imgui.slider_float(
@@ -337,6 +343,7 @@ def _draw_tile_physics_section(panel: MapInspectorPanel, doc: MapDocument) -> No
                 panel._history.execute(
                     SetTilePhysicsCommand(doc, entry.gid, phys.clone(), np)
                 )
+                phys = np
 
 
 def _draw_pending_tile_section(panel: MapInspectorPanel, doc: MapDocument) -> None:
@@ -410,6 +417,7 @@ def _draw_object_section(panel: MapInspectorPanel, doc: MapDocument) -> None:
                     panel._history.execute(
                         UpdateObjectCommand(doc, idx, obj.clone(), updated)
                     )
+                    obj = updated
 
             with widgets.form_row("World X"):
                 c_x, n_x = imgui.input_float("##obj_wx", float(obj.world_x))
@@ -419,6 +427,7 @@ def _draw_object_section(panel: MapInspectorPanel, doc: MapDocument) -> None:
                     panel._history.execute(
                         UpdateObjectCommand(doc, idx, obj.clone(), updated)
                     )
+                    obj = updated
 
             with widgets.form_row("World Y"):
                 c_y, n_y = imgui.input_float("##obj_wy", float(obj.world_y))
@@ -428,6 +437,7 @@ def _draw_object_section(panel: MapInspectorPanel, doc: MapDocument) -> None:
                     panel._history.execute(
                         UpdateObjectCommand(doc, idx, obj.clone(), updated)
                     )
+                    obj = updated
 
     imgui.separator()
     imgui.text_disabled("Custom Properties")

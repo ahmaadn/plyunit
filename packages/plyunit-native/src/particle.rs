@@ -1648,3 +1648,41 @@ pub fn init_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(version, m)?)?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn apply_drag_reduces_velocity_without_overshooting_zero() {
+        assert_eq!(apply_drag(10.0, 3.0), 7.0);
+        assert_eq!(apply_drag(-10.0, 3.0), -7.0);
+        assert_eq!(apply_drag(2.0, 5.0), 0.0);
+        assert_eq!(apply_drag(-2.0, 5.0), 0.0);
+        assert_eq!(apply_drag(4.0, 0.0), 4.0);
+        assert_eq!(apply_drag(4.0, -1.0), 4.0);
+        assert_eq!(apply_drag(0.0, 5.0), 0.0);
+    }
+
+    #[test]
+    fn clamp_u8_f32_clamps_bounds() {
+        assert_eq!(clamp_u8_f32(-10.0), 0);
+        assert_eq!(clamp_u8_f32(0.0), 0);
+        assert_eq!(clamp_u8_f32(127.9), 127);
+        assert_eq!(clamp_u8_f32(255.0), 255);
+        assert_eq!(clamp_u8_f32(999.0), 255);
+    }
+
+    #[test]
+    fn grid_is_solid_checks_bounds_and_cell_occupancy() {
+        // 3x2 grid at origin (1, 2), tile size 16 (inv_ts = 1/16)
+        let grid = [0_u8, 1, 0, 1, 0, 1];
+        let inv = 1.0_f32 / 16.0;
+        assert_eq!(grid_is_solid(&grid, 1, 2, 3, 2, inv, 16.0, 32.0), None);
+        assert_eq!(grid_is_solid(&grid, 1, 2, 3, 2, inv, 32.0, 32.0), Some((2, 2)));
+        assert_eq!(grid_is_solid(&grid, 1, 2, 3, 2, inv, 16.0, 48.0), Some((1, 3)));
+        // Out of bounds
+        assert_eq!(grid_is_solid(&grid, 1, 2, 3, 2, inv, 0.0, 32.0), None);
+        assert_eq!(grid_is_solid(&grid, 1, 2, 3, 2, inv, 80.0, 32.0), None);
+    }
+}

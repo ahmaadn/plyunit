@@ -508,7 +508,11 @@ class DocumentService(plyunit.ServiceUnit):
 
         was_active = index == self.project.workspace.active_index
         self.project.workspace.close(index)
-        self._close_prompt_index = None
+        if self._close_prompt_index is not None:
+            if self._close_prompt_index == index:
+                self._close_prompt_index = None
+            elif index < self._close_prompt_index:
+                self._close_prompt_index -= 1
         if isinstance(tab, ImageDocument):
             self.image_canvas.clear_preview()
         if self.project.workspace.is_empty:

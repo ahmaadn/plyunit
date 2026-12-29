@@ -392,7 +392,9 @@ class EditorApp(plyunit.App):
         self._request_open_project(Path(path))
 
     def on_open_project_by_path(self, path: str) -> None:
-        self._request_open_project(Path(path), status_message="Open last project")
+        self._request_open_project(
+            Path(path), status_message=f"Opened project: {Path(path).name}"
+        )
 
     def on_save(self) -> None:
         """Single APP_SAVE handler: saves active document and project configs."""

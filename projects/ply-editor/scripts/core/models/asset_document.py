@@ -139,18 +139,20 @@ class GridParams:
         margin_x = defaults.margin_x
         margin_y = defaults.margin_y
 
-        def _parse_int(keys: tuple[str, ...], fallback: int) -> int:
+        def _parse_int(
+            keys: tuple[str, ...], fallback: int, *, allow_negative: bool = False
+        ) -> int:
             for key in keys:
                 if key in data:
                     with contextlib.suppress(TypeError, ValueError):
-                        return max(0, int(data[key]))
-                    break
+                        val = int(data[key])
+                        return val if allow_negative else max(0, val)
             return fallback
 
         cell_width = max(1, _parse_int(("cell_width", "frame_width"), cell_width))
         cell_height = max(1, _parse_int(("cell_height", "frame_height"), cell_height))
-        offset_x = _parse_int(("offset_x",), offset_x)
-        offset_y = _parse_int(("offset_y",), offset_y)
+        offset_x = _parse_int(("offset_x",), offset_x, allow_negative=True)
+        offset_y = _parse_int(("offset_y",), offset_y, allow_negative=True)
         spacing_x = _parse_int(("spacing_x",), spacing_x)
         spacing_y = _parse_int(("spacing_y",), spacing_y)
         margin_x = _parse_int(("margin_x",), margin_x)
@@ -420,5 +422,5 @@ class ImageDocument(Document):
             if width <= 0 or height <= 0:
                 return None
             return float(width), float(height)
-        except (KeyError, AttributeError):
+        except (KeyError, AttributeError, TypeError, ValueError):
             return None

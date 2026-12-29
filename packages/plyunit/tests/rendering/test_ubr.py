@@ -224,3 +224,81 @@ def test_submit_frame_accepts_f64_and_i64_buffers_by_element_count(
     arrays["run_tex_ids"] = array.array("Q", [4])
     with pytest.raises(ValueError, match="texture-run"):
         batch.submit_frame(**arrays, n_sprites=3, n_runs=2)  # type: ignore[arg-type]
+
+
+def test_ubr_gl_helpers_init_and_singleton(monkeypatch: pytest.MonkeyPatch) -> None:
+    fake_rl = SimpleNamespace(
+        rl=SimpleNamespace(**{sym: object() for sym in ubr_module._RLGL_SYMBOLS.values()}),
+        SHADER_LOC_MAP_ALBEDO=0,
+        SHADER_LOC_MATRIX_MVP=1,
+        SHADER_LOC_COLOR_DIFFUSE=2,
+        SHADER_UNIFORM_VEC4=3,
+        ffi=SimpleNamespace(unpack=lambda _ptr, n: [0] * n),
+        rlGetShaderIdDefault=lambda: 5,
+        rlGetShaderLocsDefault=lambda: object(),
+        rlDrawRenderBatchActive=MagicMock(),
+        rlEnableShader=MagicMock(),
+        MatrixMultiply=lambda a, b: (a, b),
+        rlGetMatrixModelview=lambda: "mv",
+        rlGetMatrixProjection=lambda: "proj",
+        rlSetUniformMatrix=MagicMock(),
+        rlSetUniform=MagicMock(),
+        rlDisableBackfaceCulling=MagicMock(),
+        rlEnableColorBlend=MagicMock(),
+        rlDisableShader=MagicMock(),
+    )
+    fake_ffi = SimpleNamespace(
+        address_of=lambda _sym: 111,
+        proc_address=lambda _name: 222,
+        get_gl_func=MagicMock(side_effect=RuntimeError("no gl")),
+        to_int=lambda v: int(v),
+        new_float_buffer=lambda vals: list(vals),
+    )
+    monkeypatch.setattr(ubr_module, "rl", fake_rl)
+    monkeypatch.setattr(ubr_module, "ffi", fake_ffi)
+
+    assert ubr_module._rlgl_address("rlLoadVertexArray") == 111
+    with pytest.raises(AttributeError, match="rlgl symbol missing"):
+        ubr_module._rlgl_address("missingSymbol")
+
+    # _query_sampler_location fallback and success
+    assert ubr_module._query_sampler_location(5, [4]) == 4
+    fake_ffi.get_gl_func.side_effect = [
+        lambda _sid, _name: 7,
+        lambda _sid: None,
+    ]
+    assert ubr_module._query_sampler_location(5, [4]) == 7
+
+    # _resolve_shader_state and _prepare_shader
+    fake_ffi.get_gl_func.side_effect = RuntimeError("no gl")
+    state = ubr_module._resolve_shader_state()
+    assert state.shader_id == 5
+    ubr_module._prepare_shader(state)
+    fake_rl.rlEnableShader.assert_called_once_with(5)
+    fake_rl.rlSetUniformMatrix.assert_called_once()
+    fake_rl.rlSetUniform.assert_called_once()
+
+    # _bind_dispatch failure and success
+    ext = MagicMock(spec=load_batch())
+    ext.has_rlgl.return_value = False
+    with pytest.raises(RuntimeError, match="has_rlgl==0"):
+        ubr_module._bind_dispatch(ext, sampler_loc=0)
+    ext.has_rlgl.return_value = True
+    ubr_module._bind_dispatch(ext, sampler_loc=0)
+
+    # Full init happy path + invalid init capacity
+    ext.ubr_is_ready.return_value = True
+    monkeypatch.setattr(ubr_module, "load_batch", lambda: ext)
+    batch = ubr_module.UnifiedBufferBatch(max_sprites=4)
+    with pytest.raises(ValueError, match="positive integer"):
+        batch.init(0)
+    batch.init(4)
+    assert batch.capacity == 4
+    ext.ubr_init.assert_called_once_with(4)
+
+    # Singleton creation when None
+    monkeypatch.setattr(ubr_module, "_ubr", None)
+    singleton = ubr_module.get_unified_buffer_batch(max_sprites=8)
+    assert isinstance(singleton, ubr_module.UnifiedBufferBatch)
+    assert ubr_module.get_unified_buffer_batch() is singleton
+    ubr_module.reset_unified_buffer_batch()

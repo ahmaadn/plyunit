@@ -354,3 +354,340 @@ def test_saving_image_type_switch_persists_when_reopened_in_same_session(
     assert isinstance(reopened_img, ImageDocument)
     assert reopened_img.asset_type == "image"
     assert reopened_img.config_path == img_path.with_name("tileset.json").resolve()
+
+
+def test_document_service_subscribe_unsubscribe_and_detach(tmp_path: Path) -> None:
+    project = ProjectService(global_config_path=tmp_path / "settings.json")
+    project.open_project(tmp_path)
+    bus = plyunit.EventBus()
+    docs = make_document_service(project=project, bus=bus)
+
+    # Already subscribed in __init__; calling again is idempotent
+    docs.subscribe()
+    assert docs._subscribed is True
+
+    docs.on_detach(None)
+    assert docs._subscribed is False
+
+    # Calling unsubscribe again is a no-op
+    docs.unsubscribe()
+    assert docs._subscribed is False
+
+    # Events should no longer trigger after detach
+    bus.publish(events.TAB_ACTION_REQUEST, [TabAction(TabActionKind.NEW_MAP)])
+    assert project.workspace.is_empty
+
+
+def test_document_service_open_asset_missing_and_already_open(tmp_path: Path) -> None:
+    from unittest.mock import MagicMock
+
+    from scripts.core.models.asset_document import ImageDocument
+    from scripts.core.models.texture_params import TextureParams
+    from scripts.services.assets import AssetEntry
+
+    project = ProjectService(global_config_path=tmp_path / "settings.json")
+    project.open_project(tmp_path)
+    bus = plyunit.EventBus()
+    assets = MagicMock()
+    assets.get_config_for.return_value = None
+    docs = make_document_service(project=project, assets=assets, bus=bus)
+
+    assert docs.on_open_asset_request("missing") is False
+
+    # Valid asset opens, fits, resets, switches canvas
+    doc = ImageDocument(
+        kind=DocumentKind.IMAGE,
+        asset_id="hero",
+        image_path=tmp_path / "hero.png",
+        config_path=None,
+        asset_type="image",
+        texture_property=TextureParams(),
+        asset_name="hero",
+    )
+    assets.get_config_for.return_value = AssetEntry(
+        image_path=tmp_path / "hero.png",
+        config_path=None,
+        type="image",
+        texture=TextureParams(),
+        name="hero",
+    )
+    assets.build_image_document.return_value = doc
+    assert docs.on_open_asset_request("hero") is True
+    assert docs.image_canvas.fit_asset.called
+    assert docs.image_canvas.set_active.called
+
+    # Opening a map switches away from image; reopening hero activates existing tab
+    map_doc = MapDocument.new_empty(path=tmp_path / "m.json")
+    project.workspace.add(map_doc)
+    assert project.workspace.active_index == 1
+    assert docs.on_open_asset_request("hero") is True
+    assert project.workspace.active_index == 0
+    assert assets.build_image_document.call_count == 1
+
+
+def test_document_service_animation_new_open_save_as_and_errors(tmp_path: Path) -> None:
+    from scripts.core.models.animation_document import AnimationDocument
+
+    project = ProjectService(global_config_path=tmp_path / "settings.json")
+    project.open_project(tmp_path)
+    bus = plyunit.EventBus()
+    refreshes: list[str] = []
+    bus.subscribe(events.APP_REFRESH_ASSETS, lambda: refreshes.append("refresh"))
+    docs = make_document_service(project=project, bus=bus)
+
+    # Cancelled new animation dialog
+    with patch(
+        "scripts.services.documents.service.ask_save_json", return_value=None
+    ):
+        assert docs.on_new_animation() is False
+
+    # OSError while saving new animation
+    anim_path = tmp_path / "hero.anim.json"
+    with (
+        patch(
+            "scripts.services.documents.service.ask_save_json",
+            return_value=anim_path,
+        ),
+        patch.object(
+            AnimationDocument, "save", side_effect=OSError("disk full")
+        ),
+    ):
+        assert docs.on_new_animation() is False
+
+    # Successful new animation creates, refreshes, and opens
+    with patch(
+        "scripts.services.documents.service.ask_save_json",
+        return_value=anim_path,
+    ):
+        assert docs.on_new_animation(initial_dir=tmp_path) is True
+    assert anim_path.is_file()
+    assert refreshes == ["refresh"]
+    assert isinstance(project.workspace.active, AnimationDocument)
+    assert docs.animation_canvas.fit_animation.called
+
+    # Re-opening same animation activates existing tab instead of duplicating
+    assert docs.on_open_animation_request(anim_path) is True
+    assert len(project.workspace.tabs) == 1
+
+    # Opening missing/corrupt animation returns False
+    assert docs.on_open_animation_request(tmp_path / "does_not_exist.json") is False
+
+    # Save active animation
+    assert docs.save_active() is True
+
+    # Save As to new path
+    anim_copy = tmp_path / "hero_copy.anim.json"
+    with patch(
+        "scripts.services.documents.service.ask_save_json",
+        return_value=anim_copy,
+    ):
+        assert docs.save_active_as() is True
+    assert anim_copy.is_file()
+    assert len(refreshes) == 2
+
+    # Save As cancelled
+    with patch(
+        "scripts.services.documents.service.ask_save_json", return_value=None
+    ):
+        assert docs.save_active_as() is False
+
+    # Save As failure
+    with (
+        patch(
+            "scripts.services.documents.service.ask_save_json",
+            return_value=tmp_path / "fail.json",
+        ),
+        patch.object(AnimationDocument, "save", side_effect=OSError("nope")),
+    ):
+        assert docs.save_active_as() is False
+
+
+def test_document_service_map_new_open_save_error_paths(tmp_path: Path) -> None:
+    project = ProjectService(global_config_path=tmp_path / "settings.json")
+    project.open_project(tmp_path)
+    bus = plyunit.EventBus()
+    docs = make_document_service(project=project, bus=bus)
+
+    # New map cancelled
+    with patch("scripts.services.documents.service.ask_save_json", return_value=None):
+        assert docs.on_new_map() is False
+
+    # New map failure
+    with (
+        patch(
+            "scripts.services.documents.service.ask_save_json",
+            return_value=tmp_path / "bad.json",
+        ),
+        patch.object(docs, "save_map_sync", side_effect=RuntimeError("boom")),
+    ):
+        assert docs.on_new_map() is False
+
+    # Open map via dialog cancelled
+    with patch("scripts.services.documents.service.ask_open_json", return_value=None):
+        assert docs.on_open_map(None) is False
+
+    # Open map via dialog with invalid file fails cleanly
+    bad_map = tmp_path / "broken.json"
+    bad_map.write_text("{not json", encoding="utf-8")
+    with patch(
+        "scripts.services.documents.service.ask_open_json", return_value=bad_map
+    ):
+        assert docs.on_open_map(None) is False
+
+    # Map without path fails sync and async save
+    no_path_doc = MapDocument.new_empty(path=None)
+    import pytest
+
+    with pytest.raises(ValueError, match="no save path"):
+        docs.save_map_sync(no_path_doc)
+    assert docs._save_map_async(no_path_doc) is False
+
+    # Out-of-range save_tab and empty save_active/save_active_as
+    assert docs.save_tab(-1) is False
+    assert docs.save_tab(5) is False
+    assert docs.save_active() is False
+    assert docs.save_active_as() is False
+
+    # Force-sync save error on map tab
+    project.workspace.add(no_path_doc)
+    assert docs.save_tab(0, force_sync=True) is False
+
+
+def test_document_service_async_map_bake_error_and_stale_error(
+    tmp_path: Path,
+) -> None:
+    project = ProjectService(global_config_path=tmp_path / "settings.json")
+    project.open_project(tmp_path)
+    bus = plyunit.EventBus()
+    jobs = JobService(max_workers=1)
+    docs = make_document_service(project=project, bus=bus, jobs=jobs)
+
+    bake_events: list[tuple[bool, str]] = []
+    bus.subscribe(
+        events.MAP_BAKE_STATUS, lambda baking, msg: bake_events.append((baking, msg))
+    )
+
+    doc = MapDocument.new_empty(path=tmp_path / "err_map.json")
+    project.workspace.add(doc)
+
+    with patch(
+        "scripts.services.documents.service.bake_and_write_map",
+        side_effect=RuntimeError("bake boom"),
+    ):
+        assert docs.save_tab(0) is True
+        deadline = time.monotonic() + 3.0
+        while jobs.pending_count > 0 and time.monotonic() < deadline:
+            jobs.pump()
+            time.sleep(0.01)
+
+    jobs.shutdown(wait=True)
+    assert doc.is_baking is False
+    assert bake_events[-1][0] is False
+    assert "bake boom" in bake_events[-1][1]
+
+
+def test_document_service_image_save_errors_and_save_as_warning(
+    tmp_path: Path,
+) -> None:
+    from scripts.core.models.asset_document import ImageDocument
+    from scripts.core.models.texture_params import TextureParams
+
+    project = ProjectService(global_config_path=tmp_path / "settings.json")
+    project.open_project(tmp_path)
+    bus = plyunit.EventBus()
+    docs = make_document_service(project=project, bus=bus)
+
+    doc = ImageDocument(
+        kind=DocumentKind.IMAGE,
+        asset_id="sprite",
+        image_path=tmp_path / "sprite.png",
+        config_path=None,
+        asset_type="image",
+        texture_property=TextureParams(),
+        asset_name="sprite",
+    )
+    project.workspace.add(doc)
+
+    # Save As on ImageDocument is rejected with warning
+    assert docs.save_active_as() is False
+
+    # ImageDocument save raising exception
+    with patch.object(ImageDocument, "save", side_effect=OSError("readonly")):
+        assert docs.save_tab(0) is False
+
+    # ImageDocument save setting doc.error_message
+    def _save_with_error(*args: object, **kwargs: object) -> Path:
+        doc.error_message = "Bad region"
+        return tmp_path / "sprite.json"
+
+    with patch.object(ImageDocument, "save", side_effect=_save_with_error):
+        assert docs.save_tab(0) is False
+    assert doc.error_message is None
+
+
+def test_document_service_update_render_tabs_and_close_behaviors(
+    tmp_path: Path,
+) -> None:
+    from unittest.mock import MagicMock
+
+    project = ProjectService(global_config_path=tmp_path / "settings.json")
+    project.open_project(tmp_path)
+    bus = plyunit.EventBus()
+    confirm_events: list[int] = []
+    bus.subscribe(
+        events.TAB_CLOSE_CONFIRM_REQUESTED, lambda idx: confirm_events.append(idx)
+    )
+    docs = make_document_service(project=project, bus=bus)
+    docs.camera.pos = [10.0, 20.0]
+    docs.camera.zoom = 2.0
+
+    # No active document -> update/render_submit/store_active_camera are no-ops
+    docs.update(0.016)
+    docs.render_submit(MagicMock())
+    docs.store_active_camera()
+    assert docs._canvas_for_kind(None) is None
+
+    map_a = MapDocument.new_empty(path=tmp_path / "a.json")
+    map_b = MapDocument.new_empty(path=tmp_path / "b.json")
+    project.workspace.add(map_a)
+    project.workspace.add(map_b)
+
+    # Update & render route to active map canvas
+    docs.update(0.016, imgui_wants_mouse=True, imgui_wants_keyboard=True)
+    assert docs.map_canvas.imgui_wants_mouse is True
+    assert docs.map_canvas.imgui_wants_keyboard is True
+    docs.map_canvas.update.assert_called_once_with(0.016)
+    renderer = MagicMock()
+    docs.render_submit(renderer)
+    docs.map_canvas.render_submit.assert_called_once_with(renderer)
+
+    # Activate same index is a no-op
+    docs.activate_tab(project.workspace.active_index)
+    # Activate other tab of same kind skips canvas switch
+    docs.map_canvas.disable.reset_mock()
+    docs.activate_tab(0)
+    assert docs.map_canvas.disable.call_count == 0
+
+    # Close out of range returns False
+    assert docs.close_tab(-1) is False
+    assert docs.close_tab(99) is False
+
+    # Close dirty tab without force emits confirmation & sets close_prompt_index
+    map_a.mark_dirty()
+    assert docs.close_tab(0) is False
+    assert docs.close_prompt_index == 0
+    assert confirm_events == [0]
+
+    # close_all_tabs stops when it encounters a dirty tab
+    docs.close_all_tabs()
+    assert len(project.workspace.tabs) == 1
+    assert project.workspace.tabs[0] is map_a
+
+    # close_other_tabs out of range is a no-op
+    docs.close_other_tabs(99)
+
+    # close_tabs_for_path force-closes matching dirty tab and switches canvas to None
+    docs.close_tabs_for_path(tmp_path / "a.json")
+    assert project.workspace.is_empty
+    assert docs.close_prompt_index is None
+

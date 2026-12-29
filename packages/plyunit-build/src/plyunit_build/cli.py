@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import click
+from plyunit_vfs.exceptions import VFSError
 
 from plyunit_build.config import (
     VALID_COMPILERS,
@@ -14,6 +15,7 @@ from plyunit_build.config import (
     init_config,
     load_config,
     resolve_pak_key,
+    validate_config,
 )
 from plyunit_build.exceptions import BuildError
 from plyunit_build.nuitka import run_build
@@ -91,9 +93,10 @@ def cmd_build(
             cfg.encryption = encryption  # type: ignore[assignment]
         if no_console:
             cfg.console = False
+        validate_config(cfg, project_dir)
         key = resolve_pak_key(key_file)
         pack_result, cmd = run_build(project_dir, cfg, key=key, dry_run=dry_run)
-    except BuildError as exc:
+    except (BuildError, VFSError, FileNotFoundError, RuntimeError) as exc:
         raise click.ClickException(str(exc)) from exc
     click.echo(
         f"Packed {pack_result.entry_count} entries "
@@ -145,7 +148,7 @@ def cmd_pack(
             key=key,
             exclude=exclude,
         )
-    except BuildError as exc:
+    except (BuildError, VFSError, FileNotFoundError, RuntimeError) as exc:
         raise click.ClickException(str(exc)) from exc
     click.echo(
         f"Packed {res.entry_count} entries "
@@ -166,7 +169,7 @@ def cmd_inspect(pak: Path, key_file: Path | None, verify: bool) -> None:
     try:
         key = resolve_pak_key(key_file)
         entries = inspect_pak(pak, key=key, verify=verify)
-    except BuildError as exc:
+    except (BuildError, VFSError, FileNotFoundError, RuntimeError) as exc:
         raise click.ClickException(str(exc)) from exc
     for item in entries:
         click.echo(

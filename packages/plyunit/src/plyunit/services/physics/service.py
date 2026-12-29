@@ -1395,10 +1395,8 @@ class Physics(ServiceUnit):
                                     id_a, a
                                 ):
                                     a.on_collision_exit.emit(b)
-                                if (
-                                    isinstance(b, PhysicsBody)
-                                    and self._is_target_live(id_b, b)
-                                    and self._is_target_live(id_a, a)
+                                if isinstance(b, PhysicsBody) and self._is_target_live(
+                                    id_b, b
                                 ):
                                     b.on_collision_exit.emit(a)
             else:
@@ -1450,10 +1448,8 @@ class Physics(ServiceUnit):
                                 id_a, a
                             ):
                                 a.on_collision_exit.emit(b)
-                            if (
-                                isinstance(b, PhysicsBody)
-                                and self._is_target_live(id_b, b)
-                                and self._is_target_live(id_a, a)
+                            if isinstance(b, PhysicsBody) and self._is_target_live(
+                                id_b, b
                             ):
                                 b.on_collision_exit.emit(a)
 
@@ -1694,7 +1690,7 @@ class Physics(ServiceUnit):
         anchor_a: tuple[float, float] = (0.0, 0.0),
         anchor_b: tuple[float, float] = (0.0, 0.0),
         rest_length: float | None = None,
-        stiffness: float = 0.0,
+        stiffness: float = 1.0,
         damping: float = 0.0,
     ) -> JointHandle:
         ha = self._resolve_body_handle(body_a)

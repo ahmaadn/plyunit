@@ -123,4 +123,4 @@ class StartScreen(Panel):
                             events.APP_OPEN_PROJECT_BY_PATH, path=entry.path
                         )
                     elif clicked and not exists:
-                        self.error = f"Folder can't find: {entry.path}"
+                        self.error = f"Folder not found: {entry.path}"

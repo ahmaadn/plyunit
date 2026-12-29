@@ -934,6 +934,8 @@ class SceneUnit(Unit):
     def load(self) -> None:
         if self.is_loaded:
             return
+        if self.scene_units is None:
+            self.set_registry(UnitRegistry())
         self.is_loaded = True
         self._loading = True
         try:

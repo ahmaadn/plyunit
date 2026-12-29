@@ -178,20 +178,24 @@ class AssetProperties(Panel):
                 self._id_text = doc.asset_id
             self._last_asset_id = doc.asset_id
         new_id = self._id_text.strip()
-        id_error = ""
-        if new_id != doc.asset_id:
-            if not new_id:
-                id_error = "Asset ID cannot be empty."
-            elif assets is not None and assets.is_asset_id_exists(new_id):
-                id_error = "This Asset ID is already in use."
-        can_apply = new_id != doc.asset_id and not id_error and assets is not None
+        can_apply = False
         apply_clicked = False
-
         with widgets.form_table("##asset_form", label_em=LABEL_COLUMN_EM) as opened:
             if opened:
                 with widgets.form_row("Asset ID"):
                     _, self._id_text = imgui.input_text("##asset_id", self._id_text)
                     self._id_editing = imgui.is_item_active()
+
+                new_id = self._id_text.strip()
+                id_error = ""
+                if new_id != doc.asset_id:
+                    if not new_id:
+                        id_error = "Asset ID cannot be empty."
+                    elif assets is not None and assets.is_asset_id_exists(new_id):
+                        id_error = "This Asset ID is already in use."
+                can_apply = (
+                    new_id != doc.asset_id and not id_error and assets is not None
+                )
 
                 if id_error:
                     widgets.form_error_row(id_error)
@@ -593,7 +597,7 @@ class AssetProperties(Panel):
 
         self._id_text = new_id
         self._last_asset_id = new_id
-        self.ctx.ui.set_status(f"Asset ID changed to '{new_id}'")
+        self.ctx.ui.set_status(f"Asset ID changed to '{new_id}'", StatusType.INFO)
 
     def _convert_to_image(self, doc: ImageDocument) -> None:
         had_regions = bool(doc.regions)

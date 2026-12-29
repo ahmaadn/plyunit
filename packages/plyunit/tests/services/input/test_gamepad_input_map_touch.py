@@ -275,3 +275,161 @@ def test_input_alias() -> None:
     from plyunit.services.input import Input
 
     assert Input.__name__ == "Input"
+
+
+def test_binding_device_classification() -> None:
+    from raylib.enums import KeyboardKey
+
+    from plyunit.services.input._action_map import binding_device
+    from plyunit.services.input._bindings import (
+        GamepadAxisBinding,
+        GamepadButtonBinding,
+        MouseButtonBinding,
+        MouseWheelBinding,
+        TouchBinding,
+    )
+
+    assert binding_device(KeyBinding(key=int(KeyboardKey.KEY_SPACE))) == "keyboard"
+    assert binding_device(MouseButtonBinding(button="left")) == "mouse"
+    assert binding_device(MouseWheelBinding(direction=1)) == "mouse"
+    assert binding_device(GamepadButtonBinding(button="a", player=0)) == "gamepad"
+    assert binding_device(GamepadAxisBinding(axis="left_x", direction=1, player=0)) == "gamepad"
+    assert binding_device(TouchBinding(pointer_index=0)) == "touch"
+
+
+def test_keyboard_and_modifier_polling() -> None:
+    from unittest.mock import patch
+
+    from raylib.enums import KeyboardKey
+
+    from plyunit.services.input._action_map import (
+        binding_strength,
+        poll_binding_down,
+        poll_binding_pressed,
+        poll_binding_released,
+        poll_binding_repeat,
+    )
+
+    ctrl_key = KeyBinding(key=int(KeyboardKey.KEY_S), ctrl=True)
+    plain_key = KeyBinding(key=int(KeyboardKey.KEY_SPACE))
+    left_ctrl = int(KeyboardKey.KEY_LEFT_CONTROL)
+    right_ctrl = int(KeyboardKey.KEY_RIGHT_CONTROL)
+
+    def _is_down(k: int) -> bool:
+        return k in {int(KeyboardKey.KEY_S), left_ctrl, int(KeyboardKey.KEY_SPACE)}
+
+    with (
+        patch("plyunit.services.input._action_map.rl.IsKeyDown", side_effect=_is_down),
+        patch("plyunit.services.input._action_map.rl.IsKeyPressed", return_value=True),
+        patch("plyunit.services.input._action_map.rl.IsKeyReleased", return_value=True),
+        patch("plyunit.services.input._action_map.rl.IsKeyPressedRepeat", return_value=True),
+    ):
+        assert binding_strength(ctrl_key) == 1.0
+        assert poll_binding_down(ctrl_key) is True
+        assert poll_binding_pressed(ctrl_key, {}) is True
+        assert poll_binding_released(ctrl_key, {}) is True
+        assert poll_binding_repeat(ctrl_key) is True
+
+        # plain_key fails modifier check because left_ctrl is down
+        assert binding_strength(plain_key) == 0.0
+        assert poll_binding_down(plain_key) is False
+
+        # specific right_ctrl required fails when only left_ctrl is down
+        rctrl_key = KeyBinding(key=int(KeyboardKey.KEY_S), ctrl=True, right_ctrl=True)
+        assert poll_binding_down(rctrl_key) is False
+
+        # right_ctrl alias check
+        assert _is_down(right_ctrl) is False
+
+
+def test_mouse_gamepad_wheel_and_touch_polling() -> None:
+    from unittest.mock import patch
+
+    from plyunit.services.input._action_map import (
+        binding_strength,
+        poll_binding_down,
+        poll_binding_pressed,
+        poll_binding_released,
+        poll_binding_repeat,
+    )
+    from plyunit.services.input._bindings import (
+        GamepadAxisBinding,
+        GamepadButtonBinding,
+        MouseButtonBinding,
+        MouseWheelBinding,
+        TouchBinding,
+    )
+
+    mb = MouseButtonBinding(button="left")
+    mw = MouseWheelBinding(direction=1, threshold=0.1)
+    gb = GamepadButtonBinding(button="a", player=0)
+    ga = GamepadAxisBinding(axis="left_x", direction=1, player=0, deadzone=0.2, threshold=0.5)
+    tb = TouchBinding(pointer_index=0)
+
+    with (
+        patch("plyunit.services.input._action_map.rl.IsMouseButtonDown", return_value=True),
+        patch("plyunit.services.input._action_map.rl.IsMouseButtonPressed", return_value=True),
+        patch("plyunit.services.input._action_map.rl.IsMouseButtonReleased", return_value=True),
+        patch("plyunit.services.input._action_map.rl.GetMouseWheelMove", return_value=0.8),
+        patch("plyunit.services.input._action_map.rl.IsGamepadAvailable", return_value=True),
+        patch("plyunit.services.input._action_map.rl.IsGamepadButtonDown", return_value=True),
+        patch("plyunit.services.input._action_map.rl.IsGamepadButtonPressed", return_value=True),
+        patch("plyunit.services.input._action_map.rl.IsGamepadButtonReleased", return_value=True),
+        patch("plyunit.services.input._action_map.rl.GetGamepadAxisMovement", return_value=0.8),
+        patch("plyunit.services.input._action_map.rl.GetTouchPointCount", return_value=1),
+    ):
+        assert binding_strength(mb) == 1.0
+        assert poll_binding_down(mb) is True
+        assert poll_binding_pressed(mb, {}) is True
+        assert poll_binding_released(mb, {}) is True
+        assert poll_binding_repeat(mb) is False
+
+        assert binding_strength(mw) == 0.8
+        assert poll_binding_down(mw) is True
+        assert poll_binding_pressed(mw, {mw: False}) is True
+        assert poll_binding_released(mw, {mw: True}) is False
+
+        assert binding_strength(gb) == 1.0
+        assert poll_binding_down(gb) is True
+        assert poll_binding_pressed(gb, {}) is True
+        assert poll_binding_released(gb, {}) is True
+
+        assert binding_strength(ga) == pytest.approx(0.75)
+        assert poll_binding_down(ga) is True
+        assert poll_binding_pressed(ga, {ga: False}) is True
+        assert poll_binding_released(ga, {ga: True}) is False
+
+        assert binding_strength(tb) == 1.0
+        assert poll_binding_down(tb) is True
+        assert poll_binding_pressed(tb, {tb: False}) is True
+
+    # Gamepad unavailable branches
+    with patch("plyunit.services.input._action_map.rl.IsGamepadAvailable", return_value=False):
+        assert binding_strength(gb) == 0.0
+        assert poll_binding_down(gb) is False
+        assert poll_binding_pressed(gb, {}) is False
+        assert poll_binding_released(gb, {}) is False
+        assert binding_strength(ga) == 0.0
+
+
+def test_action_map_apply_deadzone_bounds() -> None:
+    assert action_map_mod._apply_deadzone(0.5, 1.0) == 0.0
+    assert action_map_mod._apply_deadzone(1.0, 1.5) == 0.0
+    assert action_map_mod._apply_deadzone(-0.5, -0.2) == pytest.approx(-0.5)
+
+
+def test_poll_binding_released_ignores_modifier_release_order(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    from raylib.enums import KeyboardKey
+
+    ctrl_key = KeyBinding(key=int(KeyboardKey.KEY_S), ctrl=True)
+    monkeypatch.setattr(
+        action_map_mod,
+        "rl",
+        SimpleNamespace(
+            IsKeyReleased=lambda k: k == int(KeyboardKey.KEY_S),
+            IsKeyDown=lambda _k: False,  # Modifier already released before main key.
+        ),
+    )
+    assert action_map_mod.poll_binding_released(ctrl_key, {}) is True

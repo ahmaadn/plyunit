@@ -278,8 +278,9 @@ def _handle_object_tool(
             if shift:
                 if hit in doc.selected_object_indices:
                     doc.selected_object_indices.remove(hit)
-                else:
-                    doc.selected_object_indices.append(hit)
+                    canvas._notify_context("object")
+                    return
+                doc.selected_object_indices.append(hit)
             elif hit not in doc.selected_object_indices:
                 doc.selected_object_indices = [hit]
             canvas._notify_context("object")

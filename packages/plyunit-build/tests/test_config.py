@@ -134,3 +134,31 @@ def test_features_and_exclude_defaults_validation(tmp_path: Path) -> None:
     assert isinstance(props, dict)
     assert props["features"]["items"]["enum"] == ["imgui", "physics"]
     assert props["exclude_defaults"] == {"type": "boolean", "default": True}
+
+
+def test_validate_config_rejects_traversal_and_dot_pak_name(tmp_path: Path) -> None:
+    from plyunit_build.config import BuildConfig, validate_config
+
+    proj = _setup_project(tmp_path, "main.py", "data")
+    outside_dir = tmp_path / "outside_assets"
+    outside_dir.mkdir()
+    outside_icon = tmp_path / "outside.ico"
+    outside_icon.write_bytes(b"ICO")
+
+    for bad_name in (".", ".."):
+        with pytest.raises(ConfigError, match="pak_name"):
+            validate_config(BuildConfig(pak_name=bad_name), proj)
+
+    with pytest.raises(ConfigError, match="escapes project directory"):
+        validate_config(BuildConfig(assets_dir="../outside_assets"), proj)
+
+    with pytest.raises(ConfigError, match="escapes project directory"):
+        validate_config(BuildConfig(icon="../outside.ico"), proj)
+
+
+def test_resolve_pak_key_preserves_spaces_and_tabs(tmp_path: Path) -> None:
+    from plyunit_build.config import resolve_pak_key
+
+    key_file = tmp_path / "secret.key"
+    key_file.write_bytes(b"  my key\t\r\n")
+    assert resolve_pak_key(key_file) == b"  my key\t"

@@ -34,7 +34,7 @@ class PhysicsJoint(Component):
         anchor_a: Vec2Type = (0.0, 0.0),
         anchor_b: Vec2Type = (0.0, 0.0),
         rest_length: float | None = None,
-        stiffness: float = 0.0,
+        stiffness: float = 1.0,
         damping: float = 0.0,
         name: str | None = None,
     ) -> None:
@@ -65,10 +65,10 @@ class PhysicsJoint(Component):
     def _body_handle_is_alive(self, handle: PhysicsHandle | None) -> bool:
         if handle is None or self._physics_service is None:
             return False
-        bodies = getattr(self._physics_service, "_bodies", None)
-        if bodies is None:
+        body_handles = getattr(self._physics_service, "_body_handle_to_index", None)
+        if body_handles is None:
             return True
-        return handle in bodies
+        return handle in body_handles
 
     @property
     def handle(self) -> JointHandle | None:

@@ -2,14 +2,34 @@
 
 from __future__ import annotations
 
-import fnmatch
 import json
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Protocol, runtime_checkable
 
 from plyunit_vfs._format import DEFAULT_MAX_ENTRY_BYTES, normalize_vfs_path
 from plyunit_vfs._pak_reader import PakReader
 from plyunit_vfs.exceptions import AssetNotFoundError, PathTraversalError
+
+
+def _normalize_glob_pattern(pattern: str) -> str:
+    """Validate and normalize a relative POSIX glob pattern."""
+    if "\x00" in pattern:
+        raise PathTraversalError(f"Null byte in glob pattern: {pattern!r}")
+    raw = pattern.replace("\\", "/")
+    if raw.startswith("/") or (len(raw) >= 2 and raw[1] == ":"):
+        raise PathTraversalError(f"Absolute glob pattern forbidden: {pattern!r}")
+    parts: list[str] = []
+    for part in raw.split("/"):
+        if part in ("", "."):
+            continue
+        if part == "..":
+            raise PathTraversalError(
+                f"Path traversal forbidden in glob pattern: {pattern!r}"
+            )
+        parts.append(part)
+    if not parts:
+        raise PathTraversalError(f"Empty glob pattern forbidden: {pattern!r}")
+    return "/".join(parts)
 
 
 @runtime_checkable
@@ -81,13 +101,17 @@ class FolderVFS:
 
     def glob(self, directory: str, pattern: str) -> list[str]:
         target = self._safe_path(directory, allow_empty=True)
+        norm_pattern = _normalize_glob_pattern(pattern)
         if not target.is_dir():
             return []
-        return sorted(
-            p.relative_to(self.base_dir).as_posix()
-            for p in target.glob(pattern)
-            if p.is_file()
-        )
+        matches: list[str] = []
+        for p in target.glob(norm_pattern):
+            resolved = p.resolve()
+            if not resolved.is_relative_to(self.base_dir):
+                raise PathTraversalError(f"Glob match escapes base directory: {p!r}")
+            if resolved.is_file():
+                matches.append(p.relative_to(self.base_dir).as_posix())
+        return sorted(matches)
 
     def resolve_path(self, path: str) -> Path | None:
         return self._safe_path(path, allow_empty=True)
@@ -166,13 +190,14 @@ class PakVFS:
 
     def glob(self, directory: str, pattern: str) -> list[str]:
         norm = normalize_vfs_path(directory, allow_empty=True)
+        norm_pattern = _normalize_glob_pattern(pattern)
         prefix = f"{norm}/" if norm else ""
         matches: list[str] = []
         for entry_path in self._reader.entries:
             if not entry_path.startswith(prefix):
                 continue
             rel = entry_path[len(prefix) :]
-            if "/" not in rel and fnmatch.fnmatch(rel, pattern):
+            if PurePosixPath(rel).full_match(norm_pattern):
                 matches.append(entry_path)
         return sorted(matches)
 
@@ -219,6 +244,7 @@ class LayeredVFS:
         return tuple(name for name, _, _, _ in self._layers)
 
     def read_bytes(self, path: str) -> bytes:
+        normalize_vfs_path(path)
         for _, _, _, backend in self._layers:
             if backend.is_file(path):
                 return backend.read_bytes(path)

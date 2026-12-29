@@ -602,3 +602,78 @@ pub fn init_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(version, m)?)?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn expand_sprite_unrotated_writes_quad_vertices_uvs_and_colors() {
+        let pos_xy = [10.0_f32, 20.0];
+        let size_wh = [32.0_f32, 16.0];
+        let origin_xy = [8.0_f32, 4.0];
+        let rotation_deg = [0.0_f32];
+        let rgba = [10_u8, 20, 30, 255];
+        let uv_rect = [0.0_f32, 0.0, 0.5, 1.0];
+
+        let mut verts = [0.0_f32; 12];
+        let mut uvs = [0.0_f32; 8];
+        let mut colors = [0_u8; 16];
+
+        expand_sprite(
+            0,
+            &pos_xy,
+            &size_wh,
+            &origin_xy,
+            &rotation_deg,
+            &rgba,
+            &uv_rect,
+            &mut verts,
+            &mut uvs,
+            &mut colors,
+        );
+
+        // x0 = 10 - 8 = 2, y0 = 20 - 4 = 16
+        assert_eq!(verts[0..3], [2.0, 16.0, 0.0]);
+        assert_eq!(verts[3..6], [2.0, 32.0, 0.0]);
+        assert_eq!(verts[6..9], [34.0, 32.0, 0.0]);
+        assert_eq!(verts[9..12], [34.0, 16.0, 0.0]);
+        assert_eq!(uvs, [0.0, 0.0, 0.0, 1.0, 0.5, 1.0, 0.5, 0.0]);
+        assert_eq!(&colors[0..4], &[10, 20, 30, 255]);
+        assert_eq!(&colors[12..16], &[10, 20, 30, 255]);
+    }
+
+    #[test]
+    fn expand_sprite_rotated_90_degrees_rotates_around_origin() {
+        let pos_xy = [100.0_f32, 50.0];
+        let size_wh = [20.0_f32, 10.0];
+        let origin_xy = [0.0_f32, 0.0];
+        let rotation_deg = [90.0_f32];
+        let rgba = [255_u8, 0, 0, 128];
+        let uv_rect = [0.0_f32, 0.0, 1.0, 1.0];
+
+        let mut verts = [0.0_f32; 12];
+        let mut uvs = [0.0_f32; 8];
+        let mut colors = [0_u8; 16];
+
+        expand_sprite(
+            0,
+            &pos_xy,
+            &size_wh,
+            &origin_xy,
+            &rotation_deg,
+            &rgba,
+            &uv_rect,
+            &mut verts,
+            &mut uvs,
+            &mut colors,
+        );
+
+        // Local corner (20, 0) rotated +90 deg around (0, 0) -> (0, 20) + (100, 50)
+        assert!((verts[9] - 100.0).abs() < 1e-4);
+        assert!((verts[10] - 70.0).abs() < 1e-4);
+        // Local corner (0, 10) rotated +90 deg around (0, 0) -> (-10, 0) + (100, 50)
+        assert!((verts[3] - 90.0).abs() < 1e-4);
+        assert!((verts[4] - 50.0).abs() < 1e-4);
+    }
+}

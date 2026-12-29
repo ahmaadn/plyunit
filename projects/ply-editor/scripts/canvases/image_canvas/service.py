@@ -539,7 +539,10 @@ class ImageCanvas(plyunit.ServiceUnit):
         doc = self.document
         if doc is None:
             return
-        (_x, _y, width, height) = doc.texture_data.source_rect
+        tex = self._active_texture()
+        if tex is None:
+            return
+        (_x, _y, width, height) = tex.source_rect
         rect = (0.0, 0.0, float(width), float(height))
         vp = self._viewport.viewport
         self.camera.fit_to_rect(rect, (vp.width, vp.height))

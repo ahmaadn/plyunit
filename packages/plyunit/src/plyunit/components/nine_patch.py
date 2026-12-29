@@ -85,7 +85,12 @@ class NinePatchRenderer(Component):
         self.size = (finite_float(width, "width"), finite_float(height, "height"))
 
     def get_render_bounds(self) -> RectType | None:
-        if not self.visible or self.size[0] <= 0.0 or self.size[1] <= 0.0:
+        if (
+            self.unit is None
+            or not self.visible
+            or self.size[0] <= 0.0
+            or self.size[1] <= 0.0
+        ):
             return None
         tf = (
             self.unit.world_transform_lerp()
@@ -117,7 +122,12 @@ class NinePatchRenderer(Component):
     def render_submit(
         self, renderer: Renderer, context: RenderContext | None = None
     ) -> None:
-        if not self.visible or self.size[0] <= 0.0 or self.size[1] <= 0.0:
+        if (
+            self.unit is None
+            or not self.visible
+            or self.size[0] <= 0.0
+            or self.size[1] <= 0.0
+        ):
             return
         if context is not None and context.render_transform is not None:
             tf = context.render_transform

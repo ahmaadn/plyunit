@@ -196,7 +196,12 @@ class Mesh2D(Component):
         return self._texture
 
     def get_render_bounds(self) -> RectType | None:
-        if not self.visible or self._geometry is None or self._geometry.bounds is None:
+        if (
+            self.unit is None
+            or not self.visible
+            or self._geometry is None
+            or self._geometry.bounds is None
+        ):
             return None
         min_x, min_y, max_x, max_y = self._geometry.bounds
         tf = (
@@ -230,7 +235,8 @@ class Mesh2D(Component):
         self, renderer: Renderer, context: RenderContext | None = None
     ) -> None:
         if (
-            not self.visible
+            self.unit is None
+            or not self.visible
             or self._geometry is None
             or self._geometry.vertex_count == 0
         ):

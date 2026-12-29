@@ -527,3 +527,108 @@ def test_previous_world_preserved_across_relocate_reparent_and_detach():
     assert b.transform.previous_world.position == (10.0, 20.0)
     assert b.transform.world.position == (40.0, 60.0)
     assert b.transform.lerp_world(0.5).position == (25.0, 40.0)
+
+
+def test_transform2d_eq_and_combine_without_out():
+    t = Transform2D(position=(10.0, 0.0), rotation=15.0, scale=(2.0, 3.0))
+    assert (t == "not a transform") is False
+    assert t == t.copy()
+
+    parent = Transform2D(position=(100.0, 200.0), rotation=90.0, scale=(2.0, 2.0))
+    combined = t.combine(parent)
+    assert math.isclose(combined.position[0], 100.0, abs_tol=1e-9)
+    assert math.isclose(combined.position[1], 220.0, abs_tol=1e-9)
+    assert math.isclose(combined.rotation, 105.0, abs_tol=1e-9)
+    assert combined.scale == (4.0, 6.0)
+
+
+def test_bound_and_unbound_transform_view_and_state_setters():
+    scene = SceneUnit(name="Scene")
+    scene.load()
+    node = NodeUnit(name="ViewNode")
+    other = NodeUnit(name="OtherNode")
+    scene.root.attach(node)
+    scene.root.attach(other)
+
+    # Capture bound views before detaching.
+    local_view = node.transform.local
+    world_view = node.transform.world
+    prev_view = node.transform.previous_world
+
+    # Bound setters & getters
+    local_view.position = (5.0, 6.0)
+    local_view.rotation = 30.0
+    local_view.scale = (2.0, 4.0)
+    assert local_view.position == (5.0, 6.0)
+    assert math.isclose(local_view.rotation, 30.0)
+    assert local_view.scale == (2.0, 4.0)
+    assert "Transform2D(" in repr(local_view)
+    assert local_view.copy() == Transform2D(
+        position=(5.0, 6.0), rotation=30.0, scale=(2.0, 4.0)
+    )
+
+    # set_from with another _BoundTransform2D and plain Transform2D
+    other.transform.local.set_from(local_view)
+    assert other.transform.local.position == (5.0, 6.0)
+    world_view.set_from(Transform2D(position=(1.0, 2.0), rotation=3.0, scale=(4.0, 5.0)))
+    assert world_view.position == (1.0, 2.0)
+
+    # State-level bound property setters
+    node.transform.local = Transform2D(position=(7.0, 8.0), rotation=9.0, scale=(1.5, 2.5))
+    node.transform.world = Transform2D(position=(10.0, 11.0), rotation=12.0, scale=(2.0, 2.0))
+    node.transform.previous_world = Transform2D(
+        position=(13.0, 14.0), rotation=15.0, scale=(3.0, 3.0)
+    )
+    node.transform.dirty = False
+    assert node.transform.dirty is False
+    node.transform.mark_dirty()
+    assert node.transform.dirty is True
+    assert node.transform.local.position == (7.0, 8.0)
+    assert node.transform.world.position == (10.0, 11.0)
+    assert prev_view.position == (13.0, 14.0)
+
+    # Detach: captured views fall back to raw off-tree Transform2D storage.
+    scene.root.detach(node)
+    local_view.position = (20.0, 21.0)
+    local_view.rotation = 45.0
+    local_view.scale = (3.0, 4.0)
+    assert local_view.position == (20.0, 21.0)
+    assert math.isclose(local_view.rotation, 45.0)
+    assert local_view.scale == (3.0, 4.0)
+    assert local_view.copy() == Transform2D(
+        position=(20.0, 21.0), rotation=45.0, scale=(3.0, 4.0)
+    )
+    local_view.set_from(Transform2D(position=(1.0, 1.0), rotation=0.0, scale=(1.0, 1.0)))
+    assert local_view.position == (1.0, 1.0)
+
+
+def test_off_tree_transform_state_operations():
+    node = NodeUnit(name="OffTree")
+    node.transform.local = Transform2D(position=(2.0, 3.0), rotation=10.0, scale=(1.0, 1.0))
+    node.transform.world = Transform2D(position=(4.0, 5.0), rotation=20.0, scale=(1.0, 1.0))
+    node.transform.previous_world = Transform2D(
+        position=(0.0, 0.0), rotation=0.0, scale=(1.0, 1.0)
+    )
+    node.transform.set_rotation(25.0)
+    node.transform.set_scale(2.0, 3.0)
+    node.transform.dirty = False
+    node.transform.mark_dirty()
+    assert node.transform.dirty is True
+
+    parent = Transform2D(position=(10.0, 10.0), rotation=0.0, scale=(1.0, 1.0))
+    node.transform.recalc_world(parent)
+    assert node.transform.world.position == (12.0, 13.0)
+    assert node.transform.dirty is False
+
+    node.transform.reset_interpolation()
+    assert node.transform.previous_world == node.transform.world
+
+    node.transform.apply_physics_state(
+        (5.0, 6.0), 15.0, (5.0, 6.0), 15.0, (1.0, 2.0), 5.0
+    )
+    assert node.transform.previous_world.scale == node.transform.world.scale
+    assert node.transform.lerp_world(1.0).position == (5.0, 6.0)
+    mid = node.transform.lerp_world(0.5)
+    assert math.isclose(mid.position[0], 3.0)
+    assert math.isclose(mid.position[1], 4.0)
+

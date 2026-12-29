@@ -553,10 +553,19 @@ class AssetService(plyunit.Assets):
         return standalone_count
 
     def get_asset_id_by_path(self, scan: ScanEntry) -> str | None:
+        try:
+            resolved_scan = scan.path.resolve()
+        except OSError:
+            resolved_scan = scan.path
         for asset_id, config in self._configs.items():
-            if (scan.suffix == ".json" and config.config_path == scan.path) or (
+            if (
+                scan.suffix == ".json"
+                and config.config_path is not None
+                and config.config_path.resolve() == resolved_scan
+            ) or (
                 scan.suffix in limits.IMAGE_EXTENSIONS
-                and config.image_path == scan.path
+                and config.image_path is not None
+                and config.image_path.resolve() == resolved_scan
             ):
                 return asset_id
         return None
