@@ -1,10 +1,10 @@
-<h1 align="left">
+<p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/assets/plyunit-logo-dark.svg" />
     <source media="(prefers-color-scheme: light)" srcset="docs/assets/plyunit-logo-light.svg" />
-    <img alt="plyunit" src="docs/assets/plyunit-logo-light.svg" height="56" />
+    <img alt="plyunit" src="docs/assets/plyunit-logo-light.svg" width="440" />
   </picture>
-</h1>
+</p>
 
 A 2D game engine for Python (`>=3.13`) built on `raylib` and a unified Rust extension (`plyunit._native`, PyO3 `abi3-py313`), with optional Rapier2D physics, virtual filesystem packaging, and `ImGui` support.
 

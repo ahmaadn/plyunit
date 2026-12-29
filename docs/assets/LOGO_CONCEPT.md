@@ -99,15 +99,15 @@ The palette maintains strong contrast on both **light** and **dark** backgrounds
 
 ## 7. Integration Snippets
 
-- **GitHub README (`README.md`)** — automatic light/dark switching via `<picture>`:
+- **GitHub README (`README.md`)** — centered hero lockup with automatic light/dark switching via `<picture>`:
   ```html
-  <h1 align="left">
+  <p align="center">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/assets/plyunit-logo-dark.svg" />
       <source media="(prefers-color-scheme: light)" srcset="docs/assets/plyunit-logo-light.svg" />
-      <img alt="plyunit" src="docs/assets/plyunit-logo-light.svg" height="56" />
+      <img alt="plyunit" src="docs/assets/plyunit-logo-light.svg" width="440" />
     </picture>
-  </h1>
+  </p>
   ```
 - **MkDocs Material (`docs/en/index.md` & `docs/id/index.md`)** — theme-aware light/dark switching using `#only-light` / `#only-dark` (Markdown syntax lets MkDocs rewrite relative paths per locale):
   ```markdown
