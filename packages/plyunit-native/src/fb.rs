@@ -1020,3 +1020,18 @@ pub fn init_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(version, m)?)?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn f32_cmp_orders_regular_and_special_values_deterministically() {
+        assert_eq!(f32_cmp(1.0, 2.0), Ordering::Less);
+        assert_eq!(f32_cmp(2.0, 1.0), Ordering::Greater);
+        assert_eq!(f32_cmp(3.5, 3.5), Ordering::Equal);
+        assert_eq!(f32_cmp(-0.0, 0.0), Ordering::Less);
+        assert_eq!(f32_cmp(f32::INFINITY, f32::NAN), Ordering::Less);
+        assert_eq!(f32_cmp(f32::NAN, f32::NAN), Ordering::Equal);
+    }
+}

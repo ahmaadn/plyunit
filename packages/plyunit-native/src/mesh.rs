@@ -1844,3 +1844,30 @@ pub fn init_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(version, m)?)?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn compute_bounds_handles_empty_single_and_multiple_points() {
+        assert_eq!(compute_bounds(&[]), None);
+        assert_eq!(compute_bounds(&[1.0]), None);
+        assert_eq!(compute_bounds(&[3.0, -4.0]), Some((3.0, -4.0, 3.0, -4.0)));
+        assert_eq!(
+            compute_bounds(&[-2.0, 5.0, 10.0, -3.0, 4.0, 8.0]),
+            Some((-2.0, -3.0, 10.0, 8.0))
+        );
+    }
+
+    #[test]
+    fn empty_geometry_starts_with_zero_counts() {
+        let geom = NativeMeshGeometry::empty();
+        assert_eq!(geom.primitive, PRIM_TRIANGLES);
+        assert!(geom.positions.is_empty());
+        assert!(geom.uvs.is_empty());
+        assert!(geom.colors.is_empty());
+        assert!(geom.indices.is_empty());
+        assert_eq!(geom.bounds, None);
+    }
+}

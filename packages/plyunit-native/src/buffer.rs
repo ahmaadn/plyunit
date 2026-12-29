@@ -2321,3 +2321,34 @@ pub fn init_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(version, m)?)?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn f16_to_f32_converts_zero_one_and_negative_two() {
+        assert_eq!(f16_to_f32(0x0000), 0.0);
+        assert!((f16_to_f32(0x3C00) - 1.0).abs() < 1e-6);
+        assert!((f16_to_f32(0xC000) - (-2.0)).abs() < 1e-6);
+        assert!(f16_to_f32(0x7C00).is_infinite());
+        assert!(f16_to_f32(0x7E00).is_nan());
+    }
+
+    #[test]
+    fn dtype_parse_name_and_itemsize() {
+        let f32_dt = DType::parse("f32").expect("f32 should parse");
+        assert_eq!(f32_dt.name(), "f32");
+        assert_eq!(f32_dt.itemsize(), 4);
+
+        let u8_dt = DType::parse("u8").expect("u8 should parse");
+        assert_eq!(u8_dt.name(), "u8");
+        assert_eq!(u8_dt.itemsize(), 1);
+
+        let i32_dt = DType::parse("i32").expect("i32 should parse");
+        assert_eq!(i32_dt.name(), "i32");
+        assert_eq!(i32_dt.itemsize(), 4);
+
+        assert!(DType::parse("unknown_dtype").is_err());
+    }
+}
