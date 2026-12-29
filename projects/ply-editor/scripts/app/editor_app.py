@@ -94,7 +94,6 @@ class EditorApp(plyunit.App):
             zoom=2.0,
         )
         assert self.config is not None
-        self.camera.setup(self.config.window_width, self.config.window_height)
 
         self.renderer.create_pass(
             "world", order=0, min_layer=0, max_layer=799, screen_space=False
@@ -214,16 +213,20 @@ class EditorApp(plyunit.App):
         # Hotkeys
         self.mouse.emit_to_bus = False
         self.input.emit_to_bus = False
-        self.input.map(
-            "ctrl", pr.KeyboardKey.KEY_LEFT_CONTROL, pr.KeyboardKey.KEY_RIGHT_CONTROL
+        self.input.bind(
+            "ctrl",
+            plyunit.KeyBinding.KEY_LEFT_CONTROL,
+            plyunit.KeyBinding.KEY_RIGHT_CONTROL,
         )
-        self.input.map(
-            "shift", pr.KeyboardKey.KEY_LEFT_SHIFT, pr.KeyboardKey.KEY_RIGHT_SHIFT
+        self.input.bind(
+            "shift",
+            plyunit.KeyBinding.KEY_LEFT_SHIFT,
+            plyunit.KeyBinding.KEY_RIGHT_SHIFT,
         )
-        self.input.map("left_shift", pr.KeyboardKey.KEY_LEFT_SHIFT)
-        self.input.map("right_shift", pr.KeyboardKey.KEY_RIGHT_SHIFT)
-        self.input.map("space", pr.KeyboardKey.KEY_SPACE)
-        self.input.map(events.APP_SAVE, pr.KeyboardKey.KEY_S)
+        self.input.bind("left_shift", plyunit.KeyBinding.KEY_LEFT_SHIFT)
+        self.input.bind("right_shift", plyunit.KeyBinding.KEY_RIGHT_SHIFT)
+        self.input.bind("space", plyunit.KeyBinding.KEY_SPACE)
+        self.input.bind(events.APP_SAVE, plyunit.KeyBinding.KEY_S)
 
         self.open_last_project()
 

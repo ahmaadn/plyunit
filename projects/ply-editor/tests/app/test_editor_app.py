@@ -426,5 +426,5 @@ def test_on_load_wires_services_hotkeys_and_subscriptions() -> None:
     assert app.renderer.create_pass.call_count == 2
     apply_theme_mock.assert_called_once()
     fake_ui.add_draw.assert_called_once_with(app._draw_ui)
-    assert input_cls.return_value.map.call_count == 6
+    assert input_cls.return_value.bind.call_count == 6
     assert app._sync_project is False

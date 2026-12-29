@@ -41,6 +41,7 @@ class CameraCanvas2D(plyunit.Camera2D):
             zoom=clamped,
             offset=pivot,
             position_smoothing_speed=pos_speed,
+            letterbox=False,
         )
         self._user_zoom: float = clamped
         self.pos: list[float] = [float(position[0]), float(position[1])]

@@ -76,3 +76,16 @@ def test_camera_effective_zoom_and_fit_to_rect() -> None:
     assert cam.pos == [60.0, 120.0]
     # min(800/100, 600/200) * 1.0 * (1.0 / 2.0) = 1.5
     assert cam.zoom == pytest.approx(1.5)
+
+
+def test_camera_tracks_window_resize_without_letterbox_clip() -> None:
+    from types import SimpleNamespace
+
+    cam = CameraCanvas2D(size=(640, 400), zoom=2.0)
+    assert cam.letterbox is False
+
+    fake_window = SimpleNamespace(has_virtual_canvas=False, window_size=(1280, 800))
+    with patch.object(cam, "one_or_none", return_value=fake_window):
+        assert cam.viewport == (0.0, 0.0, 1280.0, 800.0)
+        fake_window.window_size = (1920, 1042)
+        assert cam.viewport == (0.0, 0.0, 1920.0, 1042.0)
