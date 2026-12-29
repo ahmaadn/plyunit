@@ -8,18 +8,19 @@ Three microbenchmarks:
 
 from __future__ import annotations
 
+import argparse
 import cProfile
 import gc
 import pstats
+import random
 import sys
 import time
 from io import StringIO
 
-import numpy as np
-import pyray as pr
+import raylib as rl
 
 import plyunit as pu
-from plyunit.rendering import Layer
+from plyunit.native import load_buffer
 
 SHAPES = 1500
 WARMUP_FRAMES = 60
@@ -28,49 +29,61 @@ MEASURE_FRAMES = 300
 
 def setup_app():
     """Minimal app setup for profiling."""
-    pr.init_window(1280, 720, "Profile Shapes")
-    pr.set_target_fps(0)  # Uncapped
+    rl.InitWindow(1280, 720, b"Profile Shapes")
+    rl.SetTargetFPS(0)  # Uncapped
 
-    # Import canvas and UBR
-    from plyunit.backends.integrations.raylib.drawing import (
-        get_batching_backend,
-        get_canvas,
-    )
-
-    canvas = get_canvas()
-    ubr = get_batching_backend()
-
-    renderer = pu.Renderer(canvas=canvas, ubr=ubr, max_sprites=4096)
-    renderer.init()
+    try:
+        canvas = pu.Canvas2D()
+        ubr = pu.UnifiedBufferBatch()
+        renderer = pu.Renderer(canvas=canvas, ubr=ubr, max_sprites=4096)
+        renderer.create_pass("world", order=0, screen_space=False)
+        renderer.init()
+    except BaseException:
+        rl.CloseWindow()
+        raise
     return renderer
 
 
-def teardown_app():
-    pr.close_window()
+def teardown_app(renderer: pu.Renderer) -> None:
+    """Release native batch resources before closing their graphics context."""
+    try:
+        renderer.shutdown()
+    finally:
+        rl.CloseWindow()
 
 
 def generate_test_data(n: int):
-    """Generate test SoA buffers."""
-    pos = np.random.uniform(50, 1200, (n, 2)).astype(np.float32)
-    size = np.random.uniform(10, 30, (n, 2)).astype(np.float32)
-    rgba = np.random.randint(50, 255, (n, 4), dtype=np.uint8)
+    """Generate test SoA NativeBuffers."""
+    nb = load_buffer().NativeBuffer
+    pos = nb.zeros("f32", (n, 2))
+    size = nb.zeros("f32", (n, 2))
+    rgba = nb.zeros("u8", (n, 4))
+    v2 = nb.zeros("f32", (n, 2))
+    v3 = nb.zeros("f32", (n, 2))
+    for i in range(n):
+        px = random.uniform(50.0, 1200.0)
+        py = random.uniform(50.0, 1200.0)
+        sw = random.uniform(10.0, 30.0)
+        sh = random.uniform(10.0, 30.0)
+        pos.set_row_2(i, px, py)
+        size.set_row_2(i, sw, sh)
+        rgba.set_row_4_u8(
+            i,
+            random.randint(50, 254),
+            random.randint(50, 254),
+            random.randint(50, 254),
+            random.randint(50, 254),
+        )
+        hw = sw * 0.5
+        v2.set_row_2(i, px - hw, py + sh)
+        v3.set_row_2(i, px + hw, py + sh)
 
-    # Triangle vertices
-    half_w = size[:, 0] * 0.5
-    v1 = pos
-    v2 = np.empty_like(pos)
-    v3 = np.empty_like(pos)
-    v2[:, 0] = pos[:, 0] - half_w
-    v2[:, 1] = pos[:, 1] + size[:, 1]
-    v3[:, 0] = pos[:, 0] + half_w
-    v3[:, 1] = pos[:, 1] + size[:, 1]
-
-    return {"pos": pos, "size": size, "rgba": rgba, "v1": v1, "v2": v2, "v3": v3}
+    return {"pos": pos, "size": size, "rgba": rgba, "v1": pos, "v2": v2, "v3": v3}
 
 
 def bench_gpu_only(data, renderer):
     """GPU-only: Pre-convert once, then measure raw draw throughput."""
-    from plyunit.backends.integrations.raylib.drawing.canvas import to_color, to_vec2
+    from plyunit.rendering.canvas import to_color, to_vec2
 
     # Pre-convert all data once (amortized cost)
     v1_list = [to_vec2(data["v1"][i]) for i in range(SHAPES)]
@@ -82,20 +95,20 @@ def bench_gpu_only(data, renderer):
 
     # Warmup
     for _ in range(WARMUP_FRAMES):
-        pr.begin_drawing()
-        pr.clear_background(pr.RAYWHITE)
+        rl.BeginDrawing()
+        rl.ClearBackground(rl.RAYWHITE)
         for i in range(SHAPES):
-            pr.draw_triangle(v1_list[i], v2_list[i], v3_list[i], col_list[i])
-        pr.end_drawing()
+            rl.DrawTriangle(v1_list[i], v2_list[i], v3_list[i], col_list[i])
+        rl.EndDrawing()
 
     # Measure
     start = time.perf_counter()
     for _ in range(MEASURE_FRAMES):
-        pr.begin_drawing()
-        pr.clear_background(pr.RAYWHITE)
+        rl.BeginDrawing()
+        rl.ClearBackground(rl.RAYWHITE)
         for i in range(SHAPES):
-            pr.draw_triangle(v1_list[i], v2_list[i], v3_list[i], col_list[i])
-        pr.end_drawing()
+            rl.DrawTriangle(v1_list[i], v2_list[i], v3_list[i], col_list[i])
+        rl.EndDrawing()
     elapsed = time.perf_counter() - start
 
     avg_fps = MEASURE_FRAMES / elapsed
@@ -110,7 +123,7 @@ def bench_gpu_only(data, renderer):
 
 def bench_cpu_only(data, renderer):
     """CPU-only: Full submit pipeline without actual GPU draw."""
-    from plyunit.backends.integrations.raylib.drawing.canvas import to_color, to_vec2
+    from plyunit.rendering.canvas import to_color, to_vec2
 
     gc.collect()
 
@@ -121,7 +134,7 @@ def bench_cpu_only(data, renderer):
             to_vec2(data["v2"][i])
             to_vec2(data["v3"][i])
             to_color(data["rgba"][i])
-            # Intentionally skip pr.draw_triangle
+            # Intentionally skip rl.DrawTriangle
 
     # Measure
     start = time.perf_counter()
@@ -143,42 +156,44 @@ def bench_cpu_only(data, renderer):
     }
 
 
+def _submit_triangles(renderer: pu.Renderer, data) -> None:
+    """Queue one frame of custom triangle draws."""
+    v1_arr = data["v1"]
+    v2_arr = data["v2"]
+    v3_arr = data["v3"]
+    rgba_arr = data["rgba"]
+    for i in range(SHAPES):
+        v1, v2, v3, color = v1_arr[i], v2_arr[i], v3_arr[i], rgba_arr[i]
+        renderer.render_custom(
+            pass_name="world",
+            z=0,
+            layer=100,
+            draw_func=lambda canvas, a=v1, b=v2, c=v3, col=color: canvas.draw_triangle(
+                v1=a, v2=b, v3=c, color=col
+            ),
+        )
+
+
 def bench_full_pipeline(data, renderer):
-    """Full pipeline: submit -> dispatch -> convert -> draw."""
+    """Full pipeline: queue canvas callbacks, then convert and draw."""
     gc.collect()
 
     # Warmup
     for _ in range(WARMUP_FRAMES):
-        pr.begin_drawing()
-        pr.clear_background(pr.RAYWHITE)
-        for i in range(SHAPES):
-            renderer.render_triangle(
-                z=0,
-                layer=Layer.ENTITIES,
-                v1=data["v1"][i],
-                v2=data["v2"][i],
-                v3=data["v3"][i],
-                color=data["rgba"][i],
-            )
+        rl.BeginDrawing()
+        rl.ClearBackground(rl.RAYWHITE)
+        _submit_triangles(renderer, data)
         renderer.flush_all()
-        pr.end_drawing()
+        rl.EndDrawing()
 
     # Measure
     start = time.perf_counter()
     for _ in range(MEASURE_FRAMES):
-        pr.begin_drawing()
-        pr.clear_background(pr.RAYWHITE)
-        for i in range(SHAPES):
-            renderer.render_triangle(
-                z=0,
-                layer=Layer.ENTITIES,
-                v1=data["v1"][i],
-                v2=data["v2"][i],
-                v3=data["v3"][i],
-                color=data["rgba"][i],
-            )
+        rl.BeginDrawing()
+        rl.ClearBackground(rl.RAYWHITE)
+        _submit_triangles(renderer, data)
         renderer.flush_all()
-        pr.end_drawing()
+        rl.EndDrawing()
     elapsed = time.perf_counter() - start
 
     avg_fps = MEASURE_FRAMES / elapsed
@@ -197,19 +212,11 @@ def run_cprofile_full(data, renderer):
 
     profiler.enable()
     for _ in range(100):  # Shorter for profiling
-        pr.begin_drawing()
-        pr.clear_background(pr.RAYWHITE)
-        for i in range(SHAPES):
-            renderer.render_triangle(
-                z=0,
-                layer=Layer.ENTITIES,
-                v1=data["v1"][i],
-                v2=data["v2"][i],
-                v3=data["v3"][i],
-                color=data["rgba"][i],
-            )
+        rl.BeginDrawing()
+        rl.ClearBackground(rl.RAYWHITE)
+        _submit_triangles(renderer, data)
         renderer.flush_all()
-        pr.end_drawing()
+        rl.EndDrawing()
     profiler.disable()
 
     # Extract stats
@@ -222,7 +229,12 @@ def run_cprofile_full(data, renderer):
     return stream.getvalue()
 
 
-def main():
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(
+        description="Profile shape drawing with bounded warmup and measurement frames."
+    )
+    parser.parse_args(argv)
+
     print("=== Shapes Drawing Profiler ===")
     print(f"Shapes: {SHAPES}")
     print(f"Warmup: {WARMUP_FRAMES} frames")
@@ -230,9 +242,8 @@ def main():
     print()
 
     renderer = setup_app()
-    data = generate_test_data(SHAPES)
-
     try:
+        data = generate_test_data(SHAPES)
         # 1. GPU-only (fill rate)
         print("[1/4] Running GPU-only benchmark...")
         result_gpu = bench_gpu_only(data, renderer)
@@ -284,14 +295,14 @@ def main():
             print("Bottleneck: Renderer dispatch/submit overhead")
             print("  -> Native batch submit would help most")
         elif cpu_cost > gpu_cost:
-            print("Bottleneck: CPU conversion (numpy->cffi)")
+            print("Bottleneck: CPU conversion (buffer->cffi)")
             print("  -> Native conversion or rlgl batch would help")
         else:
             print("Bottleneck: GPU fill rate")
             print("  -> CPU optimization won't help much; GPU-bound")
 
     finally:
-        teardown_app()
+        teardown_app(renderer)
 
     return 0
 

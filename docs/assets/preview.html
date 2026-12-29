@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>plyunit — Logo Preview</title>
+  <link rel="icon" type="image/svg+xml" href="./plyunit-app-icon.svg" />
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #f1f5f9;
+      --card-light: #ffffff;
+      --card-dark: #0f172a;
+      --mkdocs-dark: #1e2129;
+      --ink: #111827;
+      --muted: #475569;
+      --border: #cbd5e1;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 32px;
+      font-family: "Plus Jakarta Sans", "Inter", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--ink);
+    }
+    h1 { margin: 0 0 6px; font-size: 24px; letter-spacing: -0.02em; }
+    p.lead { margin: 0 0 28px; color: var(--muted); font-size: 14px; }
+    h2 { margin: 28px 0 12px; font-size: 14px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+    }
+    .card {
+      border-radius: 14px;
+      padding: 28px;
+      border: 1px solid var(--border);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 14px;
+      min-height: 150px;
+    }
+    .light { background: var(--card-light); color: #111827; }
+    .dark { background: var(--card-dark); color: #f8fafc; border-color: #1e293b; }
+    .slate { background: var(--mkdocs-dark); color: #f8fafc; border-color: #2e3440; }
+    .label { font-size: 12px; opacity: 0.7; font-family: ui-monospace, SFMono-Regular, monospace; }
+    .scales {
+      display: flex;
+      align-items: flex-end;
+      gap: 24px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .scale-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 8px;
+    }
+    .grid-bg {
+      background-image:
+        linear-gradient(to right, rgba(16, 185, 129, 0.14) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(16, 185, 129, 0.14) 1px, transparent 1px);
+      background-size: 8px 8px;
+    }
+  </style>
+</head>
+<body>
+  <h1>plyunit — Logo Asset Preview</h1>
+  <p class="lead">Vector drafts in <code>docs/assets/</code>. Verify legibility on light, dark, MkDocs slate, and 16px–128px scales.</p>
+
+  <h2>Horizontal Lockup</h2>
+  <div class="grid">
+    <div class="card light">
+      <img src="./plyunit-logo-light.svg" alt="plyunit light lockup" height="56" />
+      <span class="label">plyunit-logo-light.svg (#FFFFFF)</span>
+    </div>
+    <div class="card dark">
+      <img src="./plyunit-logo-dark.svg" alt="plyunit dark lockup" height="56" />
+      <span class="label">plyunit-logo-dark.svg (#0F172A)</span>
+    </div>
+    <div class="card slate">
+      <img src="./plyunit-logo-dark.svg" alt="plyunit mkdocs slate lockup" height="56" />
+      <span class="label">plyunit-logo-dark.svg (MkDocs #1E2129)</span>
+    </div>
+  </div>
+
+  <h2>Icon Variants</h2>
+  <div class="grid">
+    <div class="card light">
+      <img src="./plyunit-icon-light.svg" alt="plyunit icon light" width="72" height="72" />
+      <span class="label">plyunit-icon-light.svg</span>
+    </div>
+    <div class="card dark">
+      <img src="./plyunit-icon-dark.svg" alt="plyunit icon dark" width="72" height="72" />
+      <span class="label">plyunit-icon-dark.svg</span>
+    </div>
+    <div class="card light">
+      <img src="./plyunit-app-icon.svg" alt="plyunit app icon" width="72" height="72" />
+      <span class="label">plyunit-app-icon.svg (light surface)</span>
+    </div>
+    <div class="card dark">
+      <img src="./plyunit-app-icon.svg" alt="plyunit app icon on dark" width="72" height="72" />
+      <span class="label">plyunit-app-icon.svg (dark surface)</span>
+    </div>
+    <div class="card light">
+      <img src="./plyunit-icon-mono-dark.svg" alt="plyunit mono dark" width="72" height="72" />
+      <span class="label">plyunit-icon-mono-dark.svg</span>
+    </div>
+    <div class="card dark">
+      <img src="./plyunit-icon-mono-light.svg" alt="plyunit mono light" width="72" height="72" />
+      <span class="label">plyunit-icon-mono-light.svg</span>
+    </div>
+  </div>
+
+  <h2>Size &amp; Favicon Stress Test (16px – 128px)</h2>
+  <div class="grid">
+    <div class="card light">
+      <div class="scales">
+        <div class="scale-item"><img src="./plyunit-app-icon.svg" width="16" height="16" alt="16px" /><span class="label">16px</span></div>
+        <div class="scale-item"><img src="./plyunit-app-icon.svg" width="24" height="24" alt="24px" /><span class="label">24px</span></div>
+        <div class="scale-item"><img src="./plyunit-app-icon.svg" width="32" height="32" alt="32px" /><span class="label">32px</span></div>
+        <div class="scale-item"><img src="./plyunit-app-icon.svg" width="48" height="48" alt="48px" /><span class="label">48px</span></div>
+        <div class="scale-item"><img src="./plyunit-app-icon.svg" width="64" height="64" alt="64px" /><span class="label">64px</span></div>
+        <div class="scale-item"><img src="./plyunit-app-icon.svg" width="128" height="128" alt="128px" /><span class="label">128px</span></div>
+      </div>
+      <span class="label">plyunit-app-icon.svg</span>
+    </div>
+    <div class="card light grid-bg">
+      <div class="scales">
+        <div class="scale-item"><img src="./plyunit-icon-light.svg" width="16" height="16" alt="16px" /><span class="label">16px</span></div>
+        <div class="scale-item"><img src="./plyunit-icon-light.svg" width="24" height="24" alt="24px" /><span class="label">24px</span></div>
+        <div class="scale-item"><img src="./plyunit-icon-light.svg" width="32" height="32" alt="32px" /><span class="label">32px</span></div>
+        <div class="scale-item"><img src="./plyunit-icon-light.svg" width="48" height="48" alt="48px" /><span class="label">48px</span></div>
+        <div class="scale-item"><img src="./plyunit-icon-light.svg" width="64" height="64" alt="64px" /><span class="label">64px</span></div>
+        <div class="scale-item"><img src="./plyunit-icon-light.svg" width="128" height="128" alt="128px" /><span class="label">128px</span></div>
+      </div>
+      <span class="label">plyunit-icon-light.svg (8px construction grid)</span>
+    </div>
+  </div>
+</body>
+</html>

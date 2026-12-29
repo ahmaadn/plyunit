@@ -1,6 +1,5 @@
-import raylib as ry
-
 import plyunit as pu
+from examples._helpers import LAYER_WORLD, default_app_config, setup_default_passes
 
 
 class VelocityComponent(pu.Component):
@@ -12,12 +11,15 @@ class VelocityComponent(pu.Component):
 
 class PlayerControllerComponent(pu.Component):
     def update(self, dt: float) -> None:
-        dir_x = self.unit.one("@Input").get_axis("move_left", "move_right")
-        dir_y = self.unit.one("@Input").get_axis("move_up", "move_down")
+        unit = self.unit
+        if not isinstance(unit, PlayerUnit):
+            return
+        dir_x = unit.one("@Input").get_axis("move_left", "move_right")
+        dir_y = unit.one("@Input").get_axis("move_up", "move_down")
 
-        velocity = self.unit[VelocityComponent]
-        velocity.x = dir_x * self.unit.speed
-        velocity.y = dir_y * self.unit.speed
+        velocity = unit[VelocityComponent]
+        velocity.x = dir_x * unit.speed
+        velocity.y = dir_y * unit.speed
 
 
 class PlayerUnit(pu.NodeUnit):
@@ -40,24 +42,28 @@ class PlayerUnit(pu.NodeUnit):
 
         self.transform.set_position(new_x, new_y)
 
-    def render_submit(self, renderer: pu.Renderer) -> None:
+    def on_ready(self) -> None:
+        """Cache the handle owned by the application's asset service."""
+        self._texture = self.one("@Assets").get_asset("input_player")
 
-        # gunakan world_transform_lerp untuk mendapatkan posisi yang
-        # lebih halus saat rendering
+    def render_submit(self, renderer: pu.Renderer, context=None) -> None:
+
+        # Interpolate the world transform for smooth rendering.
         world_transform = self.world_transform_lerp()
 
         x, y = world_transform.position
-        renderer.render_rect(
+        renderer.render_sprite(
+            pass_name="world",
             z=0,
-            layer=pu.Layer.WORLD,
-            rect=(x, y, 30.0, 30.0),
-            color=(0, 255, 0, 255),
+            layer=LAYER_WORLD,
+            texture=self._texture,
+            pos=(x, y),
         )
 
 
 class MainScene(pu.SceneUnit):
     def __init__(self) -> None:
-        super().__init__("Main", tags={"main"})
+        super().__init__("Main", tags={"main"}, pass_name="world")
 
     def on_load(self) -> None:
         player = PlayerUnit()
@@ -67,14 +73,23 @@ class MainScene(pu.SceneUnit):
 
 class MyApp(pu.App):
     def on_load(self) -> None:
+        setup_default_passes(self.renderer)
         if not hasattr(self, "input"):
             self.input = pu.Input()
 
-        self.input.map("move_up", ry.KEY_W, ry.KEY_UP)
-        self.input.map("move_down", ry.KEY_S, ry.KEY_DOWN)
-        self.input.map("move_left", ry.KEY_A, ry.KEY_LEFT)
-        self.input.map("move_right", ry.KEY_D, ry.KEY_RIGHT)
+        self.input.bind("move_up", pu.KeyBinding.KEY_W, pu.KeyBinding.KEY_UP)
+        self.input.bind("move_down", pu.KeyBinding.KEY_S, pu.KeyBinding.KEY_DOWN)
+        self.input.bind("move_left", pu.KeyBinding.KEY_A, pu.KeyBinding.KEY_LEFT)
+        self.input.bind("move_right", pu.KeyBinding.KEY_D, pu.KeyBinding.KEY_RIGHT)
 
+        self.assets.store_texture(
+            "input_player",
+            self.canvas.create_texture(
+                30,
+                30,
+                lambda c: c.draw_rectangle(rect=(0, 0, 30, 30), color=(0, 255, 0, 255)),
+            ),
+        )
         self.scene_manager.push(MainScene())
 
     def fixed_update(self, dt: float, step: int) -> None:
@@ -86,7 +101,7 @@ class MyApp(pu.App):
         _ = dt
         self.renderer.reset_frame()
         self.window.begin_drawing()
-        self.window.clear_background(self.config.background_color)
+        self.window.clear_background((245, 245, 245, 255))
         self.scene_manager.render(self.renderer)
         self.renderer.flush_all()
         self.window.end_drawing()
@@ -95,7 +110,7 @@ class MyApp(pu.App):
 def main():
     app = pu.init(
         MyApp(),
-        pu.AppConfig(
+        default_app_config(
             title="Input Service Example",
             window_height=400,
             window_width=300,

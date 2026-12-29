@@ -1,6 +1,6 @@
 # Engine core
 
-How the plyunit core works: App, unit hierarchy, services, scene stack, time.
+How `App`, the unit hierarchy, services, `SceneManager`, and `Window` fit together.
 
 ## 1. Composition root
 
@@ -8,110 +8,110 @@ How the plyunit core works: App, unit hierarchy, services, scene stack, time.
 import plyunit as pu
 
 app = pu.init(pu.App(), pu.AppConfig(...))
-# or
-app = pu.create_app(pu.AppConfig(...))  # App() + bootstrap
-
 app.run()
 ```
 
-`init` sets up (at minimum):
+`pu.init` constructs and wires:
 
-- Window (raylib)
-- `Canvas`, `Renderer`, `SceneManager`
-- `Assets`, animations helpers
-- `Window` (raylib window and frame clock via App loop)
-- Optional: `Physics`, `ImGui`, and `Audio` from config
+- `Window` (raylib window and frame clock)
+- `Canvas2D`, `Renderer`, `Camera2D`
+- `SceneManager`, `Assets`, `Animations`
+- Optional `Physics`, `ImGui`, and `Audio` when enabled in `AppConfig`
 
-**Service queries** (unique name, `@` prefix):
+Query any registered service by its `@Name` unique identifier:
 
 ```python
-physics = app.one("@Physics")
+physics: pu.Physics = app.one("@Physics")
 bus = scene.one_or_none("@EventBus", scope="global")
 ```
 
+Use `one(...)` when the service is required (it raises if missing) and `one_or_none(...)` only when absence is valid.
+
 ## 2. App lifecycle
 
-```
-init
+```text
+pu.init(...)
 app.run()
   on_load
   on_load_complete
   while running:
     on_start_frame
-    fixed updates (0..max_substeps)
-    update(dt)          # user hook — render pipeline
+    fixed_update steps (0..max_substeps_per_frame)
+    update(dt)          # user render pipeline
     on_end_frame
   SceneManager.shutdown
   on_unload
-  service on_detach (reverse)
-  animations/assets/renderer cleanup
+  service on_detach (reverse order)
+  animations / assets / renderer cleanup
   close window
 ```
 
-### App signals / hooks (event-style `on_*`)
+### App signals and hooks
 
-| Signal / hook | When |
+| Hook / Signal | When it runs |
 | --- | --- |
-| `on_load` | Once, before the loop |
-| `on_load_complete` | After loading |
-| `on_unload` | Once at shutdown, before service detach |
+| `on_load` | Once before the main loop starts |
+| `on_load_complete` | Right after `on_load` |
+| `on_unload` | Once during shutdown, before services detach |
 | `on_start_frame` / `on_end_frame` | Every wall-clock frame |
-| `on_begin_update` / `on_end_update` | Each fixed step, around the user's `fixed_update` |
-| `on_after_update` | Once per substep, after `fixed_update` returns |
-| `on_fixed_update` | After transform sync (physics steps here) |
-
-Subclassing:
+| `on_begin_update` / `on_end_update` | Around `fixed_update` on each fixed substep |
+| `on_after_update` | After `fixed_update` returns on each substep |
+| `on_fixed_update` | After transform sync (physics, timers, and tweens step here) |
 
 ```python
 class GameApp(pu.App):
     def on_load(self) -> None:
+        self.renderer.create_pass("world")
         self.scene_manager.push(MainScene())
 
     def fixed_update(self, dt: float, step: int) -> None:
         self.scene_manager.update(dt)
         self.scene_manager.apply_pending()
 
-    def update(
-        self, dt: float
-    ) -> None: ...  # per-frame render pipeline (camera, renderer, window)
+    def update(self, dt: float) -> None:
+        self.renderer.reset_frame()
+        self.window.begin_drawing()
+        self.window.clear_background((24, 32, 48, 255))
+        self.scene_manager.render(self.renderer)
+        self.renderer.flush_all(camera=self.camera)
+        self.window.end_drawing()
 
-    def on_unload(self) -> None: ...  # cleanup of application-owned resources
+    def on_unload(self) -> None:
+        pass
 ```
 
-Use `self.quit()` to request the loop to stop. `App.run()` always calls
-`shutdown()` exactly once, including scene unload, service detach,
-renderer/UBR cleanup, and closing the window.
+Call `self.quit()` to stop the loop cleanly. `App.run()` always runs shutdown once, unloading scenes, detaching services, cleaning up the renderer, and closing the window.
 
 ## 3. Unit hierarchy
 
 | Class | Role |
 | --- | --- |
-| `Unit` | Base registry: name, tags, query (`one`, `group`, …) |
-| `ServiceUnit` | Unique global service (`is_unique=True`) |
-| `NodeUnit` | Scene graph: parent/children, transform, components |
-| `SceneUnit` | Scene root: `root`, `TransformStore`, load/unload, dispatch |
+| `Unit` | Base entity with name, tags, and registry queries (`one`, `one_or_none`, `group`) |
+| `ServiceUnit` | Global singleton service (`is_unique=True`, queried via `"@Name"`) |
+| `NodeUnit` | Scene-graph node with parent/children, `Transform`, and components |
+| `SceneUnit` | Scene container owning `root` (`NodeUnit`) and `TransformStore` |
 
-```
+```text
 App (ServiceUnit)
   services: SceneManager, Renderer, Physics?, ImGui?, Input?, EventBus?
   SceneManager stack
     SceneUnit
       root: NodeUnit
-        children NodeUnit…
-          components…
+        children (NodeUnit...)
+          components...
 ```
 
-### Query scope
+### Query scopes
 
 ```python
-unit.one("@Camera2D", scope="global")  # global registry
-unit.one("Player", scope="scene")  # scene registry
-unit.one_or_none("@EventBus", scope="mixed")  # scene then global
+unit.one("@Camera2D", scope="global")  # global service registry
+unit.one("Player", scope="scene")  # current scene registry
+unit.one_or_none("@EventBus", scope="mixed")  # scene first, then global
 ```
 
-- ServiceUnit queries force **global**.
-- Unique name: string `"@Name"`.
-- Tag: `find_by_tag("enemy")`.
+- `ServiceUnit` queries always search the `global` scope.
+- Unique names start with `@` (for example `"@Physics"`).
+- Tag queries use `find_by_tag("enemy")` or `group("#enemy", scope="scene")`.
 
 ## 4. NodeUnit
 
@@ -124,29 +124,26 @@ node.destroy()
 
 ### Lifecycle
 
-| Hook | When |
+| Hook | When it runs |
 | --- | --- |
-| `on_enter_tree` | Enters the scene tree (after the **entire subtree** is registered) |
-| `on_ready` | Once, after attach + parents ready |
-| `on_exit_tree` | Leaves the tree (children first) |
-| `update(dt)` | Fixed update (when overridden / active) |
-| `render_submit(renderer, context)` | Queues draws |
-| `draw(canvas)` | Only when custom draw is enabled |
+| `on_enter_tree` | After the subtree is registered and bound to `TransformStore` |
+| `on_ready` | Once after `on_enter_tree`, once parents are ready |
+| `on_exit_tree` | When leaving the scene tree (children first) |
+| `update(dt)` | Every fixed step when active |
+| `render_submit(renderer, context)` | Every render frame when visible |
+| `draw(canvas)` | Only when custom drawing is used |
 
-**Attach order (Option A):** register + TransformStore bind for the entire
-subtree first, then `on_enter_tree` preorder. Sibling/name queries are valid in
-`on_enter_tree` and `on_ready`.
+Because the entire subtree is registered before `on_enter_tree` runs, sibling and name queries work inside both `on_enter_tree` and `on_ready`.
 
-**Tree mutation policy:**
+### Tree mutation rules
 
 | Operation | During traversal / fixed step | Behavior |
 | --- | --- | --- |
-| `attach` | Any time | Immediate hierarchy/registry entry. The spawn gate skips the current fixed step; first update is the next step. Same-frame rendering is allowed. |
-| `detach` / `destroy` | During `is_traversing` / flush | Mark and hide immediately; structural removal and lifecycle cleanup occur in the end-of-update flush. |
-| `detach` / `destroy` | Outside traversal | Immediate as usual. |
+| `attach` | Any time | Enters the hierarchy and registry immediately. First `update()` runs on the next fixed step; same-frame rendering still works. |
+| `detach` / `destroy` | During traversal | Marked and hidden immediately; structural removal and `on_exit_tree` run at the end of the update pass. |
+| `detach` / `destroy` | Outside traversal | Runs immediately. |
 
-Nodes attached during `scene.load()` are **not** gated (normal updates on the
-first fixed step after load).
+Nodes attached inside `SceneUnit.on_load()` are not delayed and update on the first fixed step.
 
 ### Transform
 
@@ -154,32 +151,31 @@ first fixed step after load).
 node.transform.set_position(x, y)
 node.transform.set_rotation(deg)
 node.transform.set_scale(sx, sy)
-world = node.world_transform_lerp()  # render interpolation
+world = node.world_transform_lerp()  # interpolated world transform for rendering
 ```
 
-In-scene source of truth: per-`SceneUnit` **`TransformStore`** (SoA).
-In-scene reparenting uses `TransformStore.reparent` (without a full unbind).
+Always mutate transforms using `set_position`, `set_rotation`, and `set_scale` rather than assigning `local.position` directly, so `TransformStore` tracks dirty flags accurately.
 
 ### Components
 
 ```python
-node.add_component(MyComponent())  # one type per node
-node[MyComponent]
-node.has_component(MyComponent)
+node.add_component(MyComponent())  # one instance per component type on a node
+comp = node[MyComponent]
+has_comp = node.has_component(MyComponent)
 node.destroy_component(comp)
 ```
 
 Component hooks: `on_attach`, `on_start`, `update`, `render_submit`, `on_destroy`.
 
-### Flags & render state
+### Flags and render state
 
 ```python
 node.set_active(True)
 node.set_visible(True)
-node.set_scissor(world_rect)  # world AABB
+node.set_scissor(world_rect)  # world-space AABB
 node.set_blend_mode(pu.BlendMode.ADDITIVE)
 node.set_shader(shader)
-node.layer = int(pu.Layer.ENTITIES)
+node.layer = 0
 node.z_index = 0
 node.y_sort_enabled = False
 ```
@@ -191,93 +187,82 @@ class Level(pu.SceneUnit):
     def on_load(self) -> None: ...
     def on_unload(self) -> None: ...
     def update(self, dt: float) -> None: ...
-    def render_submit(self, renderer) -> None: ...  # scene-level draws
 ```
 
-Internal dispatch (do not call manually in game code):
-
-- `_dispatch_update` → one tree update pass → **sync transforms** → SpatialIndex refresh → housekeeping
-- `dispatch_render` → frustum cull + DFS submit
-
-`load()` / `unload()` are managed by SceneManager.
+`SceneUnit` dispatches `update` and `render_submit` down its `NodeUnit` tree. To submit scene-level draws, attach a `NodeUnit` with `render_submit(renderer, context)` to `self.root`.
 
 ## 6. SceneManager
 
 ```python
-sm = app.scene_manager  # or one("@SceneManager")
+from plyunit.services.scene_manager import SceneController, TransitionKind
 
-# Deferred until `App.on_after_update` has completed
+sm = app.scene_manager  # or app.one("@SceneManager")
+
+# Applied at the end of the fixed step via apply_pending()
 sm.push(scene)
 sm.pop()
 sm.change(scene)
 sm.replace_all(scene)
 
-# Behavior / fade helpers (factories)
-sm.request_push(lambda: MenuScene())
-sm.request_change(lambda: Level1())
+# Transition behavior and factory requests
+sm.set_transition_behavior(SceneController(duration=0.35))
+sm.request_transition(TransitionKind.PUSH, lambda: MenuScene())
+sm.request_transition(TransitionKind.CHANGE, lambda: Level1())
 ```
 
-- Maximum stack depth (see `MAX_STACK_DEPTH`).
-- `push`/`change` never load synchronously during update; `App` applies them at the post-update boundary.
+Scene transitions are deferred until `scene_manager.apply_pending()` runs at the end of `fixed_update`, so the active tree is never swapped mid-update.
 
 ## 7. ServiceUnit
 
-```python
-# Optional audio (flag-gated)
-cfg = pu.AppConfig(audio=pu.AudioConfig(enabled=True))
-pu.init(app, cfg)
+Services registered while the `App` is active receive `on_attach()` immediately and `on_detach()` in reverse order during shutdown.
 
-audio = one("@Audio")  # or one("Audio")
+```python
+audio: pu.Audio = self.one("@Audio", scope="global")
 audio.load_sound("sfx/jump.wav", sound_id="jump")
 audio.play_sound("jump")
 ```
 
-`on_attach` is called when the service is created while the App is active.
-Detach happens at app shutdown (reverse order).
-See [audio.md](audio.md) for SFX, music streams, spatial audio, JSON banks, and
-`AudioSource`.
+See [audio.md](audio.md) for full `Audio` usage.
 
-## 8. Window Clock
+## 8. Window, display modes, scaling, and clock
 
 ```python
-window = app.one("@Window")
-# Clock fields used by engine:
-# dt, unscaled_dt, fixed_delta_time, alpha, accumulator, time_scale
+window: pu.Window = app.one("@Window")
+# Clock properties: dt, unscaled_dt, fixed_delta_time, alpha, accumulator, time_scale
 ```
 
-- **Fixed step**: gameplay + physics
-- **alpha**: render interpolation (`world_transform_lerp`)
-- Spiral of death: leftover accumulator is discarded after `max_substeps_per_frame`
+- **Display modes (`pu.DisplayMode`)**: `WINDOWED`, `BORDERLESS`, `FULLSCREEN` via `window.set_display_mode(...)`.
+- **Window sizing**: `window.set_window_size(w, h)`, `window.get_monitor_size()`, and `window.center_window()`.
+- **Scale modes (`pu.ScaleMode`)**: `LETTERBOX`, `INTEGER`, `STRETCH`, `EXPAND` via `window.set_scale_mode(...)` and `window.set_virtual_size(w, h)`:
 
-## 9. TransformStore (summary)
+```python
+with self.window.virtual_frame():
+    self.window.clear_background((24, 32, 48, 255))
+    self.scene_manager.render(self.renderer)
+    self.renderer.flush_all(camera=self.camera)
 
-- Per-scene SoA local/world + hierarchy links
-- `bind` on enter tree, `unbind` swaps with last
-- `sync()` linear scan with parent_index < child_index
-- Physics dynamic write-back via `apply_physics_state` (without a full dirty cascade)
+self.window.begin_drawing()
+self.window.present_virtual()
+self.window.end_drawing()
+```
 
-Frame details: [frame-execution-order.md](frame-execution-order.md).
+- **Graphics controls**: `window.set_vsync(enabled)` (disables the FPS cap automatically when VSync is on to avoid judder), `window.set_always_run(...)`, `window.set_resizable(...)`, `window.set_texture_filter(...)`, and `window.set_letterbox_color(...)`.
+- **Deferred screenshot**: `window.screenshot(path)` schedules a PNG capture right before `EndDrawing()`.
+- **Interpolation**: `window.alpha` drives `world_transform_lerp()` between fixed steps. If a frame exceeds `max_substeps_per_frame`, leftover accumulator time is discarded to prevent a spiral of death.
 
-## 10. EntityPool & SpatialIndex
+## 9. Common pitfalls
 
-See [pooling-and-spatial.md](pooling-and-spatial.md).
-
-## 11. Gotchas
-
-| Issue | Mitigation |
+| Issue | Solution |
 | --- | --- |
-| `run()` without bootstrap | Window/renderer are None |
-| Double physics step | Let only `on_fixed_update` step |
-| One-shot spawn/jump multi-fires under lag | `Mouse`/`Keyboard` edges or `app.is_first_fixed_step` ([input-and-events.md](input-and-events.md)) |
-| Querying a service from a node without global | `scope="global"` + `@Name` |
-| Attach mid-update | OK — structure immediate; first `update` next fixed step |
-| Detach/destroy mid-walk | OK — mark+hide now, flush at end of phase |
-| Assigning `local.position =` at runtime | Use `set_position` |
-| 8k NodeUnits for particles | Use a flat `render_batch` batch |
+| Calling `app.run()` before `pu.init()` | Always initialize with `pu.init(app, config)` first |
+| Double-stepping physics | Let `on_fixed_update` drive `Physics.step()` |
+| One-shot input firing multiple times under lag | Use `Input`/`Mouse` edge methods or gate on `app.is_first_fixed_step` |
+| Querying a service from a node without global scope | Pass `scope="global"` with `"@Name"` |
+| Mutating `local.position` directly | Use `node.transform.set_position(...)` |
+| Creating thousands of `NodeUnit` objects for particles | Use `render_batch` or `ParticlePool` |
 
-## 12. See also
+## 10. See also
 
 - [getting-started.md](getting-started.md)
 - [frame-execution-order.md](frame-execution-order.md)
-- [naming-convention.md](naming-convention.md)
 - [cheatsheet.md](cheatsheet.md)

@@ -4,10 +4,17 @@
   "name": "background",
   "image_path": "background/background.png",
   "texture": {
-    "filter": "linear",
+    "filter": "bilinear",
     "wrap": "clamp",
     "mipmap": false,
     "premultiply_alpha": false
   },
-  "regions": {}
+  "regions": {
+    "background 2_18_10": [
+      288.0,
+      160.0,
+      16.0,
+      16.0
+    ]
+  }
 }

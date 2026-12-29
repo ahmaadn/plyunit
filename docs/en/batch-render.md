@@ -1,101 +1,73 @@
-# Batch render
+# Batch rendering
 
-> Game guide: [rendering/index.md](rendering/index.md)  
-> UBR architecture: [rendering/ubr.md](rendering/ubr.md)
+Game guide: [rendering/index.md](rendering/index.md).  
+UBR architecture: [rendering/ubr.md](rendering/ubr.md).
 
-## Summary
+## Overview
 
-Many sprites sharing the same texture are queued through `render_batch`
-(or `render_sprite` per item) into the **FrameBuffer SoA**, sorted by `tex_id`,
-then drawn with **one** native `ubr_submit_frame` call per flush group.
+Sprites sharing the same texture are queued through `render_batch` (or individual `render_sprite` calls) into the `FrameBuffer` Structure-of-Arrays (SoA), sorted by texture ID, and drawn with one native `ubr_submit_frame` call per flush group.
 
-**There is no Python fallback** for production sprite drawing. The
-`plyunit-native` extension is required; without it, `Renderer` fails fast at
-init.
+`plyunit-native` is required. If the native extension is missing, `Renderer` raises a `RuntimeError` at init.
 
 ## Sort rules
 
-```
-FrameBuffer → sort by tex_id (opaque) / sort_key (depth/y-sort layers)
-            → runs (start, count, tex_id)
-            → ubr_submit_frame(...)
+```text
+FrameBuffer -> sort by tex_id (ordinary layers) or sort_key (depth/Y-sort layers)
+            -> contiguous runs (start, count, tex_id)
+            -> ubr_submit_frame(...)
 ```
 
-Passes and layers are ordered first. Depth/y-sort layers keep depth ordering;
-ordinary sprite layers may be regrouped by texture for longer GPU runs, so `z`
-is not a strict painter-order guarantee on those layers.
+Passes and layers are ordered first. Depth and Y-sort layers preserve depth order, while ordinary sprite layers regroup by texture for longer GPU runs.
 
-## SoA layout (FrameBuffer)
+## FrameBuffer SoA layout
 
 | Buffer | dtype | shape |
 | --- | --- | --- |
-| `pos_xy` | float32 | `(n, 2)` |
-| `size_wh` | float32 | `(n, 2)` |
-| `origin_xy` | float32 | `(n, 2)` |
-| `rotation_deg` | float32 | `(n,)` |
-| `rgba` | uint8 | `(n, 4)` |
-| `uv_rect` | float32 | `(n, 4)` UV 0–1 |
-| `tex_id` | int32 | `(n,)` |
-| runs | int32 | `(run_count, 3)` → `(start, count, tex_id)` |
+| `pos_xy` | `float32` | `(n, 2)` |
+| `size_wh` | `float32` | `(n, 2)` |
+| `origin_xy` | `float32` | `(n, 2)` |
+| `rotation_deg` | `float32` | `(n,)` |
+| `rgba` | `uint8` | `(n, 4)` |
+| `uv_rect` | `float32` | `(n, 4)` |
+| `tex_id` | `int32` | `(n,)` |
+| runs | `int32` | `(run_count, 3)` as `(start, count, tex_id)` |
 
-Default capacity: **16384** (`MAX_SPRITES` / `max_sprites`).
+Default capacity is `16384` sprites (`AppConfig.max_sprites`).
 
-## C / plyunit-native
+## Bunny benchmark
 
-- Package: **`plyunit-native`**
-- Module: `plyunit._plyunit_batch`
-- API: `ubr_init` / `ubr_submit_frame` / `ubr_shutdown` / `set_rlgl`
-- Wiring: `init` → `get_batching_backend()` → `Renderer(ubr=…)`
+Run the sprite-batching benchmark from the monorepo root (keep `SpatialIndex` off when benchmarking flat batches):
 
 ```bash
-uv sync --package plyunit --extra raylib --extra native
+# 8000 sprites at >= 60 FPS
+uv run python benchmarks/bunny_benchmark.py \
+  --bunnies 8000 --target-bunnies 8000 --max-bunnies 8000 \
+  --target-fps 60 --fps-mode capped --duration-seconds 10 \
+  --profile strict --pass-ratio 1.0 \
+  --report-file bunny_8k_60.txt --no-overlay --no-keyboard-controls
+
+# 10000 sprites at >= 30 FPS
+uv run python benchmarks/bunny_benchmark.py \
+  --bunnies 10000 --target-bunnies 10000 --max-bunnies 10000 \
+  --target-fps 30 --fps-mode capped --duration-seconds 10 \
+  --profile strict --pass-ratio 1.0 \
+  --report-file bunny_10k_30.txt --no-overlay --no-keyboard-controls
 ```
 
-| Condition | Path |
-| --- | --- |
-| Extension + binding OK | `ubr_submit_frame` (the only path) |
-| Extension missing / fails to load | `RuntimeError` at `Renderer` init — **not** a silent Python path |
+Reports are written to `benchmarks/reports/*_<YYYYMMDD_HHMMSS>.txt`.
 
-## Bunny performance targets
+## Hot-path recipe
 
-Primary acceptance: flat `render_batch` (not 8k NodeUnits).
-
-```bash
-# 8000 @ 60 FPS strict (≥57 avg) → benchmarks/reports/bunny_8k_60_<ts>.txt
-uv run --package plyunit plyunit-bunny-benchmark \
-  --initial-bunnies 8000 --target-bunnies 8000 --max-bunnies 8000 \
-  --target-fps 60 --fps-mode capped \
-  --warmup-seconds 1 --stability-seconds 10 --duration-seconds 0 \
-  --auto-stop-on-target --profile strict \
-  --report-file bunny_8k_60.txt --no-overlay
-
-# 10000 @ 30 FPS strict (≥28.5 avg)
-uv run --package plyunit plyunit-bunny-benchmark \
-  --initial-bunnies 10000 --target-bunnies 10000 --max-bunnies 10000 \
-  --target-fps 30 --fps-mode capped \
-  --warmup-seconds 1 --stability-seconds 10 --duration-seconds 0 \
-  --auto-stop-on-target --profile strict \
-  --report-file bunny_10k_30.txt --no-overlay
-```
-
-All benchmark reports: `benchmarks/reports/*_<YYYYMMDD_HHMMSS>.txt`.
-
-Record CPU/GPU/OS when saving benchmark results.
-
-## Hot path recipe
+Pass any `(n, 2)` Python `Buffer` — such as `NativeBuffer("f32", (n, 2))`, NumPy `ndarray`, `array.array`, or `memoryview` — directly to `pos_xy=` to skip per-sprite Python loops (contiguous `float32` uses the zero-copy read path; other numeric dtypes or strided views are converted automatically):
 
 ```python
-# sim: float32 (n,2)
 renderer.render_batch(
     texture=tex,
-    positions=pos_xy,
+    pass_name="world",
     pos_xy=pos_xy,
-    layer=int(Layer.ENTITIES),
+    scale=1.0,
+    rotation=0.0,
+    layer=0,
     z=0,
 )
 ```
-
-## See also
-
-- [rendering/ubr.md](rendering/ubr.md)
-- [architecture-plan-alignment.md](architecture-plan-alignment.md)

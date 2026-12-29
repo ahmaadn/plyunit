@@ -4,12 +4,13 @@ traversal."""
 from __future__ import annotations
 
 import logging
+import math
 import time
 from typing import TYPE_CHECKING
-from warnings import deprecated
 
-from plyunit.rendering.enum import BlendMode, Layer
-from plyunit.utils.geometry import (
+from plyunit.components.transform import Transform2D
+from plyunit.rendering.enum import BlendMode
+from plyunit.utils.math import (
     aabb_intersection,
     aabb_intersects,
     expand_aabb,
@@ -22,6 +23,10 @@ from .unit_registry import UnitRegistry
 
 if TYPE_CHECKING:
     from plyunit.core.types import RectType
+    from plyunit.nodes.camera2d import Camera2D
+    from plyunit.nodes.canvas_layer import CanvasLayer
+    from plyunit.nodes.parallax2d import Parallax2D
+    from plyunit.nodes.visibility_notifier import VisibleOnScreenNotifier2D
     from plyunit.rendering.renderer import Renderer
 
 logger = logging.getLogger(__name__)
@@ -37,6 +42,90 @@ def _intersect_rects(a: RectType | None, b: RectType) -> RectType:
     return aabb_intersection(a, b)
 
 
+def _reanchor_transform(
+    world_tf: Transform2D,
+    anchor_world: Transform2D,
+    layer_tf: Transform2D,
+) -> Transform2D:
+    """Strip ``anchor_world`` from ``world_tf`` and apply ``layer_tf``."""
+    ax, ay = anchor_world.position
+    asx, asy = anchor_world.scale
+    arot = anchor_world.rotation
+
+    dx = world_tf.position[0] - ax
+    dy = world_tf.position[1] - ay
+    if arot != 0.0:
+        rad = math.radians(arot)
+        cos_r = math.cos(rad)
+        sin_r = math.sin(rad)
+        ux = dx * cos_r + dy * sin_r
+        uy = -dx * sin_r + dy * cos_r
+    else:
+        ux, uy = dx, dy
+
+    rel_x = ux / asx if asx != 0.0 else 0.0
+    rel_y = uy / asy if asy != 0.0 else 0.0
+    rel_rot = world_tf.rotation - arot
+    rel_sx = world_tf.scale[0] / asx if asx != 0.0 else 0.0
+    rel_sy = world_tf.scale[1] / asy if asy != 0.0 else 0.0
+
+    return Transform2D(
+        position=(rel_x, rel_y),
+        rotation=rel_rot,
+        scale=(rel_sx, rel_sy),
+    ).combine(layer_tf)
+
+
+def _transform_bounds_by_canvas(
+    bounds: RectType,
+    anchor_world: Transform2D,
+    layer_tf: Transform2D,
+) -> RectType:
+    """Map world AABB ``bounds`` through a ``CanvasLayer`` re-anchoring transform."""
+    bx, by, bw, bh = bounds
+    corners = (
+        (bx, by),
+        (bx + bw, by),
+        (bx + bw, by + bh),
+        (bx, by + bh),
+    )
+    ax, ay = anchor_world.position
+    asx, asy = anchor_world.scale
+    arot = anchor_world.rotation
+    cos_a = math.cos(math.radians(arot)) if arot != 0.0 else 1.0
+    sin_a = math.sin(math.radians(arot)) if arot != 0.0 else 0.0
+
+    lx, ly = layer_tf.position
+    lsx, lsy = layer_tf.scale
+    lrot = layer_tf.rotation
+    cos_l = math.cos(math.radians(lrot)) if lrot != 0.0 else 1.0
+    sin_l = math.sin(math.radians(lrot)) if lrot != 0.0 else 0.0
+
+    xs: list[float] = []
+    ys: list[float] = []
+    for cx, cy in corners:
+        dx = cx - ax
+        dy = cy - ay
+        if arot != 0.0:
+            ux = dx * cos_a + dy * sin_a
+            uy = -dx * sin_a + dy * cos_a
+        else:
+            ux, uy = dx, dy
+        rx = (ux / asx if asx != 0.0 else 0.0) * lsx
+        ry = (uy / asy if asy != 0.0 else 0.0) * lsy
+        if lrot != 0.0:
+            ox = rx * cos_l - ry * sin_l + lx
+            oy = rx * sin_l + ry * cos_l + ly
+        else:
+            ox = rx + lx
+            oy = ry + ly
+        xs.append(ox)
+        ys.append(oy)
+    min_x = min(xs)
+    min_y = min(ys)
+    return (min_x, min_y, max(xs) - min_x, max(ys) - min_y)
+
+
 class SceneUnit(Unit):
     """
     Special unit that acts as the root of a scene's unit hierarchy.
@@ -50,20 +139,17 @@ class SceneUnit(Unit):
         *,
         is_unique: bool = False,
         tags: set[str] | None = None,
+        pass_name: str = "",
+        cull_margin: float = 0.0,
     ) -> None:
-        """Initialize the scene with an empty root node, registry, and
-        ``TransformStore``.
-
-        Args:
-            name: Scene name (``None`` → class name).
-            is_unique: Mark the scene as a unique unit.
-            tags: Initial set of tags.
-        """
         super().__init__(name, is_unique=is_unique, tags=tags, unit_kind="scene")
         self.scene_units: UnitRegistry | None = UnitRegistry()
         self.units = self.scene_units
         self.root = NodeUnit(name="Root", tags={"root"})
         self.transform_store = TransformStore()
+
+        self.active_camera: Camera2D | None = None
+        self._visibility_notifiers: list[VisibleOnScreenNotifier2D] = []
 
         self._is_traversing = False
         self.is_loaded = False
@@ -75,7 +161,8 @@ class SceneUnit(Unit):
         self._pending: list[tuple[str, NodeUnit, NodeUnit | None]] = []
         self._flushing = False
 
-        self._cull_margin = 64.0
+        self.pass_name = pass_name
+        self._cull_margin = float(cull_margin)
         self.profile_enabled = False
         self.frame_profile: dict[str, float] = {}
         self.last_frame_profile: dict[str, float] = {}
@@ -90,8 +177,6 @@ class SceneUnit(Unit):
         try:
             dirty_count = 0
             if self.profile_enabled:
-                # Iterative preorder (mirrors traverse_preorder without a
-                # recursive generator — fixed-step hot path).
                 stack = [self.root]
                 while stack:
                     unit = stack.pop()
@@ -100,8 +185,6 @@ class SceneUnit(Unit):
                     stack.extend(reversed(unit.children))
 
             self.update(dt)
-            # Snapshot semantics: child refs are snapshotted when the parent
-            # is popped; mid-step attaches hit the spawn gate and still skip.
             stack = [self.root]
             while stack:
                 unit = stack.pop()
@@ -121,9 +204,6 @@ class SceneUnit(Unit):
             recomputed = self.sync_hierarchy_and_world_transforms()
             spatial = self.one_or_none("@SpatialIndex", scope="global")
             if spatial is not None:
-                # Incremental path (PLAN §6, M5): bootstrap once to insert the
-                # scene root + pre-existing nodes, then upsert only moved/attached
-                # nodes. Full refresh_scene stays available for debug / teleport.
                 if not spatial._bootstrapped:
                     spatial.refresh_scene(self)
                 else:
@@ -134,6 +214,12 @@ class SceneUnit(Unit):
                     time.perf_counter() - sync_start
                 ) * 1000.0
                 self.frame_profile["transform_dirty_count"] = float(dirty_count)
+
+            if self._visibility_notifiers:
+                for notifier in list(self._visibility_notifiers):
+                    if not notifier._pending_removal and notifier._scene_tree is self:
+                        notifier.refresh()
+
             self._flush_pending()
             self._clear_spawn_gates()
         finally:
@@ -142,22 +228,13 @@ class SceneUnit(Unit):
                 self._end_step()
 
     def dispatch_render(self, renderer: Renderer) -> None:
-        """Dispatch render submit for the scene and its visible subtree.
-
-        Uses a depth-first traversal with state inheritance: each node
-        receives the resolved scissor/blend/shader from its parent, merges
-        it with its own, then passes it down to its children.
-        """
+        """Dispatch render submit for the scene and its visible subtree."""
         render_start = time.perf_counter() if self.profile_enabled else 0.0
         self._is_traversing = True
 
-        # TODO: deprecated in the future — scene-level render submit will be
-        # replaced by the Root Node; the Root Node will be customizable via
-        # the scene's __init__. Root Node rules: it must be named "root" and
-        # carry the "root" tag.
-        self.render_submit(renderer)
         try:
             view_rect = self._get_frustum_cull_rect()
+            screen_view_rect = self._get_screen_cull_rect()
             candidates: set[object] | None = None
             if view_rect is not None:
                 spatial = self.one_or_none("@SpatialIndex", scope="global")
@@ -171,6 +248,7 @@ class SceneUnit(Unit):
                 parent_blend=BlendMode.ALPHA,
                 parent_shader=None,
                 view_rect=view_rect,
+                screen_view_rect=screen_view_rect,
                 candidates=candidates,
             )
         finally:
@@ -186,15 +264,11 @@ class SceneUnit(Unit):
         return sum(1 for unit in self.root.traverse_preorder() if unit.transform.dirty)
 
     def _get_frustum_cull_rect(self) -> tuple[float, float, float, float] | None:
-        """Get expanded camera view rect (x, y, w, h) for frustum culling.
-
-        Camera2D.get_view_rect returns (left, top, right, bottom); converted
-        to xywh before margin expand so aabb_intersects matches component bounds.
-        """
+        """Get expanded active camera view rect (x, y, w, h) for frustum culling."""
+        camera = self.active_camera
+        if camera is None:
+            return None
         try:
-            camera = self.one_or_none("@Camera2D", scope="global")
-            if camera is None:
-                return None
             left, top, right, bottom = camera.get_view_rect()
             xywh = (
                 float(left),
@@ -206,6 +280,35 @@ class SceneUnit(Unit):
         except Exception:
             return None
 
+    def _get_screen_cull_rect(self) -> tuple[float, float, float, float] | None:
+        """Get expanded screen/viewport bounds for screen-space CanvasLayer culling."""
+        window = self.one_or_none("@Window", scope="global")
+        if window is None:
+            return None
+        size = (
+            getattr(window, "virtual_size", None)
+            if getattr(window, "has_virtual_canvas", False) is True
+            else getattr(window, "window_size", None)
+        )
+        if (
+            isinstance(size, (tuple, list))
+            and len(size) == 2
+            and isinstance(size[0], (int, float))
+            and isinstance(size[1], (int, float))
+            and size[0] > 0
+            and size[1] > 0
+        ):
+            return expand_aabb(
+                (0.0, 0.0, float(size[0]), float(size[1])), self._cull_margin
+            )
+        return None
+
+    def _safe_node_lerp(self, node: NodeUnit) -> Transform2D:
+        try:
+            return node.world_transform_lerp()
+        except Exception:
+            return node.transform.world
+
     def _traverse_render(
         self,
         node: NodeUnit,
@@ -215,71 +318,155 @@ class SceneUnit(Unit):
         parent_blend: BlendMode = BlendMode.ALPHA,
         parent_shader=None,
         view_rect: tuple[float, float, float, float] | None = None,
+        screen_view_rect: tuple[float, float, float, float] | None = None,
         candidates: set[object] | None = None,
+        layer_offset: int = 0,
+        pass_override: str = "",
+        force_screen_space: bool = False,
+        canvas_reanchor: tuple[Transform2D, Transform2D] | None = None,
+        parallax_offset: tuple[float, float] | None = None,
     ) -> None:
-        """Recursive depth-first render submit with state inheritance.
-
-        Algorithm:
-        1. Resolve scissor: if the node has a _scissor_rect (world coords),
-           convert it to screen coords and intersect it with parent_scissor.
-        2. Set _resolved_scissor on the node (used by render_submit).
-        3. Submit the node (render_submit + component renders).
-        4. Recurse into children with the resolved scissor.
-
-        Culled nodes skip submit but still recurse into children (state
-        inheritance). Nodes with ``layer >= Layer.UI`` render in screen
-        space without the camera, so they are never culled by the camera
-        frustum.
-
-        Args:
-            node: Node currently being traversed.
-            renderer: Renderer to submit to.
-            parent_scissor: Resolved scissor from the parent (screen coords).
-            view_rect: Camera frustum rect (world coords) for culling.
-            candidates: SpatialIndex hits for view_rect when service is present.
-        """
+        """Depth-first render submit with state, CanvasLayer, and Parallax2D."""
         if not node.visible_tree or node._pending_removal:
             return
 
+        if node._is_canvas_layer:
+            cl: CanvasLayer = node  # type: ignore[assignment]
+            next_screen_space = not cl.follow_viewport
+            next_layer_offset = cl.layer
+            next_pass = cl.pass_name if cl.pass_name else pass_override
+            anchor_world = self._safe_node_lerp(cl)
+            layer_tf = cl.layer_transform()
+            reanchor = (anchor_world, layer_tf)
+            blend_mode = cl.blend_mode if cl.blend_mode is not None else parent_blend
+            shader = cl.shader if cl.shader is not None else parent_shader
+            resolved_scissor = parent_scissor
+            if cl._scissor_rect is not None:
+                sc_rect = (
+                    cl._scissor_rect
+                    if next_screen_space
+                    else self._world_rect_to_screen(cl._scissor_rect)
+                )
+                resolved_scissor = (
+                    aabb_intersection(resolved_scissor, sc_rect)
+                    if resolved_scissor is not None
+                    else sc_rect
+                )
+            cl._resolved_scissor = resolved_scissor
+            cl._render_context = None
+            for child in cl.children:
+                self._traverse_render(
+                    child,
+                    renderer,
+                    parent_scissor=resolved_scissor,
+                    parent_blend=blend_mode,
+                    parent_shader=shader,
+                    view_rect=view_rect,
+                    screen_view_rect=screen_view_rect,
+                    candidates=None,
+                    layer_offset=next_layer_offset,
+                    pass_override=next_pass,
+                    force_screen_space=next_screen_space,
+                    canvas_reanchor=reanchor,
+                    parallax_offset=None,
+                )
+            return
+
+        if node._is_parallax2d:
+            par: Parallax2D = node  # type: ignore[assignment]
+            if self.active_camera is not None:
+                fx, fy, _ = self.active_camera._effective_pose(interpolated=True)
+                cam_pos = (fx, fy)
+            else:
+                cam_pos = (0.0, 0.0)
+            next_screen_space = force_screen_space or (not par.follow_viewport)
+            blend_mode = par.blend_mode if par.blend_mode is not None else parent_blend
+            shader = par.shader if par.shader is not None else parent_shader
+            resolved_scissor = parent_scissor
+            if par._scissor_rect is not None:
+                sc_rect = (
+                    par._scissor_rect
+                    if next_screen_space
+                    else self._world_rect_to_screen(par._scissor_rect)
+                )
+                resolved_scissor = (
+                    aabb_intersection(resolved_scissor, sc_rect)
+                    if resolved_scissor is not None
+                    else sc_rect
+                )
+            par._resolved_scissor = resolved_scissor
+            par._render_context = None
+            bx, by = parallax_offset if parallax_offset is not None else (0.0, 0.0)
+            for ox, oy in par.tile_offsets(cam_pos):
+                combined_offset = (bx + ox, by + oy)
+                for child in par.children:
+                    self._traverse_render(
+                        child,
+                        renderer,
+                        parent_scissor=resolved_scissor,
+                        parent_blend=blend_mode,
+                        parent_shader=shader,
+                        view_rect=view_rect,
+                        screen_view_rect=screen_view_rect,
+                        candidates=None,
+                        layer_offset=layer_offset,
+                        pass_override=pass_override,
+                        force_screen_space=next_screen_space,
+                        canvas_reanchor=canvas_reanchor,
+                        parallax_offset=combined_offset,
+                    )
+            return
+
+        effective_screen_space = force_screen_space or node.screen_space
+        has_transform_mod = canvas_reanchor is not None or parallax_offset is not None
+
         skip_submit = False
-        # Layers >= UI render in screen space (``ui``/``debug`` passes
-        # without a camera) — world camera frustum culling does not apply to them.
-        if view_rect is not None and node.layer < Layer.UI:
-            if candidates is not None:
-                # SpatialIndex path: skip submit when not in candidates.
-                # Nodes without bounds use point AABB at world position in refresh.
+        active_cull_rect = (
+            screen_view_rect
+            if (effective_screen_space and canvas_reanchor is not None)
+            else (None if effective_screen_space else view_rect)
+        )
+        if active_cull_rect is not None:
+            if candidates is not None and not has_transform_mod:
                 if node is not self.root and node not in candidates:
                     skip_submit = True
             else:
                 bounds = node.get_render_bounds()
-                if bounds is None:
+                if bounds is None and not has_transform_mod:
                     try:
                         pos = node.transform.world.position
-                        x = float(pos[0])
-                        y = float(pos[1])
-                        bounds = (x, y, 0.0, 0.0)
+                        bounds = (float(pos[0]), float(pos[1]), 0.0, 0.0)
                     except Exception:
                         bounds = None
-                if bounds is not None and not aabb_intersects(view_rect, bounds):
-                    # AABB fallback: skip submit but still recurse children.
-                    skip_submit = True
+                if bounds is not None:
+                    if canvas_reanchor is not None:
+                        bounds = _transform_bounds_by_canvas(
+                            bounds, canvas_reanchor[0], canvas_reanchor[1]
+                        )
+                    if parallax_offset is not None:
+                        bounds = (
+                            bounds[0] + parallax_offset[0],
+                            bounds[1] + parallax_offset[1],
+                            bounds[2],
+                            bounds[3],
+                        )
+                    if not aabb_intersects(active_cull_rect, bounds):
+                        skip_submit = True
 
-        # Resolve the scissor for this node
         resolved_scissor = parent_scissor
-
         if node._scissor_rect is not None:
-            # Convert world coords to screen coords
-            node_scissor_screen = self._world_rect_to_screen(node._scissor_rect)
-
+            node_scissor_screen = (
+                node._scissor_rect
+                if effective_screen_space
+                else self._world_rect_to_screen(node._scissor_rect)
+            )
             if resolved_scissor is not None:
-                # Intersect with the parent scissor
-                resolved_scissor = _intersect_rects(
+                resolved_scissor = aabb_intersection(
                     resolved_scissor, node_scissor_screen
                 )
             else:
                 resolved_scissor = node_scissor_screen
 
-        # Store the resolved scissor on the node (node.render_submit will read it)
         node._resolved_scissor = resolved_scissor
 
         blend_mode = node.blend_mode if node.blend_mode is not None else parent_blend
@@ -289,10 +476,24 @@ class SceneUnit(Unit):
             needs_node_submit = (
                 node._has_render_submit_override or node._should_submit_custom_draw()
             )
-            # Alpha is always 1.0 on this path — identical to
-            # ``transform.world`` without allocating a Transform2D per node
-            # per frame.
-            render_transform = node.transform.world
+            render_transform = node.world_transform_lerp()
+            if canvas_reanchor is not None:
+                render_transform = _reanchor_transform(
+                    render_transform, canvas_reanchor[0], canvas_reanchor[1]
+                )
+            if parallax_offset is not None:
+                render_transform = Transform2D(
+                    position=(
+                        render_transform.position[0] + parallax_offset[0],
+                        render_transform.position[1] + parallax_offset[1],
+                    ),
+                    rotation=render_transform.rotation,
+                    scale=render_transform.scale,
+                )
+
+            effective_layer = layer_offset + node.layer
+            effective_pass = node.pass_name or pass_override or self.pass_name
+
             if not needs_node_submit:
                 handled_fast = self._submit_fast_render_components(
                     node,
@@ -301,6 +502,9 @@ class SceneUnit(Unit):
                     resolved_scissor=resolved_scissor,
                     blend_mode=blend_mode,
                     shader=shader,
+                    layer_offset=layer_offset,
+                    effective_pass=effective_pass,
+                    effective_screen_space=effective_screen_space,
                 )
                 if handled_fast:
                     context = None
@@ -312,6 +516,9 @@ class SceneUnit(Unit):
                         blend_mode=blend_mode,
                         shader=shader,
                         render_transform=render_transform,
+                        effective_layer=effective_layer,
+                        effective_pass=effective_pass,
+                        effective_screen_space=effective_screen_space,
                     )
                     node._render_components(renderer, context)
             else:
@@ -322,15 +529,17 @@ class SceneUnit(Unit):
                     blend_mode=blend_mode,
                     shader=shader,
                     render_transform=render_transform,
+                    effective_layer=effective_layer,
+                    effective_pass=effective_pass,
+                    effective_screen_space=effective_screen_space,
                 )
-                node._call_render_submit(renderer, context)
+                node.render_submit(renderer, context)
                 node._render_components(renderer, context)
 
             node._render_context = context
         else:
             node._render_context = None
 
-        # Recurse into the child subtree (even when this node was culled)
         for child in node.children:
             self._traverse_render(
                 child,
@@ -339,7 +548,13 @@ class SceneUnit(Unit):
                 parent_blend=blend_mode,
                 parent_shader=shader,
                 view_rect=view_rect,
+                screen_view_rect=screen_view_rect,
                 candidates=candidates,
+                layer_offset=layer_offset,
+                pass_override=pass_override,
+                force_screen_space=force_screen_space,
+                canvas_reanchor=canvas_reanchor,
+                parallax_offset=parallax_offset,
             )
 
     def _context_for_node(
@@ -351,30 +566,30 @@ class SceneUnit(Unit):
         blend_mode: BlendMode,
         shader,
         render_transform,
+        effective_layer: int | None = None,
+        effective_pass: str | None = None,
+        effective_screen_space: bool | None = None,
     ):
-        """Build the ``RenderContext`` for a node's render submit.
-
-        Args:
-            node: Node to build the context for.
-            renderer: Renderer that interns render states.
-            resolved_scissor: Final scissor rect in screen coords.
-            blend_mode: Resolved blend mode.
-            shader: Resolved shader.
-            render_transform: Transform used for rendering (interpolated).
-
-        Returns:
-            The render context used for the node's submit.
-        """
+        """Build the ``RenderContext`` for a node's render submit."""
         y_sort_origin = render_transform.position[1] if node.y_sort_enabled else 0.0
         return renderer.context_for_node(
-            pass_name="ui" if node.layer >= Layer.UI else "world",
-            layer=node.layer,
+            pass_name=(
+                effective_pass
+                if effective_pass is not None
+                else (node.pass_name or self.pass_name)
+            ),
+            layer=node.layer if effective_layer is None else effective_layer,
             z=node.z_index,
             scissor=resolved_scissor,
             blend_mode=blend_mode,
             shader=shader,
             y_sort=node.y_sort_enabled,
             y_sort_origin=y_sort_origin,
+            screen_space=(
+                node.screen_space
+                if effective_screen_space is None
+                else effective_screen_space
+            ),
             world_transform=node.transform.world,
             render_transform=render_transform,
         )
@@ -388,15 +603,11 @@ class SceneUnit(Unit):
         resolved_scissor: tuple[float, float, float, float] | None,
         blend_mode: BlendMode,
         shader,
+        layer_offset: int = 0,
+        effective_pass: str | None = None,
+        effective_screen_space: bool | None = None,
     ) -> bool:
-        """Submit a node's render components without allocating a RenderContext.
-
-        Allocation-free validation: the first renderable component without
-        ``render_submit_fast`` (non-SpriteRenderer) makes the caller fall
-        back to the full context path. Semantics are identical to the old
-        ``isinstance(SpriteRenderer)`` validation, without per-node list
-        building.
-        """
+        """Submit a node's render components without allocating a RenderContext."""
         components = node.components
         if not components:
             return True
@@ -419,66 +630,80 @@ class SceneUnit(Unit):
                 shader=shader,
             )
         y_sort_origin = render_transform.position[1] if node.y_sort_enabled else 0.0
-        pass_name = "ui" if node.layer >= Layer.UI else "world"
-        screen_space = node.layer >= Layer.UI
+        pass_name = (
+            effective_pass
+            if effective_pass is not None
+            else (node.pass_name or self.pass_name)
+        )
+        screen_space = (
+            node.screen_space
+            if effective_screen_space is None
+            else effective_screen_space
+        )
 
         for component in components.values():
             if component.is_destroyed or not component.enabled or not component.renders:
                 continue
-            component.render_submit_fast(
-                renderer,
-                render_transform,
-                pass_name=pass_name,
-                state_id=state_id,
-                y_sort=node.y_sort_enabled,
-                y_sort_origin=y_sort_origin,
-                screen_space=screen_space,
-            )
+            submit_fast = getattr(component, "render_submit_fast", None)
+            if submit_fast is None:
+                return False
+            if layer_offset != 0:
+                orig_comp_layer = getattr(component, "layer", None)
+                base_layer = (
+                    orig_comp_layer if orig_comp_layer is not None else node.layer
+                )
+                orig_node_layer = node.layer
+                try:
+                    if orig_comp_layer is not None:
+                        component.layer = base_layer + layer_offset  # type: ignore[attr-defined]
+                    else:
+                        node.layer = orig_node_layer + layer_offset
+                    submit_fast(
+                        renderer,
+                        render_transform,
+                        pass_name=pass_name,
+                        state_id=state_id,
+                        y_sort=node.y_sort_enabled,
+                        y_sort_origin=y_sort_origin,
+                        screen_space=screen_space,
+                    )
+                finally:
+                    if orig_comp_layer is not None:
+                        component.layer = orig_comp_layer  # type: ignore[attr-defined]
+                    else:
+                        node.layer = orig_node_layer
+            else:
+                submit_fast(
+                    renderer,
+                    render_transform,
+                    pass_name=pass_name,
+                    state_id=state_id,
+                    y_sort=node.y_sort_enabled,
+                    y_sort_origin=y_sort_origin,
+                    screen_space=screen_space,
+                )
         return True
 
     def _world_rect_to_screen(
         self, rect: tuple[float, float, float, float]
     ) -> tuple[float, float, float, float]:
-        """Convert a rectangle from world coordinates to screen coordinates.
-
-        Uses the App's active camera when available. If there is no
-        camera, world coords == screen coords.
-
-        Args:
-            rect: (x, y, width, height) in world coordinates.
-
-        Returns:
-            Tuple ``(x, y, width, height)`` in screen coordinates.
-        """
-        camera = self.one_or_none("@Camera2D", scope="global")
+        """Convert a rectangle from world coordinates to screen coordinates."""
+        camera = self.active_camera
         if camera is None:
             return rect
 
         x, y, w, h = rect
-
-        # Convert the top-left and bottom-right corners
         sx1, sy1 = camera.world_to_screen(x, y)
         sx2, sy2 = camera.world_to_screen(x + w, y + h)
 
-        # Ensure width/height are positive
         sw = abs(sx2 - sx1)
         sh = abs(sy2 - sy1)
         sx = min(sx1, sx2)
         sy = min(sy1, sy2)
-
         return (sx, sy, sw, sh)
 
     def sync_hierarchy_and_world_transforms(self) -> list:
-        """Sync active/visible state and recompute world transforms.
-
-        Propagates ``active``/``visible`` into ``active_tree``/``visible_tree``
-        and runs ``TransformStore.sync()`` to recompute the world transform
-        for every node.
-
-        Returns:
-            list: The ``NodeUnit``s whose world transforms were recomputed
-            in this call (for incremental ``SpatialIndex`` upsert).
-        """
+        """Sync active/visible state and recompute world transforms."""
         self.root.active_tree = self.root.active
         self.root.visible_tree = self.root.visible
 
@@ -502,10 +727,7 @@ class SceneUnit(Unit):
         return recomputed
 
     def _attach_subtree(self, unit: NodeUnit) -> None:
-        """Register full subtree, then on_enter_tree preorder (sibling queries OK).
-
-        Attach mid fixed-step sets spawn gate (skip update until next step).
-        """
+        """Register full subtree, then on_enter_tree preorder (sibling queries OK)."""
         subtree = list(unit.traverse_preorder())
         for node in subtree:
             if node.is_singleton:
@@ -532,6 +754,9 @@ class SceneUnit(Unit):
 
         for node in subtree:
             node.on_enter_tree()
+            for comp in list(node.components.values()):
+                if comp.is_started and not comp.is_destroyed:
+                    comp.on_enter_tree()
 
     def _detach_subtree(self, unit: NodeUnit) -> None:
         """Detach unit + descendants: exit_tree children-first, no destroy."""
@@ -545,6 +770,9 @@ class SceneUnit(Unit):
             self.scene_units.unregister(unit)
 
         self.transform_store.unbind(unit)
+        for comp in list(unit.components.values()):
+            if comp.is_started and not comp.is_destroyed:
+                comp.on_exit_tree()
         unit.on_exit_tree()
         unit._scene_tree = None
         unit._skip_update = False
@@ -597,10 +825,11 @@ class SceneUnit(Unit):
         return self._is_traversing or self._flushing
 
     def _begin_step(self) -> None:
-        """Internal hook: open the spawn-gate window for this fixed step."""
+        """Internal hook: open spawn gate and snapshot previous_world transforms."""
         if self._stepping:
             return
         self._stepping = True
+        self.transform_store.snapshot_previous_world()
 
     def _end_step(self) -> None:
         """Internal hook: close the spawn-gate window."""
@@ -615,19 +844,14 @@ class SceneUnit(Unit):
         self._spawn_gated.clear()
 
     def _enqueue_detach(self, parent: NodeUnit | None, child: NodeUnit) -> None:
-        """Internal hook: enqueue detaching ``child`` from ``parent`` for a
-        later flush."""
+        """Internal hook: enqueue detaching ``child`` from ``parent``."""
         if child._pending_removal:
             return
         self._mark_hidden(child)
         self._pending.append(("detach", child, parent))
 
     def _enqueue_destroy(self, unit: NodeUnit) -> None:
-        """Internal hook: enqueue destroying ``unit`` at a later flush.
-
-        Destroy wins over a pending detach for the same unit.
-        """
-        # Destroy wins over a pending detach for the same unit.
+        """Internal hook: enqueue destroying ``unit`` at a later flush."""
         for i, (kind, u, parent) in enumerate(self._pending):
             if u is unit:
                 if kind == "destroy":
@@ -645,31 +869,31 @@ class SceneUnit(Unit):
                 self.scene_units.unregister(node)
 
     def _flush_pending(self) -> None:
-        """Internal hook: flush all pending detach/destroy ops at the end of the
-        phase."""
+        """Internal hook: flush pending detach/destroy ops at phase end."""
         if not self._pending:
             return
         self._flushing = True
         try:
-            # Process until empty; re-entrant enqueue from exit_tree is OK.
             for _ in range(16):
                 if not self._pending:
                     break
-                kind, unit, parent = self._pending.pop(0)
-                if kind == "destroy":
-                    unit._pending_removal = False
-                    if unit._scene_tree is not None:
-                        self._destroy_subtree(unit)
-                    else:
-                        unit.destroy_all_components()
-                else:
-                    if unit.parent is not parent:
+                batch = self._pending
+                self._pending = []
+                for kind, unit, parent in batch:
+                    if kind == "destroy":
                         unit._pending_removal = False
-                        continue
-                    if parent is not None:
-                        parent.children.remove(unit)
-                    unit.parent = None
-                    self._detach_subtree(unit)
+                        if unit._scene_tree is not None:
+                            self._destroy_subtree(unit)
+                        else:
+                            unit.destroy_all_components()
+                    else:
+                        if unit.parent is not parent:
+                            unit._pending_removal = False
+                            continue
+                        if parent is not None:
+                            parent.children.remove(unit)
+                        unit.parent = None
+                        self._detach_subtree(unit)
             else:
                 if self._pending:
                     logger.error(
@@ -681,11 +905,7 @@ class SceneUnit(Unit):
             self._flushing = False
 
     def set_registry(self, registry: UnitRegistry | None) -> None:
-        """Set the registry for this scene tree and every unit in it.
-
-        Args:
-            registry: The new registry, or ``None`` to remove it.
-        """
+        """Set the registry for this scene tree and every unit in it."""
         if registry is self.scene_units:
             return
 
@@ -706,54 +926,31 @@ class SceneUnit(Unit):
             self.scene_units.register(unit)
 
     def on_load(self) -> None:
-        """
-        Called when the scene is loaded. Override for unit-level or
-        scene-dependent state initialization.
-        """
         pass
 
     def on_unload(self) -> None:
-        """
-        Called when the scene is unloaded. Override for unit-level or
-        scene-dependent state cleanup.
-        """
         pass
 
     def load(self) -> None:
-        """
-        Load the scene and every unit in it. Called once when the scene is
-        first activated.
-        """
         if self.is_loaded:
             return
+        if self.scene_units is None:
+            self.set_registry(UnitRegistry())
         self.is_loaded = True
-        # Attaches during load skip the spawn gate — a fresh scene may update
-        # in the next fixed step as usual.
         self._loading = True
         try:
             self.on_load()
-            # Attach the root to the scene tree to initialize registry and lifecycle
             self._attach_subtree(self.root)
-
-            # Call on_ready after all units are loaded and on_enter_tree has run
             self.root._call_on_ready()
         finally:
             self._loading = False
 
     def unload(self) -> None:
-        """
-        Unload the scene and every unit in it. Called once when the scene is
-        deactivated.
-        """
         if not self.is_loaded:
             return
 
         self.on_unload()
 
-        # Destroy the root subtree so components and units leave the tree
-        # correctly (on_exit_tree is called). Topo maintenance is disabled —
-        # the store is replaced right after, so a reassign cascade would
-        # just waste time (and cascade without bound on large scenes).
         self.transform_store.begin_suppress_topo()
         try:
             self._destroy_subtree(self.root)
@@ -762,23 +959,16 @@ class SceneUnit(Unit):
 
         self._pending.clear()
         self._spawn_gated.clear()
+        self._visibility_notifiers.clear()
+        self.active_camera = None
         self._stepping = False
 
         self.set_registry(None)
 
-        # Reset tree to ensure scene-level runtime objects are cleaned up.
         self.transform_store = TransformStore()
         self.root = NodeUnit(name="Root", tags={"root"})
         self.is_loaded = False
 
     def update(self, dt: float) -> None:
         """Override for scene-level update logic."""
-        pass
-
-    @deprecated(
-        "Versi mendatang Scene tidak bisa melakaukan render sumbit,"
-        "gunakan node root sebagai gantinya"
-    )
-    def render_submit(self, renderer: Renderer) -> None:
-        """Override for scene-level render submit logic."""
         pass

@@ -1,0 +1,59 @@
+[importlinter]
+root_package = scripts
+include_external_packages = True
+
+[importlinter:contract:layers]
+name = Editor architecture layers
+type = layers
+layers =
+    scripts.app
+    scripts.ui
+    scripts.services
+    scripts.utils
+    scripts.core
+
+[importlinter:contract:no_imgui_outside_ui]
+name = ImGui only allowed in ui
+type = forbidden
+allow_indirect_imports = True
+source_modules =
+    scripts.app
+    scripts.canvases
+    scripts.core
+    scripts.services
+    scripts.utils
+forbidden_modules =
+    imgui_bundle
+
+[importlinter:contract:no_raylib_in_ui_or_core]
+name = Raylib forbidden in ui, utils, and core
+type = forbidden
+source_modules =
+    scripts.ui
+    scripts.utils
+    scripts.core
+forbidden_modules =
+    raylib
+    pyray
+
+[importlinter:contract:no_ui_in_lower_layers]
+name = Lower layers must not import ui
+type = forbidden
+source_modules =
+    scripts.canvases
+    scripts.services
+    scripts.utils
+    scripts.core
+forbidden_modules =
+    scripts.ui
+
+[importlinter:contract:no_canvases_in_lower_layers]
+name = Lower layers must not import canvases
+type = forbidden
+source_modules =
+    scripts.services
+    scripts.utils
+    scripts.core
+    scripts.ui
+forbidden_modules =
+    scripts.canvases

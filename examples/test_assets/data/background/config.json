@@ -2,7 +2,7 @@
     "id": "background_0",
     "image_path": "background/Background_0.png",
     "texture": {
-        "filter": "linear",
+        "filter": "bilinear",
         "wrap": "clamp",
         "mipmap": false,
         "premultiply_alpha": false

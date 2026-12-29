@@ -11,9 +11,9 @@ from .report_paths import (
     write_text_report,
 )
 
-__all__ = [
+__all__ = (
     "REPORT_DIR",
     "default_report_path",
     "resolve_report_path",
     "write_text_report",
-]
+)

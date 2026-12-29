@@ -1,5 +1,6 @@
 # build / native artifacts
 build/
+target/
 *.pyd
 *.so
 *.dll

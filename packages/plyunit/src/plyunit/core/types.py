@@ -1,111 +1,56 @@
-"""Shared engine types (Texture, RectType, ColorType, ...).
-
-Contains primitive type aliases and lightweight protocols used by the core
-engine components without depending on the renderer backend.
-"""
+"""Backend-neutral geometry, identifiers, and rendering values."""
 
 import array
 from collections.abc import Sequence
-from typing import Any, Protocol
+from dataclasses import dataclass
+from typing import Literal
 
 type ColorType = tuple[int, int, int, int]
-"""Alias for ``tuple[int, int, int, int]`` for RGBA colors."""
+"""RGBA color components from zero to 255."""
 
 type Vec2Type = tuple[float, float]
-"""Alias for ``tuple[float, float]`` for 2D vectors or positions."""
+"""Two-dimensional coordinates or vector components."""
 
 type RectType = tuple[float, float, float, float]
-"""Alias for ``tuple[float, float, float, float]`` for rectangles
-``(x, y, width, height)``."""
+"""Rectangle represented by ``(x, y, width, height)``."""
 
-type PosType = tuple[float, float]
-"""Alias for ``tuple[float, float]`` for 2D positions."""
+type PosType = Vec2Type
+"""Two-dimensional position."""
 
-type SizeType = tuple[float, float]
-"""Alias for ``tuple[float, float]`` for width and height."""
-
-type SourceRectType = tuple[float, float, float, float]
-"""Alias for ``tuple[float, float, float, float]`` for source rects
-``(x, y, width, height)`` inside a texture."""
+type SizeType = Vec2Type
+"""Width and height."""
 
 type PosFlatType = array.array[float] | Sequence[float]
-"""Alias for a flat sequence of positions ``[x0, y0, x1, y1, ...]`` (batch submit)."""
+"""Flat position components ``[x0, y0, x1, y1, ...]``."""
 
 type PosNestedType = Sequence[PosType]
-"""Alias for a nested sequence of positions ``[(x0, y0), (x1, y1), ...]``."""
+"""Sequence of two-dimensional positions."""
+
+type TextureID = str
+"""Logical asset identity, independent of a backend's GPU resource name."""
+
+type UniformValue = float | int | Sequence[float] | Sequence[int]
+"""Numeric scalar or vector supplied to a shader uniform."""
 
 
-class Texture(Protocol):
-    """Protocol for GPU texture objects.
+@dataclass(frozen=True, slots=True)
+class NPatchInfo:
+    """Portable layout for resizable nine-slice or three-slice textures.
 
-    Objects satisfying this protocol must expose the GPU texture ID,
-    dimensions, mipmap count, and internal format.
+    Attributes:
+        source: Source rectangle on the whole texture in pixels.
+        left: Fixed left border width.
+        top: Fixed top border height.
+        right: Fixed right border width.
+        bottom: Fixed bottom border height.
+        layout: Nine-slice or vertical/horizontal three-slice layout.
     """
 
-    id: int
-    width: int
-    height: int
-    mipmaps: int
-    format: int
-
-
-class RectangleType(Protocol):
-    """Protocol for rectangle objects (x, y, width, height)."""
-
-    x: float
-    y: float
-    width: float
-    height: float
-
-
-class NPatchInfoType(Protocol):
-    """Protocol for NPatch (nine-patch) layout info."""
-
-    source: RectangleType
-    left: int
-    top: int
-    right: int
-    bottom: int
-    layout: int
-
-
-class FontType(Protocol):
-    """Protocol for font objects (glyph atlas + metrics)."""
-
-    baseSize: int
-    glyphCount: int
-    glyphPadding: int
-    texture: Texture
-    recs: Any
-    glyphs: Any
-
-
-class PrColor(Protocol):
-    """Protocol for 4-component R8G8B8A8 (32-bit) colors."""
-
-    r: int
-    g: int
-    b: int
-    a: int
-
-
-class Vector2Type(Protocol):
-    """Protocol for 2D vectors (2 components)."""
-
-    x: float
-    y: float
-
-
-class ShaderType(Protocol):
-    """Protocol for GPU shaders."""
-
-    id: int
-    locs: Any
-
-
-class RenderTexture(Protocol):
-    """Protocol for RenderTexture (FBO for render-to-texture)."""
-
-    id: int
-    texture: Texture
-    depth: Texture
+    source: RectType
+    left: int = 0
+    top: int = 0
+    right: int = 0
+    bottom: int = 0
+    layout: Literal["nine_patch", "three_patch_vertical", "three_patch_horizontal"] = (
+        "nine_patch"
+    )

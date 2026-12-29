@@ -2,7 +2,7 @@
     "id": "test_image",
     "image_path": "images_with_json/test.png",
     "texture": {
-        "filter": "linear",
+        "filter": "bilinear",
         "wrap": "clamp",
         "mipmap": false,
         "premultiply_alpha": false

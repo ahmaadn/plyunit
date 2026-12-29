@@ -1,91 +1,39 @@
-"""plyunit — lightweight units for a Python-based 2D game engine.
-
-This module is a package-level *facade* that exposes all public names via
-lazy resolution. It uses ``__getattr__`` so that only the sub-packages that
-are actually accessed get imported, reducing startup time and the cost of
-optional dependencies (raylib, pymunk, and imgui are not loaded by a plain
-``import plyunit``).
-
-Usage example:
-    >>> import plyunit
-    >>> plyunit.__version__
-    '0.1.0'
-    >>> from plyunit import Audio  # lazy
-"""
+"""plyunit - a Python-based 2D game engine."""
 
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+from plyunit._lazy import create_lazy_loader
 from plyunit._version import __version__ as __version__
 
 if TYPE_CHECKING:
-    from plyunit.assets import (
-        AnimationClip as AnimationClip,
-        AnimationFrame as AnimationFrame,
-        Animations as Animations,
-        Assets as Assets,
-        ShaderHandle as ShaderHandle,
-        Shaders as Shaders,
-        ShaderUniform as ShaderUniform,
-        TemplateText as TemplateText,
-        Text as Text,
+    from plyunit import nodes, services
+    from plyunit._bootstrap import init
+    from plyunit.components.mesh2d import (
+        Mesh2D as Mesh2D,
+        MeshPrimitive as MeshPrimitive,
     )
-    from plyunit.audio import (
-        Audio as Audio,
-        AudioBackend as AudioBackend,
-        IAudioBackend as IAudioBackend,
-        VoiceId as VoiceId,
-        compute_spatial as compute_spatial,
+    from plyunit.components.nine_patch import (
+        NinePatchRenderer as NinePatchRenderer,
     )
-    from plyunit.backends import interfaces as interfaces
-    from plyunit.backends.imgui import (
-        ImGui as ImGui,
-        ImGuiBackend as ImGuiBackend,
-        build_imgui_service as build_imgui_service,
+    from plyunit.components.shape import (
+        CircleShapeSpec as CircleShapeSpec,
+        EllipseShapeSpec as EllipseShapeSpec,
+        LineShapeSpec as LineShapeSpec,
+        PolygonShapeSpec as PolygonShapeSpec,
+        RectShapeSpec as RectShapeSpec,
+        RingShapeSpec as RingShapeSpec,
+        ShapeRenderer as ShapeRenderer,
+        ShapeSpec as ShapeSpec,
     )
-    from plyunit.backends.integrations import (
-        AssetsLoader as AssetsLoader,
-        BatchingBackend as BatchingBackend,
-        Camera2D as Camera2D,
-        Canvas as Canvas,
-        Font as Font,
-        ShaderLoader as ShaderLoader,
-        StreamingTexture as StreamingTexture,
-        Window as Window,
-        create_app as create_app,
-        get_assets_loader as get_assets_loader,
-        get_shader_loader as get_shader_loader,
-        init as init,
-    )
-    from plyunit.backends.physics import (
-        AABB as AABB,
-        DYNAMIC_ACTOR as DYNAMIC_ACTOR,
-        DYNAMIC_SENSOR_TARGET as DYNAMIC_SENSOR_TARGET,
-        PROJECTILE as PROJECTILE,
-        SENSOR as SENSOR,
-        WORLD_STATIC as WORLD_STATIC,
-        BodyType as BodyType,
-        BoxShape as BoxShape,
-        CircleShape as CircleShape,
-        CollisionFilter as CollisionFilter,
-        CollisionInfo as CollisionInfo,
-        Physics as Physics,
-        PhysicsArea as PhysicsArea,
-        PhysicsBackend as PhysicsBackend,
-        PhysicsBody as PhysicsBody,
-        PhysicsDebugDraw as PhysicsDebugDraw,
-        PhysicsHandle as PhysicsHandle,
-        PhysicsShape as PhysicsShape,
-        PolygonShape as PolygonShape,
-        SegmentShape as SegmentShape,
-        StaticBody as StaticBody,
-        build_physics_service as build_physics_service,
-    )
+    from plyunit.components.sprite import SpriteRenderer as SpriteRenderer
+    from plyunit.components.transform import TransformState as TransformState
     from plyunit.core.app import (
         App as App,
         AppConfig as AppConfig,
         AudioConfig as AudioConfig,
+        GraphicsConfig as GraphicsConfig,
         ImGuiConfig as ImGuiConfig,
         PhysicsConfig as PhysicsConfig,
     )
@@ -94,12 +42,7 @@ if TYPE_CHECKING:
         ComponentNotFoundError as ComponentNotFoundError,
         ComponentRegistry as ComponentRegistry,
         UnitNotSetError as UnitNotSetError,
-        builtin as builtin,
         components as components,
-    )
-    from plyunit.core.components.transform import (
-        Transform2D as Transform2D,
-        TransformState as TransformState,
     )
     from plyunit.core.logging import configure_logging as configure_logging
     from plyunit.core.units import (
@@ -109,30 +52,119 @@ if TYPE_CHECKING:
         QueryScope as QueryScope,
         SceneUnit as SceneUnit,
         ServiceUnit as ServiceUnit,
-        TransformStore as TransformStore,
         Unit as Unit,
         UnitRegistry as UnitRegistry,
         units as units,
     )
     from plyunit.events.event_bus import EventBus as EventBus
     from plyunit.events.signal import Signal as Signal, on as on
+    from plyunit.handler import (
+        Font as Font,
+        Image as Image,
+        PixelBuffer as PixelBuffer,
+        RenderTexture as RenderTexture,
+        Shader as Shader,
+        StreamingTexture as StreamingTexture,
+        Texture2D as Texture2D,
+        TextureTarget as TextureTarget,
+    )
+    from plyunit.nodes.camera2d import Camera2D as Camera2D
+    from plyunit.nodes.canvas_layer import CanvasLayer as CanvasLayer
+    from plyunit.nodes.line2d import (
+        Line2D as Line2D,
+        LineCapMode as LineCapMode,
+        LineJointMode as LineJointMode,
+        LineTextureMode as LineTextureMode,
+    )
+    from plyunit.nodes.parallax2d import Parallax2D as Parallax2D
+    from plyunit.nodes.path2d import Path2D as Path2D
+    from plyunit.nodes.tilemap import (
+        AutotileProcessor as AutotileProcessor,
+        TileMapNode as TileMapNode,
+    )
+    from plyunit.nodes.visibility_notifier import (
+        VisibleOnScreenNotifier2D as VisibleOnScreenNotifier2D,
+    )
     from plyunit.rendering import (
         BlendMode as BlendMode,
-        DrawScope as DrawScope,
-        Layer as Layer,
+        Canvas2D as Canvas2D,
         RenderContext as RenderContext,
         Renderer as Renderer,
         RenderPass as RenderPass,
         RenderState as RenderState,
+        UnifiedBufferBatch as UnifiedBufferBatch,
+        blend_mode as blend_mode,
+        scissor_mode as scissor_mode,
+        shader_mode as shader_mode,
+        stencil_mode as stencil_mode,
+        texture_mode as texture_mode,
     )
+    from plyunit.services.animations import (
+        AnimationClip as AnimationClip,
+        AnimationFrame as AnimationFrame,
+        Animations as Animations,
+    )
+    from plyunit.services.assets import Assets as Assets
+    from plyunit.services.audio import Audio as Audio, VoiceId as VoiceId
+    from plyunit.services.imgui import ImGui as ImGui
     from plyunit.services.input import (
         Gamepad as Gamepad,
+        GamepadAxisBinding as GamepadAxisBinding,
+        GamepadButtonBinding as GamepadButtonBinding,
         Input as Input,
+        InputBinding as InputBinding,
+        KeyBinding as KeyBinding,
         Mouse as Mouse,
+        MouseButtonBinding as MouseButtonBinding,
+        MouseWheelBinding as MouseWheelBinding,
         Touch as Touch,
+        TouchBinding as TouchBinding,
+    )
+    from plyunit.services.particles import (
+        ParticlePool as ParticlePool,
+        ParticleView as ParticleView,
+        TileMapCollider as TileMapCollider,
+        particle_effect as particle_effect,
+        register_particle as register_particle,
+    )
+    from plyunit.services.physics import (
+        AABB as AABB,
+        BodyType as BodyType,
+        BoxShape as BoxShape,
+        CircleShape as CircleShape,
+        CollisionFilter as CollisionFilter,
+        CollisionInfo as CollisionInfo,
+        JointHandle as JointHandle,
+        JointKind as JointKind,
+        KinematicCollision as KinematicCollision,
+        Physics as Physics,
+        PhysicsArea as PhysicsArea,
+        PhysicsBody as PhysicsBody,
+        PhysicsDebugDraw as PhysicsDebugDraw,
+        PhysicsHandle as PhysicsHandle,
+        PhysicsJoint as PhysicsJoint,
+        PhysicsShape as PhysicsShape,
+        PolygonShape as PolygonShape,
+        RayCast2D as RayCast2D,
+        SegmentShape as SegmentShape,
+        ShapeCast2D as ShapeCast2D,
+        ShapeCastHit as ShapeCastHit,
+        StaticBody as StaticBody,
+    )
+    from plyunit.services.render_pipeline import (
+        PipelineStage as PipelineStage,
+        RenderPipeline as RenderPipeline,
+        RenderPipelineError as RenderPipelineError,
     )
     from plyunit.services.scene_manager import SceneManager as SceneManager
-    from plyunit.services.spatial import SpatialIndex as SpatialIndex
+    from plyunit.services.shaders import Shaders as Shaders
+    from plyunit.services.spatial_index import SpatialIndex as SpatialIndex
+    from plyunit.services.text import (
+        ShapedText as ShapedText,
+        TemplateText as TemplateText,
+        Text as Text,
+        TextRenderer as TextRenderer,
+    )
     from plyunit.services.timers import (
         CoroutineHandle as CoroutineHandle,
         Timer as Timer,
@@ -140,297 +172,335 @@ if TYPE_CHECKING:
         WaitToken as WaitToken,
     )
     from plyunit.services.tween import Tween as Tween, TweenAnimation as TweenAnimation
-    from plyunit.tilemap import (
-        AutotileProcessor as AutotileProcessor,
-        TileMapNode as TileMapNode,
+    from plyunit.services.user_storage import (
+        PathTraversalError as PathTraversalError,
+        UserStorage as UserStorage,
+        UserStorageError as UserStorageError,
     )
-    from plyunit.utils import math as math
-    from plyunit.utils.math.easing import EASINGS as EASINGS, get_easing as get_easing
-    from plyunit.utils.pool import (
-        EntityHandle as EntityHandle,
-        EntityPool as EntityPool,
+    from plyunit.services.window import (
+        DisplayMode as DisplayMode,
+        ScaleMode as ScaleMode,
+        StretchMode as StretchMode,
+        Viewport as Viewport,
+        Window as Window,
     )
-
-
-_LAZY_MODULES = {
-    # Interface
-    "interfaces": "plyunit.backends",
-    # Core components
-    "Component": "plyunit.core.components",
-    "ComponentNotFoundError": "plyunit.core.components",
-    "ComponentRegistry": "plyunit.core.components",
-    "UnitNotSetError": "plyunit.core.components",
-    "builtin": "plyunit.core.components",
-    "components": "plyunit.core.components",
-    "Transform2D": "plyunit.core.components.transform",
-    "TransformState": "plyunit.core.components.transform",
-    # Units and pools
-    "MultipleResultsFound": "plyunit.core.units",
-    "NodeUnit": "plyunit.core.units",
-    "NoResultFound": "plyunit.core.units",
-    "QueryScope": "plyunit.core.units",
-    "SceneUnit": "plyunit.core.units",
-    "ServiceUnit": "plyunit.core.units",
-    "TransformStore": "plyunit.core.units",
-    "Unit": "plyunit.core.units",
-    "UnitRegistry": "plyunit.core.units",
-    "units": "plyunit.core.units",
-    "EntityHandle": "plyunit.utils.pool",
-    "EntityPool": "plyunit.utils.pool",
-    "math": "plyunit.utils",
-    # App and engine services
-    "App": "plyunit.core.app",
-    "AppConfig": "plyunit.core.app",
-    "AudioConfig": "plyunit.core.app",
-    "ImGuiConfig": "plyunit.core.app",
-    "PhysicsConfig": "plyunit.core.app",
-    "Window": "plyunit.backends.integrations",
-    "configure_logging": "plyunit.core.logging",
-    "EventBus": "plyunit.events.event_bus",
-    "Signal": "plyunit.events.signal",
-    "on": "plyunit.events.signal",
-    "SceneManager": "plyunit.services.scene_manager",
-    "SpatialIndex": "plyunit.services.spatial",
-    "CoroutineHandle": "plyunit.services.timers",
-    "TimerHandle": "plyunit.services.timers",
-    "Timer": "plyunit.services.timers",
-    "WaitToken": "plyunit.services.timers",
-    "Tween": "plyunit.services.tween",
-    "TweenAnimation": "plyunit.services.tween",
-    "EASINGS": "plyunit.utils.math.easing",
-    "get_easing": "plyunit.utils.math.easing",
-    # Input service
-    "Gamepad": "plyunit.services.input",
-    "Input": "plyunit.services.input",
-    "Mouse": "plyunit.services.input",
-    "Touch": "plyunit.services.input",
-    # Audio service
-    "AudioBackend": "plyunit.audio",
-    "Audio": "plyunit.audio",
-    "IAudioBackend": "plyunit.audio",
-    "VoiceId": "plyunit.audio",
-    "compute_spatial": "plyunit.audio",
-    # Assets and text
-    "Animations": "plyunit.assets",
-    "Assets": "plyunit.assets",
-    "AssetsLoader": "plyunit.backends.integrations",
-    "AnimationClip": "plyunit.assets",
-    "AnimationFrame": "plyunit.assets",
-    "TemplateText": "plyunit.assets",
-    "get_assets_loader": "plyunit.backends.integrations",
-    "Shaders": "plyunit.assets",
-    "ShaderHandle": "plyunit.assets",
-    "ShaderLoader": "plyunit.backends.integrations",
-    "ShaderUniform": "plyunit.assets",
-    "get_shader_loader": "plyunit.backends.integrations",
-    "Text": "plyunit.assets",
-    "Font": "plyunit.backends.integrations",
-    # Rendering
-    "BlendMode": "plyunit.rendering",
-    "DrawScope": "plyunit.rendering",
-    "Layer": "plyunit.rendering",
-    "RenderContext": "plyunit.rendering",
-    "Renderer": "plyunit.rendering",
-    "RenderPass": "plyunit.rendering",
-    "RenderState": "plyunit.rendering",
-    # Tilemap
-    "TileMapNode": "plyunit.tilemap",
-    "AutotileProcessor": "plyunit.tilemap",
-    # Integration backend
-    "init": "plyunit.backends.integrations",
-    "create_app": "plyunit.backends.integrations",
-    "Camera2D": "plyunit.backends.integrations",
-    "Canvas": "plyunit.backends.integrations",
-    "BatchingBackend": "plyunit.backends.integrations",
-    "StreamingTexture": "plyunit.backends.integrations",
-    # Physics backend
-    "AABB": "plyunit.backends.physics",
-    "DYNAMIC_ACTOR": "plyunit.backends.physics",
-    "DYNAMIC_SENSOR_TARGET": "plyunit.backends.physics",
-    "PROJECTILE": "plyunit.backends.physics",
-    "SENSOR": "plyunit.backends.physics",
-    "WORLD_STATIC": "plyunit.backends.physics",
-    "BodyType": "plyunit.backends.physics",
-    "BoxShape": "plyunit.backends.physics",
-    "CircleShape": "plyunit.backends.physics",
-    "CollisionFilter": "plyunit.backends.physics",
-    "CollisionInfo": "plyunit.backends.physics",
-    "PhysicsArea": "plyunit.backends.physics",
-    "PhysicsBackend": "plyunit.backends.physics",
-    "PhysicsBody": "plyunit.backends.physics",
-    "PhysicsDebugDraw": "plyunit.backends.physics",
-    "PhysicsHandle": "plyunit.backends.physics",
-    "Physics": "plyunit.backends.physics",
-    "PhysicsShape": "plyunit.backends.physics",
-    "PolygonShape": "plyunit.backends.physics",
-    "SegmentShape": "plyunit.backends.physics",
-    "StaticBody": "plyunit.backends.physics",
-    "build_physics_service": "plyunit.backends.physics",
-    # ImGui backend
-    "ImGui": "plyunit.backends.imgui",
-    "ImGuiBackend": "plyunit.backends.imgui",
-    "build_imgui_service": "plyunit.backends.imgui",
-}
-
-
-def __getattr__(name: str):
-    """Lazy attribute resolver for submodules / sub-facades.
-
-    Looks up ``name`` in ``_LAZY_MODULES``; if found, imports the target
-    module, fetches the attribute, caches it in ``globals()`` so subsequent
-    lookups are instant, and returns the attribute value.
-
-    If the name does not exist as an attribute of the target module, the
-    resolver tries importing it as a submodule (e.g. ``builtin`` →
-    ``…components.builtin``).
-
-    Args:
-        name: The requested attribute name (``Audio``, ``Input``, etc.).
-
-    Returns:
-        The resolved attribute from the target module.
-
-    Raises:
-        AttributeError: If ``name`` is not in ``_LAZY_MODULES``, or the
-            target module has neither that attribute nor a matching
-            submodule.
-    """
-    module_name = _LAZY_MODULES.get(name)
-    if module_name is None:
-        raise AttributeError(f"module 'plyunit' has no attribute {name!r}")
-    import importlib
-
-    module = importlib.import_module(module_name)
-    try:
-        value = getattr(module, name)
-    except AttributeError:
-        # The name may be a submodule not yet imported by the parent package.
-        try:
-            value = importlib.import_module(f"{module_name}.{name}")
-        except ImportError:
-            raise AttributeError(
-                f"module {module_name!r} has no attribute {name!r}"
-            ) from None
-    globals()[name] = value
-    return value
-
-
-def __dir__() -> list[str]:
-    """Full list of attributes available to ``dir(plyunit)``.
-
-    Combines the names already cached in ``globals()`` with all
-    ``_LAZY_MODULES`` entries (the lazy resolver). Useful for IDE
-    autocomplete and ``help()``.
-
-    Returns:
-        A sorted list of attribute names.
-    """
-    return sorted(set(globals()) | set(_LAZY_MODULES))
+    from plyunit.utils.math import (
+        Curve2D as Curve2D,
+        CurvePoint2D as CurvePoint2D,
+    )
 
 
 __all__ = (
     "AABB",
-    "DYNAMIC_ACTOR",
-    "DYNAMIC_SENSOR_TARGET",
-    "EASINGS",
-    "PROJECTILE",
-    "SENSOR",
-    "WORLD_STATIC",
     "AnimationClip",
     "AnimationFrame",
     "Animations",
     "App",
     "AppConfig",
     "Assets",
-    "AssetsLoader",
     "Audio",
-    "AudioBackend",
     "AudioConfig",
     "AutotileProcessor",
-    "BatchingBackend",
     "BlendMode",
     "BodyType",
     "BoxShape",
     "Camera2D",
-    "Canvas",
+    "Canvas2D",
+    "CanvasLayer",
     "CircleShape",
+    "CircleShapeSpec",
     "CollisionFilter",
     "CollisionInfo",
     "Component",
     "ComponentNotFoundError",
     "ComponentRegistry",
     "CoroutineHandle",
-    "DrawScope",
-    "EntityHandle",
-    "EntityPool",
+    "Curve2D",
+    "CurvePoint2D",
+    "DisplayMode",
+    "EllipseShapeSpec",
     "EventBus",
     "Font",
     "Gamepad",
-    "IAudioBackend",
+    "GamepadAxisBinding",
+    "GamepadButtonBinding",
+    "GraphicsConfig",
     "ImGui",
-    "ImGuiBackend",
     "ImGuiConfig",
+    "Image",
     "Input",
-    "Layer",
+    "InputBinding",
+    "JointHandle",
+    "JointKind",
+    "KeyBinding",
+    "KinematicCollision",
+    "Line2D",
+    "LineCapMode",
+    "LineJointMode",
+    "LineShapeSpec",
+    "LineTextureMode",
+    "Mesh2D",
+    "MeshPrimitive",
     "Mouse",
+    "MouseButtonBinding",
+    "MouseWheelBinding",
     "MultipleResultsFound",
+    "NinePatchRenderer",
     "NoResultFound",
     "NodeUnit",
+    "Parallax2D",
+    "ParticlePool",
+    "ParticleView",
+    "Path2D",
+    "PathTraversalError",
     "Physics",
     "PhysicsArea",
-    "PhysicsBackend",
     "PhysicsBody",
     "PhysicsConfig",
     "PhysicsDebugDraw",
     "PhysicsHandle",
+    "PhysicsJoint",
     "PhysicsShape",
+    "PipelineStage",
+    "PixelBuffer",
     "PolygonShape",
+    "PolygonShapeSpec",
     "QueryScope",
+    "RayCast2D",
+    "RectShapeSpec",
     "RenderContext",
     "RenderPass",
+    "RenderPipeline",
+    "RenderPipelineError",
     "RenderState",
+    "RenderTexture",
     "Renderer",
+    "RingShapeSpec",
+    "ScaleMode",
     "SceneManager",
     "SceneUnit",
     "SegmentShape",
     "ServiceUnit",
-    "ShaderHandle",
-    "ShaderLoader",
-    "ShaderUniform",
+    "Shader",
     "Shaders",
+    "ShapeCast2D",
+    "ShapeCastHit",
+    "ShapeRenderer",
+    "ShapeSpec",
+    "ShapedText",
     "Signal",
     "SpatialIndex",
+    "SpriteRenderer",
+    "SpriteSheetAnimation",
     "StaticBody",
     "StreamingTexture",
+    "StretchMode",
     "TemplateText",
     "Text",
+    "TextRenderer",
+    "Texture2D",
+    "TextureTarget",
+    "TileMapCollider",
     "TileMapNode",
     "Timer",
     "TimerHandle",
     "Touch",
-    "Transform2D",
+    "TouchBinding",
     "TransformState",
-    "TransformStore",
     "Tween",
     "TweenAnimation",
+    "UnifiedBufferBatch",
     "Unit",
     "UnitNotSetError",
     "UnitRegistry",
+    "UserStorage",
+    "UserStorageError",
+    "Viewport",
+    "VisibleOnScreenNotifier2D",
     "VoiceId",
     "WaitToken",
     "Window",
-    "build_imgui_service",
-    "build_physics_service",
-    "builtin",
+    "__version__",
+    "blend_mode",
     "components",
-    "compute_spatial",
     "configure_logging",
-    "create_app",
-    "get_assets_loader",
-    "get_easing",
-    "get_shader_loader",
     "init",
-    "math",
+    "nodes",
     "on",
+    "particle_effect",
+    "register_particle",
+    "scissor_mode",
+    "services",
+    "shader_mode",
+    "stencil_mode",
+    "texture_mode",
     "units",
+)
+
+__getattr__, __dir__ = create_lazy_loader(
+    package_name=__name__,
+    lazy_modules={
+        "nodes": "plyunit",
+        "services": "plyunit",
+        # _bootstrap
+        "init": "plyunit._bootstrap",
+        # App & Core Config
+        "App": "plyunit.core.app",
+        "AppConfig": "plyunit.core.app",
+        "AudioConfig": "plyunit.core.app",
+        "GraphicsConfig": "plyunit.core.app",
+        "ImGuiConfig": "plyunit.core.app",
+        "PhysicsConfig": "plyunit.core.app",
+        # Core Components
+        "Component": "plyunit.core.components",
+        "ComponentNotFoundError": "plyunit.core.components",
+        "ComponentRegistry": "plyunit.core.components",
+        "UnitNotSetError": "plyunit.core.components",
+        "components": "plyunit.core.components",
+        # Generic Components
+        "Mesh2D": "plyunit.components.mesh2d",
+        "MeshPrimitive": "plyunit.components.mesh2d",
+        "NinePatchRenderer": "plyunit.components.nine_patch",
+        "CircleShapeSpec": "plyunit.components.shape",
+        "EllipseShapeSpec": "plyunit.components.shape",
+        "LineShapeSpec": "plyunit.components.shape",
+        "PolygonShapeSpec": "plyunit.components.shape",
+        "RectShapeSpec": "plyunit.components.shape",
+        "RingShapeSpec": "plyunit.components.shape",
+        "ShapeRenderer": "plyunit.components.shape",
+        "ShapeSpec": "plyunit.components.shape",
+        "SpriteRenderer": "plyunit.components.sprite",
+        "TransformState": "plyunit.components.transform",
+        # Core Logging
+        "configure_logging": "plyunit.core.logging",
+        # Core Units
+        "MultipleResultsFound": "plyunit.core.units",
+        "NoResultFound": "plyunit.core.units",
+        "NodeUnit": "plyunit.core.units",
+        "QueryScope": "plyunit.core.units",
+        "SceneUnit": "plyunit.core.units",
+        "ServiceUnit": "plyunit.core.units",
+        "Unit": "plyunit.core.units",
+        "UnitRegistry": "plyunit.core.units",
+        "units": "plyunit.core.units",
+        # Nodes
+        "Camera2D": "plyunit.nodes.camera2d",
+        "CanvasLayer": "plyunit.nodes.canvas_layer",
+        "Line2D": "plyunit.nodes.line2d",
+        "LineCapMode": "plyunit.nodes.line2d",
+        "LineJointMode": "plyunit.nodes.line2d",
+        "LineTextureMode": "plyunit.nodes.line2d",
+        "Parallax2D": "plyunit.nodes.parallax2d",
+        "Path2D": "plyunit.nodes.path2d",
+        "VisibleOnScreenNotifier2D": "plyunit.nodes.visibility_notifier",
+        # Math
+        "Curve2D": "plyunit.utils.math.curve2d",
+        "CurvePoint2D": "plyunit.utils.math.curve2d",
+        # Events
+        "EventBus": "plyunit.events.event_bus",
+        "Signal": "plyunit.events.signal",
+        "on": "plyunit.events.signal",
+        # Handlers
+        "Font": "plyunit.handler",
+        "Image": "plyunit.handler",
+        "PixelBuffer": "plyunit.handler",
+        "RenderTexture": "plyunit.handler",
+        "Shader": "plyunit.handler",
+        "StreamingTexture": "plyunit.handler",
+        "Texture2D": "plyunit.handler",
+        "TextureTarget": "plyunit.handler",
+        # Rendering
+        "BlendMode": "plyunit.rendering",
+        "Canvas2D": "plyunit.rendering.canvas",
+        "RenderContext": "plyunit.rendering",
+        "RenderPass": "plyunit.rendering",
+        "RenderState": "plyunit.rendering",
+        "Renderer": "plyunit.rendering",
+        "UnifiedBufferBatch": "plyunit.rendering.ubr",
+        "blend_mode": "plyunit.rendering.scopes",
+        "scissor_mode": "plyunit.rendering.scopes",
+        "shader_mode": "plyunit.rendering.scopes",
+        "stencil_mode": "plyunit.rendering.scopes",
+        "texture_mode": "plyunit.rendering.scopes",
+        # Audio Service
+        "Audio": "plyunit.services.audio",
+        "VoiceId": "plyunit.services.audio",
+        # Services
+        "AnimationClip": "plyunit.services.animations",
+        "AnimationFrame": "plyunit.services.animations",
+        "Animations": "plyunit.services.animations",
+        "Assets": "plyunit.services.assets",
+        "ImGui": "plyunit.services.imgui",
+        "Gamepad": "plyunit.services.input",
+        "GamepadAxisBinding": "plyunit.services.input",
+        "GamepadButtonBinding": "plyunit.services.input",
+        "Input": "plyunit.services.input",
+        "InputBinding": "plyunit.services.input",
+        "KeyBinding": "plyunit.services.input",
+        "Mouse": "plyunit.services.input",
+        "MouseButtonBinding": "plyunit.services.input",
+        "MouseWheelBinding": "plyunit.services.input",
+        "Touch": "plyunit.services.input",
+        "TouchBinding": "plyunit.services.input",
+        # Particle Service
+        "ParticlePool": "plyunit.services.particles",
+        "ParticleView": "plyunit.services.particles",
+        "SpriteSheetAnimation": "plyunit.services.particles._models",
+        "TileMapCollider": "plyunit.services.particles",
+        "particle_effect": "plyunit.services.particles",
+        "register_particle": "plyunit.services.particles",
+        # Physics Service
+        "AABB": "plyunit.services.physics",
+        "BodyType": "plyunit.services.physics",
+        "BoxShape": "plyunit.services.physics",
+        "CircleShape": "plyunit.services.physics",
+        "CollisionFilter": "plyunit.services.physics",
+        "CollisionInfo": "plyunit.services.physics",
+        "JointHandle": "plyunit.services.physics",
+        "JointKind": "plyunit.services.physics",
+        "KinematicCollision": "plyunit.services.physics",
+        "Physics": "plyunit.services.physics",
+        "PhysicsArea": "plyunit.services.physics",
+        "PhysicsBody": "plyunit.services.physics",
+        "PhysicsDebugDraw": "plyunit.services.physics",
+        "PhysicsHandle": "plyunit.services.physics",
+        "PhysicsJoint": "plyunit.services.physics",
+        "PhysicsShape": "plyunit.services.physics",
+        "PolygonShape": "plyunit.services.physics",
+        "RayCast2D": "plyunit.services.physics.nodes",
+        "SegmentShape": "plyunit.services.physics",
+        "ShapeCast2D": "plyunit.services.physics.nodes",
+        "ShapeCastHit": "plyunit.services.physics",
+        "StaticBody": "plyunit.services.physics",
+        # Remaining Services
+        "PipelineStage": "plyunit.services.render_pipeline",
+        "RenderPipeline": "plyunit.services.render_pipeline",
+        "RenderPipelineError": "plyunit.services.render_pipeline",
+        "SceneManager": "plyunit.services.scene_manager",
+        "Shaders": "plyunit.services.shaders",
+        "SpatialIndex": "plyunit.services.spatial_index",
+        "ShapedText": "plyunit.services.text",
+        "TemplateText": "plyunit.services.text",
+        "Text": "plyunit.services.text",
+        "TextRenderer": "plyunit.services.text",
+        "PathTraversalError": "plyunit.services.user_storage",
+        "UserStorage": "plyunit.services.user_storage",
+        "UserStorageError": "plyunit.services.user_storage",
+        "CoroutineHandle": "plyunit.services.timers",
+        "Timer": "plyunit.services.timers",
+        "TimerHandle": "plyunit.services.timers",
+        "WaitToken": "plyunit.services.timers",
+        "Tween": "plyunit.services.tween",
+        "TweenAnimation": "plyunit.services.tween",
+        "DisplayMode": "plyunit.services.window",
+        "ScaleMode": "plyunit.services.window",
+        "StretchMode": "plyunit.services.window",
+        "Viewport": "plyunit.services.window",
+        "Window": "plyunit.services.window",
+        # Tilemap
+        "AutotileProcessor": "plyunit.nodes.tilemap",
+        "TileMapNode": "plyunit.nodes.tilemap",
+    },
+    global_dict=globals(),
+    all_exports=__all__,
 )

@@ -1,0 +1,142 @@
+{
+  "version": 1,
+  "recent_projects": [],
+  "last_project": "",
+  "window_width": 1280,
+  "window_height": 800,
+  "window_maximized": false,
+  "theme": "light",
+  "exclude_folders": [
+    ".git",
+    ".hg",
+    ".svn",
+    ".venv",
+    "venv",
+    ".env",
+    "node_modules",
+    "__pycache__",
+    ".dist",
+    "dist",
+    "build",
+    ".mypy_cache",
+    ".pytest_cache",
+    ".ruff_cache",
+    "*.egg-info",
+    ".idea",
+    ".vscode"
+  ],
+  "ui": {
+    "font": {
+      "path": "fonts/Roboto-Regular.ttf",
+      "icon_path": "fonts/fa-solid-900.ttf",
+      "size": 18,
+      "icon_advance_scale": 1.25,
+      "region_name_size": 8
+    },
+    "spacing": {
+      "window_padding": [
+        8.0,
+        8.0
+      ],
+      "window_min_size": [
+        1.0,
+        1.0
+      ],
+      "frame_padding": [
+        7.0,
+        5.0
+      ],
+      "item_spacing": [
+        8.0,
+        5.0
+      ],
+      "item_inner_spacing": [
+        5.0,
+        4.0
+      ],
+      "cell_padding": [
+        4.0,
+        3.0
+      ],
+      "status_bar_height": 30.0,
+      "tab_bar_height": 34.0,
+      "region_name_padding": 1.0
+    },
+    "style": {
+      "window_rounding": 0.0,
+      "child_rounding": 4.0,
+      "frame_rounding": 4.0,
+      "popup_rounding": 4.0,
+      "scrollbar_rounding": 4.0,
+      "grab_rounding": 3.0,
+      "tab_rounding": 4.0,
+      "tab_bar_overline_size": 2.0,
+      "selectable_rounding": 4.0,
+      "menu_item_rounding": 4.0,
+      "window_border_size": 1.0,
+      "frame_border_size": 1.0
+    },
+    "themes": {
+      "dark": {
+        "bg": "#14171C",
+        "surface": "#1F2129",
+        "frame": "#292E38",
+        "surface_hover": "#333845",
+        "surface_active": "#3D4554",
+        "accent": "#478FEB",
+        "accent_hover": "#61A3FA",
+        "text": "#EBF0F7",
+        "text_muted": "#949EB0",
+        "border": "#38404CE6",
+        "error": "#F56B6B",
+        "canvas_grid": "#5A5F6EB4",
+        "canvas_region": "#78DCA0C8",
+        "canvas_selection": "#FFDC50B4",
+        "canvas_region_name_bg": "#121216C8",
+        "canvas_region_name_text": "#FFFFFFE6",
+        "canvas_checker_a": "#1C1F24",
+        "canvas_checker_b": "#24262E",
+        "canvas_origin": "#F56B6BA6",
+        "canvas_onion_prev": "#4CA6F259",
+        "canvas_onion_next": "#59D98C59",
+        "timeline_bg": "#171A1F",
+        "timeline_ruler": "#424A59",
+        "timeline_playhead": "#F55959",
+        "timeline_frame": "#2E3642",
+        "timeline_frame_selected": "#478FEB59",
+        "timeline_frame_missing": "#F56B6B4C",
+        "status_playing": "#40C77A"
+      },
+      "light": {
+        "bg": "#E0E6ED",
+        "surface": "#F2F5FA",
+        "frame": "#FFFFFF",
+        "surface_hover": "#DEE6F0",
+        "surface_active": "#CFD9E6",
+        "accent": "#2E73D1",
+        "accent_hover": "#3D85E3",
+        "text": "#1C242E",
+        "text_muted": "#5E697A",
+        "border": "#BDC7D6E6",
+        "error": "#CC2929",
+        "canvas_grid": "#6E788AB4",
+        "canvas_region": "#169655DC",
+        "canvas_selection": "#D97706DC",
+        "canvas_region_name_bg": "#1C242EDC",
+        "canvas_region_name_text": "#FFFFFFF5",
+        "canvas_checker_a": "#D6DBE3",
+        "canvas_checker_b": "#E8EDF2",
+        "canvas_origin": "#CC2929A6",
+        "canvas_onion_prev": "#2673D959",
+        "canvas_onion_next": "#1AA65959",
+        "timeline_bg": "#E6EBF0",
+        "timeline_ruler": "#ADB8C7",
+        "timeline_playhead": "#D92E2E",
+        "timeline_frame": "#F7FAFC",
+        "timeline_frame_selected": "#2E73D140",
+        "timeline_frame_missing": "#CC292940",
+        "status_playing": "#1F9452"
+      }
+    }
+  }
+}

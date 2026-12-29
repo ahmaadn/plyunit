@@ -1,12 +1,16 @@
-# ImGui (debug / tool UI)
+# ImGui (debug and tool UI)
 
-Immediate-mode UI via **imgui-bundle**, rendered **after** the game pass, still
-inside `begin_drawing` / `end_drawing`.
+Immediate-mode UI using `imgui-bundle`, rendered after the game passes inside `begin_drawing` / `end_drawing`.
 
-**Deps:** `uv sync --package plyunit --extra raylib --extra imgui` (workspace; not on PyPI)
-**Example:** `uv run --package plyunit plyunit-imgui` · `examples/example_imgui.py`
+Install the `imgui` extra:
 
-## 1. Enable
+```bash
+uv sync --package plyunit --extra imgui
+```
+
+Run the bundled example: `uv run plyunit-example --imgui` (`examples/example_imgui.py`).
+
+## 1. Enable ImGui
 
 ```python
 import plyunit as pu
@@ -15,17 +19,33 @@ app = pu.init(
     MyApp(),
     pu.AppConfig(
         title="Debug UI",
+        window_width=1280,
+        window_height=720,
+        assets_path="./data",
+        target_fps=60,
+        fixed_update_hz=60,
+        max_frame_delta_time=0.25,
+        max_substeps_per_frame=5,
+        log_level="INFO",
+        graphics=pu.GraphicsConfig(
+            display_mode="windowed",
+            scale_mode="letterbox",
+            vsync=True,
+            resizable=True,
+            letterbox_color=(0, 0, 0, 255),
+            map_mouse=True,
+        ),
         imgui=pu.ImGuiConfig(
             enabled=True,
             dark_style=True,
-            no_ini=True,  # no imgui.ini
+            no_ini=True,  # disables imgui.ini persistence
         ),
     ),
 )
 app.run()
 ```
 
-Bootstrap calls `build_imgui_service` → registry retention → backend setup.
+`ImGui` lives in `plyunit.services.imgui` and is lazy-loaded so plain `import plyunit` does not import `imgui_bundle` or `PyOpenGL` until `ImGui` is enabled.
 
 ## 2. Draw callbacks
 
@@ -35,10 +55,8 @@ from imgui_bundle import imgui
 
 class MyApp(pu.App):
     def on_load(self) -> None:
-        ui = self.one("@ImGui", scope="global")
+        ui: pu.ImGui = self.one("@ImGui", scope="global")
         ui.add_draw(self._draw_ui)
-        # ui.set_draw(only_one_callback)
-        # ui.remove_draw(cb) / clear_draw()
 
     def _draw_ui(self) -> None:
         imgui.begin("Debug")
@@ -46,62 +64,40 @@ class MyApp(pu.App):
         if imgui.button("Reset"):
             self._reset()
         imgui.end()
-        imgui.show_demo_window()  # optional
 ```
 
-### When it is called
-
-`App` no longer owns a render pipeline — the user calls `ImGui.frame()`
-manually from `App.update(dt)`, after `flush_all` and before `end_drawing`:
-
-```
-SceneManager.render → ...app submissions... → renderer.flush_all
-ImGui.frame(dt)   # NewFrame → user draw callbacks → Render
-end_drawing
-```
-
-`frame(dt)` accepts the frame delta; without an argument it falls back to
-`app.window.dt`.
-
-ImGui is **not** part of the scene tree / render queue.
-
-## 3. `ImGui` service API
-
-| Method | Meaning |
-| --- | --- |
-| `frame(dt=None)` | One ImGui frame: NewFrame → callbacks → Render |
-| `add_draw(cb)` | Add a `() -> None` callback |
-| `remove_draw(cb)` | Remove one |
-| `set_draw(cb)` | Replace with a single callback |
-| `clear_draw()` | Clear all |
-| `want_capture_mouse()` | UI is consuming the mouse |
-| `want_capture_keyboard()` | UI is consuming the keyboard |
-| `backend` | `ImGuiBackend` |
-
-## 4. Game content + ImGui
-
-Queued world content still goes through `update(dt)` / scenes:
+Call `ImGui.frame(dt)` manually inside `App.update(dt)`, after `renderer.flush_all()` and before `window.end_drawing()`:
 
 ```python
 def update(self, dt: float) -> None:
     self.renderer.reset_frame()
     self.window.begin_drawing()
-    self.window.clear_background(self.config.background_color)
+    self.window.clear_background((24, 32, 48, 255))
     self.scene_manager.render(self.renderer)
-    self.renderer.render_rect(
-        z=0,
-        layer=pu.Layer.WORLD,
-        rect=(80, 80, 160, 100),
-        color=(70, 110, 180, 255),
-    )
     self.renderer.flush_all()
     self.one("@ImGui").frame(dt)
     self.window.end_drawing()
 ```
 
-The ImGui panel renders on top inside `_draw_ui`.
+`frame(dt)` uses `app.window.dt` if `dt` is omitted. ImGui draws directly on top of the frame and is not part of the scene tree or render queue.
 
-## 5. Input gating
+## 3. ImGui service API
+
+| Member | Meaning |
+| --- | --- |
+| `frame(dt=None)` | Runs one ImGui frame (`NewFrame`, user callbacks, `Render`) |
+| `add_draw(cb)` | Register a `() -> None` draw callback |
+| `remove_draw(cb)` | Unregister a draw callback |
+| `set_draw(cb)` | Replace all callbacks with a single callback |
+| `clear_draw()` | Remove all draw callbacks |
+| `want_capture_mouse()` | `True` when ImGui is consuming mouse input |
+| `want_capture_keyboard()` | `True` when ImGui is consuming keyboard input |
+| `active` | `True` while attached and ready to draw |
+| `context` | Active ImGui context, or `None` when inactive |
+
+## 4. Input gating
+
+Check capture flags before processing gameplay input so UI clicks do not trigger game actions:
 
 ```python
 def fixed_update(self, dt: float, step: int) -> None:
@@ -113,28 +109,12 @@ def fixed_update(self, dt: float, step: int) -> None:
     self.scene_manager.apply_pending()
 ```
 
-Without the gate, UI clicks also trigger game actions.
+## 5. ImGui vs in-game HUDs
 
-## 6. Gotchas
+Use `ImGui` for debug panels, inspectors, and level editors. For shipping game HUDs and menus, submit sprites and text through `Renderer` on a dedicated UI pass or layer so they scale with your virtual resolution and stay batched.
 
-| Issue | Fix |
-| --- | --- |
-| ImportError imgui | Install the `imgui` + `raylib` extras |
-| Blank UI | `enabled=True` + `add_draw` in `on_load` + call `frame()` in `update` |
-| UI behind the game | Call `frame()` after `flush_all`, before `end_drawing` |
-| Persisting layout | `no_ini=False` if you want `imgui.ini` |
-| Using it as a production HUD | Fine for tools; for HUDs use typed `render_*` on `Layer.UI` |
+## 6. See also
 
-## 7. When to use ImGui vs typed UI rendering
-
-| ImGui | `render_*` with `Layer.UI` |
-| --- | --- |
-| Debug panels, editors, demos | HUDs, in-engine menus |
-| Immediate, flexible widgets | Batched, consistent with the render queue |
-| Extra dependency | Core renderer |
-
-## 8. See also
-
-- [immediate-rendering.md](immediate-rendering.md) (DrawScope ≠ ImGui)
+- [immediate-rendering.md](immediate-rendering.md)
 - [input-and-events.md](input-and-events.md)
 - [rendering/queued-submit.md](rendering/queued-submit.md)

@@ -1,0 +1,48 @@
+from __future__ import annotations
+
+from types import SimpleNamespace
+
+import pytest
+
+import plyunit.utils.ffi as gl_ffi
+
+
+def test_get_gl_func_glfw_fallback(monkeypatch: pytest.MonkeyPatch):
+    gl_ffi.reset_gl_funcs()
+    addr = object()
+
+    def fail_rl(name):
+        raise RuntimeError("no")
+
+    monkeypatch.setattr(
+        gl_ffi,
+        "rl",
+        SimpleNamespace(
+            rlGetProcAddress=fail_rl,
+            glfwGetProcAddress=lambda name: addr,
+            ffi=SimpleNamespace(
+                NULL=None,
+                cast=lambda s, a: 1234 if s == "uintptr_t" else lambda *x: "ok",
+            ),
+        ),
+    )
+    fn = gl_ffi.get_gl_func("glFoo", "void(*)()")
+    assert fn() == "ok"
+    # cached
+    assert gl_ffi.get_gl_func("glFoo", "void(*)()") is fn
+    gl_ffi.reset_gl_funcs()
+
+
+def test_get_gl_func_missing(monkeypatch: pytest.MonkeyPatch):
+    gl_ffi.reset_gl_funcs()
+    monkeypatch.setattr(
+        gl_ffi,
+        "rl",
+        SimpleNamespace(
+            rlGetProcAddress=lambda n: None,
+            glfwGetProcAddress=lambda n: None,
+            ffi=SimpleNamespace(NULL=None),
+        ),
+    )
+    with pytest.raises(RuntimeError):
+        gl_ffi.get_gl_func("glMissing", "void(*)()")

@@ -1,0 +1,1222 @@
+"""Raylib 2D drawing canvas (primitives, text, textures, render textures).
+
+Provides immediate-mode primitives, GPU state modes (scissor/blend/shader/
+texture), stencil mask entry points, streaming-texture helpers, batched draws,
+and primitive baking to ``Texture2D``, exposed both as module-level functions
+and via the :class:`Canvas2D` surface class.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Callable, Sequence
+from typing import TypeIs, cast
+
+import raylib as rl
+from raylib.enums import TextureFilter
+
+from plyunit.core.types import ColorType, NPatchInfo, RectType, Vec2Type
+from plyunit.handler import Font, Image, RenderTexture, Shader, Texture2D
+from plyunit.utils import bstr, ffi
+
+from .scopes import (
+    blend_mode,
+    scissor_mode,
+    shader_mode,
+    stencil_mode,
+    texture_mode,
+)
+from .stencil import (
+    begin_stencil_mask,
+    end_stencil_mask,
+    end_stencil_mask_inverse,
+    end_stencil_mode,
+    init_stencil,
+)
+from .streaming_texture import (
+    create_streaming_texture,
+    destroy_streaming_texture,
+    init_streaming,
+)
+
+__all__ = (
+    "Canvas2D",
+    "begin_blend_mode",
+    "begin_scissor_mode",
+    "begin_shader_mode",
+    "begin_stencil_mask",
+    "begin_texture_mode",
+    "blend_mode",
+    "clear_background",
+    "create_streaming_texture",
+    "create_texture",
+    "destroy_streaming_texture",
+    "draw_circle",
+    "draw_circle_batch",
+    "draw_ellipse",
+    "draw_line",
+    "draw_line_batch",
+    "draw_pixel",
+    "draw_poly",
+    "draw_rectangle",
+    "draw_rectangle_batch",
+    "draw_ring",
+    "draw_text",
+    "draw_texture",
+    "draw_triangle",
+    "draw_triangle_batch",
+    "end_blend_mode",
+    "end_scissor_mode",
+    "end_shader_mode",
+    "end_stencil_mask",
+    "end_stencil_mask_inverse",
+    "end_stencil_mode",
+    "end_texture_mode",
+    "gen_mipmaps",
+    "init_stencil",
+    "init_streaming",
+    "load_render_texture",
+    "scissor_mode",
+    "set_texture_filter",
+    "shader_mode",
+    "stencil_mode",
+    "texture_mode",
+    "to_color",
+    "to_rect",
+    "to_vec2",
+    "unload_render_texture",
+)
+
+
+type Vec2Like = rl.Vector2 | Vec2Type
+type RectLike = rl.Rectangle | RectType
+type ColorLike = rl.Color | ColorType
+
+# Cache ctype identities for O(1) native checks (tuple/list short-circuit first).
+_VEC2_T = rl.ffi.typeof("struct Vector2")
+_COLOR_T = rl.ffi.typeof("struct Color")
+_RECT_T = rl.ffi.typeof("struct Rectangle")
+
+_BLACK: ColorType = (0, 0, 0, 255)
+
+
+def is_vec2(value: object) -> TypeIs[rl.Vector2]:
+    """Check whether the value is a native/duck-typed Vector2 (not a sequence)."""
+    t = type(value)
+    if t is tuple or t is list:
+        return False
+    try:
+        return ffi.ctype_of(value) is _VEC2_T
+    except TypeError:
+        return (
+            getattr(value, "x", None) is not None
+            and getattr(value, "y", None) is not None
+        )
+
+
+def is_color(value: object) -> TypeIs[rl.Color]:
+    """Check whether the value is a native/duck-typed Color (not a sequence)."""
+    t = type(value)
+    if t is tuple or t is list:
+        return False
+    try:
+        return ffi.ctype_of(value) is _COLOR_T
+    except TypeError:
+        return (
+            getattr(value, "r", None) is not None
+            and getattr(value, "g", None) is not None
+            and getattr(value, "b", None) is not None
+            and getattr(value, "a", None) is not None
+        )
+
+
+def is_rect(value: object) -> TypeIs[rl.Rectangle]:
+    """Check whether the value is a native/duck-typed Rectangle (not a sequence)."""
+    t = type(value)
+    if t is tuple or t is list:
+        return False
+    try:
+        return ffi.ctype_of(value) is _RECT_T
+    except TypeError:
+        return (
+            getattr(value, "x", None) is not None
+            and getattr(value, "y", None) is not None
+            and getattr(value, "width", None) is not None
+            and getattr(value, "height", None) is not None
+        )
+
+
+def to_vec2(v: Vec2Like) -> Vec2Type:
+    """Normalize a Vector2 or ``(x, y)`` sequence to a ``(x, y)`` float tuple."""
+    if type(v) not in (tuple, list) and is_vec2(v):
+        return (float(v.x), float(v.y))
+    try:
+        seq = cast(Vec2Type, v)
+        return (float(seq[0]), float(seq[1]))
+    except (TypeError, IndexError, ValueError) as exc:
+        raise TypeError(
+            f"Invalid Vector2 input: {v}. Expected raylib.Vector2 or (x, y)"
+        ) from exc
+
+
+def to_rect(r: RectLike) -> RectType:
+    """Normalize a Rectangle or ``(x, y, w, h)`` sequence to a 4-float tuple."""
+    if type(r) not in (tuple, list) and is_rect(r):
+        return (
+            float(r.x),
+            float(r.y),
+            float(r.width),
+            float(r.height),
+        )
+    try:
+        seq = cast(RectType, r)
+        return (float(seq[0]), float(seq[1]), float(seq[2]), float(seq[3]))
+    except (TypeError, IndexError, ValueError) as exc:
+        raise TypeError(
+            f"Invalid Rectangle input: {r}. "
+            "Expected raylib.Rectangle or (x, y, width, height)"
+        ) from exc
+
+
+def _color_key(c: ColorLike) -> ColorType:
+    """Normalize a Color struct or (r, g, b, [a]) sequence to a 4-int tuple."""
+    if (
+        type(c) is tuple
+        and len(c) == 4
+        and type(c[0]) is int
+        and type(c[1]) is int
+        and type(c[2]) is int
+        and type(c[3]) is int
+    ):
+        return c
+    if is_color(c):
+        return (int(c.r), int(c.g), int(c.b), int(c.a))
+    try:
+        r, g, b = c[0], c[1], c[2]
+        a = c[3] if len(c) > 3 else 255
+        return (r, g, b, a)
+    except (TypeError, IndexError, ValueError) as exc:
+        raise TypeError(
+            f"Color must be raylib.Color or (r, g, b, [a]) sequence, got: {c}"
+        ) from exc
+
+
+def to_color(c: ColorLike, default: ColorLike | None = None) -> ColorType:
+    """Normalize a color value to an ``(r, g, b, a)`` tuple for CFFI."""
+    try:
+        return _color_key(c)
+    except TypeError:
+        if default is not None:
+            return _color_key(default)
+        raise
+
+
+def _apply_transform(
+    origin_val: Vec2Like | None, rotation: float, default_pivot: Vec2Type
+) -> bool:
+    """Push a matrix transform (origin + rotation); return True if pushed."""
+    if rotation != 0.0 or origin_val is not None:
+        rl.rlPushMatrix()
+        px, py = to_vec2(origin_val) if origin_val is not None else default_pivot
+        rl.rlTranslatef(px, py, 0.0)
+        rl.rlRotatef(rotation, 0.0, 0.0, 1.0)
+        rl.rlTranslatef(-px, -py, 0.0)
+        return True
+    return False
+
+
+def _xy(v: Vec2Like) -> Vec2Type:
+    """Get (x, y) from a Vector2/cdata or sequence without allocating a struct."""
+    if is_vec2(v):
+        return (v.x, v.y)
+    return (v[0], v[1])
+
+
+def draw_pixel(*, pos: Vec2Like = (0, 0), color: ColorLike) -> None:
+    """Wrap DrawPixelV."""
+    rl.DrawPixelV(to_vec2(pos), to_color(color))
+
+
+def draw_line(
+    *,
+    start: Vec2Like = (0, 0),
+    end: Vec2Like = (0, 0),
+    color: ColorLike,
+    thickness: float = 1.0,
+    bezier: bool = False,
+    origin: Vec2Like | None = None,
+    rotation: float = 0.0,
+) -> None:
+    """Wrap the DrawLine functions (thickness, bezier, rotation)."""
+    col = to_color(color)
+    start_v = to_vec2(start)
+    end_v = to_vec2(end)
+    if thickness == 1.0 and not bezier and origin is None and rotation == 0.0:
+        rl.DrawLineV(start_v, end_v, col)
+        return
+    use_transform = False
+    if rotation != 0.0 or origin is not None:
+        use_transform = _apply_transform(origin, rotation, start_v)
+    if bezier:
+        rl.DrawLineBezier(start_v, end_v, thickness, col)
+    else:
+        rl.DrawLineEx(start_v, end_v, thickness, col)
+    if use_transform:
+        rl.rlPopMatrix()
+
+
+def draw_circle(
+    *,
+    radius: float,
+    center: Vec2Like = (0, 0),
+    color: ColorLike | None = None,
+    border_color: ColorLike | None = None,
+    outline_only: bool = False,
+    thickness: float = 1.0,
+    gradient_outer: ColorLike | None = None,
+    sector_angles: tuple[float, float] | None = None,
+    segments: int = 36,
+    origin: Vec2Type | None = None,
+    rotation: float = 0.0,
+) -> None:
+    """Wrap the DrawCircle functions (border, sector, gradient, transform)."""
+    center_v = to_vec2(center)
+    col = to_color(color) if color is not None else _BLACK
+    b_col = to_color(border_color) if border_color is not None else None
+    g_outer = to_color(gradient_outer) if gradient_outer is not None else None
+
+    # Hot path: filled circle, no extras
+    if (
+        b_col is None
+        and not outline_only
+        and origin is None
+        and rotation == 0.0
+        and sector_angles is None
+        and g_outer is None
+    ):
+        rl.DrawCircleV(center_v, radius, col)
+        return
+
+    use_transform = False
+    if rotation != 0.0 or origin is not None:
+        use_transform = _apply_transform(origin, rotation, center_v)
+
+    if not outline_only:
+        if sector_angles is not None:
+            rl.DrawCircleSector(
+                center_v, radius, sector_angles[0], sector_angles[1], segments, col
+            )
+        elif g_outer is not None:
+            rl.DrawCircleGradient(center_v, radius, col, g_outer)
+        else:
+            rl.DrawCircleV(center_v, radius, col)
+
+    if b_col is not None or outline_only:
+        border = b_col if b_col is not None else col
+        if thickness > 1.0:
+            # Thick borders are drawn inward using a ring.
+            inner_radius = max(0.0, radius - thickness)
+            start_angle, end_angle = (
+                sector_angles if sector_angles is not None else (0.0, 360.0)
+            )
+            rl.DrawRing(
+                center_v,
+                inner_radius,
+                radius,
+                start_angle,
+                end_angle,
+                segments,
+                border,
+            )
+        elif sector_angles is not None:
+            rl.DrawCircleSectorLines(
+                center_v, radius, sector_angles[0], sector_angles[1], segments, border
+            )
+        else:
+            rl.DrawCircleLinesV(center_v, radius, border)
+
+    if use_transform:
+        rl.rlPopMatrix()
+
+
+def draw_ellipse(
+    *,
+    radius_h: float,
+    radius_v: float,
+    color: ColorLike,
+    center: Vec2Like = (0, 0),
+    outline_only: bool = False,
+) -> None:
+    """Wrap the DrawEllipse functions (filled or outline).
+
+    The center stays fractional: the integer ``DrawEllipse`` overload
+    truncates it, which makes an interpolated node visibly stutter against
+    its float-positioned siblings.
+    """
+    center_v = to_vec2(center)
+    col = to_color(color)
+    if outline_only:
+        rl.DrawEllipseLinesV(center_v, radius_h, radius_v, col)
+    else:
+        rl.DrawEllipseV(center_v, radius_h, radius_v, col)
+
+
+def draw_ring(
+    *,
+    inner_radius: float,
+    outer_radius: float,
+    segments: int,
+    color: ColorLike,
+    center: Vec2Like = (0, 0),
+    start_angle: float = 0.0,
+    end_angle: float = 360.0,
+    outline_only: bool = False,
+) -> None:
+    """Wrap the DrawRing functions (filled or outline)."""
+    center_v = to_vec2(center)
+    col = to_color(color)
+    if outline_only:
+        rl.DrawRingLines(
+            center_v, inner_radius, outer_radius, start_angle, end_angle, segments, col
+        )
+    else:
+        rl.DrawRing(
+            center_v, inner_radius, outer_radius, start_angle, end_angle, segments, col
+        )
+
+
+def _draw_advanced_rect(
+    rect: RectType,
+    color: ColorType,
+    outline: bool,
+    thick: float,
+    roundness: float,
+    segments: int,
+    tl: bool,
+    tr: bool,
+    bl: bool,
+    br: bool,
+) -> None:
+    """Draw a rectangle honoring roundness, per-corner flags, outline, and thickness."""
+    rx, ry, w, h = rect
+
+    if roundness <= 0 or (not tl and not tr and not bl and not br):
+        if outline:
+            if thick > 1.0:
+                rl.DrawRectangleLinesEx(rect, thick, color)
+            else:
+                rl.DrawRectangleLines(int(rx), int(ry), int(w), int(h), color)
+        else:
+            rl.DrawRectangleRec(rect, color)
+        return
+
+    if tl and tr and bl and br:
+        if outline:
+            if roundness > 0:
+                rl.DrawRectangleRoundedLinesEx(rect, roundness, segments, thick, color)
+        else:
+            rl.DrawRectangleRounded(rect, roundness, segments, color)
+        return
+
+    radius = (min(w, h) / 2.0) * roundness
+
+    if not outline:
+        rl.DrawRectangleRounded(rect, roundness, segments, color)
+        if not tl:
+            rl.DrawRectangle(int(rx), int(ry), int(radius), int(radius), color)
+        if not tr:
+            rl.DrawRectangle(
+                int(rx + w - radius),
+                int(ry),
+                int(radius),
+                int(radius),
+                color,
+            )
+        if not bl:
+            rl.DrawRectangle(
+                int(rx),
+                int(ry + h - radius),
+                int(radius),
+                int(radius),
+                color,
+            )
+        if not br:
+            rl.DrawRectangle(
+                int(rx + w - radius),
+                int(ry + h - radius),
+                int(radius),
+                int(radius),
+                color,
+            )
+    else:
+        # Top
+        x1 = rx + (radius if tl else 0)
+        x2 = rx + w - (radius if tr else 0)
+        rl.DrawLineEx((x1, ry + thick / 2.0), (x2, ry + thick / 2.0), thick, color)
+
+        # Bottom
+        x1 = rx + (radius if bl else 0)
+        x2 = rx + w - (radius if br else 0)
+        rl.DrawLineEx(
+            (x1, ry + h - thick / 2.0),
+            (x2, ry + h - thick / 2.0),
+            thick,
+            color,
+        )
+
+        # Left
+        y1 = ry + (radius if tl else 0)
+        y2 = ry + h - (radius if bl else 0)
+        rl.DrawLineEx((rx + thick / 2.0, y1), (rx + thick / 2.0, y2), thick, color)
+
+        # Right
+        y1 = ry + (radius if tr else 0)
+        y2 = ry + h - (radius if br else 0)
+        rl.DrawLineEx(
+            (rx + w - thick / 2.0, y1),
+            (rx + w - thick / 2.0, y2),
+            thick,
+            color,
+        )
+
+        # Corners
+        inner_r = max(0.0, radius - thick)
+        if tl:
+            rl.DrawRing(
+                (rx + radius, ry + radius),
+                inner_r,
+                radius,
+                180,
+                270,
+                segments,
+                color,
+            )
+        if tr:
+            rl.DrawRing(
+                (rx + w - radius, ry + radius),
+                inner_r,
+                radius,
+                270,
+                360,
+                segments,
+                color,
+            )
+        if bl:
+            rl.DrawRing(
+                (rx + radius, ry + h - radius),
+                inner_r,
+                radius,
+                90,
+                180,
+                segments,
+                color,
+            )
+        if br:
+            rl.DrawRing(
+                (rx + w - radius, ry + h - radius),
+                inner_r,
+                radius,
+                0,
+                90,
+                segments,
+                color,
+            )
+
+
+def draw_rectangle(
+    *,
+    rect: RectLike,
+    color: ColorLike | None = None,
+    border_color: ColorLike | None = None,
+    outline_only: bool = False,
+    thickness: float = 1.0,
+    roundness: float = 0.0,
+    segments: int = 10,
+    origin: Vec2Like | None = None,
+    rotation: float = 0.0,
+    gradient_v: tuple[ColorLike, ColorLike] | None = None,
+    gradient_h: tuple[ColorLike, ColorLike] | None = None,
+    gradient_ex: tuple[ColorLike, ColorLike, ColorLike, ColorLike] | None = None,
+    round_tl: bool = True,
+    round_tr: bool = True,
+    round_bl: bool = True,
+    round_br: bool = True,
+) -> None:
+    """Wrap DrawRectangle (rotation, corners, gradients)."""
+    rect_t = to_rect(rect)
+    col = to_color(color) if color is not None else None
+    b_col = to_color(border_color) if border_color is not None else None
+
+    # Hot path: solid fill, no extras — pass tuple directly
+    if (
+        b_col is None
+        and not outline_only
+        and thickness == 1.0
+        and roundness == 0.0
+        and origin is None
+        and rotation == 0.0
+        and gradient_v is None
+        and gradient_h is None
+        and gradient_ex is None
+        and round_tl
+        and round_tr
+        and round_bl
+        and round_br
+    ):
+        rl.DrawRectangleRec(rect_t, _BLACK if col is None else col)
+        return
+
+    if col is None and b_col is None:
+        col = _BLACK
+
+    fill_color = _BLACK if col is None else col
+    use_transform = rotation != 0.0 or origin is not None
+
+    if use_transform:
+        rx, ry, rw, rh = rect_t
+        rl.rlPushMatrix()
+        rl.rlTranslatef(rx, ry, 0.0)
+        rl.rlRotatef(rotation, 0.0, 0.0, 1.0)
+        ox, oy = to_vec2(origin) if origin is not None else (0.0, 0.0)
+        rl.rlTranslatef(-ox, -oy, 0.0)
+        draw_rect: RectType = (0.0, 0.0, rw, rh)
+    else:
+        draw_rect = rect_t
+
+    dx, dy, dw, dh = draw_rect
+    if (
+        col is not None or gradient_v or gradient_h or gradient_ex
+    ) and not outline_only:
+        if gradient_v:
+            rl.DrawRectangleGradientV(
+                int(dx),
+                int(dy),
+                int(dw),
+                int(dh),
+                to_color(gradient_v[0]),
+                to_color(gradient_v[1]),
+            )
+        elif gradient_h:
+            rl.DrawRectangleGradientH(
+                int(dx),
+                int(dy),
+                int(dw),
+                int(dh),
+                to_color(gradient_h[0]),
+                to_color(gradient_h[1]),
+            )
+        elif gradient_ex:
+            rl.DrawRectangleGradientEx(
+                draw_rect,
+                to_color(gradient_ex[0]),
+                to_color(gradient_ex[1]),
+                to_color(gradient_ex[2]),
+                to_color(gradient_ex[3]),
+            )
+        elif (
+            roundness <= 0
+            and round_tl
+            and round_tr
+            and round_bl
+            and round_br
+            and b_col is None
+        ):
+            rl.DrawRectangleRec(draw_rect, fill_color)
+        else:
+            _draw_advanced_rect(
+                draw_rect,
+                fill_color,
+                False,
+                thickness,
+                roundness,
+                segments,
+                round_tl,
+                round_tr,
+                round_bl,
+                round_br,
+            )
+
+    if b_col is not None or outline_only:
+        border = b_col if b_col is not None else col if col is not None else _BLACK
+        _draw_advanced_rect(
+            draw_rect,
+            border,
+            True,
+            thickness,
+            roundness,
+            segments,
+            round_tl,
+            round_tr,
+            round_bl,
+            round_br,
+        )
+
+    if use_transform:
+        rl.rlPopMatrix()
+
+
+def _draw_triangle_gradient(
+    v1: Vec2Type,
+    v2: Vec2Type,
+    v3: Vec2Type,
+    c1: ColorType,
+    c2: ColorType,
+    c3: ColorType,
+) -> None:
+    """Approx per-vertex gradient as three half-color sub-triangles (no rlgl)."""
+    mid = ((v1[0] + v2[0] + v3[0]) / 3.0, (v1[1] + v2[1] + v3[1]) / 3.0)
+
+    def _avg(a: ColorType, b: ColorType) -> ColorType:
+        return (
+            (a[0] + b[0]) // 2,
+            (a[1] + b[1]) // 2,
+            (a[2] + b[2]) // 2,
+            (a[3] + b[3]) // 2,
+        )
+
+    rl.DrawTriangle(v1, v2, mid, _avg(c1, c2))
+    rl.DrawTriangle(v2, v3, mid, _avg(c2, c3))
+    rl.DrawTriangle(v3, v1, mid, _avg(c3, c1))
+
+
+def draw_triangle(
+    *,
+    v1: Vec2Like = (0, 0),
+    v2: Vec2Like = (0, 0),
+    v3: Vec2Like = (0, 0),
+    color: ColorLike | None = None,
+    border_color: ColorLike | None = None,
+    outline_only: bool = False,
+    thickness: float = 1.0,
+    origin: Vec2Type | None = None,
+    rotation: float = 0.0,
+    gradient: tuple[ColorLike, ColorLike, ColorLike] | None = None,
+) -> None:
+    """Wrap DrawTriangle and DrawTriangleLines."""
+    p1 = to_vec2(v1)
+    p2 = to_vec2(v2)
+    p3 = to_vec2(v3)
+    col = to_color(color) if color is not None else None
+    b_col = to_color(border_color) if border_color is not None else None
+
+    if (
+        b_col is None
+        and not outline_only
+        and gradient is None
+        and origin is None
+        and rotation == 0.0
+    ):
+        rl.DrawTriangle(p1, p2, p3, _BLACK if col is None else col)
+        return
+
+    if col is None and b_col is None and gradient is None:
+        col = _BLACK
+
+    use_transform = False
+    if rotation != 0.0 or origin is not None:
+        centroid = ((p1[0] + p2[0] + p3[0]) / 3.0, (p1[1] + p2[1] + p3[1]) / 3.0)
+        use_transform = _apply_transform(origin, rotation, centroid)
+
+    if (col is not None or gradient is not None) and not outline_only:
+        if gradient is not None:
+            _draw_triangle_gradient(
+                p1,
+                p2,
+                p3,
+                to_color(gradient[0]),
+                to_color(gradient[1]),
+                to_color(gradient[2]),
+            )
+        else:
+            rl.DrawTriangle(p1, p2, p3, col if col is not None else _BLACK)
+
+    if b_col is not None or outline_only:
+        border = b_col if b_col is not None else col if col is not None else _BLACK
+        if thickness > 1.0:
+            rl.DrawLineEx(p1, p2, thickness, border)
+            rl.DrawLineEx(p2, p3, thickness, border)
+            rl.DrawLineEx(p3, p1, thickness, border)
+            rl.DrawCircleV(p1, thickness / 2.0, border)
+            rl.DrawCircleV(p2, thickness / 2.0, border)
+            rl.DrawCircleV(p3, thickness / 2.0, border)
+        else:
+            rl.DrawTriangleLines(p1, p2, p3, border)
+
+    if use_transform:
+        rl.rlPopMatrix()
+
+
+def draw_poly(
+    *,
+    sides: int,
+    radius: float,
+    center: Vec2Like = (0, 0),
+    rotation: float = 0.0,
+    color: ColorLike | None = None,
+    border_color: ColorLike | None = None,
+    outline_only: bool = False,
+    thickness: float = 1.0,
+    origin: Vec2Type | None = None,
+) -> None:
+    """Wrap the DrawPoly functions (fill, outline, thickness)."""
+    center_v = to_vec2(center)
+    col = to_color(color) if color is not None else None
+    b_col = to_color(border_color) if border_color is not None else None
+
+    if col is None and b_col is None:
+        col = _BLACK
+
+    use_transform = False
+    if origin is not None:
+        use_transform = _apply_transform(origin, 0.0, center_v)
+
+    if col is not None and not outline_only:
+        rl.DrawPoly(center_v, sides, radius, rotation, col)
+
+    if b_col is not None or outline_only:
+        border = b_col if b_col is not None else col if col is not None else _BLACK
+        if thickness > 1.0:
+            rl.DrawPolyLinesEx(center_v, sides, radius, rotation, thickness, border)
+        else:
+            rl.DrawPolyLines(center_v, sides, radius, rotation, border)
+
+    if use_transform:
+        rl.rlPopMatrix()
+
+
+def _rect_values(rect: RectLike) -> RectType:
+    """Read signed pixel bounds from a tuple or backend rectangle."""
+    if is_rect(rect):
+        return rect.x, rect.y, rect.width, rect.height
+    return rect[0], rect[1], rect[2], rect[3]
+
+
+def draw_texture(
+    *,
+    texture: Texture2D | None = None,
+    pos: Vec2Like = (0, 0),
+    tint: ColorLike | None = None,
+    rotation: float = 0.0,
+    scale: float = 1.0,
+    source: RectLike | None = None,
+    dest: RectLike | None = None,
+    origin: Vec2Like = (0, 0),
+    npatch_info: NPatchInfo | None = None,
+) -> None:
+    """Wrap the DrawTexture functions (region, rotation, scale, n-patch)."""
+    if texture is None:
+        return
+
+    raw = texture.raw_texture
+    col = rl.WHITE if tint is None else to_color(tint)
+    px, py = _xy(pos)
+
+    if npatch_info is not None:
+        area = dest if dest is not None else (px, py, texture.width, texture.height)
+        layouts = {
+            "nine_patch": rl.NPATCH_NINE_PATCH,
+            "three_patch_vertical": rl.NPATCH_THREE_PATCH_VERTICAL,
+            "three_patch_horizontal": rl.NPATCH_THREE_PATCH_HORIZONTAL,
+        }
+        patch = (
+            to_rect(npatch_info.source),
+            npatch_info.left,
+            npatch_info.top,
+            npatch_info.right,
+            npatch_info.bottom,
+            layouts[npatch_info.layout],
+        )
+        rl.DrawTextureNPatch(raw, patch, to_rect(area), to_vec2(origin), rotation, col)
+        return
+
+    full_source = (0.0, 0.0, float(texture.width), float(texture.height))
+    if source is None and (
+        dest is not None or texture.source_rect != full_source or _xy(origin) != (0, 0)
+    ):
+        source = texture.source_rect
+
+    if source is not None:
+        sx, sy, sw, sh = _rect_values(source)
+        # Signed source sizes encode UV direction, not destination dimensions.
+        if sw < 0:
+            sx += sw
+        if sh < 0:
+            sy += sh
+        target = (
+            dest if dest is not None else (px, py, abs(sw) * scale, abs(sh) * scale)
+        )
+        rl.DrawTexturePro(
+            raw,
+            (float(sx), float(sy), float(sw), float(sh)),
+            to_rect(target),
+            to_vec2(origin),
+            rotation,
+            col,
+        )
+        return
+
+    if rotation != 0.0 or scale != 1.0:
+        rl.DrawTextureEx(raw, to_vec2(pos), rotation, scale, col)
+    else:
+        rl.DrawTextureV(raw, to_vec2(pos), col)
+
+
+def begin_scissor_mode(x: int, y: int, width: int, height: int) -> None:
+    """Begin scissor clipping in screen coordinates (with bounds clamping)."""
+    ww = rl.GetScreenWidth()
+    wh = rl.GetScreenHeight()
+
+    cx = max(0, x)
+    cy = max(0, y)
+    cw = min(x + width, ww) - cx
+    ch = min(y + height, wh) - cy
+
+    if cw > 0 and ch > 0:
+        rl.BeginScissorMode(cx, cy, cw, ch)
+    else:
+        rl.BeginScissorMode(0, 0, 0, 0)
+
+
+def end_scissor_mode() -> None:
+    """End scissor clipping."""
+    rl.EndScissorMode()
+
+
+def begin_blend_mode(mode: int) -> None:
+    """Begin blend mode. Use the BlendMode enum."""
+    rl.BeginBlendMode(mode)
+
+
+def end_blend_mode() -> None:
+    """End blend mode."""
+    rl.EndBlendMode()
+
+
+def begin_shader_mode(shader: Shader) -> None:
+    """Begin drawing with a live concrete shader handle.
+
+    Raises:
+        ValueError: If the shader has been released.
+    """
+    raw = shader.raw_shader
+    if not shader._valid or raw is None:
+        raise ValueError("shader handle has been released")
+    rl.BeginShaderMode(raw)
+
+
+def end_shader_mode() -> None:
+    """End shader mode."""
+    rl.EndShaderMode()
+
+
+def begin_texture_mode(target: RenderTexture) -> None:
+    """Begin drawing to a render texture."""
+    rl.BeginTextureMode(target.raw_render_texture)
+
+
+def end_texture_mode() -> None:
+    """End drawing to a render texture."""
+    rl.EndTextureMode()
+
+
+def load_render_texture(width: int, height: int) -> RenderTexture:
+    """Load an empty render texture sized ``(width, height)``."""
+    return RenderTexture(rl.LoadRenderTexture(width, height))
+
+
+def unload_render_texture(target: RenderTexture) -> None:
+    """Remove the render texture from the GPU."""
+    rl.UnloadRenderTexture(target.raw_render_texture)
+
+
+def _raw_texture_of(target: RenderTexture | Texture2D) -> rl.Texture:
+    """Return the raw raylib texture of a texture or render-texture handle."""
+    if isinstance(target, RenderTexture):
+        return target.raw_render_texture.texture
+    return target.raw_texture
+
+
+def gen_mipmaps(target: RenderTexture | Texture2D) -> None:
+    """Generate mipmaps for the ``target`` texture."""
+    rl.GenTextureMipmaps(ffi.ptr(_raw_texture_of(target)))
+
+
+def set_texture_filter(
+    target: RenderTexture | Texture2D,
+    filter_mode: TextureFilter | int,
+) -> None:
+    """Apply a raylib ``TextureFilter`` mode to a texture or render target.
+
+    Args:
+        target: Texture or render target whose sampling state changes.
+        filter_mode: Raylib ``TextureFilter`` enum or ``TEXTURE_FILTER_*`` int.
+
+    Raises:
+        ValueError: If the mode is not a valid raylib ``TextureFilter``.
+    """
+    if isinstance(filter_mode, bool) or not isinstance(filter_mode, int):
+        raise ValueError("filter_mode must be a TextureFilter")
+    try:
+        mode = TextureFilter(filter_mode)
+    except ValueError:
+        raise ValueError(f"Unknown texture filter: {filter_mode!r}") from None
+    rl.SetTextureFilter(_raw_texture_of(target), int(mode))
+
+
+def _codepoints_buffer(codepoints: Sequence[int]) -> object:
+    """Convert a sequence of codepoints to a cffi ``int[]`` unless already cdata."""
+    if isinstance(codepoints, (list, tuple)):
+        return rl.ffi.new("int[]", list(codepoints))
+    try:
+        ffi.ctype_of(codepoints)
+        return codepoints
+    except TypeError:
+        return rl.ffi.new("int[]", list(codepoints))
+
+
+def draw_text(
+    *,
+    font_size: float,
+    color: ColorLike,
+    text: str = "",
+    pos: Vec2Like = (0, 0),
+    font: Font | None = None,
+    spacing: float | None = None,
+    origin: Vec2Type | None = None,
+    rotation: float = 0.0,
+    codepoint: int | None = None,
+    codepoints: Sequence[int] | None = None,
+) -> None:
+    """Wrap the DrawText functions (font, spacing, rotation, codepoints)."""
+    col = to_color(color)
+    fnt = rl.GetFontDefault() if font is None else font._resource()
+    pos_v = to_vec2(pos)
+
+    if codepoint is not None and fnt:
+        rl.DrawTextCodepoint(fnt, codepoint, pos_v, font_size, col)
+        return
+
+    if codepoints is not None and fnt:
+        sp = 1.0 if spacing is None else spacing
+        rl.DrawTextCodepoints(
+            fnt,
+            _codepoints_buffer(codepoints),
+            len(codepoints),
+            pos_v,
+            font_size,
+            sp,
+            col,
+        )
+        return
+
+    sp = (font_size / 10.0) if spacing is None else spacing
+    encoded = bstr(text)
+    if origin is not None or rotation != 0.0:
+        rl.DrawTextPro(
+            fnt,
+            encoded,
+            pos_v,
+            to_vec2(origin if origin is not None else (0, 0)),
+            rotation,
+            font_size,
+            sp,
+            col,
+        )
+    else:
+        rl.DrawTextEx(fnt, encoded, pos_v, font_size, sp, col)
+
+
+def _batch_len(*seqs: object) -> int:
+    """Parallel length of batch sequences; 0 if any is empty."""
+    n: int | None = None
+    for s in seqs:
+        if s is None:
+            return 0
+        try:
+            length = len(s)  # type: ignore[arg-type]
+        except TypeError:
+            return 0
+        if length <= 0:
+            return 0
+        n = length if n is None else min(n, length)
+    return 0 if n is None else n
+
+
+def draw_rectangle_batch(
+    *,
+    rects: Sequence[RectLike] | None = None,
+    colors: Sequence[ColorLike] | None = None,
+) -> None:
+    """Batch draw many rectangles; tuples/natives are passed directly to raylib."""
+    count = _batch_len(rects, colors)
+    if count <= 0:
+        return
+    assert rects is not None and colors is not None
+    draw_fn = rl.DrawRectangleRec
+    for i in range(count):
+        draw_fn(rects[i], colors[i])
+
+
+def draw_circle_batch(
+    *,
+    centers: Sequence[Vec2Type] | None = None,
+    radii: Sequence[float] | None = None,
+    colors: Sequence[ColorLike] | None = None,
+) -> None:
+    """Batch draw many circles; tuples/natives are passed directly to raylib."""
+    count = _batch_len(centers, radii, colors)
+    if count <= 0:
+        return
+    assert centers is not None and radii is not None and colors is not None
+    draw_fn = rl.DrawCircleV
+    for i in range(count):
+        draw_fn(centers[i], float(radii[i]), colors[i])
+
+
+def draw_line_batch(
+    *,
+    starts: Sequence[Vec2Type] | None = None,
+    ends: Sequence[Vec2Type] | None = None,
+    colors: Sequence[ColorLike] | None = None,
+) -> None:
+    """Batch draw many lines; tuples/natives are passed directly to raylib."""
+    count = _batch_len(starts, ends, colors)
+    if count <= 0:
+        return
+    assert starts is not None and ends is not None and colors is not None
+    draw_fn = rl.DrawLineV
+    for i in range(count):
+        draw_fn(starts[i], ends[i], colors[i])
+
+
+def draw_triangle_batch(
+    *,
+    v1s: Sequence[Vec2Type] | None = None,
+    v2s: Sequence[Vec2Type] | None = None,
+    v3s: Sequence[Vec2Type] | None = None,
+    colors: Sequence[ColorLike] | None = None,
+) -> None:
+    """Batch draw many triangles; tuples/natives are passed directly to raylib."""
+    count = _batch_len(v1s, v2s, v3s, colors)
+    if count <= 0:
+        return
+    assert (
+        v1s is not None and v2s is not None and v3s is not None and colors is not None
+    )
+    draw_fn = rl.DrawTriangle
+    for i in range(count):
+        draw_fn(v1s[i], v2s[i], v3s[i], colors[i])
+
+
+def create_texture(
+    width: float,
+    height: float,
+    draw: Callable[[Canvas2D], None],
+    *,
+    clear_color: ColorLike = (0, 0, 0, 0),
+    blend: blend_mode | None = None,
+    shader: shader_mode | Shader | None = None,
+    texture_filter: TextureFilter | int | None = None,
+) -> Texture2D:
+    """Bake Canvas2D drawing commands into a standalone GPU ``Texture2D``.
+
+    Draws once into a temporary render texture sized ``(width, height)`` using
+    ``texture_mode``, reads back and flips vertically (OpenGL FBO convention),
+    then uploads a standalone ``Texture2D`` independent of the render texture's
+    lifetime. Compatible with ``Assets.store_texture`` and ``build_texture_atlas``.
+
+    Args:
+        width: Texture width (rounded up, minimum 1).
+        height: Texture height (rounded up, minimum 1).
+        draw: Callback receiving a ``Canvas2D`` surface to draw the texture content.
+        clear_color: Background clear color before ``draw`` runs.
+        blend: Optional ``blend_mode`` scope active while drawing.
+        shader: Optional ``shader_mode`` or ``Shader`` active while drawing.
+        texture_filter: Optional texture filter applied to the baked texture.
+
+    Returns:
+        The baked standalone GPU texture.
+    """
+    w = max(1, math.ceil(float(width)))
+    h = max(1, math.ceil(float(height)))
+    target = load_render_texture(w, h)
+    try:
+        with texture_mode(
+            target,
+            clear_color=clear_color,
+            blend=blend,
+            shader=shader,
+        ):
+            draw(Canvas2D())
+        image = Image(rl.LoadImageFromTexture(target.texture.raw_texture))
+        try:
+            rl.ImageFlipVertical(ffi.ptr(image.raw_image))
+            texture = Texture2D.from_raw(rl.LoadTextureFromImage(image.raw_image))
+        finally:
+            rl.UnloadImage(image.raw_image)
+        if texture_filter is not None:
+            set_texture_filter(texture, texture_filter)
+        return texture
+    finally:
+        unload_render_texture(target)
+
+
+def clear_background(color: ColorType) -> None:
+    """Clear the current render target's background with the given color."""
+    rl.ClearBackground(color)
+
+
+class Canvas2D:
+    """Concrete raylib 2D drawing surface.
+
+    Every method delegates to the module-level raylib drawing functions, so
+    both ``Canvas2D()`` instances and static calls on ``Canvas2D`` share the
+    exact same implementation without per-call overhead.
+    """
+
+    __slots__ = ()
+
+    begin_blend_mode = staticmethod(begin_blend_mode)
+    begin_scissor_mode = staticmethod(begin_scissor_mode)
+    begin_shader_mode = staticmethod(begin_shader_mode)
+    begin_stencil_mask = staticmethod(begin_stencil_mask)
+    begin_texture_mode = staticmethod(begin_texture_mode)
+    blend_mode = blend_mode
+    clear_background = staticmethod(clear_background)
+    create_streaming_texture = staticmethod(create_streaming_texture)
+    create_texture = staticmethod(create_texture)
+    destroy_streaming_texture = staticmethod(destroy_streaming_texture)
+    draw_circle = staticmethod(draw_circle)
+    draw_circle_batch = staticmethod(draw_circle_batch)
+    draw_ellipse = staticmethod(draw_ellipse)
+    draw_line = staticmethod(draw_line)
+    draw_line_batch = staticmethod(draw_line_batch)
+    draw_pixel = staticmethod(draw_pixel)
+    draw_poly = staticmethod(draw_poly)
+    draw_rectangle = staticmethod(draw_rectangle)
+    draw_rectangle_batch = staticmethod(draw_rectangle_batch)
+    draw_ring = staticmethod(draw_ring)
+    draw_text = staticmethod(draw_text)
+    draw_texture = staticmethod(draw_texture)
+    draw_triangle = staticmethod(draw_triangle)
+    draw_triangle_batch = staticmethod(draw_triangle_batch)
+    end_blend_mode = staticmethod(end_blend_mode)
+    end_scissor_mode = staticmethod(end_scissor_mode)
+    end_shader_mode = staticmethod(end_shader_mode)
+    end_stencil_mask = staticmethod(end_stencil_mask)
+    end_stencil_mask_inverse = staticmethod(end_stencil_mask_inverse)
+    end_stencil_mode = staticmethod(end_stencil_mode)
+    end_texture_mode = staticmethod(end_texture_mode)
+    gen_mipmaps = staticmethod(gen_mipmaps)
+    init_stencil = staticmethod(init_stencil)
+    init_streaming = staticmethod(init_streaming)
+    load_render_texture = staticmethod(load_render_texture)
+    scissor_mode = scissor_mode
+    set_texture_filter = staticmethod(set_texture_filter)
+    shader_mode = shader_mode
+    stencil_mode = stencil_mode
+    texture_mode = texture_mode
+    to_color = staticmethod(to_color)
+    to_rect = staticmethod(to_rect)
+    to_vec2 = staticmethod(to_vec2)
+    unload_render_texture = staticmethod(unload_render_texture)

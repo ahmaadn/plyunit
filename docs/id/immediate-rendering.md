@@ -1,118 +1,145 @@
-# DrawScope and direct Canvas drawing
+# Scope Canvas2D, Baking Texture, dan Gambar Langsung
 
-`DrawScope` is a convenience wrapper around `Renderer.canvas` for scissor,
-blend, shader, texture-target, and stencil scopes. The current renderer has no
-`RenderPipeline.IMMEDIATE`, `set_immediate`, or immediate callback scheduler.
+`Canvas2D` menyediakan fungsi gambar immediate-mode beserta mode state GPU berbasis `ContextDecorator` (`blend_mode`, `texture_mode`, `scissor_mode`, `shader_mode`, `stencil_mode`) serta pembuatan texture offscreen (`create_texture`).
 
-Use typed `Renderer.render_*` methods for normal game content. Use `DrawScope`
-only for operations that cannot be represented by the typed queue.
+Gunakan `render_sprite`, `render_batch`, `render_sprites`, dan shaped text untuk konten yang dipakai ulang. Gunakan `render_custom` untuk geometri dinamis dan pekerjaan Canvas; mode scope `Canvas2D` menambahkan manajemen state yang aman terhadap error (`ExitStack` + `ContextDecorator`) saat callback memerlukannya.
 
 ## Queued custom drawing
 
-`render_custom` is the safest way to schedule Canvas/DrawScope work because it
-keeps the callback in render-pass, layer, state, and depth ordering:
+`render_custom` adalah cara teraman untuk menjadwalkan pekerjaan `Canvas2D` karena menjaga callback tetap berada dalam urutan render-pass, layer, state, dan depth:
 
 ```python
-def render_submit(self, renderer: pu.Renderer) -> None:
-    def draw_special(canvas: pu.Canvas) -> None:
-        draw = pu.DrawScope(canvas)
-        with draw.blend(pu.BlendMode.ADDITIVE):
-            draw.circle(400, 220, 36, (255, 90, 50, 160))
+from plyunit import BlendMode, Canvas2D
 
-        with draw.scissor(40, 120, 400, 280):
-            draw.rect((50, 140, 120, 80), (200, 180, 90, 220))
+
+def render_submit(
+    self, renderer: pu.Renderer, context: pu.RenderContext | None = None
+) -> None:
+    def draw_special(canvas: Canvas2D) -> None:
+        with canvas.blend_mode(BlendMode.ADDITIVE):
+            canvas.draw_circle(center=(400, 220), radius=36, color=(255, 90, 50, 160))
+
+        with canvas.scissor_mode(40, 120, 400, 280):
+            canvas.draw_rectangle(rect=(50, 140, 120, 80), color=(200, 180, 90, 220))
 
     renderer.render_custom(
         draw_func=draw_special,
-        layer=pu.Layer.EFFECTS,
-        z=0,
+        pass_name=context.pass_name if context is not None else "world",
+        layer=context.layer if context is not None else 0,
+        z=context.z if context is not None else 0,
+        state_id=context.state_id if context is not None else None,
+        y_sort=context.y_sort if context is not None else False,
+        y_sort_origin=context.y_sort_origin if context is not None else 0.0,
+        screen_space=context.screen_space if context is not None else False,
     )
 ```
 
-Custom callbacks can break surrounding sprite runs. Prefer `render_sprite`,
-`render_batch`, or primitive `render_*` methods when those APIs are enough.
+Callback custom dapat memutus batch sprite di sekitarnya. Utamakan texture hasil cache `canvas.create_texture` dan `render_sprite` / `render_batch` untuk bentuk yang dipakai ulang. Method submit primitif `Renderer` yang lama sudah dihapus; geometri dinamis/debug masuk ke custom callback. Panggil hanya method `Canvas2D` di dalam callback, jangan method submit/flush renderer.
 
-## Direct use
+## Baking texture yang dipakai ulang (`create_texture`) & caching
 
-`DrawScope` does not schedule itself and does not validate the raylib drawing
-lifetime. Direct calls are valid only while the application is inside an
-active drawing context, such as controlled code within `App.draw()`:
+Gunakan `canvas.create_texture(...)` untuk membake perintah gambar `Canvas2D` (termasuk `blend_mode` dan `shader_mode`) menjadi `Texture2D` mandiri tanpa boilerplate `RenderTexture` / `ImageFlipVertical` / cleanup:
 
 ```python
-draw = pu.DrawScope(self.renderer.canvas)
-with draw.scissor(20, 20, 200, 120):
-    draw.rect((24, 24, 80, 40), (40, 80, 140, 255))
+# Bake sekali di on_load / on_ready lalu simpan ke cache Assets (atau atribut self).
+tex = self.canvas.create_texture(
+    128,
+    128,
+    lambda c: (
+        c.draw_circle(center=(64, 64), radius=60, color=(255, 90, 40, 160)),
+        c.draw_circle(center=(64, 64), radius=28, color=(255, 230, 180, 255)),
+    ),
+    clear_color=(0, 0, 0, 0),
+    blend=self.canvas.blend_mode(pu.BlendMode.ADDITIVE),
+)
+self.assets.store_texture("glow_orb", tex)
 ```
 
-Do not call Canvas, DrawScope, raylib, or raw OpenGL drawing methods from
-fixed-update code or outside `window.begin_drawing()` / `window.end_drawing()`.
+> **Penting (Caching Texture):** Disarankan **tidak** memanggil `create_texture` setiap frame di dalam `update(dt)` untuk membuat texture yang sama. Setiap pemanggilan membake render target GPU, membaca piksel ke CPU, dan mengunggah `Texture2D` baru. Selalu bake sekali (misalnya di `on_load` / `on_ready`), simpan hasilnya ke cache (`Assets.store_texture(...)` atau atribut instance), lalu gunakan ulang lewat `render_sprite`, `render_batch`, atau `draw_texture`.
 
-## Context managers
+## Pemakaian langsung
 
-Scopes restore their previous state on exit:
+Mode scope `Canvas2D` tidak menjadwalkan dirinya sendiri dan tidak memvalidasi siklus hidup drawing raylib. Pemanggilan langsung hanya valid saat aplikasi berada di dalam konteks drawing yang aktif, misalnya kode terkontrol di dalam `App.update(dt)`:
 
 ```python
-with draw.scissor(x, y, w, h):
+with self.canvas.scissor_mode(20, 20, 200, 120):
+    self.canvas.draw_rectangle(rect=(24, 24, 80, 40), color=(40, 80, 140, 255))
+```
+
+`Canvas2D` adalah kelas konkret (`Canvas2D()`) yang membungkus fungsi gambar raylib di `plyunit.rendering.canvas`. Handle resource (`Texture2D`, `RenderTexture`, `Shader`, `Font`, `Image`, `StreamingTexture`) berada di `plyunit.handler` dan diekspor ulang dari `plyunit`.
+
+Jangan memanggil method gambar `Canvas2D`, raylib, atau OpenGL mentah dari kode fixed-update maupun di luar `window.begin_drawing()` / `window.end_drawing()`. Pembuatan resource berbeda dari penggambaran ke layar: bake/load texture di `on_load` / `on_ready` setelah bootstrap membuka konteks grafis.
+
+## Context manager & decorator
+
+Seluruh kelas mode `Canvas2D` mewarisi `ContextDecorator` (bisa dipakai sebagai `with canvas.<mode>(...):`, `@canvas.<mode>(...)`, atau secara imperatif lewat `.begin()` / `.end()`):
+
+```python
+with canvas.scissor_mode(x, y, w, h):
     ...
-with draw.blend(pu.BlendMode.ADDITIVE):
+with canvas.scissor_mode(rect=(x, y, w, h), intersect=True):
     ...
-with draw.shader(shader_handle):
+with canvas.blend_mode(pu.BlendMode.ADDITIVE):
     ...
-with draw.texture_mode(render_target):
+with canvas.shader_mode(shader_handle, blend=canvas.blend_mode(pu.BlendMode.ADDITIVE)):
     ...
-with draw.stencil(inverse=False) as stencil:
+with canvas.texture_mode(
+    render_target, clear_color=(0, 0, 0, 0), blend=canvas.blend_mode(pu.BlendMode.ALPHA)
+):
+    ...
+with canvas.stencil_mode(inverse=False) as stencil:
     with stencil.mask():
-        draw.circle(...)
-    draw.rect(...)
+        canvas.draw_circle(center=(200, 200), radius=80, color=(255, 255, 255, 255))
+    canvas.draw_rectangle(rect=(0, 0, 400, 400), color=(70, 130, 220, 255))
 ```
 
-Common operations:
+Operasi gambar umum:
 
 ```python
-draw.circle(x, y, radius, color)
-draw.rect(rect_tuple, color)
-draw.line(...)
-draw.texture(**kwargs)
-draw.canvas  # complete Canvas API
+canvas.draw_circle(center=(x, y), radius=r, color=color)
+canvas.draw_rectangle(rect=(x, y, w, h), color=color)
+canvas.draw_line(start=(x1, y1), end=(x2, y2), color=color)
+canvas.draw_texture(texture=tex, pos=(x, y), tint=tint)
 ```
 
-## Tradeoffs
+## Tradeoff
 
-| Typed queue | DrawScope / Canvas |
+| Typed queue | `Canvas2D` langsung |
 | --- | --- |
-| Layer, depth, and render-pass ordering | Caller controls execution point |
-| Scene culling support | No automatic culling |
-| Sprite FrameBuffer and native UBR batching | Does not enter sprite UBR batches |
-| Default for gameplay rendering | Special effects, masks, tools, offscreen work |
+| Urutan layer, depth, dan render-pass | Pemanggil mengontrol titik eksekusi |
+| Dukungan culling scene | Tidak ada culling otomatis |
+| FrameBuffer sprite dan batching native UBR | Tidak masuk batch UBR sprite |
+| Default untuk rendering gameplay | Efek khusus, mask, tools, kerja offscreen |
 
-For thousands of homogeneous sprites, use `Renderer.render_batch` with the
-native UBR path rather than direct drawing.
+Untuk ribuan sprite homogen, gunakan `Renderer.render_batch` dengan jalur native UBR alih-alih gambar langsung.
 
-## App draw order
+## Urutan draw aplikasi
 
-The render pipeline is user-owned; it lives inside `App.update(dt)`:
+Pipeline render dimiliki oleh pengguna; letaknya di dalam `App.update(dt)`:
 
 ```text
 renderer.reset_frame()
 window.begin_drawing() / clear
 SceneManager.render(renderer)
-...app-level submissions / controlled DrawScope calls...
+...submission level-app / pemanggilan Canvas2D terkontrol...
 renderer.flush_all(camera=...)
-ImGui.frame(dt)                # optional, when imgui is enabled
+ImGui.frame(dt)                # opsional, bila imgui aktif
 window.end_drawing()
 ```
 
-## Gotchas
+## Hal yang perlu diperhatikan
 
-| Issue | Guidance |
+| Masalah | Panduan |
 | --- | --- |
-| Direct DrawScope outside drawing context | Unsupported; use `render_custom` or a controlled drawing phase |
-| Nested stencil | Not supported |
-| Nested scissor | Scope replaces the clip and restores its parent on exit |
-| Heavy custom callback | It can interrupt batching; prefer typed methods |
-| ImGui ordering | ImGui is separate and renders via `ImGui.frame(dt)` after `flush_all` |
+| `Canvas2D` langsung di luar konteks drawing | Tidak didukung; gunakan `render_custom` atau fase drawing terkontrol |
+| Memanggil `create_texture` tiap frame | Hindari membuat ulang texture yang sama tiap frame; bake sekali lalu cache |
+| Nested stencil | Tidak didukung |
+| Nested scissor | Scope mengganti area clip (atau beririsan saat `intersect=True`) dan memulihkan parent saat keluar |
+| Callback custom berat | Dapat memutus batching; utamakan texture cache dan submission sprite |
+| Urutan ImGui | ImGui terpisah dan dirender lewat `ImGui.frame(dt)` setelah `flush_all` |
+| Attachment pinjaman | Jangan simpan attachment render-target/font/stream ke `Assets`; bebaskan pemiliknya setelah draw selesai |
 
-## See also
+## Lihat juga
 
 - [rendering/index.md](rendering/index.md)
 - [rendering/queued-submit.md](rendering/queued-submit.md)

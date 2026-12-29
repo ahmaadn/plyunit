@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import math
 
-from plyunit.core.components.transform import Transform2D
+from plyunit.components.transform import Transform2D
 from plyunit.core.units.node_unit import NodeUnit
 from plyunit.core.units.scene_unit import SceneUnit
 
@@ -352,3 +352,283 @@ def test_scene_unload_large_tree_completes():
 
     assert scene.is_loaded is False
     assert scene.transform_store.count == 0  # fresh, empty store
+
+
+def test_transform_store_fails_fast_without_native_extension(monkeypatch):
+    import importlib
+    import pytest
+
+    import plyunit.core.units.transform_store as ts_mod
+    import plyunit.native as native_mod
+
+    real_import = importlib.import_module
+
+    def fake_import(name: str, package: str | None = None):
+        if name == "plyunit._native":
+            raise ImportError("simulated missing extension")
+        return real_import(name, package)
+
+    monkeypatch.setattr(native_mod.importlib, "import_module", fake_import)
+    with pytest.raises(RuntimeError, match="plyunit._native"):
+        ts_mod.TransformStore()
+
+
+def test_transform_store_has_no_numpy_dependency():
+    import inspect
+
+    import plyunit.core.units.transform_store as ts_mod
+
+    source = inspect.getsource(ts_mod)
+    assert "import numpy" not in source
+    assert "numpy" not in ts_mod.__dict__
+
+
+def test_capacity_clamping_grow_and_buffer_views():
+    import pytest
+
+    from plyunit.core.units.transform_store import TransformStore
+
+    clamped = TransformStore(capacity=0)
+    assert clamped.capacity == 1
+    assert clamped._capacity == 1
+
+    store = TransformStore(capacity=2)
+    assert store.capacity == 2
+
+    scene = SceneUnit(name="Scene")
+    scene.transform_store = store
+    scene.load()  # binds root at index 0
+
+    n1 = NodeUnit(name="N1")
+    scene.root.attach(n1)  # index 1; store is now full (count == capacity == 2)
+    assert store.count == 2
+    assert store.capacity == 2
+
+    mv_lx = memoryview(store._local_x)
+    mv_pw = memoryview(store._prev_world_x)
+    mv_par = memoryview(store._parent)
+    mv_dirty = memoryview(store._dirty)
+
+    assert mv_lx.readonly is True
+    assert mv_lx.format == "d"
+    assert mv_lx.shape == (2,)
+    assert mv_pw.format == "d"
+    assert mv_par.format == "i"
+    assert mv_dirty.format == "?"
+
+    # Cannot resize while a memoryview buffer is exported.
+    n2 = NodeUnit(name="N2")
+    with pytest.raises(BufferError):
+        store.bind(n2)
+    assert store.count == 2
+    assert n2._transform_index < 0
+
+    mv_lx.release()
+    mv_pw.release()
+    mv_par.release()
+    mv_dirty.release()
+
+    scene.root.attach(n2)
+    assert store.capacity == 4
+    assert store.count == 3
+    assert len(store._local_x) == 4
+    assert len(store._local_x[: store.count]) == 3
+    assert isinstance(store._local_x[-1], float)
+
+
+def test_bound_previous_world_lerp_world_and_reset_interpolation():
+    scene = SceneUnit(name="Scene")
+    scene.load()
+    node = NodeUnit(name="Mover")
+    node.transform.set_position(10.0, 20.0)
+    scene.root.attach(node)
+    scene.sync_hierarchy_and_world_transforms()
+
+    # First sync collapses fresh node interpolation.
+    assert node.transform.previous_world.position == (10.0, 20.0)
+    assert node.transform.world.position == (10.0, 20.0)
+
+    node.transform.set_position(30.0, 60.0)
+    node.transform.set_rotation(90.0)
+    node.transform.set_scale(3.0, 5.0)
+    scene.sync_hierarchy_and_world_transforms()
+
+    assert node.transform.previous_world is not node.transform.world
+    assert node.transform.previous_world.position == (10.0, 20.0)
+    assert math.isclose(node.transform.previous_world.rotation, 0.0)
+    assert node.transform.previous_world.scale == (1.0, 1.0)
+    assert node.transform.world.position == (30.0, 60.0)
+    assert math.isclose(node.transform.world.rotation, 90.0)
+    assert node.transform.world.scale == (3.0, 5.0)
+
+    for alpha, exp_pos, exp_rot, exp_scale in (
+        (-0.5, (10.0, 20.0), 0.0, (1.0, 1.0)),
+        (0.0, (10.0, 20.0), 0.0, (1.0, 1.0)),
+        (0.5, (20.0, 40.0), 45.0, (2.0, 3.0)),
+        (1.0, (30.0, 60.0), 90.0, (3.0, 5.0)),
+        (2.0, (30.0, 60.0), 90.0, (3.0, 5.0)),
+    ):
+        lerped = node.transform.lerp_world(alpha)
+        assert math.isclose(lerped.position[0], exp_pos[0], abs_tol=1e-9)
+        assert math.isclose(lerped.position[1], exp_pos[1], abs_tol=1e-9)
+        assert math.isclose(lerped.rotation, exp_rot, abs_tol=1e-9)
+        assert math.isclose(lerped.scale[0], exp_scale[0], abs_tol=1e-9)
+        assert math.isclose(lerped.scale[1], exp_scale[1], abs_tol=1e-9)
+
+    node.transform.reset_interpolation()
+    assert node.transform.previous_world == node.transform.world
+    assert node.transform.lerp_world(0.0).position == (30.0, 60.0)
+
+    # Direct view mutations propagate straight to native SoA.
+    node.transform.world.position = (100.0, 200.0)
+    node.transform.previous_world.position = (50.0, 100.0)
+    idx = node._transform_index
+    store = scene.transform_store
+    assert math.isclose(store._world_x[idx], 100.0)
+    assert math.isclose(store._prev_world_x[idx], 50.0)
+    assert node.transform.lerp_world(0.5).position == (75.0, 150.0)
+
+
+def test_previous_world_preserved_across_relocate_reparent_and_detach():
+    scene = SceneUnit(name="Scene")
+    scene.load()
+
+    a = NodeUnit(name="A")
+    b = NodeUnit(name="B")
+    p = NodeUnit(name="P")
+    scene.root.attach(a)
+    scene.root.attach(b)
+    scene.root.attach(p)
+
+    # Move b twice so previous_world != world, and move p so parent has non-zero pos.
+    b.transform.set_position(10.0, 20.0)
+    p.transform.set_position(100.0, 0.0)
+    scene.sync_hierarchy_and_world_transforms()
+
+    b.transform.set_position(40.0, 60.0)
+    scene.sync_hierarchy_and_world_transforms()
+    assert b.transform.previous_world.position == (10.0, 20.0)
+    assert b.transform.world.position == (40.0, 60.0)
+
+    # Detach a so swap-with-last moves p into a's lower slot, then reparent b under
+    # a higher-index parent to exercise topo reassignment without losing previous_world.
+    scene.root.detach(a)
+    q = NodeUnit(name="Q")
+    scene.root.attach(q)
+    assert b._transform_index < q._transform_index
+    q.attach(b)
+    assert q._transform_index < b._transform_index
+    assert b.transform.previous_world.position == (10.0, 20.0)
+    assert b.transform.world.position == (40.0, 60.0)
+
+    # Detach preserves state off-tree as well.
+    q.detach(b)
+    assert b._transform_index < 0
+    assert b.transform.previous_world.position == (10.0, 20.0)
+    assert b.transform.world.position == (40.0, 60.0)
+    assert b.transform.lerp_world(0.5).position == (25.0, 40.0)
+
+
+def test_transform2d_eq_and_combine_without_out():
+    t = Transform2D(position=(10.0, 0.0), rotation=15.0, scale=(2.0, 3.0))
+    assert (t == "not a transform") is False
+    assert t == t.copy()
+
+    parent = Transform2D(position=(100.0, 200.0), rotation=90.0, scale=(2.0, 2.0))
+    combined = t.combine(parent)
+    assert math.isclose(combined.position[0], 100.0, abs_tol=1e-9)
+    assert math.isclose(combined.position[1], 220.0, abs_tol=1e-9)
+    assert math.isclose(combined.rotation, 105.0, abs_tol=1e-9)
+    assert combined.scale == (4.0, 6.0)
+
+
+def test_bound_and_unbound_transform_view_and_state_setters():
+    scene = SceneUnit(name="Scene")
+    scene.load()
+    node = NodeUnit(name="ViewNode")
+    other = NodeUnit(name="OtherNode")
+    scene.root.attach(node)
+    scene.root.attach(other)
+
+    # Capture bound views before detaching.
+    local_view = node.transform.local
+    world_view = node.transform.world
+    prev_view = node.transform.previous_world
+
+    # Bound setters & getters
+    local_view.position = (5.0, 6.0)
+    local_view.rotation = 30.0
+    local_view.scale = (2.0, 4.0)
+    assert local_view.position == (5.0, 6.0)
+    assert math.isclose(local_view.rotation, 30.0)
+    assert local_view.scale == (2.0, 4.0)
+    assert "Transform2D(" in repr(local_view)
+    assert local_view.copy() == Transform2D(
+        position=(5.0, 6.0), rotation=30.0, scale=(2.0, 4.0)
+    )
+
+    # set_from with another _BoundTransform2D and plain Transform2D
+    other.transform.local.set_from(local_view)
+    assert other.transform.local.position == (5.0, 6.0)
+    world_view.set_from(Transform2D(position=(1.0, 2.0), rotation=3.0, scale=(4.0, 5.0)))
+    assert world_view.position == (1.0, 2.0)
+
+    # State-level bound property setters
+    node.transform.local = Transform2D(position=(7.0, 8.0), rotation=9.0, scale=(1.5, 2.5))
+    node.transform.world = Transform2D(position=(10.0, 11.0), rotation=12.0, scale=(2.0, 2.0))
+    node.transform.previous_world = Transform2D(
+        position=(13.0, 14.0), rotation=15.0, scale=(3.0, 3.0)
+    )
+    node.transform.dirty = False
+    assert node.transform.dirty is False
+    node.transform.mark_dirty()
+    assert node.transform.dirty is True
+    assert node.transform.local.position == (7.0, 8.0)
+    assert node.transform.world.position == (10.0, 11.0)
+    assert prev_view.position == (13.0, 14.0)
+
+    # Detach: captured views fall back to raw off-tree Transform2D storage.
+    scene.root.detach(node)
+    local_view.position = (20.0, 21.0)
+    local_view.rotation = 45.0
+    local_view.scale = (3.0, 4.0)
+    assert local_view.position == (20.0, 21.0)
+    assert math.isclose(local_view.rotation, 45.0)
+    assert local_view.scale == (3.0, 4.0)
+    assert local_view.copy() == Transform2D(
+        position=(20.0, 21.0), rotation=45.0, scale=(3.0, 4.0)
+    )
+    local_view.set_from(Transform2D(position=(1.0, 1.0), rotation=0.0, scale=(1.0, 1.0)))
+    assert local_view.position == (1.0, 1.0)
+
+
+def test_off_tree_transform_state_operations():
+    node = NodeUnit(name="OffTree")
+    node.transform.local = Transform2D(position=(2.0, 3.0), rotation=10.0, scale=(1.0, 1.0))
+    node.transform.world = Transform2D(position=(4.0, 5.0), rotation=20.0, scale=(1.0, 1.0))
+    node.transform.previous_world = Transform2D(
+        position=(0.0, 0.0), rotation=0.0, scale=(1.0, 1.0)
+    )
+    node.transform.set_rotation(25.0)
+    node.transform.set_scale(2.0, 3.0)
+    node.transform.dirty = False
+    node.transform.mark_dirty()
+    assert node.transform.dirty is True
+
+    parent = Transform2D(position=(10.0, 10.0), rotation=0.0, scale=(1.0, 1.0))
+    node.transform.recalc_world(parent)
+    assert node.transform.world.position == (12.0, 13.0)
+    assert node.transform.dirty is False
+
+    node.transform.reset_interpolation()
+    assert node.transform.previous_world == node.transform.world
+
+    node.transform.apply_physics_state(
+        (5.0, 6.0), 15.0, (5.0, 6.0), 15.0, (1.0, 2.0), 5.0
+    )
+    assert node.transform.previous_world.scale == node.transform.world.scale
+    assert node.transform.lerp_world(1.0).position == (5.0, 6.0)
+    mid = node.transform.lerp_world(0.5)
+    assert math.isclose(mid.position[0], 3.0)
+    assert math.isclose(mid.position[1], 4.0)
+

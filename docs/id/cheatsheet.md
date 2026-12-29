@@ -1,62 +1,61 @@
-# plyunit Cheatsheet
+# plyunit cheatsheet
 
 ## Bootstrap
 
 ```python
-app = pu.init(MyApp(), pu.AppConfig(title="G", physics=..., imgui=..., audio=...))
+app = pu.init(MyApp(), pu.AppConfig.from_file("config.json"))
 app.run()
 ```
 
-## App Hooks
+## App hooks
 
 ```python
 class MyApp(pu.App):
     def on_load(self) -> None:
+        self.renderer.create_pass("world")
         self.scene_manager.push(MainScene())
 
     def fixed_update(self, dt: float, step: int) -> None:
-        self.scene_manager.update(dt)  # simulation (mandatory)
-        self.scene_manager.apply_pending()  # scene transitions (mandatory)
+        self.scene_manager.update(dt)
+        self.scene_manager.apply_pending()
 
     def update(self, dt: float) -> None:
         if self.camera is not None:
             self.camera.update(self.window.unscaled_dt)
         self.renderer.reset_frame()
         self.window.begin_drawing()
-        self.window.clear_background(self.config.background_color)
+        self.window.clear_background((24, 32, 48, 255))
         self.scene_manager.render(self.renderer)
         self.renderer.flush_all(camera=self.camera)
         self.window.end_drawing()
 ```
 
-`App.run()` owns frame timing and `step_fixed()` only — the render pipeline
-belongs to `update(dt)`. Call `app.quit()` for a clean stop.
+`App.run()` mengatur frame timing dan fixed step, sedangkan `update(dt)` menjalankan render pipeline. Panggil `app.quit()` untuk keluar dengan rapi.
 
-## Fixed Step
+## Urutan fixed step
 
 ```text
 begin_step
-begin_update → EventBus EARLY
-fixed_update (user) → SceneManager.update → transform sync → apply_pending (user)
-on_after_update
-end_update
-on_fixed_update → Physics/Tween/Timers
-EventBus LATE
+on_begin_update -> EventBus (early)
+fixed_update (user) -> SceneManager.update -> TransformStore.sync -> apply_pending (user)
+on_after_update -> on_end_update
+on_fixed_update -> Physics / TweenAnimation / Timer
+EventBus (late)
 end_step
 ```
 
-## Stats
+## Statistik profiling
 
 ```python
 renderer.profile_enabled = True
 scene.profile_enabled = True
-spatial = SpatialIndex(stats_enabled=True)
-app.fixed_step_count
+spatial = pu.SpatialIndex(cell_size=64.0, stats_enabled=True)
+print(app.fixed_step_count)
 ```
 
-Details: [observability/stats.md](observability/stats.md).
+Detail: [observability/stats.md](observability/stats.md).
 
-## Queries
+## Query
 
 ```python
 self.one("@Physics", scope="global")
@@ -64,20 +63,21 @@ self.one("Player", scope="scene")
 self.group("#enemy", scope="scene")
 ```
 
-## Deferred Scene Transitions
+## Transisi scene tertunda
 
 ```python
+from plyunit.services.scene_manager import TransitionKind
+
 self.scene_manager.push(scene)
 self.scene_manager.change(scene)
-self.scene_manager.request_change(lambda: LevelScene())
+self.scene_manager.request_transition(TransitionKind.CHANGE, lambda: LevelScene())
 ```
 
 ## Rendering
 
 ```python
-renderer.render_sprite(...)
-renderer.render_batch(...)    # same texture, N positions
-renderer.render_sprites(...)      # N textures, N positions
-renderer.render_rect(...)       # deprecated → canvas.create_rect + render_sprite
-renderer.render_custom(...)
+renderer.render_sprite(..., pass_name="world")
+renderer.render_batch(..., pass_name="world")  # 1 texture, N posisi
+renderer.render_sprites(..., pass_name="world")  # N texture, N posisi
+renderer.render_custom(..., pass_name="world")
 ```

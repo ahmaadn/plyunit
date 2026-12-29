@@ -4,7 +4,7 @@
   "name": "player/run/img_2",
   "image_path": "player/run/img_2.png",
   "texture": {
-    "filter": "nearest",
+    "filter": "point",
     "wrap": "clamp",
     "mipmap": false,
     "premultiply_alpha": false

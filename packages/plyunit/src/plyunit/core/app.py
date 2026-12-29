@@ -8,31 +8,32 @@ lifecycle signals, fixed-step scheduling, and shutdown orchestration, plus the
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
-from plyunit.core.logging import configure_logging
 from plyunit.core.units.service_unit import ServiceUnit
 from plyunit.events.signal import Signal
 
 from .schema_config import (
     AppConfig,
     AudioConfig,
+    GraphicsConfig,
     ImGuiConfig,
     PhysicsConfig,
 )
 
 if TYPE_CHECKING:
-    from plyunit.assets import Animations, Assets
-    from plyunit.backends.integrations import Camera2D
-    from plyunit.backends.interfaces.i_renderer import ICanvas2D, IWindow
-    from plyunit.core.units.service_unit import ServiceUnit
-    from plyunit.rendering.renderer import Renderer
+    from plyunit.rendering import Canvas2D, Renderer
+    from plyunit.services.animations import Animations
+    from plyunit.services.assets import Assets
     from plyunit.services.scene_manager import SceneManager
+    from plyunit.services.window import Window
+
 
 __all__ = (
     "App",
     "AppConfig",
     "AudioConfig",
+    "GraphicsConfig",
     "ImGuiConfig",
     "PhysicsConfig",
 )
@@ -65,6 +66,7 @@ class App(ServiceUnit):
         self._is_app_root = True
         super().__init__("App", tags={"app"})
         self.running: bool = False
+        self._shutdown_done = False
 
         # Signal
         self.on_load_complete = Signal("on_app_load_complete")
@@ -76,20 +78,15 @@ class App(ServiceUnit):
         self.on_after_update = Signal("on_app_after_update")
         self.on_end_update = Signal("on_app_end_update")
 
-        # Services — populated by ``init`` (or manually).
-        # pyrefly: ignore [bad-assignment]
-        self.config: AppConfig = None
-        self.window: IWindow = None
-        self.canvas: ICanvas2D = None
-        self.renderer: Renderer = None
-        self.scene_manager: SceneManager = None
-        self.assets: Assets = None
-        self.animations: Animations = None
-        # initialized at load time, since it may need access to the scene
-        # or other units
-        self.camera: Camera2D | None = None
-
-        self._shutdown_done = False
+        # Composition fills services before game hooks run. None marks services
+        # that are uninitialized, explicitly disabled, or released by shutdown.
+        self.config: AppConfig | None = None
+        self.window: Window = cast("Window", None)
+        self.canvas: Canvas2D = cast("Canvas2D", None)
+        self.renderer: Renderer = cast("Renderer", None)
+        self.scene_manager: SceneManager = cast("SceneManager", None)
+        self.assets: Assets = cast("Assets", None)
+        self.animations: Animations = cast("Animations", None)
 
         # Fixed-step catch-up bookkeeping (set each wall-clock frame).
         self._last_fixed_steps: int = 0
@@ -127,47 +124,33 @@ class App(ServiceUnit):
 
     def init(
         self,
-        config: str | AppConfig | None = None,
-    ):
-        """Applies configuration to the window clock and (optionally) logging.
-
-        The signature still accepts ``config`` for backward compatibility
-        with subclasses that still call ``self.init(...)``.
+        config: str | AppConfig,
+    ) -> None:
+        """Applies configuration to the window clock and renderer.
 
         Args:
-            config: Configuration file path, an ``AppConfig`` instance, or
-                ``None`` to use defaults.
+            config: Configuration file path or an ``AppConfig`` instance.
         """
         if isinstance(config, AppConfig):
             self.config = config
-        elif isinstance(config, str):
-            self.config = AppConfig.from_file(config)
         else:
-            self.config = AppConfig()
+            self.config = AppConfig.from_file(config)
 
         if self.window is not None:
             self.window.init_window(
                 self.config.window_width,
                 self.config.window_height,
                 self.config.title,
+                graphics=self.config.graphics,
+                target_fps=self.config.target_fps,
             )
-            self.window.begin_drawing()
-            self.window.clear_background(self.config.background_color)
-            self.window.end_drawing()
 
             if self.renderer is not None:
                 self.renderer.init()
 
-            if self.config.target_fps > 0:
-                self.window.set_target_fps(self.config.target_fps)
-
         if self.window is not None:
             self.window.set_fixed_timestep_hz(self.config.fixed_update_hz)
             self.window.max_frame_delta_time = self.config.max_frame_delta_time
-
-        # Optional logging — only when a file path is given
-        if self.config.log_file_path is not None:
-            self.setup_logging(self.config.log_level, self.config.log_file_path)
 
         # Set max_frame_delta_time from config
         self.on_init_complete.emit()
@@ -221,7 +204,15 @@ class App(ServiceUnit):
                 self._start_frame()
                 self.step_fixed()
                 frame_dt = self.window.dt if self.window is not None else 0.0
-                self.update(frame_dt)
+                if self.window is not None and self.window.has_virtual_canvas:
+                    with self.window.virtual_frame():
+                        self.update(frame_dt)
+                    if getattr(self.window, "stretch_mode", None) != "canvas_items":
+                        self.window.begin_drawing()
+                        self.window.present_virtual()
+                        self.window.end_drawing()
+                else:
+                    self.update(frame_dt)
                 self._end_frame()
         except BaseException as exc:
             loop_error = exc
@@ -280,21 +271,16 @@ class App(ServiceUnit):
 
         # Release direct service fields after hooks and resource cleanup. The
         # registry is the sole owner for query-located services.
-        self.window = None
-        self.canvas = None
-        self.scene_manager = None
-        self.animations = None
-        self.assets = None
-        self.renderer = None
-        self.camera = None
+        self.window = cast("Window", None)
+        self.canvas = cast("Canvas2D", None)
+        self.scene_manager = cast("SceneManager", None)
+        self.animations = cast("Animations", None)
+        self.assets = cast("Assets", None)
+        self.renderer = cast("Renderer", None)
         self.global_units.unregister(self)
 
         if failures:
             raise failures[0]
-
-    def destroy(self) -> None:
-        """Destroy the app through the full shutdown contract."""
-        self.shutdown()
 
     def _start_frame(self) -> None:
         """Hook internal: advance the window clock and emit ``on_start_frame``."""
@@ -305,10 +291,6 @@ class App(ServiceUnit):
     def _end_frame(self) -> None:
         """Internal hook: emit ``on_end_frame`` at the end of every frame."""
         self.on_end_frame.emit()
-
-    # ------------------------------------------------------------------
-    # Helpers
-    # ------------------------------------------------------------------
 
     def step_fixed(self) -> int:
         """Run 0..N fixed substeps, consuming the accumulator from ``Window``.
@@ -386,15 +368,6 @@ class App(ServiceUnit):
             return
         bus.dispatch()
 
-    def setup_logging(self, log_level: str, log_file_path: str) -> None:
-        """Configures logging via :func:`configure_logging`.
-
-        Args:
-            log_level: Log level (e.g. ``"INFO"``).
-            log_file_path: Destination log file path.
-        """
-        configure_logging(log_level, log_file_path)
-
     def update(self, dt: float) -> None:
         """Mandatory user hook: once per frame, after all fixed substeps.
 
@@ -405,12 +378,11 @@ class App(ServiceUnit):
         .. code-block:: python
 
             def update(self, dt: float) -> None:
-                self.camera.update(self.window.unscaled_dt)
                 self.renderer.reset_frame()
                 self.window.begin_drawing()
-                self.window.clear_background(self.config.background_color)
+                self.window.clear_background((24, 32, 48, 255))
                 self.scene_manager.render(self.renderer)
-                self.renderer.flush_all(camera=self.camera)
+                self.renderer.flush_all()
                 self.window.end_drawing()
 
         There is no default render fallback: if this hook does not render,

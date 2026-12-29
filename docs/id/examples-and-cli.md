@@ -1,53 +1,48 @@
-# Examples and CLI entry points
+# Examples dan CLI
 
-`examples/` and `benchmarks/` live at the **monorepo root** (dev-only, not in the plyunit wheel).
+Direktori `examples/` dan `benchmarks/` berada di root monorepo.
 
-## Run examples (CLI)
+## Menjalankan example
 
 ```bash
-# List available examples
+# Lihat daftar example yang tersedia
 uv run plyunit-example --list
-# or
+# atau
 uv run python examples/cli.py --list
 
-# Run by short flag
+# Jalankan dengan flag
 uv run plyunit-example --shapes
 uv run plyunit-example --physics
-uv run plyunit-example --tilemap
-
-# Equivalent forms
 uv run plyunit-example --example shapes
-uv run python examples/cli.py --shapes
 ```
 
-## Available flags
+## Daftar flag
 
-| Flag | Topic |
+| Flag | Topik |
 | --- | --- |
-| `--input` | Keyboard poll + NodeUnit |
-| `--event-bus-input` | EventBus + key/mouse events |
-| `--imgui` | ImGui debug UI |
-| `--immediate-render` | DrawScope IMMEDIATE |
-| `--shapes` | Primitive shapes |
-| `--ysort` | Y-sort |
-| `--blend-modes` | Blend modes |
-| `--shader` | Shaders |
-| `--scissor` | Scissor |
-| `--scissor-camera` | Scissor + Camera2D |
-| `--render-target` | Offscreen RT |
-| `--stencil` | Stencil |
-| `--streaming-texture` | Streaming / PBO texture |
-| `--text-font` | Fonts / text |
-| `--particles` | Particle facade |
-| `--physics` | Full physics demo |
-| `--tilemap` | TileMapNode |
-| `--tilemap-physics` | Tilemap + collision |
-| `--assets` | Assets loading |
-| `--texture-atlas` | In-memory texture atlas (opsional) |
-| `--transition-scene` | Scene push/pop |
-| `--tween` | Timer + TweenAnimation |
+| `--input` | Keyboard polling dan pergerakan `NodeUnit` |
+| `--event-bus-input` | `EventBus` dengan event keyboard dan mouse |
+| `--gamepad` | Gamepad polling, analog stick, trigger, dan vibration |
+| `--imgui` | Debug UI overlay dengan `ImGui` |
+| `--shapes` | Primitive shape yang di-bake ke texture |
+| `--ysort` | Y-sorting |
+| `--blend-modes` | Blend mode |
+| `--shader` | Custom shader |
+| `--scissor` | Scissor clipping |
+| `--scissor-camera` | Scissor clipping dengan `Camera2D` |
+| `--render-target` | Offscreen `RenderTexture` |
+| `--stencil` | Stencil masking |
+| `--streaming-texture` | Update texture streaming / PBO |
+| `--text-font` | Font dan text rendering |
+| `--particles` | `ParticlePool` dan `ParticleEmitter` |
+| `--physics` | `Physics` body, area, dan collider |
+| `--assets` | Memuat asset |
+| `--texture-atlas` | Texture atlas di memori |
+| `--transition-scene` | `push`, `pop`, dan transisi scene |
+| `--tween` | `Timer` dan `TweenAnimation` |
+| `--window` | Display mode, `ScaleMode`, VSync, dan screenshot |
 
-## Benchmarks
+## Benchmark
 
 ```bash
 uv run python benchmarks/bunny_benchmark.py
@@ -56,30 +51,15 @@ uv run python benchmarks/physics_benchmark.py
 uv run python benchmarks/shapes_benchmark.py
 ```
 
-Reports: `benchmarks/reports/*_<YYYYMMDD_HHMMSS>.txt`.
+Laporan hasil tersimpan di `benchmarks/reports/*_<YYYYMMDD_HHMMSS>.txt`. Lihat [batch-render.md](batch-render.md) untuk opsi benchmark sprite batching.
 
-Bunny targets & UBR: [batch-render.md](batch-render.md), [rendering/ubr.md](rendering/ubr.md).
+## Panduan terkait
 
-## Canonical example pattern
-
-```python
-class DemoApp(pu.App):
-    def on_load(self) -> None:
-        self.scene_manager.push(DemoScene())
-
-
-def main() -> None:
-    app = pu.init(DemoApp(), pu.AppConfig(...))
-    app.run()
-```
-
-## Map ke dokumen
-
-| Ingin belajar | Buka |
+| Topik | Dokumen |
 | --- | --- |
-| Bootstrap | [getting-started.md](getting-started.md) |
-| Physics | [physics.md](physics.md) + `--physics` |
-| Input | [input-and-events.md](input-and-events.md) |
+| Setup & game minimal | [getting-started.md](getting-started.md) |
+| Physics | [physics.md](physics.md) |
+| Input & event | [input-and-events.md](input-and-events.md) |
 | ImGui | [imgui.md](imgui.md) |
-| Immediate | [immediate-rendering.md](immediate-rendering.md) |
-| Batch sprites | [rendering/index.md](rendering/index.md) |
+| Immediate rendering | [immediate-rendering.md](immediate-rendering.md) |
+| Batch rendering | [rendering/index.md](rendering/index.md) |

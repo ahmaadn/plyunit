@@ -6,10 +6,7 @@ import logging
 from pathlib import Path
 
 
-def configure_logging(
-    log_level: str,
-    log_file_path: str,
-) -> None:
+def configure_logging(log_level: str, log_file_path: str | Path) -> None:
     """Configures root logging for the application.
 
     Sets the root log level, adds a console handler (Rich when available,
@@ -45,8 +42,8 @@ def configure_logging(
             show_time=False,
             show_level=False,
         )
-    except (Exception, ImportError):
-        # Console log format matches pyray
+    except Exception:
+        # Console log format matches raylib
         console_handler = logging.StreamHandler()
 
     console_handler.setLevel(level)

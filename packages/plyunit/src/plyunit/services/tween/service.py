@@ -13,7 +13,7 @@ from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, Literal
 
 from plyunit.core.units.service_unit import ServiceUnit
-from plyunit.services.tween.tween import (
+from plyunit.services.tween._tween import (
     ParallelTween,
     SequenceTween,
     TransformTween,
@@ -87,10 +87,10 @@ class TweenAnimation(ServiceUnit):
     def to(
         self,
         transform: Any,
-        duration: float = 0.3,
+        duration: float,
         *,
-        easing: str | EaseFn = "linear",
-        time_base: TimeBase = "wall",
+        easing: str | EaseFn,
+        time_base: TimeBase,
         tag: str | None = None,
     ) -> TransformTween:
         """Create a ``TransformTween`` for a single ``TransformState``.
@@ -122,14 +122,14 @@ class TweenAnimation(ServiceUnit):
         getter: Getter,
         setter: Setter,
         end: Any,
-        duration: float = 0.3,
+        duration: float,
         *,
-        easing: str | EaseFn = "linear",
-        time_base: TimeBase = "wall",
+        easing: str | EaseFn,
+        time_base: TimeBase,
+        autoplay: bool,
         is_vector: bool | None = None,
         tag: str | None = None,
         on_complete: Callback | None = None,
-        autoplay: bool = True,
     ) -> Tween:
         """Create a single-property ``Tween`` (auto-played by default).
 
@@ -186,14 +186,6 @@ class TweenAnimation(ServiceUnit):
             ParallelTween: Not played yet; call ``.play()`` to start.
         """
         return ParallelTween(self, list(children))
-
-    def kill(self, playable: Tween | SequenceTween | ParallelTween) -> None:
-        """Kill one specific playable.
-
-        Args:
-            playable: Tween / SequenceTween / ParallelTween to stop.
-        """
-        playable.kill()
 
     def kill_by_target(self, target: Any) -> None:
         """Kill every tween that owns ``target`` or a track belonging to ``target``.
@@ -378,21 +370,23 @@ class TweenAnimation(ServiceUnit):
         for cb in list(tw.on_complete_cbs):
             cb()
 
+    def _finish_group(
+        self, group: SequenceTween | ParallelTween, registry: dict[int, Any]
+    ) -> None:
+        """Internal: mark a composite tween finished and fire callbacks."""
+        group.alive = False
+        group.playing = False
+        registry.pop(group.id, None)
+        for cb in list(group.on_complete_cbs):
+            cb()
+
     def _finish_sequence(self, seq: SequenceTween) -> None:
         """Internal: a sequence finished."""
-        seq.alive = False
-        seq.playing = False
-        self._sequences.pop(seq.id, None)
-        for cb in list(seq.on_complete_cbs):
-            cb()
+        self._finish_group(seq, self._sequences)
 
     def _finish_parallel(self, par: ParallelTween) -> None:
         """Internal: a parallel finished (all children done)."""
-        par.alive = False
-        par.playing = False
-        self._parallels.pop(par.id, None)
-        for cb in list(par.on_complete_cbs):
-            cb()
+        self._finish_group(par, self._parallels)
 
     def _on_fixed_update(self, dt: float) -> None:
         """Tick the ``fixed`` base on every ``App`` fixed update."""

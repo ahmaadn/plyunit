@@ -1,12 +1,13 @@
-"""Verify the plyunit workspace install (deps + native C extensions).
+"""Verify the plyunit workspace install (deps + Rust native extension).
 
 Run from the monorepo root::
 
     uv run python scripts/verify_install.py   # or ./verify.sh
 
-Checks that the Python env, raylib and both compiled extension modules
-(``plyunit._plyunit_batch``, ``plyunit._fb_fast``) are importable, then
-prints versions. Exits non-zero with actionable hints on failure.
+Checks that the Python env, raylib, and compiled unified Rust extension module
+(``plyunit._native`` with required submodules ``buffer``, ``batch``, ``fb``,
+``particle``, ``transform``) are importable, plus reports the Rust Rapier 2D
+physics submodule (``_native.physics``).
 """
 
 from __future__ import annotations
@@ -14,18 +15,21 @@ from __future__ import annotations
 import importlib
 import sys
 
-_FIX_HINTS = """Fix:
-  1) Install a C toolchain (MSVC Build Tools, or MinGW-w64 gcc on PATH).
-  2) Rebuild the extension:
-       uv sync --reinstall-package plyunit-native
-     or (MinGW fallback):
-       cd packages/plyunit-native && python setup.py build_ext --inplace \
---compiler=mingw32
+_FIX_HINTS = """Fix (build Rust extension in WSL Debian -> Windows _native.pyd):
+  1) One-time in WSL Debian:
+       sudo apt update && sudo apt install -y lld clang
+  2) Build & install plyunit._native.pyd:
+       ./scripts/build_native_wsl.sh           # core only
+       ./scripts/build_native_wsl.sh --rapier  # core + Rapier 2D physics
   3) Re-run: ./verify.sh"""
 
 
 def _ok(label: str, detail: str) -> None:
     print(f"  [ok]   {label:<18} {detail}")
+
+
+def _skip(label: str, detail: str) -> None:
+    print(f"  [skip] {label:<18} {detail}")
 
 
 def _fail(label: str, detail: str) -> None:
@@ -60,15 +64,33 @@ def main() -> int:
         failures.append("raylib")
         _fail("raylib", f"import failed: {exc}")
 
-    for name in ("_plyunit_batch", "_fb_fast"):
-        try:
-            ext = importlib.import_module(f"plyunit.{name}")
-            _ok(name, _ext_version(ext))
-        except Exception as exc:
-            failures.append(name)
-            _fail(name, f"import failed: {exc}")
+    try:
+        native = importlib.import_module("plyunit._native")
+        _ok("_native", _ext_version(native))
+    except Exception as exc:
+        failures.append("_native")
+        _fail("_native", f"import failed: {exc}")
+        native = None
 
-    if "_plyunit_batch" in failures or "_fb_fast" in failures:
+    if native is not None:
+        for sub in ("buffer", "batch", "fb", "particle", "transform"):
+            submod = getattr(native, sub, None)
+            if submod is None:
+                failures.append(f"_native.{sub}")
+                _fail(f"_native.{sub}", "missing submodule")
+            else:
+                _ok(f"_native.{sub}", _ext_version(submod))
+
+        phys = getattr(native, "physics", None)
+        if phys is not None:
+            _ok("_native.physics", _ext_version(phys))
+        else:
+            _skip(
+                "_native.physics",
+                "optional (rebuild with ./scripts/build_native_wsl.sh --rapier)",
+            )
+
+    if failures:
         print(_FIX_HINTS)
         return 1
 
