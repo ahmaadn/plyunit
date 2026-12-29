@@ -2451,7 +2451,7 @@ mod tests {
 
 #[pyfunction]
 fn version() -> &'static str {
-    "0.4.0-rapier2d-0.36.1"
+    "1.0.0-rapier2d-0.36.1"
 }
 
 pub fn init_module(m: &Bound<'_, PyModule>) -> PyResult<()> {

@@ -1214,7 +1214,7 @@ impl NativeTransformStore {
 
 #[pyfunction]
 fn version() -> &'static str {
-    "0.4.0-transform"
+    "1.0.0-transform"
 }
 
 pub fn init_module(m: &Bound<'_, PyModule>) -> PyResult<()> {

@@ -1824,7 +1824,7 @@ fn mesh_submit(
 
 #[pyfunction]
 fn version() -> &'static str {
-    "0.4.0-mesh"
+    "1.0.0-mesh"
 }
 
 pub fn init_module(m: &Bound<'_, PyModule>) -> PyResult<()> {

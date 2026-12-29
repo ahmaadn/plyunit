@@ -1009,7 +1009,7 @@ fn build_depth_runs(
 
 #[pyfunction]
 fn version() -> &'static str {
-    "0.4.0-fb"
+    "1.0.0-fb"
 }
 
 pub fn init_module(m: &Bound<'_, PyModule>) -> PyResult<()> {

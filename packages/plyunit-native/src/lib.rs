@@ -13,7 +13,7 @@ use pyo3::prelude::*;
 
 #[pyfunction]
 fn version() -> &'static str {
-    "0.4.0-rust"
+    "1.0.0-rust"
 }
 
 fn register_submodule(

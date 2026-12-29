@@ -2,7 +2,7 @@
 
 A 2D game engine for Python (`>=3.13`) built on `raylib` and a unified native Rust extension (`plyunit-native`, PyO3 `abi3-py313`), with optional switchable `pymunk` physics and `ImGui` support.
 
-**Status:** Active development (`v0.1.0`, not yet published to PyPI).  
+**Status:** Active development (`v1.0.0`, not yet published to PyPI).  
 **License:** [GPL-3.0](https://github.com/ahmaadn/plyunit/blob/main/LICENSE) (copyleft — distributed games and forks must comply with GPL-3.0).
 
 ## Why plyunit

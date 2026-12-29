@@ -1,6 +1,6 @@
 [project]
 name = "plyunit"
-version = "0.1.0"
+version = "1.0.0"
 description = "Lightweight 2D game engine units for Python (raylib + Rust/Rapier2D physics + optional imgui)"
 readme = "README.md"
 requires-python = ">=3.13"
