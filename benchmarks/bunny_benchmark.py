@@ -504,15 +504,15 @@ class BunnyBenchmarkApp(pu.App):
             raise RuntimeError("Bunny benchmark requires SpatialIndex to stay disabled")
         cfg = self.benchmark_config
         self.input = pu.Input()
-        self.input.map(
+        self.input.bind(
             "add",
-            _resolve_key(cfg.add_key),
-            _resolve_key(cfg.add_alt_key),
+            pu.KeyBinding(_resolve_key(cfg.add_key)),
+            pu.KeyBinding(_resolve_key(cfg.add_alt_key)),
         )
-        self.input.map(
+        self.input.bind(
             "remove",
-            _resolve_key(cfg.remove_key),
-            _resolve_key(cfg.remove_alt_key),
+            pu.KeyBinding(_resolve_key(cfg.remove_key)),
+            pu.KeyBinding(_resolve_key(cfg.remove_alt_key)),
         )
         self.scene = BunnyBenchmarkScene(self, cfg)
         self.scene_manager.push(self.scene)

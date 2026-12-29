@@ -582,15 +582,15 @@ class ShapesBenchmarkApp(pu.App):
     def on_load(self) -> None:
         cfg = self.benchmark_config
         self.input = pu.Input()
-        self.input.map(
+        self.input.bind(
             "add",
-            _resolve_key(cfg.add_key),
-            _resolve_key(cfg.add_alt_key),
+            pu.KeyBinding(_resolve_key(cfg.add_key)),
+            pu.KeyBinding(_resolve_key(cfg.add_alt_key)),
         )
-        self.input.map(
+        self.input.bind(
             "remove",
-            _resolve_key(cfg.remove_key),
-            _resolve_key(cfg.remove_alt_key),
+            pu.KeyBinding(_resolve_key(cfg.remove_key)),
+            pu.KeyBinding(_resolve_key(cfg.remove_alt_key)),
         )
         self.renderer.create_pass("world", order=0, screen_space=False)
         self.renderer.create_pass("ui", order=10, screen_space=True)

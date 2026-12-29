@@ -970,18 +970,18 @@ class PhysicsBenchmarkApp(pu.App):
     def on_load(self) -> None:
         cfg = self.benchmark_config
         self.input = pu.Input()
-        self.input.map(
+        self.input.bind(
             "add",
-            _resolve_key(cfg.add_key),
-            _resolve_key(cfg.add_alt_key),
+            pu.KeyBinding(_resolve_key(cfg.add_key)),
+            pu.KeyBinding(_resolve_key(cfg.add_alt_key)),
         )
-        self.input.map(
+        self.input.bind(
             "remove",
-            _resolve_key(cfg.remove_key),
-            _resolve_key(cfg.remove_alt_key),
+            pu.KeyBinding(_resolve_key(cfg.remove_key)),
+            pu.KeyBinding(_resolve_key(cfg.remove_alt_key)),
         )
-        self.input.map("toggle_debug", _resolve_key(cfg.debug_key))
-        self.input.map("toggle_overlay", _resolve_key(cfg.overlay_key))
+        self.input.bind("toggle_debug", pu.KeyBinding(_resolve_key(cfg.debug_key)))
+        self.input.bind("toggle_overlay", pu.KeyBinding(_resolve_key(cfg.overlay_key)))
 
         from plyunit.services.physics import Physics
 
