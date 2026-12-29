@@ -1,3 +1,6 @@
+![plyunit](../assets/plyunit-logo-light.svg#only-light)
+![plyunit](../assets/plyunit-logo-dark.svg#only-dark)
+
 # Dokumentasi plyunit
 
 `plyunit` adalah game engine 2D berbasis Python dan raylib, dilengkapi ekstensi native Rust terpadu (`plyunit-native`, PyO3 `abi3-py313`) dengan dukungan opsional fisika Rapier2D (`--rapier`) dan `ImGui`.

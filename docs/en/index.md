@@ -1,3 +1,6 @@
+![plyunit](../assets/plyunit-logo-light.svg#only-light)
+![plyunit](../assets/plyunit-logo-dark.svg#only-dark)
+
 # plyunit documentation
 
 `plyunit` is a Python 2D game engine built on raylib, with a unified native Rust extension (`plyunit-native`, PyO3 `abi3-py313`) supporting optional Rapier2D physics (`--rapier`) and `ImGui`.

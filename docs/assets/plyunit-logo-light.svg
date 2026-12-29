@@ -1,0 +1,26 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 208 64" width="208" height="64" role="img" aria-labelledby="title">
+  <title id="title">plyunit logo lockup (light mode)</title>
+  <g>
+    <path
+      d="M 17 51 V 13 H 47 V 23 A 10 10 0 0 1 37 33 H 17"
+      fill="none"
+      stroke="#111827"
+      stroke-width="5"
+      stroke-linecap="round"
+      stroke-linejoin="round"
+    />
+    <rect x="11.5" y="7.5" width="11" height="11" rx="2.6" fill="#111827" />
+    <rect x="11.5" y="27.5" width="11" height="11" rx="2.6" fill="#111827" />
+    <rect x="11.5" y="45.5" width="11" height="11" rx="2.6" fill="#111827" />
+    <rect x="41.5" y="7.5" width="11" height="11" rx="2.6" fill="#059669" />
+  </g>
+  <text
+    x="66"
+    y="43"
+    fill="#111827"
+    font-family="'Plus Jakarta Sans', 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif"
+    font-size="40"
+    font-weight="700"
+    letter-spacing="-0.03em"
+  >plyunit</text>
+</svg>

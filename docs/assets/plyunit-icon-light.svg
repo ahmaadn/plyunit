@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" role="img" aria-labelledby="title">
+  <title id="title">plyunit logo icon (light mode)</title>
+  <path
+    d="M 17 51 V 13 H 47 V 23 A 10 10 0 0 1 37 33 H 17"
+    fill="none"
+    stroke="#111827"
+    stroke-width="5"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+  />
+  <!-- Secondary structural nodes (hub, junction, root) -->
+  <rect x="11.5" y="7.5" width="11" height="11" rx="2.6" fill="#111827" />
+  <rect x="11.5" y="27.5" width="11" height="11" rx="2.6" fill="#111827" />
+  <rect x="11.5" y="45.5" width="11" height="11" rx="2.6" fill="#111827" />
+  <!-- Active focal node (Emerald spark) -->
+  <rect x="41.5" y="7.5" width="11" height="11" rx="2.6" fill="#059669" />
+</svg>
