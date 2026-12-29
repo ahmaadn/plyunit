@@ -12,7 +12,7 @@ from ._constants import _MAX_GRID_CELLS
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from plyunit.services.tilemap import TileMapNode
+    from plyunit.nodes.tilemap import TileMapNode
 
 
 class TileMapCollider:

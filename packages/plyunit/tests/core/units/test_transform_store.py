@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import math
 
-from plyunit.core.components.transform import Transform2D
+from plyunit.components.transform import Transform2D
 from plyunit.core.units.node_unit import NodeUnit
 from plyunit.core.units.scene_unit import SceneUnit
 

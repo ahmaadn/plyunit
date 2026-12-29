@@ -8,9 +8,9 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
 
 from plyunit._constants import MAX_SPRITES, Y_SORT_LAYERS
-from plyunit.core.types import ColorType, RectType, Vec2Type
+from plyunit.core.types import ColorType, NPatchInfo, RectType, Vec2Type
 from plyunit.core.units.service_unit import ServiceUnit
-from plyunit.native import NativeBuffer, load_buffer
+from plyunit.native import NativeBuffer, NativeMeshGeometry, load_buffer
 from plyunit.utils.math import aabb_intersection
 from plyunit.utils.rendering import (
     is_depth_sorted_layer,
@@ -31,14 +31,21 @@ from .render_state import (
 )
 
 if TYPE_CHECKING:
-    from plyunit.core.components.transform import Transform2D
+    from plyunit.components.transform import Transform2D
     from plyunit.handler import Font, RenderTexture, Shader, Texture2D
+    from plyunit.nodes.camera2d import Camera2D
     from plyunit.rendering.canvas import Canvas2D
+    from plyunit.rendering.mesh_backend import MeshBackend
     from plyunit.rendering.ubr import FrameArray, UnifiedBufferBatch
-    from plyunit.services.camera2d import Camera2D
     from plyunit.services.text._models import ShapedText
 
-__all__ = ("CustomItem", "RenderItem", "Renderer", "TextItem")
+__all__ = ("CustomItem", "MeshItem", "RenderItem", "Renderer", "TextItem")
+
+_NPATCH_LAYOUT_CODES: dict[str, int] = {
+    "nine_patch": 0,
+    "three_patch_vertical": 1,
+    "three_patch_horizontal": 2,
+}
 
 
 @dataclass(slots=True)
@@ -56,11 +63,24 @@ class CustomItem:
 
 
 @dataclass(slots=True)
+class MeshItem:
+    """Native 2D mesh draw call payload executed via :class:`MeshBackend`."""
+
+    geometry: NativeMeshGeometry
+    pos: Vec2Type
+    origin: Vec2Type
+    scale: Vec2Type
+    rotation: float
+    tint: ColorType
+    texture: Texture2D | None
+
+
+@dataclass(slots=True)
 class RenderItem:
     """A single non-sprite entry in the renderer queue."""
 
     kind: RenderKind
-    payload: TextItem | CustomItem
+    payload: TextItem | CustomItem | MeshItem
     pass_name: str
     layer: int
     sort_key: float
@@ -93,6 +113,7 @@ class Renderer(ServiceUnit):
         canvas: Canvas2D,
         *,
         ubr: UnifiedBufferBatch | None = None,
+        mesh_backend: MeshBackend | None = None,
         frame_buffer: FrameBuffer | None = None,
         max_sprites: int = MAX_SPRITES,
     ) -> None:
@@ -117,6 +138,7 @@ class Renderer(ServiceUnit):
                 "(Renderer(ubr=...)); native sprite rendering has no Python fallback."
             )
         self._ubr = ubr
+        self._mesh_backend: MeshBackend | None = mesh_backend
         self._frame_buffer = frame_buffer or FrameBuffer(capacity=max_sprites)
         self._frame_buffer.set_on_full(self._force_flush_sprites)
         self._last_active_state = 0
@@ -142,6 +164,8 @@ class Renderer(ServiceUnit):
         if self._shutdown:
             raise RuntimeError("Cannot initialize a renderer after shutdown")
         self._ubr.init(self._max_sprites)
+        if self._mesh_backend is not None:
+            self._mesh_backend.init()
         self._ubr_init = True
 
     def reset_frame(self) -> None:
@@ -171,6 +195,8 @@ class Renderer(ServiceUnit):
         self._items.clear()
         self._frame_buffer.reset()
         self._next_submit_index = 0
+        if self._mesh_backend is not None:
+            self._mesh_backend.shutdown()
         self._ubr.shutdown()
         self._ubr_init = False
 
@@ -239,7 +265,7 @@ class Renderer(ServiceUnit):
         self,
         *,
         kind: RenderKind,
-        payload: TextItem | CustomItem,
+        payload: TextItem | CustomItem | MeshItem,
         z: float,
         layer: int,
         pass_name: str,
@@ -813,6 +839,128 @@ class Renderer(ServiceUnit):
                 "sprite_count", 0.0
             ) + float(written)
 
+    def render_nine_patch(
+        self,
+        *,
+        texture: Texture2D | None,
+        npatch_info: NPatchInfo,
+        dest_size: Vec2Type,
+        pass_name: str,
+        pos: Vec2Type = (0.0, 0.0),
+        origin: Vec2Type = (0.0, 0.0),
+        rotation: float = 0.0,
+        tint: ColorType = (255, 255, 255, 255),
+        z: float = 0.0,
+        layer: int = 0,
+        scissor: RectType | None = None,
+        blend_mode: BlendMode | int = BlendMode.ALPHA,
+        shader: Shader | None = None,
+        state_id: int | None = None,
+        y_sort: bool = False,
+        y_sort_origin: float = 0.0,
+        screen_space: bool = False,
+    ) -> None:
+        """Expand and write a 9-slice / 3-slice sprite directly into the FrameBuffer."""
+        if texture is None:
+            return
+        self.ensure_not_flushing()
+        dw, dh = float(dest_size[0]), float(dest_size[1])
+        if dw <= 0.0 or dh <= 0.0:
+            return
+        layout_code = _NPATCH_LAYOUT_CODES.get(npatch_info.layout)
+        if layout_code is None:
+            raise ValueError(f"unsupported NPatchInfo layout {npatch_info.layout!r}")
+
+        layer_int = layer
+        use_y_sort = y_sort or layer_int in Y_SORT_LAYERS
+        item_state_id = (
+            state_id
+            if state_id is not None
+            else self.intern_state(
+                scissor=scissor, blend_mode=blend_mode, shader=shader
+            )
+        )
+        sort_key = float(y_sort_origin if use_y_sort else z)
+        tw = float(texture.width) or 1.0
+        th = float(texture.height) or 1.0
+        uv = resolve_uv(npatch_info.source, tw, th)
+        written = self._frame_buffer.append_nine_patch(
+            pos=pos,
+            dest_size=(dw, dh),
+            origin=origin,
+            rotation=float(rotation),
+            uv=uv,
+            tex_size=(tw, th),
+            borders=(
+                float(npatch_info.left),
+                float(npatch_info.top),
+                float(npatch_info.right),
+                float(npatch_info.bottom),
+            ),
+            layout_code=layout_code,
+            rgba=tint,
+            tex_id=self._ubr.texture_id(texture),
+            sort_key=sort_key,
+            layer=layer_int,
+            state_id=item_state_id,
+            pass_hash=pass_name_hash(pass_name),
+            submit_index_start=self._next_submit_index,
+            depth_sorted=is_depth_sorted_layer(layer_int, use_y_sort),
+            screen_space=screen_space,
+        )
+        self._next_submit_index += written
+        if self.profile_enabled and written:
+            self.frame_profile["sprite_count"] = self.frame_profile.get(
+                "sprite_count", 0.0
+            ) + float(written)
+
+    def render_mesh(
+        self,
+        geometry: NativeMeshGeometry,
+        *,
+        pass_name: str,
+        pos: Vec2Type = (0.0, 0.0),
+        origin: Vec2Type = (0.0, 0.0),
+        scale: Vec2Type = (1.0, 1.0),
+        rotation: float = 0.0,
+        tint: ColorType = (255, 255, 255, 255),
+        texture: Texture2D | None = None,
+        z: float = 0.0,
+        layer: int = 0,
+        scissor: RectType | None = None,
+        blend_mode: BlendMode | int = BlendMode.ALPHA,
+        shader: Shader | None = None,
+        state_id: int | None = None,
+        y_sort: bool = False,
+        y_sort_origin: float = 0.0,
+        screen_space: bool = False,
+    ) -> None:
+        """Queue a validated ``NativeMeshGeometry`` for native GL submission."""
+        if geometry.vertex_count == 0:
+            return
+        self._queue_item(
+            kind=RenderKind.MESH,
+            payload=MeshItem(
+                geometry=geometry,
+                pos=pos,
+                origin=origin,
+                scale=scale,
+                rotation=float(rotation),
+                tint=tint,
+                texture=texture,
+            ),
+            z=z,
+            layer=layer,
+            pass_name=pass_name,
+            scissor=scissor,
+            blend_mode=blend_mode,
+            shader=shader,
+            state_id=state_id,
+            y_sort=y_sort,
+            y_sort_origin=y_sort_origin,
+            screen_space=screen_space,
+        )
+
     def render_custom(
         self,
         *,
@@ -951,15 +1099,37 @@ class Renderer(ServiceUnit):
                 camera (``None`` renders in screen space without camera transforms).
         """
         profile_start = time.perf_counter() if self.profile_enabled else 0.0
-        if camera is not None:
+        effective_camera = camera
+        if effective_camera is None:
+            scene_mgr = self.one_or_none("@SceneManager", scope="global")
+            if scene_mgr is not None:
+                current_scene = getattr(scene_mgr, "current", None)
+                if current_scene is not None:
+                    effective_camera = getattr(current_scene, "active_camera", None)
+
+        previous_pass_state: list[
+            tuple[RenderPass, Camera2D | None, RectType | None]
+        ] = []
+        if effective_camera is not None:
             for render_pass in self._render_passes.values():
                 if (
                     not render_pass.screen_space
                     and render_pass.target is None
-                    and (render_pass.camera is None or render_pass.camera is camera)
+                    and (
+                        render_pass.camera is None
+                        or render_pass.camera is effective_camera
+                    )
                 ):
-                    render_pass.camera = camera
-                    render_pass.viewport_scissor = camera.viewport
+                    if camera is None and render_pass.camera is None:
+                        previous_pass_state.append((
+                            render_pass,
+                            render_pass.camera,
+                            render_pass.viewport_scissor,
+                        ))
+                    render_pass.camera = effective_camera
+                    render_pass.viewport_scissor = getattr(
+                        effective_camera, "viewport", None
+                    )
         self._is_rendering = True
         try:
             for render_pass in sorted(
@@ -967,9 +1137,14 @@ class Renderer(ServiceUnit):
             ):
                 if render_pass.enabled:
                     self._render_pass(render_pass)
-            if camera is not None:
-                camera.draw_letterbox()
+            if effective_camera is not None and hasattr(
+                effective_camera, "draw_letterbox"
+            ):
+                effective_camera.draw_letterbox()
         finally:
+            for rp, prev_cam, prev_vp in previous_pass_state:
+                rp.camera = prev_cam
+                rp.viewport_scissor = prev_vp
             self._is_rendering = False
             if self.profile_enabled:
                 self.frame_profile["render_total_ms"] = (
@@ -1113,10 +1288,15 @@ class Renderer(ServiceUnit):
             if render_pass.clear_color is not None:
                 self.canvas.clear_background(render_pass.clear_color)
             if render_pass.camera is not None and not render_pass.screen_space:
+                sync_fn = getattr(render_pass.camera, "_sync_host_surface", None)
+                if sync_fn is not None:
+                    sync_fn(render_pass.target)
                 render_pass.camera.start_frame()
                 camera_active = True
             if render_pass.viewport_scissor is not None:
-                x, y, w, h = render_pass.viewport_scissor
+                x, y, w, h = self._map_scissor_to_physical(
+                    render_pass.viewport_scissor, render_pass.target
+                )
                 self.canvas.begin_scissor_mode(int(x), int(y), int(w), int(h))
                 viewport_active = True
 
@@ -1277,15 +1457,39 @@ class Renderer(ServiceUnit):
                 if viewport is not None
                 else state.scissor
             )
-            self.canvas.begin_scissor_mode(int(sx), int(sy), int(sw), int(sh))
+            self.canvas.begin_scissor_mode(
+                *(int(v) for v in self._map_scissor_to_physical((sx, sy, sw, sh), None))
+            )
         elif viewport_active and viewport is not None:
-            vx, vy, vw, vh = viewport
+            vx, vy, vw, vh = self._map_scissor_to_physical(viewport, None)
             self.canvas.begin_scissor_mode(int(vx), int(vy), int(vw), int(vh))
         if state.blend_mode != BlendMode.ALPHA:
             self.canvas.begin_blend_mode(int(state.blend_mode))
         if state.shader is not None:
             self.canvas.begin_shader_mode(state.shader)
         return next_state_id
+
+    def _map_scissor_to_physical(
+        self, rect: RectType, target: RenderTexture | None
+    ) -> RectType:
+        """Convert virtual scissor rect to physical pixels in CANVAS_ITEMS mode."""
+        if target is not None:
+            return rect
+        window = self.one_or_none("@Window", scope="global")
+        if (
+            window is not None
+            and getattr(window, "is_virtual_active", False)
+            and getattr(window, "stretch_mode", None) == "canvas_items"
+        ):
+            vp = window.viewport
+            x, y, w, h = rect
+            return (
+                vp.x + x * vp.scale_x,
+                vp.y + y * vp.scale_y,
+                w * vp.scale_x,
+                h * vp.scale_y,
+            )
+        return rect
 
     def _reset_state(self, state_id: int, viewport_active: bool) -> None:
         """Ends the GPU modes enabled by a state (shader/blend/scissor).
@@ -1302,12 +1506,43 @@ class Renderer(ServiceUnit):
         if state.blend_mode != BlendMode.ALPHA:
             self.canvas.end_blend_mode()
         if state.scissor is not None or viewport_active:
-            self.canvas.end_scissor_mode()
+            window = self.one_or_none("@Window", scope="global")
+            if (
+                window is not None
+                and getattr(window, "is_virtual_active", False)
+                and getattr(window, "stretch_mode", None) == "canvas_items"
+            ):
+                vp = window.viewport
+                self.canvas.begin_scissor_mode(
+                    int(vp.x), int(vp.y), int(vp.width), int(vp.height)
+                )
+            else:
+                self.canvas.end_scissor_mode()
 
     def _draw_item(self, item: RenderItem) -> None:
-        """Draws one queued non-sprite item (text/custom)."""
+        """Draws one queued non-sprite item (text/mesh/custom)."""
         payload = item.payload
         if isinstance(payload, TextItem):
             self.canvas.draw_text(**payload.payload)
+        elif isinstance(payload, MeshItem):
+            if self._mesh_backend is None:
+                from .mesh_backend import MeshBackend
+
+                self._mesh_backend = MeshBackend()
+            state = (
+                self.state_cache.get(item.state_id)
+                if item.state_id != 0
+                else DEFAULT_RENDER_STATE
+            )
+            self._mesh_backend.submit(
+                payload.geometry,
+                pos=payload.pos,
+                origin=payload.origin,
+                scale=payload.scale,
+                rotation=payload.rotation,
+                tint=payload.tint,
+                texture=payload.texture,
+                active_shader=state.shader,
+            )
         elif isinstance(payload, CustomItem):
             payload.draw_func(self.canvas)

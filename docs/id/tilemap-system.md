@@ -68,7 +68,7 @@ Untuk semua layer (termasuk layer `"1"`), `y_sort_enabled=True` memaksa mode per
 
 ## Export helper publik
 
-`plyunit.services.tilemap` mengekspor helper secara lazy untuk kebutuhan editor dan tool di samping `TileMapNode` serta loader skema:
+`plyunit.nodes.tilemap` mengekspor helper secara lazy untuk kebutuhan editor dan tool di samping `TileMapNode` serta loader skema:
 
 - Registry encoding: `DECODER_REGISTRY`, `ENCODER_REGISTRY`
 - Geometri tile: `source_size`, `tile_dest_rect`, `tile_is_oversized`, `tile_overhang`

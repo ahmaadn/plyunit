@@ -48,7 +48,7 @@ membungkus fungsi draw raylib; anotasi callback Canvas memakai `pu.Canvas2D`.
 
 ```python
 import plyunit as pu
-from plyunit.core.components.builtin import SpriteRenderer
+from plyunit.components.sprite import SpriteRenderer
 
 
 class Player(pu.NodeUnit):

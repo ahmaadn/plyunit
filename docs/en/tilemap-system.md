@@ -68,7 +68,7 @@ For all layers (including layer `"1"`), `y_sort_enabled=True` forces per-tile re
 
 ## Public helper exports
 
-`plyunit.services.tilemap` lazily exports editor- and tool-facing helpers alongside `TileMapNode` and schema loaders:
+`plyunit.nodes.tilemap` lazily exports editor- and tool-facing helpers alongside `TileMapNode` and schema loaders:
 
 - Encoding registries: `DECODER_REGISTRY`, `ENCODER_REGISTRY`
 - Tile geometry: `source_size`, `tile_dest_rect`, `tile_is_oversized`, `tile_overhang`

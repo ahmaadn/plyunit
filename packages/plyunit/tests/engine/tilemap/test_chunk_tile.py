@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+from types import SimpleNamespace
 from unittest.mock import MagicMock
 
 import pytest
 
-from plyunit.services.tilemap.schemas import ChunkRT
-from plyunit.services.tilemap._node import TileMapNode
-from plyunit.services.tilemap.schemas import parse_map_config
+from plyunit.nodes.tilemap.schemas import ChunkRT
+from plyunit.nodes.tilemap import TileMapNode
+from plyunit.nodes.tilemap.schemas import parse_map_config
 
 
 def _grid_map(n=3):
@@ -236,7 +237,7 @@ def test_visible_keys_use_half_open_viewport_bounds(
     tm.margin_chunks = 0
     camera = MagicMock()
     camera.get_view_rect.return_value = view
-    tm.one_or_none = MagicMock(return_value=camera)
+    tm._scene_tree = SimpleNamespace(active_camera=camera)  # type: ignore[assignment]
 
     assert tm._visible_chunk_keys() == expected
 
@@ -246,7 +247,7 @@ def test_visible_keys_never_include_nonexistent_chunks() -> None:
     assert tm.config is not None
     camera = MagicMock()
     camera.get_view_rect.return_value = (-100.0, -100.0, 100.0, 100.0)
-    tm.one_or_none = MagicMock(return_value=camera)
+    tm._scene_tree = SimpleNamespace(active_camera=camera)  # type: ignore[assignment]
 
     assert tm._visible_chunk_keys() == set(tm.config.chunks)
 

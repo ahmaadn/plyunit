@@ -8,8 +8,6 @@ from __future__ import annotations
 
 import time
 
-import raylib as rl
-
 import plyunit as pu
 from examples._helpers import default_app_config
 
@@ -17,7 +15,7 @@ from examples._helpers import default_app_config
 class StencilApp(pu.App):
     def on_load(self) -> None:
         self.input = pu.Input()
-        self.input.map("toggle_inverse", rl.KEY_SPACE)
+        self.input.bind("toggle_inverse", pu.KeyBinding.KEY_SPACE)
         self._t0 = time.perf_counter()
         self._inverse = False
         # Ensure GL stencil entry points are loaded after the window exists.

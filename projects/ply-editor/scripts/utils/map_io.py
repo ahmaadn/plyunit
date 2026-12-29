@@ -1,6 +1,6 @@
 """Tilemap I/O, encoding/decoding, schema validation, and physics-baking adapter.
 
-This service isolates all ``plyunit.services.tilemap`` imports so
+This service isolates all ``plyunit.nodes.tilemap`` imports so
 ``scripts/core/`` remains pure Python.
 """
 
@@ -11,7 +11,7 @@ import json
 from pathlib import Path
 from typing import Any
 
-from plyunit.services.tilemap import (
+from plyunit.nodes.tilemap import (
     DECODER_REGISTRY,
     ENCODER_REGISTRY,
     bake_all_chunks,

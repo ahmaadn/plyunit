@@ -1,28 +1,32 @@
-"""raylib input backend: action map for the keyboard.
-
-Defines the :class:`Input` class which maps actions to keyboard
-keys, supports virtual axes, and defers ``key.*`` events to
-:class:`~plyunit.events.event_bus.EventBus`.
-
-Gamepads are a separate service (``Gamepad``); they are not part of
-this action map.
-"""
+"""Unified cross-device input service (keyboard, mouse, gamepad, touch)."""
 
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING
+import math
+from collections.abc import Mapping, Sequence
+from typing import TYPE_CHECKING, Any
 
-import raylib as rl
-
+from ._action_map import (
+    binding_device,
+    binding_strength,
+    poll_binding_down,
+    poll_binding_pressed,
+    poll_binding_released,
+    poll_binding_repeat,
+)
 from ._base import _InputServiceBase
-from ._events import AxisBinding, InputEvents
+from ._bindings import (
+    InputBinding,
+    InputDeviceName,
+    KeyBinding,
+    binding_from_dict,
+    binding_to_dict,
+)
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
-
+    from plyunit.core.types import Vec2Type
     from plyunit.events.event_bus import EventBus
-
 
 __all__ = ("Input",)
 
@@ -30,247 +34,343 @@ logger = logging.getLogger(__name__)
 
 
 class Input(_InputServiceBase):
-    """Action map for the keyboard.
-
-    Service name ``Input``; query with ``@Input``.
-
-    Attributes:
-        actions: Mapping of actions to sets of keyboard key codes.
-        emit_to_bus: Whether events are deferred to the EventBus.
-    """
+    """Unified cross-device action map and virtual axis service."""
 
     def __init__(self, *, emit_to_bus: bool = False) -> None:
-        """Initialize an Input instance with an empty action map."""
         super().__init__("Input", tags={"service", "input"})
-        self.actions: dict[str, set[int]] = {}
         self.emit_to_bus: bool = emit_to_bus
-        self._axes: dict[str, AxisBinding] = {}
-        self._event_names: dict[str, InputEvents] = {}
+        self._bindings: dict[str, list[InputBinding]] = {}
+        self._unified_axes: dict[
+            str, tuple[tuple[InputBinding, ...], tuple[InputBinding, ...]]
+        ] = {}
+        self._prev_analog_down: dict[InputBinding, bool] = {}
+        self._last_device: InputDeviceName | None = None
         self._app = None
         self._bus = None
 
-    def _events_for(self, action: str) -> InputEvents:
-        """Return the cached event names for ``action``.
+    def on_attach(self, app: Any) -> None:
+        super().on_attach(app)
+        on_start = getattr(app, "on_start_frame", None)
+        if on_start is not None:
+            on_start.connect(self._advance_frame_edges)
 
-        Args:
-            action: Name of the action.
+    def on_detach(self, app: Any) -> None:
+        on_start = getattr(app, "on_start_frame", None)
+        if on_start is not None:
+            on_start.disconnect(self._advance_frame_edges)
+        super().on_detach(app)
 
-        Returns:
-            InputEvents: Pre-built ``key.*`` event names.
-        """
-        events = self._event_names.get(action)
-        if events is None:
-            events = self._event_names[action] = InputEvents.for_action(action)
-        return events
+    def _tracked_analog_bindings(self) -> set[InputBinding]:
+        out: set[InputBinding] = set()
+        for items in self._bindings.values():
+            for b in items:
+                if not isinstance(b, KeyBinding):
+                    out.add(b)
+        for neg, pos in self._unified_axes.values():
+            for b in neg:
+                if not isinstance(b, KeyBinding):
+                    out.add(b)
+            for b in pos:
+                if not isinstance(b, KeyBinding):
+                    out.add(b)
+        return out
+
+    def _advance_frame_edges(self) -> None:
+        """Snapshot analog/wheel/touch states at frame start for edge detection."""
+        tracked = self._tracked_analog_bindings()
+        if not tracked:
+            self._prev_analog_down.clear()
+            return
+        new_state: dict[InputBinding, bool] = {}
+        for b in tracked:
+            cur = poll_binding_down(b)
+            new_state[b] = cur
+            if cur:
+                self._last_device = binding_device(b)
+        self._prev_analog_down = new_state
 
     def update(self, dt: float) -> None:
-        """Poll all actions and defer ``key.*`` events to the EventBus.
-
-        An action is only polled for an event when something is
-        listening to it, which avoids needless raylib calls.
-
-        Args:
-            dt: Delta time of the current frame, in seconds. Not
-                used directly; raylib polling is frame-based.
-        """
-        if not self._bus or not self.emit_to_bus or not self.actions:
+        """Emit ``action.<name>.*`` events to the EventBus when enabled."""
+        _ = dt
+        if not self._bus or not self.emit_to_bus:
+            self._advance_frame_edges()
             return
 
         first_step = self._allow_edge()
-        for action in self.actions:
+        for action in list(self._bindings.keys()):
             self._emit_action(self._bus, action, first_step)
+        self._advance_frame_edges()
 
     def _emit_action(self, bus: EventBus, action: str, first_step: bool) -> None:
-        """Defer every ``key.<action>.*`` event that fired this frame.
+        u_pressed = f"action.{action}.pressed"
+        u_down = f"action.{action}.down"
+        u_released = f"action.{action}.released"
+        u_repeat = f"action.{action}.repeat"
 
-        Args:
-            bus: Target EventBus instance.
-            action: Name of the action to poll.
-            first_step: Whether this is the first fixed step; edge
-                events (pressed/released/repeat) only fire then.
-        """
-        events = self._events_for(action)
-        polls = (
-            (events.pressed, self._pressed, True),
-            (events.down, self._down, False),
-            (events.released, self._released, True),
-            (events.repeat, self._repeat, True),
-        )
-        for name, poll, edge_only in polls:
-            if edge_only and not first_step:
-                continue
-            if bus.has_listeners(name) and poll(action):
-                bus.defer(name, action=action, device="Input")
+        if first_step and bus.has_listeners(u_pressed):
+            dev = self._first_pressed_device(action)
+            if dev is not None:
+                self._last_device = dev
+                bus.defer(
+                    u_pressed,
+                    action=action,
+                    device=dev,
+                    strength=self.get_strength(action),
+                )
+        if bus.has_listeners(u_down):
+            dev = self._first_down_device(action)
+            if dev is not None:
+                self._last_device = dev
+                bus.defer(
+                    u_down,
+                    action=action,
+                    device=dev,
+                    strength=self.get_strength(action),
+                )
+        if first_step and bus.has_listeners(u_released):
+            dev = self._first_released_device(action)
+            if dev is not None:
+                bus.defer(u_released, action=action, device=dev, strength=0.0)
+        if first_step and bus.has_listeners(u_repeat):
+            dev = self._first_repeat_device(action)
+            if dev is not None:
+                self._last_device = dev
+                bus.defer(
+                    u_repeat,
+                    action=action,
+                    device=dev,
+                    strength=self.get_strength(action),
+                )
 
-    def map(self, action: str, *keys: int) -> None:
-        """Bind an action to keyboard keys.
+    # ------------------------------------------------------------------
+    # Unified cross-device action API
+    # ------------------------------------------------------------------
 
-        Examples::
+    def bind(self, action: str, *bindings: InputBinding) -> None:
+        target = self._bindings.setdefault(action, [])
+        for b in bindings:
+            if b not in target:
+                target.append(b)
 
-            input.map("jump", rl.KEY_SPACE, rl.KEY_UP)
-
-        Args:
-            action: Name of the action to map.
-            *keys: One or more raylib keyboard key codes.
-        """
-        self.actions.setdefault(action, set()).update(keys)
-
-    def unmap(self, action: str, *keys: int) -> None:
-        """Unbind an action or specific keyboard keys from an action.
-
-        If ``keys`` is empty, the entire action is removed. If
-        ``keys`` are given, only those keys are unbound; the action
-        is removed when no keys remain.
-
-        Args:
-            action: Name of the action to unbind.
-            *keys: Specific keyboard keys to unbind (optional).
-        """
-        bound_keys = self.actions.get(action)
-        if bound_keys is None:
+    def unbind(self, action: str, *bindings: InputBinding) -> None:
+        target = self._bindings.get(action)
+        if target is None:
             return
-        bound_keys.difference_update(keys)
-        if not keys or not bound_keys:
-            del self.actions[action]
+        if not bindings:
+            self.clear_action(action)
+            return
+        remove_set = set(bindings)
+        self._bindings[action] = [b for b in target if b not in remove_set]
+        if not self._bindings[action]:
+            del self._bindings[action]
 
-    def map_axis(
+    def rebind(
+        self,
+        action: str,
+        old_binding: InputBinding,
+        new_binding: InputBinding,
+    ) -> None:
+        target = self._bindings.get(action)
+        if target is None or old_binding not in target:
+            self.bind(action, new_binding)
+            return
+        idx = target.index(old_binding)
+        if new_binding in target and target.index(new_binding) != idx:
+            del target[idx]
+        else:
+            target[idx] = new_binding
+
+    def get_bindings(self, action: str) -> tuple[InputBinding, ...]:
+        return tuple(self._bindings.get(action, ()))
+
+    def clear_action(self, action: str) -> None:
+        self._bindings.pop(action, None)
+
+    def bind_axis(
         self,
         name: str,
         *,
-        key_neg: Sequence[int] | None = None,
-        key_pos: Sequence[int] | None = None,
+        negative: Sequence[InputBinding] = (),
+        positive: Sequence[InputBinding] = (),
     ) -> None:
-        """Define a 1D virtual axis from keyboard keys.
+        self._unified_axes[name] = (tuple(negative), tuple(positive))
 
-        Args:
-            name: Name of the virtual axis.
-            key_neg: Keyboard keys for the negative direction.
-            key_pos: Keyboard keys for the positive direction.
-        """
-        self._axes[name] = AxisBinding(
-            key_neg=tuple(key_neg or ()),
-            key_pos=tuple(key_pos or ()),
-        )
+    def _first_pressed_device(self, action: str) -> InputDeviceName | None:
+        for b in self._bindings.get(action, ()):
+            if poll_binding_pressed(b, self._prev_analog_down):
+                return binding_device(b)
+        return None
 
-    def _pressed(self, action: str) -> bool:
-        """Edge-press check without the fixed-step gate."""
-        return any(map(rl.IsKeyPressed, self.actions.get(action, ())))
+    def _first_down_device(self, action: str) -> InputDeviceName | None:
+        for b in self._bindings.get(action, ()):
+            if poll_binding_down(b):
+                return binding_device(b)
+        return None
 
-    def _down(self, action: str) -> bool:
-        """Held-down check."""
-        return any(map(rl.IsKeyDown, self.actions.get(action, ())))
+    def _first_released_device(self, action: str) -> InputDeviceName | None:
+        for b in self._bindings.get(action, ()):
+            if poll_binding_released(b, self._prev_analog_down):
+                return binding_device(b)
+        return None
 
-    def _released(self, action: str) -> bool:
-        """Edge-release check without the fixed-step gate."""
-        return any(map(rl.IsKeyReleased, self.actions.get(action, ())))
-
-    def _repeat(self, action: str) -> bool:
-        """Auto-repeat check without the fixed-step gate."""
-        return any(map(rl.IsKeyPressedRepeat, self.actions.get(action, ())))
+    def _first_repeat_device(self, action: str) -> InputDeviceName | None:
+        for b in self._bindings.get(action, ()):
+            if poll_binding_repeat(b):
+                return binding_device(b)
+        return None
 
     def is_pressed(self, action: str) -> bool:
-        """Check whether an action was just pressed (edge).
-
-        Args:
-            action: Name of the action to check.
-
-        Returns:
-            bool: ``True`` if the action was pressed this frame.
-        """
-        return self._allow_edge() and self._pressed(action)
+        if not self._allow_edge():
+            return False
+        for b in self._bindings.get(action, ()):
+            if poll_binding_pressed(b, self._prev_analog_down):
+                self._last_device = binding_device(b)
+                return True
+        return False
 
     def is_pressed_repeat(self, action: str) -> bool:
-        """Check whether an action is pressed with auto-repeat (edge).
-
-        Args:
-            action: Name of the action to check.
-
-        Returns:
-            bool: ``True`` if the action repeated this frame.
-        """
-        return self._allow_edge() and self._repeat(action)
+        if not self._allow_edge():
+            return False
+        for b in self._bindings.get(action, ()):
+            if poll_binding_repeat(b):
+                self._last_device = binding_device(b)
+                return True
+        return False
 
     def is_down(self, action: str) -> bool:
-        """Check whether an action is currently held down.
-
-        Args:
-            action: Name of the action to check.
-
-        Returns:
-            bool: ``True`` if the action is currently held.
-        """
-        return self._down(action)
+        for b in self._bindings.get(action, ()):
+            if poll_binding_down(b):
+                self._last_device = binding_device(b)
+                return True
+        return False
 
     def is_released(self, action: str) -> bool:
-        """Check whether an action was just released (edge).
-
-        Args:
-            action: Name of the action to check.
-
-        Returns:
-            bool: ``True`` if the action was released this frame.
-        """
-        return self._allow_edge() and self._released(action)
+        if not self._allow_edge():
+            return False
+        return any(
+            poll_binding_released(b, self._prev_analog_down)
+            for b in self._bindings.get(action, ())
+        )
 
     def is_up(self, action: str) -> bool:
-        """Check whether none of an action's keys are pressed.
+        bindings = self._bindings.get(action)
+        if not bindings:
+            return False
+        return not any(poll_binding_down(b) for b in bindings)
 
-        Unmapped actions return ``False``.
-
-        Args:
-            action: Name of the action to check.
-
-        Returns:
-            bool: ``True`` if every key of the action is up.
-        """
-        keys = self.actions.get(action)
-        return bool(keys) and all(map(rl.IsKeyUp, keys))
+    def get_strength(self, action: str) -> float:
+        best = 0.0
+        for b in self._bindings.get(action, ()):
+            val = binding_strength(b)
+            if val > best:
+                best = val
+                if val > 0.0:
+                    self._last_device = binding_device(b)
+        return min(1.0, best)
 
     def get_axis(self, left: str, right: str | None = None) -> float:
-        """Get an axis value from two action names or one named axis.
-
-        If ``right`` is ``None``, read the virtual axis defined via
-        :meth:`map_axis`. Otherwise, combine two discrete actions
-        into a ``-1.0`` / ``0.0`` / ``1.0`` value.
-
-        Args:
-            left: Negative action name (or the axis name when
-                ``right`` is ``None``).
-            right: Positive action name (optional).
-
-        Returns:
-            float: Axis value between ``-1.0`` and ``1.0``.
-        """
         if right is None:
             return self._named_axis(left)
-        return float(self._down(right)) - float(self._down(left))
+        return self.get_strength(right) - self.get_strength(left)
 
     def _named_axis(self, name: str) -> float:
-        """Compute the value of a named virtual axis.
-
-        Args:
-            name: Name of the virtual axis defined via
-                :meth:`map_axis`.
-
-        Returns:
-            float: Axis value between ``-1.0`` and ``1.0``
-                (``0.0`` when not yet defined).
-        """
-        binding = self._axes.get(name)
-        if binding is None:
+        unified = self._unified_axes.get(name)
+        if unified is None:
             return 0.0
-        positive = any(map(rl.IsKeyDown, binding.key_pos))
-        negative = any(map(rl.IsKeyDown, binding.key_neg))
-        return float(positive) - float(negative)
+        neg_bindings, pos_bindings = unified
+        neg = 0.0
+        for b in neg_bindings:
+            s = binding_strength(b)
+            if s > neg:
+                neg = s
+                if s > 0.0:
+                    self._last_device = binding_device(b)
+        pos = 0.0
+        for b in pos_bindings:
+            s = binding_strength(b)
+            if s > pos:
+                pos = s
+                if s > 0.0:
+                    self._last_device = binding_device(b)
+        return max(-1.0, min(1.0, pos - neg))
 
-    def get_vector(self, axis_x: str, axis_y: str) -> tuple[float, float]:
-        """Get an X and Y axis pair as a 2D vector.
+    def get_vector(
+        self,
+        axis_x: str,
+        axis_y: str,
+        *,
+        normalize: bool = True,
+    ) -> Vec2Type:
+        vx = self.get_axis(axis_x)
+        vy = self.get_axis(axis_y)
+        if normalize:
+            mag = math.hypot(vx, vy)
+            if mag > 1.0:
+                vx /= mag
+                vy /= mag
+        return (vx, vy)
 
-        Args:
-            axis_x: Action/axis name for the horizontal component.
-            axis_y: Action/axis name for the vertical component.
+    def last_device(self) -> InputDeviceName | None:
+        return self._last_device
 
-        Returns:
-            tuple[float, float]: The ``(x, y)`` pair.
-        """
-        return (self.get_axis(axis_x), self.get_axis(axis_y))
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "actions": {
+                action: [binding_to_dict(b) for b in bindings]
+                for action, bindings in self._bindings.items()
+            },
+            "axes": {
+                name: {
+                    "negative": [binding_to_dict(b) for b in neg],
+                    "positive": [binding_to_dict(b) for b in pos],
+                }
+                for name, (neg, pos) in self._unified_axes.items()
+            },
+        }
+
+    def load_dict(self, data: Mapping[str, Any], *, replace: bool = True) -> None:
+        if not isinstance(data, Mapping):
+            raise ValueError("input map payload must be a mapping")
+
+        raw_actions = data.get("actions", {})
+        if not isinstance(raw_actions, Mapping):
+            raise ValueError("'actions' must be a mapping")
+        parsed_actions: dict[str, list[InputBinding]] = {}
+        for name, raw_list in raw_actions.items():
+            if (
+                not isinstance(name, str)
+                or not isinstance(raw_list, Sequence)
+                or isinstance(raw_list, (str, bytes))
+            ):
+                raise ValueError(f"invalid bindings list for action {name!r}")
+            parsed_actions[name] = [binding_from_dict(entry) for entry in raw_list]
+
+        raw_axes = data.get("axes", {})
+        if not isinstance(raw_axes, Mapping):
+            raise ValueError("'axes' must be a mapping")
+        parsed_axes: dict[
+            str, tuple[tuple[InputBinding, ...], tuple[InputBinding, ...]]
+        ] = {}
+        for name, spec in raw_axes.items():
+            if not isinstance(name, str) or not isinstance(spec, Mapping):
+                raise ValueError(f"invalid axis spec for {name!r}")
+            neg_raw = spec.get("negative", ())
+            pos_raw = spec.get("positive", ())
+            if not isinstance(neg_raw, Sequence) or isinstance(neg_raw, (str, bytes)):
+                raise ValueError(f"invalid 'negative' bindings for axis {name!r}")
+            if not isinstance(pos_raw, Sequence) or isinstance(pos_raw, (str, bytes)):
+                raise ValueError(f"invalid 'positive' bindings for axis {name!r}")
+            parsed_axes[name] = (
+                tuple(binding_from_dict(entry) for entry in neg_raw),
+                tuple(binding_from_dict(entry) for entry in pos_raw),
+            )
+
+        if replace:
+            self._bindings.clear()
+            self._unified_axes.clear()
+            self._prev_analog_down.clear()
+
+        for name, bindings in parsed_actions.items():
+            self.bind(name, *bindings)
+        for name, (neg, pos) in parsed_axes.items():
+            self._unified_axes[name] = (neg, pos)

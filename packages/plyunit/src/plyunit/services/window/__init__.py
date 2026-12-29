@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from ._types import (
         DisplayMode,
         ScaleMode,
+        StretchMode,
         Viewport,
     )
     from .service import Window
@@ -23,6 +24,7 @@ if TYPE_CHECKING:
 __all__ = (
     "DisplayMode",
     "ScaleMode",
+    "StretchMode",
     "Viewport",
     "Window",
     "compute_viewport",
@@ -36,6 +38,7 @@ __getattr__, __dir__ = create_lazy_loader(
     lazy_modules={
         "DisplayMode": "plyunit.services.window._types",
         "ScaleMode": "plyunit.services.window._types",
+        "StretchMode": "plyunit.services.window._types",
         "Viewport": "plyunit.services.window._types",
         "compute_viewport": "plyunit.services.window._layout",
         "compute_virtual_size": "plyunit.services.window._layout",

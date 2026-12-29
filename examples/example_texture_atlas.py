@@ -40,7 +40,7 @@ class Bouncer(pu.NodeUnit):
             random.uniform(-60.0, 60.0),
             random.uniform(-60.0, 60.0),
         )
-        self.add_component(pu.builtin.SpriteRenderer(asset_key=asset_key))
+        self.add_component(pu.SpriteRenderer(asset_key=asset_key))
 
     def update(self, dt: float) -> None:
         x, y = self.transform.local.position
@@ -79,10 +79,13 @@ class AtlasApp(pu.App):
     def on_load(self) -> None:
         setup_default_passes(self.renderer)
         self.camera = pu.Camera2D(
-            self.FIELD_SIZE, (self.FIELD_SIZE[0] / 2.0, self.FIELD_SIZE[1] / 2.0)
+            name="MainCamera",
+            size=self.FIELD_SIZE,
+            current=True,
         )
-        self.camera.size = self.FIELD_SIZE
-        self.camera.setup(1280, 720)
+        self.camera.transform.set_position(
+            self.FIELD_SIZE[0] / 2.0, self.FIELD_SIZE[1] / 2.0
+        )
 
         data_dir = Path(__file__).parent / "test_assets" / "data"
         assets = self.one("@Assets")

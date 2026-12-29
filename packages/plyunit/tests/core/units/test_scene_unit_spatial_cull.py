@@ -55,7 +55,7 @@ def test_spatial_cull_skips_submit_but_recurses():
     spatial.refresh_scene(scene)
 
     cam = CamUnit((0.0, 0.0, 100.0, 100.0))
-    scene.global_units.register(cam)
+    scene.active_camera = cam  # type: ignore[assignment]
     # pyrefly: ignore [bad-argument-type]
     scene.dispatch_render(FakeRenderer())
     assert parent.submits == 0
@@ -85,7 +85,7 @@ def test_aabb_fallback_without_spatial():
     node.transform.set_position(0.0, 0.0)
     scene.sync_hierarchy_and_world_transforms()
     cam = CamUnit((0.0, 0.0, 50.0, 50.0))
-    scene.global_units.register(cam)
+    scene.active_camera = cam  # type: ignore[assignment]
 
     # pyrefly: ignore [bad-argument-type]
     scene.dispatch_render(FakeRenderer())

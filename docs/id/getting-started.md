@@ -183,7 +183,7 @@ class MainScene(pu.SceneUnit):
 ## 7. Menampilkan sprite pertama
 
 ```python
-from plyunit.core.components.builtin import SpriteRenderer
+from plyunit.components.sprite import SpriteRenderer
 
 node = pu.NodeUnit(name="Coin")
 node.transform.set_position(200.0, 160.0)

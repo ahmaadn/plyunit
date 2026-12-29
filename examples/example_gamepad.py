@@ -7,8 +7,6 @@ Controls:
 
 from __future__ import annotations
 
-import raylib as rl
-
 import plyunit as pu
 from examples._helpers import (
     LAYER_UI,
@@ -25,16 +23,16 @@ class GamepadApp(pu.App):
         self.gamepad = pu.Gamepad(deadzone=0.15)
         self.touch = pu.Touch()
 
-        self.input.map("jump", rl.KEY_SPACE)
-        self.input.map_axis(
+        self.input.bind("jump", pu.KeyBinding.KEY_SPACE)
+        self.input.bind_axis(
             "move_x",
-            key_neg=[rl.KEY_A, rl.KEY_LEFT],
-            key_pos=[rl.KEY_D, rl.KEY_RIGHT],
+            negative=(pu.KeyBinding.KEY_A, pu.KeyBinding.KEY_LEFT),
+            positive=(pu.KeyBinding.KEY_D, pu.KeyBinding.KEY_RIGHT),
         )
-        self.input.map_axis(
+        self.input.bind_axis(
             "move_y",
-            key_neg=[rl.KEY_W, rl.KEY_UP],
-            key_pos=[rl.KEY_S, rl.KEY_DOWN],
+            negative=(pu.KeyBinding.KEY_W, pu.KeyBinding.KEY_UP),
+            positive=(pu.KeyBinding.KEY_S, pu.KeyBinding.KEY_DOWN),
         )
 
         self._pos = [400.0, 300.0]
@@ -114,7 +112,7 @@ class GamepadApp(pu.App):
             self.text.render(
                 line,
                 pos=(12, 12 + i * 20),
-                color=(230, 235, 255, 255),
+                color=(0, 0, 0, 255),
                 pass_name="ui",
                 z=0,
                 layer=LAYER_UI,

@@ -9,6 +9,7 @@ import pytest
 from plyunit.core.units.node_unit import NodeUnit
 from plyunit.core.units.scene_unit import SceneUnit
 from plyunit.native import has_physics
+from plyunit.services.physics.nodes import RayCast2D, ShapeCast2D
 from plyunit.services.physics import (
     AABB,
     BodyType,
@@ -18,9 +19,7 @@ from plyunit.services.physics import (
     Physics,
     PhysicsArea,
     PhysicsBody,
-    RayCast2D,
     SegmentShape,
-    ShapeCast2D,
     StaticBody,
 )
 

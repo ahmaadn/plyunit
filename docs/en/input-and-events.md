@@ -9,7 +9,6 @@ The four device services (`Input`, `Mouse`, `Gamepad`, `Touch`) live in `plyunit
 ## 1. Polling (recommended for most games)
 
 ```python
-import raylib as rl
 import plyunit as pu
 
 
@@ -19,11 +18,15 @@ class GameApp(pu.App):
         self.pad = pu.Gamepad(player=0, deadzone=0.15)
         self.mouse = pu.Mouse()
 
-        self.input.map("jump", rl.KEY_SPACE)
-        self.input.map_axis(
+        self.input.bind("jump", pu.KeyBinding.KEY_SPACE)
+        self.input.bind(
+            "select_all",
+            pu.KeyBinding.KEY_A.with_mods(ctrl=True),
+        )
+        self.input.bind_axis(
             "move_x",
-            key_neg=[rl.KEY_A, rl.KEY_LEFT],
-            key_pos=[rl.KEY_D, rl.KEY_RIGHT],
+            negative=(pu.KeyBinding.KEY_A, pu.KeyBinding.KEY_LEFT),
+            positive=(pu.KeyBinding.KEY_D, pu.KeyBinding.KEY_RIGHT),
         )
         self.renderer.create_pass("world")
         self.scene_manager.push(MainScene())
@@ -42,16 +45,33 @@ class GameApp(pu.App):
         self.scene_manager.apply_pending()
 ```
 
-### Input (keyboard)
+### Input (unified action map)
 
 | Method | Meaning |
 | --- | --- |
-| `Input(emit_to_bus=False)` | Keyboard action map (unique name `@Input`) |
-| `map(action, *keys)` / `unmap(action, *keys)` | Bind or unbind raylib key codes |
-| `map_axis(name, key_neg=..., key_pos=...)` | Digital keyboard axis |
-| `is_pressed` / `is_down` / `is_released` | Edge and level queries |
+| `Input(emit_to_bus=False)` | Cross-device action map (unique name `@Input`) |
+| `bind(action, *bindings)` / `unbind(action, *bindings)` | Bind or unbind `InputBinding` entries (`KeyBinding.KEY_*`, mouse, gamepad, touch) |
+| `rebind(action, old, new)` / `clear_action(action)` | Replace a single binding or remove all bindings for an action |
+| `get_bindings(action)` | Return the tuple of registered bindings for an action |
+| `bind_axis(name, negative=..., positive=...)` | Named 1D axis from sequences of `InputBinding` entries |
+| `is_pressed` / `is_pressed_repeat` / `is_down` / `is_released` / `is_up` | Edge and level queries |
 | `get_axis(left, right)` / `get_axis("move_x")` | Read two actions or a named axis |
 | `get_vector("move_x", "move_y")` | Normalized 2D vector from two named axes |
+| `to_dict()` / `load_dict(data, replace=True)` | Serialize and restore bindings as compact JSON-friendly dicts |
+
+#### `KeyBinding` and modifier combos
+
+- Use pre-built constants (`pu.KeyBinding.KEY_A`, `pu.KeyBinding.KEY_SPACE`, `pu.KeyBinding.KEY_LEFT_CONTROL`) or construct directly (`pu.KeyBinding(rl.KEY_A)`).
+- Specify modifier combinations explicitly via constructor flags or `.with_mods(...)`:
+  - Side-specific flags: `left_ctrl`, `right_ctrl`, `left_shift`, `right_shift`, `left_alt`, `right_alt`, `left_super`, `right_super`.
+  - Generic aliases (left OR right): `ctrl`, `shift`, `alt`, `super`.
+- **Strict matching:** active modifiers must match the binding. For example, `Shift+W` does not match `KeyBinding.KEY_W`.
+- Binding a modifier key itself (e.g., `KeyBinding.KEY_LEFT_SHIFT`) ignores that key's own modifier flag so holding Left Shift alone matches while `Left Ctrl + Left Shift` does not.
+- `.with_mods(...)` replaces all modifier flags in one call (omitted flags default to `False`).
+
+#### `MouseButtonBinding`
+
+- Use pre-built constants (`pu.MouseButtonBinding.left`, `.right`, `.middle`, `.side`, `.extra`, `.forward`, `.back`) or construct directly (`pu.MouseButtonBinding("left")`).
 
 ### Mouse
 
@@ -92,10 +112,10 @@ class GameApp(pu.App):
     def on_load(self) -> None:
         self.bus = pu.EventBus()
         self.input = pu.Input(emit_to_bus=True)
-        self.mouse = pu.Mouse()
-        self.input.map("jump", rl.KEY_SPACE)
+        self.mouse = pu.Mouse(emit_to_bus=True)
+        self.input.bind("jump", pu.KeyBinding.KEY_SPACE)
 
-        self.bus.subscribe("key.jump.pressed", self._on_jump, priority=10)
+        self.bus.subscribe("action.jump.pressed", self._on_jump, priority=10)
         self.bus.subscribe("mouse.left.pressed", self._on_click)
         self.on_begin_update.connect(self._poll_input)
 
@@ -132,7 +152,7 @@ bus.clear_queue()
 
 | Pattern | Example | Source |
 | --- | --- | --- |
-| `key.{action}.pressed` / `.down` / `.released` / `.repeat` | `key.jump.pressed` | `Input` |
+| `action.{action}.pressed` / `.down` / `.released` / `.repeat` | `action.jump.pressed` | `Input` |
 | `mouse.{button}.pressed` / `.down` / `.released` | `mouse.left.pressed` | `Mouse` |
 | `touch.pressed` / `.down` / `.released` | `touch.pressed` | `Touch` |
 
@@ -195,15 +215,19 @@ During frame spikes, `App` may run multiple fixed steps in one wall-clock frame.
 
 ## 7. Application-owned binding files
 
-`Input` does not load or save binding files. If your game supports remappable keys, store your own JSON and bind keys with `map()` / `map_axis()`:
+`Input` does not read or write files on disk. If your game supports remappable bindings, serialize with `to_dict()` and restore with `load_dict()`:
 
 ```python
 import json
 from pathlib import Path
 
-bindings = json.loads(Path("data/input.json").read_text(encoding="utf-8"))
-for action, keys in bindings["actions"].items():
-    self.input.map(action, *keys)
-for name, axis in bindings["axes"].items():
-    self.input.map_axis(name, key_neg=axis["key_neg"], key_pos=axis["key_pos"])
+Path("data/input.json").write_text(
+    json.dumps(self.input.to_dict(), indent=2),
+    encoding="utf-8",
+)
+
+payload = json.loads(Path("data/input.json").read_text(encoding="utf-8"))
+self.input.load_dict(payload)
 ```
+
+For `KeyBinding`, only modifiers set to `True` are emitted (e.g., `{"type": "key", "key": 65}` or `{"type": "key", "key": 65, "ctrl": true}`).

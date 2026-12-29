@@ -339,10 +339,10 @@ class YSortApp(pu.App):
     def on_load(self) -> None:
         setup_default_passes(self.renderer)
         self.input = pu.Input()
-        self.input.map("move_up", rl.KEY_W)
-        self.input.map("move_down", rl.KEY_S)
-        self.input.map("move_left", rl.KEY_A)
-        self.input.map("move_right", rl.KEY_D)
+        self.input.bind("move_up", pu.KeyBinding.KEY_W)
+        self.input.bind("move_down", pu.KeyBinding.KEY_S)
+        self.input.bind("move_left", pu.KeyBinding.KEY_A)
+        self.input.bind("move_right", pu.KeyBinding.KEY_D)
         self.scene_manager.push(MainScene())
 
     def fixed_update(self, dt: float, step: int) -> None:

@@ -33,9 +33,9 @@ def test_services_and_handles_resolve_to_concrete_modules() -> None:
     from plyunit.rendering.canvas import Canvas2D
     from plyunit.rendering.ubr import UnifiedBufferBatch
     from plyunit.services import assets as assets_facade
+    from plyunit.nodes.camera2d import Camera2D
     from plyunit.services.assets import Assets
     from plyunit.services.audio import Audio
-    from plyunit.services.camera2d import Camera2D
     from plyunit.services.input import Gamepad, Input, Mouse, Touch
     from plyunit.services.shaders import Shaders
     from plyunit.services.text import ShapedText, TemplateText, Text
@@ -196,7 +196,17 @@ def test_removed_api_is_not_reintroduced(name: str) -> None:
         "plyunit.backends.ports.renderer",
         "plyunit.backends.ports.shaders",
         "plyunit.backends.ports.text",
+        "plyunit.core.components.builtin",
+        "plyunit.core.components.mesh2d",
+        "plyunit.core.components.nine_patch",
         "plyunit.core.components.physics",
+        "plyunit.core.components.shape",
+        "plyunit.core.components.sprite",
+        "plyunit.core.components.transform",
+        "plyunit.nodes.physics",
+        "plyunit.services.tilemap",
+        "plyunit.services.tilemap.nodes",
+        "plyunit.services.tilemap.service",
         "plyunit.core.particles",
         "plyunit.core.particles.pool",
         "plyunit.backends.physics.pymunk.pymunk_adapter",
@@ -290,14 +300,16 @@ assert plyunit.services.physics.Physics is Physics
 assert imgui_facade.__all__ == ('DrawCallback', 'ImGui')
 assert 'ImGui' in dir(imgui_facade)
 assert 'plyunit.services.imgui.service' not in sys.modules
-import plyunit.core.components.builtin
+import plyunit.components
+import plyunit.services.physics.nodes
+import plyunit.nodes.tilemap
 import plyunit.rendering
 import plyunit.services.input
 import plyunit.services.assets.schemas
 import plyunit.services.audio._spatial
 import plyunit.services.text
 import plyunit.services.shaders
-import plyunit.services.tilemap
+import plyunit.nodes.tilemap
 assert not any(name.startswith('plyunit.backends.physics.pymunk') for name in sys.modules)
 """
     result = subprocess.run(

@@ -24,8 +24,6 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import partial
 
-import raylib as rl
-
 import plyunit as pu
 from examples._helpers import (
     LAYER_BACKGROUND,
@@ -691,9 +689,9 @@ class TransitionApp(pu.App):
         setup_default_passes(self.renderer)
         self.scene_manager.set_transition_behavior(SceneController(duration=0.25))
         self.input = pu.Input()
-        self.input.map("push_light", rl.KEY_SPACE)
-        self.input.map("load_heavy", rl.KEY_ENTER)
-        self.input.map("back", rl.KEY_BACKSPACE)
+        self.input.bind("push_light", pu.KeyBinding.KEY_SPACE)
+        self.input.bind("load_heavy", pu.KeyBinding.KEY_ENTER)
+        self.input.bind("back", pu.KeyBinding.KEY_BACKSPACE)
 
         self.scene_manager.push(MenuScene())
         self.scene_manager.apply_pending()

@@ -23,8 +23,8 @@ from plyunit.services.particles import (
     register_particle,
 )
 from plyunit.services.particles._registry import PARTICLE_EFFECTS, PARTICLE_VIEW_CLASSES
-from plyunit.services.tilemap._node import TileMapNode
-from plyunit.services.tilemap.schemas import (
+from plyunit.nodes.tilemap import TileMapNode
+from plyunit.nodes.tilemap.schemas import (
     ChunkRT,
     MapConfig,
     MapSettingsRT,

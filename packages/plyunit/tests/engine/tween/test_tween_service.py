@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from plyunit.core.app import App
-from plyunit.core.components.transform import TransformState
+from plyunit.components.transform import TransformState
 from plyunit.core.units import unit as unit_module
 from plyunit.core.units.unit_registry import UnitRegistry
 from plyunit.events.signal import Signal

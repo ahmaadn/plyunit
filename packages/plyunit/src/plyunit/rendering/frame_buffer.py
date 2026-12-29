@@ -376,3 +376,76 @@ class FrameBuffer:
             if offset < n_glyphs and self.remaining() == 0:
                 self._ensure_space(1)
         return written
+
+    def append_nine_patch(
+        self,
+        *,
+        pos: tuple[float, float],
+        dest_size: tuple[float, float],
+        origin: tuple[float, float],
+        rotation: float,
+        uv: tuple[float, float, float, float],
+        tex_size: tuple[float, float],
+        borders: tuple[float, float, float, float],
+        layout_code: int,
+        rgba: tuple[int, int, int, int],
+        tex_id: int,
+        sort_key: float,
+        layer: int,
+        state_id: int,
+        pass_hash: int,
+        submit_index_start: int,
+        depth_sorted: bool,
+        screen_space: bool,
+    ) -> int:
+        """Expands a nine-patch or three-patch directly into Rust SoA storage."""
+        if layout_code not in (0, 1, 2):
+            raise ValueError(
+                f"invalid nine-patch layout_code {layout_code}; expected 0, 1, or 2"
+            )
+        dw, dh = float(dest_size[0]), float(dest_size[1])
+        tw, th = float(tex_size[0]), float(tex_size[1])
+        if dw <= 0.0 or dh <= 0.0 or tw <= 0.0 or th <= 0.0:
+            return 0
+        max_quads = 9 if layout_code == 0 else 3
+        self._ensure_space(max_quads)
+        append_fn = getattr(self._native, "append_nine_patch", None)
+        if append_fn is None:
+            raise RuntimeError(
+                "NativeFrameBuffer.append_nine_patch is not built into "
+                "plyunit._native.pyd (no pure-Python fallback). Rebuild inside WSL "
+                "Debian:\n"
+                "  ./scripts/build_native_wsl.sh --rapier"
+            )
+        return append_fn(
+            float(pos[0]),
+            float(pos[1]),
+            dw,
+            dh,
+            float(origin[0]),
+            float(origin[1]),
+            float(rotation),
+            float(uv[0]),
+            float(uv[1]),
+            float(uv[2]),
+            float(uv[3]),
+            tw,
+            th,
+            float(borders[0]),
+            float(borders[1]),
+            float(borders[2]),
+            float(borders[3]),
+            int(layout_code),
+            int(rgba[0]),
+            int(rgba[1]),
+            int(rgba[2]),
+            int(rgba[3]),
+            int(tex_id),
+            float(sort_key),
+            int(layer),
+            int(state_id),
+            int(pass_hash),
+            int(submit_index_start),
+            bool(depth_sorted),
+            bool(screen_space),
+        )

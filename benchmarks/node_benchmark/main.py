@@ -18,7 +18,7 @@ from benchmarks.report_paths import (
     resolve_report_path,
     write_text_report,
 )
-from plyunit.core.components.builtin import SpriteRenderer
+from plyunit.components.sprite import SpriteRenderer
 from plyunit.utils.text import bstr
 
 if TYPE_CHECKING:

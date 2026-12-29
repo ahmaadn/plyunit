@@ -8,6 +8,7 @@ from enum import StrEnum
 __all__ = (
     "DisplayMode",
     "ScaleMode",
+    "StretchMode",
     "Viewport",
 )
 
@@ -27,6 +28,22 @@ class ScaleMode(StrEnum):
     INTEGER = "integer"
     STRETCH = "stretch"
     EXPAND = "expand"
+
+
+class StretchMode(StrEnum):
+    """How virtual coordinates map onto the physical window framebuffer.
+
+    - ``VIEWPORT``: renders to an offscreen ``RenderTexture`` sized to
+      ``virtual_size``, then blits that texture to ``viewport`` (best for
+      pixel-art games).
+    - ``CANVAS_ITEMS``: renders directly to the physical backbuffer at native
+      window resolution using a viewport transform and scissor clip (like
+      Godot's ``canvas_items`` mode — keeps shapes, lines, meshes, and fonts
+      razor-sharp at any window size or fullscreen).
+    """
+
+    VIEWPORT = "viewport"
+    CANVAS_ITEMS = "canvas_items"
 
 
 @dataclass(frozen=True, slots=True)

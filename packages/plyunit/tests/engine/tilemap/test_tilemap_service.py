@@ -13,8 +13,8 @@ from engine.tilemap._fakes import (
     make_texture,
 )
 
-from plyunit.services.tilemap._node import TileMapNode
-from plyunit.services.tilemap.schemas import parse_map_config
+from plyunit.nodes.tilemap import TileMapNode
+from plyunit.nodes.tilemap.schemas import parse_map_config
 
 
 @pytest.fixture
@@ -356,7 +356,7 @@ def test_tilemap_service_render_submit_culling(tilemap_service):
     # Camera views world from 0,0 to 100,100. Chunk 10,10 is at 320,320,
     # so it's outside.
     camera.get_view_rect.return_value = (0, 0, 100, 100)
-    tilemap_service.one_or_none = MagicMock(return_value=camera)
+    tilemap_service._scene_tree = SimpleNamespace(active_camera=camera)  # type: ignore[assignment]
 
     tilemap_service.render_submit(queue)
 

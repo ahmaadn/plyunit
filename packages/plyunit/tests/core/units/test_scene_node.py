@@ -596,13 +596,18 @@ def test_ysort_held_key_motion_stays_continuous_across_fixed_steps(
     }
     from types import SimpleNamespace
 
+    import plyunit.services.input._action_map as action_map_module
+    from plyunit.services.input import KeyBinding
+
     monkeypatch.setattr(
-        input_module, "rl", SimpleNamespace(IsKeyDown=lambda key: key == keys[action])
+        action_map_module,
+        "rl",
+        SimpleNamespace(IsKeyDown=lambda key: key == keys[action]),
     )
     monkeypatch.setattr(Character, "on_enter_tree", lambda self: None)
     controls = Input()
     for name, key in keys.items():
-        controls.map(name, key)
+        controls.bind(name, KeyBinding(key))
     isolated_registry.unregister(isolated_registry.one("@Window"))  # drop stub
     window = Window()
     window.set_fixed_timestep_hz(60)

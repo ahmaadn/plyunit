@@ -10,7 +10,7 @@ EDITOR_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(EDITOR_ROOT) not in sys.path:
     sys.path.insert(0, str(EDITOR_ROOT))
 
-from plyunit.services.tilemap import parse_map_config  # noqa: E402
+from plyunit.nodes.tilemap import parse_map_config  # noqa: E402
 from scripts.core.errors import MapSchemaError  # noqa: E402
 from scripts.core.models.map_document import (  # noqa: E402
     LayerMetaModel,

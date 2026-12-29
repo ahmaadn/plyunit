@@ -176,6 +176,7 @@ def app_rl(monkeypatch: pytest.MonkeyPatch) -> dict[str, object]:
         accumulator=0.0,
         alpha=0.0,
         fixed_steps=0,
+        has_virtual_canvas=False,
         init_window=init_window,
         set_target_fps=set_target_fps,
         get_frame_time=get_frame_time,
@@ -486,6 +487,44 @@ def test_app_run_owns_no_render_pipeline(app_rl: dict[str, object]) -> None:
     assert app_rl["end_drawing"] == 0
 
 
+def test_app_run_auto_virtual_frame_when_configured(app_rl: dict[str, object]) -> None:
+    """When window.has_virtual_canvas is True, run() wraps update and presents."""
+    from contextlib import contextmanager
+
+    app = TrackingApp()
+    app.config = _make_app_config()
+    app_rl["window_should_close_seq"] = [False]
+    app_rl["frame_time"] = 0.02
+
+    events: list[str] = []
+
+    @contextmanager
+    def virtual_frame():
+        events.append("enter_virtual")
+        try:
+            yield
+        finally:
+            events.append("exit_virtual")
+
+    app.window.has_virtual_canvas = True  # type: ignore[attr-defined]
+    app.window.virtual_frame = virtual_frame  # type: ignore[attr-defined]
+    app.window.begin_drawing = lambda: events.append("begin_drawing")  # type: ignore[attr-defined]
+    app.window.present_virtual = lambda: events.append("present_virtual")  # type: ignore[attr-defined]
+    app.window.end_drawing = lambda: events.append("end_drawing")  # type: ignore[attr-defined]
+    app.update = lambda dt: events.append(f"update:{dt:.2f}")  # type: ignore[method-assign]
+
+    app.run()
+
+    assert events == [
+        "enter_virtual",
+        "update:0.02",
+        "exit_virtual",
+        "begin_drawing",
+        "present_virtual",
+        "end_drawing",
+    ]
+
+
 def test_app_update_is_engine_invoked_and_draw_removed() -> None:
     assert callable(getattr(app_module.App, "fixed_update", None))
     assert callable(getattr(app_module.App, "update", None))
@@ -708,31 +747,6 @@ def test_app_config_graphics_validation_and_dict_coercion() -> None:
             })
 
 
-def test_app_init_configures_camera_with_virtual_size_or_detected_monitor() -> None:
-    camera_setups: list[tuple[int, int]] = []
-
+def test_app_has_no_legacy_camera_attribute() -> None:
     app = TrackingApp()
-    # pyrefly: ignore [bad-assignment]
-    app.window = SimpleNamespace(
-        init_window=lambda w, h, t, *, graphics=None, target_fps=60: None,
-        begin_drawing=lambda: None,
-        clear_background=lambda c: None,
-        end_drawing=lambda: None,
-        set_fixed_timestep_hz=lambda hz: None,
-        window_size=(1920, 1080),
-        max_frame_delta_time=0.25,
-    )
-    # pyrefly: ignore [bad-assignment]
-    app.camera = SimpleNamespace(setup=lambda w, h: camera_setups.append((w, h)))
-
-    app.init(
-        _make_app_config(
-            graphics=_make_graphics_config(virtual_size=(640, 360)),
-        )
-    )
-    app.init(
-        _make_app_config(
-            graphics=_make_graphics_config(detect_monitor=True),
-        )
-    )
-    assert camera_setups == [(640, 360), (1920, 1080)]
+    assert not hasattr(app, "camera")

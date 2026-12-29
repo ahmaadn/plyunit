@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from types import SimpleNamespace
 
+from plyunit.components.sprite import SpriteRenderer
 from plyunit.services.animations import AnimationClip, AnimationFrame, Animations
-from plyunit.core.components.builtin import AnimationController
-from plyunit.core.components.builtin import SpriteRenderer
+from plyunit.services.animations.components import AnimationController
 from plyunit.events.event_bus import EventBus
 
 

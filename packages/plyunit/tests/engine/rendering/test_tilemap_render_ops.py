@@ -14,9 +14,9 @@ from plyunit.rendering.canvas import Canvas2D
 from plyunit.rendering.frame_buffer import FrameBuffer
 from plyunit.rendering.renderer import Renderer
 from plyunit.rendering.ubr import UnifiedBufferBatch
-from plyunit.services.tilemap._models import MapSettingsRT
-from plyunit.services.tilemap.schemas import ChunkRT, MapConfig
-from plyunit.services.tilemap._node import TileMapNode
+from plyunit.nodes.tilemap._models import MapSettingsRT
+from plyunit.nodes.tilemap.schemas import ChunkRT, MapConfig
+from plyunit.nodes.tilemap import TileMapNode
 
 
 def _make_node(canvas: FakeCanvas) -> tuple[TileMapNode, list[object]]:

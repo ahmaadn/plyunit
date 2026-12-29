@@ -249,6 +249,40 @@ class NativeFrameBuffer:
         screen_space: bool,
         /,
     ) -> int: ...
+    def append_nine_patch(
+        self,
+        px: float,
+        py: float,
+        dest_w: float,
+        dest_h: float,
+        ox: float,
+        oy: float,
+        rot: float,
+        u0: float,
+        v0: float,
+        u1: float,
+        v1: float,
+        tex_w: float,
+        tex_h: float,
+        left_px: float,
+        top_px: float,
+        right_px: float,
+        bottom_px: float,
+        layout_code: int,
+        r: int,
+        g: int,
+        b: int,
+        a: int,
+        tex_id: int,
+        sort_key: float,
+        layer: int,
+        state_id: int,
+        pass_hash: int,
+        submit_index_start: int,
+        depth_sorted: bool,
+        screen_space: bool,
+        /,
+    ) -> int: ...
     def filter_pass(
         self,
         pass_hashes: list[int] | None = None,
@@ -914,6 +948,109 @@ class NativePhysicsModule(Protocol):
     NativePhysicsWorld: type[NativePhysicsWorld]
     def version(self) -> str: ...
 
+class NativeMeshGeometry:
+    """Typed surface of the Rust ``NativeMeshGeometry`` class."""
+
+    def __init__(
+        self,
+        positions: Buffer,
+        vertex_count: int,
+        *,
+        uvs: Buffer | None = None,
+        colors: Buffer | None = None,
+        indices: Buffer | None = None,
+        index_count: int = 0,
+        primitive: int = 0,
+    ) -> None: ...
+    @property
+    def vertex_count(self) -> int: ...
+    @property
+    def index_count(self) -> int: ...
+    @property
+    def primitive(self) -> int: ...
+    @property
+    def revision(self) -> int: ...
+    @property
+    def bounds(self) -> tuple[float, float, float, float] | None: ...
+    def set_mesh(
+        self,
+        positions: Buffer,
+        vertex_count: int,
+        *,
+        uvs: Buffer | None = None,
+        colors: Buffer | None = None,
+        indices: Buffer | None = None,
+        index_count: int = 0,
+        primitive: int = 0,
+    ) -> None: ...
+    def update_positions(
+        self,
+        positions: Buffer,
+        vertex_count: int,
+    ) -> None: ...
+    def positions_buffer(self) -> NativeBuffer: ...
+    def uvs_buffer(self) -> NativeBuffer: ...
+    def indices_buffer(self) -> NativeBuffer: ...
+
+class NativeMeshModule(Protocol):
+    """Typed surface of the ``plyunit._native.mesh`` Rust submodule."""
+
+    NativeMeshGeometry: type[NativeMeshGeometry]
+    def build_line_strip(
+        self,
+        points: Buffer,
+        point_count: int,
+        width: float,
+        closed: bool,
+        joint_mode: int,
+        cap_mode: int,
+        sharp_limit: float,
+        texture_mode: int,
+        gradient_rgba: Buffer | None = None,
+        gradient_count: int = 0,
+        target: NativeMeshGeometry | None = None,
+        antialiased: bool = False,
+    ) -> NativeMeshGeometry: ...
+    def build_shape_mesh(
+        self,
+        kind: int,
+        params: tuple[float, float, float, float, int],
+        *,
+        points: Buffer | None = None,
+        point_count: int = 0,
+        fill_rgba: tuple[int, int, int, int] | None = None,
+        stroke_rgba: tuple[int, int, int, int] | None = None,
+        stroke_width: float = 0.0,
+        target: NativeMeshGeometry | None = None,
+    ) -> NativeMeshGeometry: ...
+    def set_rlgl(self, dispatch: Mapping[str, int], /) -> None: ...
+    def set_sampler_loc(self, sampler_uniform_loc: int, /) -> None: ...
+    def clear_rlgl(self) -> None: ...
+    def has_rlgl(self) -> int: ...
+    def mesh_init(self, max_vertices: int, max_indices: int, /) -> None: ...
+    def mesh_resize(self, max_vertices: int, max_indices: int, /) -> None: ...
+    def mesh_capacity(self) -> tuple[int, int]: ...
+    def mesh_shutdown(self) -> None: ...
+    def mesh_is_ready(self) -> int: ...
+    def mesh_submit(
+        self,
+        geometry: NativeMeshGeometry,
+        px: float,
+        py: float,
+        ox: float,
+        oy: float,
+        scale_x: float,
+        scale_y: float,
+        rot_deg: float,
+        r: int,
+        g: int,
+        b: int,
+        a: int,
+        tex_id: int,
+        /,
+    ) -> int: ...
+    def version(self) -> str: ...
+
 class NativeTransformModule(Protocol):
     """Typed surface of the ``plyunit._native.transform`` Rust submodule."""
 
@@ -930,6 +1067,8 @@ class NativeModule(Protocol):
     @property
     def fb(self) -> NativeFrameBufferModule: ...
     @property
+    def mesh(self) -> NativeMeshModule: ...
+    @property
     def particle(self) -> NativeParticleModule: ...
     @property
     def physics(self) -> NativePhysicsModule | None: ...
@@ -940,6 +1079,7 @@ class NativeModule(Protocol):
 buffer: NativeBufferModule
 batch: NativeBatchModule
 fb: NativeFrameBufferModule
+mesh: NativeMeshModule
 particle: NativeParticleModule
 physics: NativePhysicsModule | None
 transform: NativeTransformModule

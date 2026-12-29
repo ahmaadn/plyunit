@@ -8,9 +8,10 @@ if TYPE_CHECKING:
     from .canvas import Canvas2D as Canvas2D
     from .enum import BlendMode, RenderKind
     from .frame_buffer import FrameBuffer
+    from .mesh_backend import MeshBackend as MeshBackend
     from .render_context import RenderContext
     from .render_state import RenderPass, RenderState, RenderStateCache
-    from .renderer import Renderer
+    from .renderer import MeshItem, Renderer
     from .scopes import (
         blend_mode as blend_mode,
         scissor_mode as scissor_mode,
@@ -24,6 +25,8 @@ __all__ = (
     "BlendMode",
     "Canvas2D",
     "FrameBuffer",
+    "MeshBackend",
+    "MeshItem",
     "RenderContext",
     "RenderKind",
     "RenderPass",
@@ -44,10 +47,12 @@ __getattr__, __dir__ = create_lazy_loader(
         "BlendMode": "plyunit.rendering.enum",
         "RenderKind": "plyunit.rendering.enum",
         "FrameBuffer": "plyunit.rendering.frame_buffer",
+        "MeshBackend": "plyunit.rendering.mesh_backend",
         "RenderContext": "plyunit.rendering.render_context",
         "RenderPass": "plyunit.rendering.render_state",
         "RenderState": "plyunit.rendering.render_state",
         "RenderStateCache": "plyunit.rendering.render_state",
+        "MeshItem": "plyunit.rendering.renderer",
         "Renderer": "plyunit.rendering.renderer",
         "Canvas2D": "plyunit.rendering.canvas",
         "UnifiedBufferBatch": "plyunit.rendering.ubr",

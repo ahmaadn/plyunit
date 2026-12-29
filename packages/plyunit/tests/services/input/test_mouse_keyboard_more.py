@@ -74,7 +74,9 @@ def test_input_properties(monkeypatch: pytest.MonkeyPatch):
         GetCharPressed=lambda: 0,
         SetExitKey=lambda k: None,
     )
-    monkeypatch.setattr(key_mod, "rl", fake)
+    import plyunit.services.input._action_map as action_map_mod
+
+    monkeypatch.setattr(action_map_mod, "rl", fake)
     k = key_mod.Input()
     # try common API
     for name in ("is_pressed", "is_down", "is_released", "is_up"):

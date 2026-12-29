@@ -109,7 +109,9 @@ Example: `uv run plyunit-example --particles` (`examples/example_particles.py`).
 Attach `ParticleEmitter` to any `NodeUnit` to emit into `@ParticlePool` at the node's world position:
 
 ```python
-emitter = pu.builtin.ParticleEmitter(behavior="spark", rate=40.0, playing=True)
+from plyunit.services.particles.components import ParticleEmitter
+
+emitter = ParticleEmitter(behavior="spark", rate=40.0, playing=True)
 node.add_component(emitter)
 ```
 

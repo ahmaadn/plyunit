@@ -112,7 +112,7 @@ audio.set_music_volume(0.5)
 Pasang `AudioSource` ke `NodeUnit` jika suara atau musik terikat dengan entity tertentu:
 
 ```python
-from plyunit.core.components.builtin import AudioSource
+from plyunit.services.audio.components import AudioSource
 
 node = pu.NodeUnit(name="Enemy")
 node.add_component(AudioSource("jump", auto_play=True, spatial=True, volume=0.9))

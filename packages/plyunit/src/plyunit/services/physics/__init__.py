@@ -25,9 +25,11 @@ from .exceptions import PhysicsError, PhysicsValidationError
 
 if TYPE_CHECKING:
     from plyunit.services.physics.components import (
+        JointKind,
         PhysicsArea,
         PhysicsBody,
         PhysicsDebugDraw,
+        PhysicsJoint,
     )
     from plyunit.services.physics.nodes import (
         RayCast2D,
@@ -44,6 +46,7 @@ __all__ = (
     "CollisionInfo",
     "CombineRule",
     "JointHandle",
+    "JointKind",
     "KinematicCollision",
     "Physics",
     "PhysicsArea",
@@ -52,6 +55,7 @@ __all__ = (
     "PhysicsDebugDraw",
     "PhysicsError",
     "PhysicsHandle",
+    "PhysicsJoint",
     "PhysicsShape",
     "PhysicsStepProfile",
     "PhysicsValidationError",
@@ -71,6 +75,8 @@ __getattr__, __dir__ = create_lazy_loader(
         "PhysicsArea": "plyunit.services.physics.components.physics_area",
         "PhysicsBody": "plyunit.services.physics.components.physics_body",
         "PhysicsDebugDraw": "plyunit.services.physics.components.debug_draw",
+        "JointKind": "plyunit.services.physics.components.physics_joint",
+        "PhysicsJoint": "plyunit.services.physics.components.physics_joint",
         "RayCast2D": "plyunit.services.physics.nodes.raycast2d",
         "ShapeCast2D": "plyunit.services.physics.nodes.shapecast2d",
     },

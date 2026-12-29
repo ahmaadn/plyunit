@@ -3,6 +3,7 @@
 mod batch;
 mod buffer;
 mod fb;
+mod mesh;
 mod particle;
 #[cfg(feature = "rapier")]
 mod physics;
@@ -38,6 +39,7 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     register_submodule(m, "buffer", buffer::init_module)?;
     register_submodule(m, "batch", batch::init_module)?;
     register_submodule(m, "fb", fb::init_module)?;
+    register_submodule(m, "mesh", mesh::init_module)?;
     register_submodule(m, "particle", particle::init_module)?;
     register_submodule(m, "transform", transform::init_module)?;
     #[cfg(feature = "rapier")]

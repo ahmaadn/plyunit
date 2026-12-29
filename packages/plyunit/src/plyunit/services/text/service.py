@@ -486,17 +486,64 @@ class Text(ServiceUnit):
     ) -> ShapedText:
         """Return cached, read-only glyph quads for the currently selected template."""
         template = self._current_template()
-        size = validate_font_size(
-            template.font_size if font_size is None else font_size
+        return self.shape_for(
+            text,
+            font_name=template.font_name,
+            font_size=template.font_size if font_size is None else font_size,
+            spacing=resolve_spacing(
+                spacing,
+                template.spacing,
+                validate_font_size(
+                    template.font_size if font_size is None else font_size
+                ),
+            ),
         )
-        gap = resolve_spacing(spacing, template.spacing, size)
-        name, font = self._resolve(template.font_name)
-        key: ShapeKey = (name, text, size, gap)
 
+    def shape_for(
+        self,
+        text: str,
+        *,
+        template_name: str | None = None,
+        font_name: str | None = None,
+        font: Font | None = None,
+        font_size: float | None = None,
+        spacing: float | None = None,
+    ) -> ShapedText:
+        """Stateless shaping via shared ``_shape_cache``."""
+        tpl = self.get_template(template_name) if template_name is not None else None
+        raw_size = (
+            font_size
+            if font_size is not None
+            else (tpl.font_size if tpl is not None else None)
+        )
+        if raw_size is None:
+            raise ValueError(
+                "font_size must be provided explicitly or by template_name"
+            )
+        size = validate_font_size(int(raw_size))
+        gap = resolve_spacing(spacing, tpl.spacing if tpl is not None else None, size)
+
+        if font is not None:
+            cache_name = f"handle:{id(font)}"
+            glyph_cache = self._glyph_index_caches.setdefault(cache_name, {})
+            key: ShapeKey = (cache_name, text, size, gap)
+            shaped = self._shape_cache.get(key)
+            if shaped is None:
+                shaped = shape_glyphs(font, text, size, gap, glyph_cache)
+                self._shape_cache.set(key, shaped)
+            return shaped
+
+        target_font_name = (
+            font_name
+            if font_name is not None
+            else (tpl.font_name if tpl is not None else "default")
+        )
+        name, resolved_font = self._resolve(target_font_name)
+        key = (name, text, size, gap)
         shaped = self._shape_cache.get(key)
         if shaped is None:
             glyph_cache = self._glyph_index_caches.setdefault(name, {})
-            shaped = shape_glyphs(font, text, size, gap, glyph_cache)
+            shaped = shape_glyphs(resolved_font, text, size, gap, glyph_cache)
             self._shape_cache.set(key, shaped)
         return shaped
 
