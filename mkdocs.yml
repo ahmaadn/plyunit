@@ -1,5 +1,8 @@
 site_name: plyunit
 site_description: Documentation for the plyunit 2D game engine (Python + raylib)
+site_url: https://ahmaadn.github.io/plyunit/
+repo_url: https://github.com/ahmaadn/plyunit
+repo_name: ahmaadn/plyunit
 
 theme:
   name: material
