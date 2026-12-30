@@ -9,10 +9,6 @@ OPTIONAL_FEATURES: dict[str, tuple[str, ...]] = {
         "imgui_bundle",
         "OpenGL",
     ),
-    "physics": (
-        "plyunit.backends.physics.pymunk",
-        "pymunk",
-    ),
 }
 
 # Optional plyunit-vfs codec/crypto dependencies (excluded automatically unless
@@ -28,7 +24,6 @@ VFS_OPTIONAL_DEPS: dict[str, tuple[str, ...]] = {
 DISTRIBUTION_TO_FEATURE: dict[str, str] = {
     "imgui_bundle": "imgui",
     "pyopengl": "imgui",
-    "pymunk": "physics",
 }
 
 VALID_FEATURES: frozenset[str] = frozenset(OPTIONAL_FEATURES)

@@ -399,7 +399,7 @@ def test_move_and_slide_jump_when_touching_floor_no_freeze(physics: Physics) -> 
 
 
 # ---------------------------------------------------------------------------
-# Comprehensive Physics Conformance Suite (Rapier & Pymunk Parity)
+# Comprehensive Physics Conformance Suite (Rapier2D)
 # ---------------------------------------------------------------------------
 
 

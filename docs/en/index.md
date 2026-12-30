@@ -82,7 +82,7 @@ cd plyunit
 
 Requirements: [uv](https://docs.astral.sh/uv/), Python 3.13 or newer, and (when rebuilding `plyunit._native.pyd`) WSL Debian with `cargo-xwin`, `lld`, and `clang` via `./scripts/build_native_wsl.sh`.
 
-To install `plyunit` with optional extras (`physics` and `imgui`):
+To install `plyunit` with optional extras (`vfs` and `imgui`):
 
 ```bash
 uv sync --package plyunit --extra all

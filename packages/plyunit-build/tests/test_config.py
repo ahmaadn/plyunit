@@ -113,11 +113,11 @@ def test_features_and_exclude_defaults_validation(tmp_path: Path) -> None:
 
     # Valid features + exclude_defaults=False.
     (proj / "plyunit-build.json").write_text(
-        json.dumps({"features": ["physics"], "exclude_defaults": False}),
+        json.dumps({"features": ["imgui"], "exclude_defaults": False}),
         encoding="utf-8",
     )
     cfg = load_config(proj)
-    assert cfg.features == ["physics"]
+    assert cfg.features == ["imgui"]
     assert cfg.exclude_defaults is False
 
     # Invalid feature fails fast.
@@ -132,7 +132,7 @@ def test_features_and_exclude_defaults_validation(tmp_path: Path) -> None:
     schema = generate_schema()
     props = schema["properties"]
     assert isinstance(props, dict)
-    assert props["features"]["items"]["enum"] == ["imgui", "physics"]
+    assert props["features"]["items"]["enum"] == ["imgui"]
     assert props["exclude_defaults"] == {"type": "boolean", "default": True}
 
 

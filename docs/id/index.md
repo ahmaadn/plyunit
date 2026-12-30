@@ -82,7 +82,7 @@ cd plyunit
 
 Kebutuhan: [uv](https://docs.astral.sh/uv/), Python 3.13 atau lebih baru, serta (jika perlu membangun ulang `plyunit._native.pyd`) WSL Debian dengan `cargo-xwin`, `lld`, dan `clang` melalui `./scripts/build_native_wsl.sh`.
 
-Untuk memasang `plyunit` beserta optional extras (`physics` dan `imgui`):
+Untuk memasang `plyunit` beserta optional extras (`vfs` dan `imgui`):
 
 ```bash
 uv sync --package plyunit --extra all

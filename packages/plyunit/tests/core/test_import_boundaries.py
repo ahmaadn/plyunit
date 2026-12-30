@@ -1,4 +1,4 @@
-"""Architectural guards for optional physics/ImGui boundaries."""
+"""Architectural guards for optional ImGui boundaries."""
 
 from __future__ import annotations
 
@@ -8,7 +8,7 @@ from pathlib import Path
 
 PKG = Path(__file__).resolve().parents[2] / "src" / "plyunit"
 NEUTRAL_CORE_ROOTS = ("core", "events", "rendering", "tilemap", "utils")
-OPTIONAL_VENDORS = ("pymunk", "imgui", "imgui_bundle", "OpenGL")
+OPTIONAL_VENDORS = ("imgui", "imgui_bundle", "OpenGL")
 
 
 def _imports(path: Path) -> list[str]:
@@ -44,11 +44,9 @@ def _imports(path: Path) -> list[str]:
 
 
 def _is_forbidden_for_core(module: str) -> bool:
-    """Core modules must never pull optional physics/ImGui vendors directly."""
+    """Core modules must never pull optional ImGui vendors directly."""
     top = module.split(".")[0]
     if top in OPTIONAL_VENDORS:
-        return True
-    if module.startswith("plyunit.backends.physics"):
         return True
     if module.startswith("plyunit.services.imgui"):
         return True
@@ -74,10 +72,7 @@ def test_non_optional_services_do_not_import_optional_backends() -> None:
         for path in (PKG / "services").rglob("*.py")
         if "imgui" not in path.relative_to(PKG / "services").parts
         for module in _imports(path)
-        if (
-            module.split(".")[0] in OPTIONAL_VENDORS
-            or module.startswith("plyunit.backends.physics.pymunk")
-        )
+        if module.split(".")[0] in OPTIONAL_VENDORS
     ]
     assert not offenders, (
         "Optional vendor imports in non-optional services:\n" + "\n".join(offenders)

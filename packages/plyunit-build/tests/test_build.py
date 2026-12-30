@@ -101,26 +101,28 @@ def test_detect_project_features_hybrid(tmp_path: Path) -> None:
     proj = tmp_path / "game"
     proj.mkdir()
     (proj / "pyproject.toml").write_text(
-        '[project]\nname = "game"\ndependencies = ["plyunit[physics]", "plyunit-vfs"]\n',
+        '[project]\nname = "game"\ndependencies = ["plyunit[imgui]", "plyunit-vfs"]\n',
         encoding="utf-8",
     )
-    assert detect_project_features(proj, BuildConfig()) == {"physics"}
-    assert detect_project_features(proj, BuildConfig(features=["imgui"])) == {
-        "physics",
-        "imgui",
-    }
+    assert detect_project_features(proj, BuildConfig()) == {"imgui"}
 
     (proj / "pyproject.toml").write_text(
         '[project]\nname = "game"\ndependencies = ["plyunit[all]"]\n',
         encoding="utf-8",
     )
-    assert detect_project_features(proj, BuildConfig()) == {"physics", "imgui"}
+    assert detect_project_features(proj, BuildConfig()) == {"imgui"}
 
     (proj / "pyproject.toml").write_text(
         '[project]\nname = "game"\ndependencies = ["plyunit", "imgui-bundle>=1.92"]\n',
         encoding="utf-8",
     )
     assert detect_project_features(proj, BuildConfig()) == {"imgui"}
+
+    (proj / "pyproject.toml").write_text(
+        '[project]\nname = "game"\ndependencies = ["plyunit"]\n',
+        encoding="utf-8",
+    )
+    assert detect_project_features(proj, BuildConfig(features=["imgui"])) == {"imgui"}
 
 
 def test_resolve_excludes_and_overrides(tmp_path: Path) -> None:
@@ -137,8 +139,6 @@ def test_resolve_excludes_and_overrides(tmp_path: Path) -> None:
         "plyunit.services.imgui",
         "imgui_bundle",
         "OpenGL",
-        "plyunit.backends.physics.pymunk",
-        "pymunk",
         "zstandard",
         "cryptography",
         "pytest",
@@ -149,14 +149,13 @@ def test_resolve_excludes_and_overrides(tmp_path: Path) -> None:
     assert "--noinclude-unittest-mode=nofollow" in flags
     assert "cffi" not in nofollow
 
-    # Enabling zstd + aes256gcm + physics keeps their dependencies.
-    cfg = BuildConfig(compression="zstd", encryption="aes256gcm", features=["physics"])
+    # Enabling zstd + aes256gcm + imgui keeps their dependencies.
+    cfg = BuildConfig(compression="zstd", encryption="aes256gcm", features=["imgui"])
     nofollow, _ = resolve_excludes(proj, cfg)
     assert "zstandard" not in nofollow
     assert "cryptography" not in nofollow
-    assert "pymunk" not in nofollow
-    assert "plyunit.backends.physics.pymunk" not in nofollow
-    assert "imgui_bundle" in nofollow
+    assert "imgui_bundle" not in nofollow
+    assert "plyunit.services.imgui" not in nofollow
 
     # Explicit include_packages overrides default exclude and anti-bloat flag.
     cfg = BuildConfig(include_packages=["pytest", "imgui_bundle"])
@@ -188,7 +187,6 @@ def test_nuitka_command_standalone_names_and_excludes(tmp_path: Path) -> None:
     assert "--output-folder-name=vfs-demo" in cmd
     assert "--include-package=plyunit_vfs" in cmd
     assert "--nofollow-import-to=imgui_bundle" in cmd
-    assert "--nofollow-import-to=pymunk" in cmd
     assert "--noinclude-pytest-mode=nofollow" in cmd
 
 
