@@ -68,8 +68,8 @@ class BenchmarkConfig:
     spatial_hash_count: int
     sleep_time_threshold: float
     idle_speed_threshold: float
-    pymunk_iterations: int
-    pymunk_damping: float
+    iterations: int
+    damping: float
     spatial_hash_enabled: bool
 
     obstacle_count: int
@@ -190,7 +190,7 @@ class BenchmarkResult:
     max_physics_step_ms: float
     p95_physics_step_ms: float
     avg_pre_sync_ms: float
-    avg_pymunk_step_ms: float
+    avg_backend_step_ms: float
     avg_post_sync_ms: float
     avg_collision_dispatch_ms: float
     avg_scene_update_sync_ms: float
@@ -213,7 +213,7 @@ class BenchmarkResult:
             f"body_mode                : {self.config.body_mode}",
             f"render_mode              : {self.config.render_mode}",
             f"dynamic_collisions       : {self.config.dynamic_collisions}",
-            f"pymunk_iterations        : {self.config.pymunk_iterations}",
+            f"iterations               : {self.config.iterations}",
             f"spatial_hash_enabled     : {self.config.spatial_hash_enabled}",
             f"bodies_final             : {self.bodies_final}",
             f"bodies_peak              : {self.bodies_peak}",
@@ -233,7 +233,7 @@ class BenchmarkResult:
             f"max_physics_step_ms      : {self.max_physics_step_ms:.3f}",
             f"p95_physics_step_ms      : {self.p95_physics_step_ms:.3f}",
             f"avg_pre_sync_ms          : {self.avg_pre_sync_ms:.3f}",
-            f"avg_pymunk_step_ms       : {self.avg_pymunk_step_ms:.3f}",
+            f"avg_backend_step_ms      : {self.avg_backend_step_ms:.3f}",
             f"avg_post_sync_ms         : {self.avg_post_sync_ms:.3f}",
             f"avg_collision_dispatch_ms: {self.avg_collision_dispatch_ms:.3f}",
             f"avg_scene_update_sync_ms : {self.avg_scene_update_sync_ms:.3f}",
@@ -320,7 +320,7 @@ class PhysicsBenchmarkScene(pu.SceneUnit):
 
         self._physics_step_samples_ms: list[float] = []
         self._pre_sync_samples_ms: list[float] = []
-        self._pymunk_step_samples_ms: list[float] = []
+        self._backend_step_samples_ms: list[float] = []
         self._post_sync_samples_ms: list[float] = []
         self._collision_dispatch_samples_ms: list[float] = []
         self._sleeping_body_samples: list[float] = []
@@ -425,7 +425,7 @@ class PhysicsBenchmarkScene(pu.SceneUnit):
             )
             self._physics_step_samples_ms.append(step_ms)
             self._pre_sync_samples_ms.append(profile.pre_sync_ms)
-            self._pymunk_step_samples_ms.append(profile.backend_step_ms)
+            self._backend_step_samples_ms.append(profile.backend_step_ms)
             self._post_sync_samples_ms.append(profile.post_sync_ms)
             self._collision_dispatch_samples_ms.append(profile.collision_dispatch_ms)
             self._sleeping_body_samples.append(float(profile.sleeping_body_count))
@@ -496,7 +496,7 @@ class PhysicsBenchmarkScene(pu.SceneUnit):
             max_physics_step_ms=max_step,
             p95_physics_step_ms=p95_step,
             avg_pre_sync_ms=_avg(self._pre_sync_samples_ms),
-            avg_pymunk_step_ms=_avg(self._pymunk_step_samples_ms),
+            avg_backend_step_ms=_avg(self._backend_step_samples_ms),
             avg_post_sync_ms=_avg(self._post_sync_samples_ms),
             avg_collision_dispatch_ms=_avg(self._collision_dispatch_samples_ms),
             avg_scene_update_sync_ms=_avg(
@@ -990,8 +990,8 @@ class PhysicsBenchmarkApp(pu.App):
             length_unit=cfg.length_unit,
             sleep_time_threshold=cfg.sleep_time_threshold,
             idle_speed_threshold=cfg.idle_speed_threshold,
-            iterations=cfg.pymunk_iterations,
-            damping=cfg.pymunk_damping,
+            iterations=cfg.iterations,
+            damping=cfg.damping,
         )
         self.renderer.create_pass("world", order=0, screen_space=False)
         self.renderer.create_pass("ui", order=10, screen_space=True)
@@ -1039,7 +1039,7 @@ def _resolve_key(name: str) -> int:
 
 def _build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
-        description="Plyunit rendered pymunk physics benchmark"
+        description="Plyunit rendered Rapier2D physics benchmark"
     )
     parser.add_argument("--title", default="Plyunit Physics Benchmark")
     parser.add_argument("--window-width", type=int, default=1280)
@@ -1078,8 +1078,8 @@ def _build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--spatial-hash-count", type=int, default=20000)
     parser.add_argument("--sleep-time-threshold", type=float, default=0.5)
     parser.add_argument("--idle-speed-threshold", type=float, default=10.0)
-    parser.add_argument("--pymunk-iterations", type=int, default=10)
-    parser.add_argument("--pymunk-damping", type=float, default=1.0)
+    parser.add_argument("--iterations", type=int, default=10)
+    parser.add_argument("--damping", type=float, default=1.0)
     parser.add_argument(
         "--spatial-hash", action=argparse.BooleanOptionalAction, default=True
     )
@@ -1185,8 +1185,8 @@ def _normalize_config(args: argparse.Namespace) -> BenchmarkConfig:
         spatial_hash_count=max(1, int(args.spatial_hash_count)),
         sleep_time_threshold=max(0.0, float(args.sleep_time_threshold)),
         idle_speed_threshold=max(0.0, float(args.idle_speed_threshold)),
-        pymunk_iterations=max(1, int(args.pymunk_iterations)),
-        pymunk_damping=max(0.0, float(args.pymunk_damping)),
+        iterations=max(1, int(args.iterations)),
+        damping=max(0.0, float(args.damping)),
         spatial_hash_enabled=bool(args.spatial_hash),
         obstacle_count=max(0, int(args.obstacle_count)),
         sensor_count=sensor_count,

@@ -1,15 +1,14 @@
 # plyunit
 
-uv workspace monorepo for a 2D game engine (Python >=3.13; raylib core +
-optional switchable pymunk physics backend) plus a unified native Rust
-extension (`plyunit._native`, PyO3 `abi3-py313`). Windows is a first-class dev
-platform; bootstrap scripts are bash and Rust cross-compilation runs in WSL
-Debian via `cargo-xwin`.
+uv workspace monorepo for a 2D game engine (Python >=3.13; raylib core) plus a
+unified native Rust extension (`plyunit._native`, PyO3 `abi3-py313`, optional
+`rapier2d` physics). Windows is a first-class dev platform; bootstrap scripts
+are bash and Rust cross-compilation runs in WSL Debian via `cargo-xwin`.
 
 ## Layout
 
 - `packages/plyunit` — the engine, src layout. `plyunit/__init__.py` is a lazy
-  facade (`__getattr__`): optional deps (`pymunk`, `imgui`) are not loaded
+  facade (`__getattr__`): optional deps (`plyunit-vfs`, `imgui`) are not loaded
   by a plain `import plyunit`.
 - `packages/plyunit-native` — Rust PyO3 `abi3-py313` crate that builds a single
   unified native module `plyunit._native` (exposing `buffer`, `batch`, `fb`,
