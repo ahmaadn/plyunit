@@ -135,6 +135,7 @@ node.add_component(area)
 
 - `area.monitoring = False` pauses enter emission while retaining raw active overlaps; toggling `False -> True` immediately emits enter events for currently overlapping live targets.
 - `area.monitorable = False` hides this area from detection by other `PhysicsArea`s.
+- Setting `body.enabled = False` or `area.enabled = False` pauses simulation in Rapier2D and hides it from `iter_body_states()`, `iter_dynamic_states()`, `iter_area_states()`, and `PhysicsDebugDraw` (pass `include_paused=True` or `PhysicsDebugDraw(draw_paused=True)` to inspect paused bodies/areas).
 - Sensor shapes on a `PhysicsBody` emit `on_collision_enter` / `on_collision_exit` on that `PhysicsBody` with `total_impulse=0.0`.
 
 ### StaticBody (floors and walls)

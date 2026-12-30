@@ -64,6 +64,7 @@ class PhysicsDebugDraw(Component):
         draw_aabb: bool = False,
         draw_contacts: bool = True,
         draw_raycasts: bool = True,
+        draw_paused: bool = False,
         max_debug_shapes: int | None = None,
         max_contact_points: int | None = None,
     ) -> None:
@@ -74,6 +75,7 @@ class PhysicsDebugDraw(Component):
         self.draw_aabb = draw_aabb
         self.draw_contacts = draw_contacts
         self.draw_raycasts = draw_raycasts
+        self.draw_paused = draw_paused
         self.max_debug_shapes = max_debug_shapes
         self.max_contact_points = max_contact_points
         self._debug_shapes_submitted = 0
@@ -112,7 +114,12 @@ class PhysicsDebugDraw(Component):
                     self._submit_static(renderer, static, bounds)
 
         if self.draw_bodies:
-            for record in self._physics_service.iter_body_states():
+            body_records = (
+                self._physics_service.iter_body_states(include_paused=True)
+                if self.draw_paused
+                else self._physics_service.iter_body_states()
+            )
+            for record in body_records:
                 if self._debug_cap_reached():
                     return
                 bounds = (
@@ -124,7 +131,12 @@ class PhysicsDebugDraw(Component):
                     self._submit_body_record(renderer, record, bounds)
 
         if self.draw_areas:
-            for record in self._physics_service.iter_area_states():
+            area_records = (
+                self._physics_service.iter_area_states(include_paused=True)
+                if self.draw_paused
+                else self._physics_service.iter_area_states()
+            )
+            for record in area_records:
                 if self._debug_cap_reached():
                     return
                 bounds = (

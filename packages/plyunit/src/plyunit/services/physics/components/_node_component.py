@@ -19,6 +19,28 @@ class _PhysicsNodeComponent(Component):
     _physics_handle: PhysicsHandle | None
     _physics_service: Physics | None
 
+    def __init__(self, name: str | None = None) -> None:
+        self._enabled = True
+        self._registered = False
+        self._physics_service = None
+        self._physics_handle = None
+        super().__init__(name=name)
+
+    @property
+    def enabled(self) -> bool:
+        """Whether this physics body or area is active in simulation and debug draw."""
+        return self._enabled
+
+    @enabled.setter
+    def enabled(self, value: bool) -> None:
+        self._enabled = value
+        if (
+            self._registered
+            and self._physics_service is not None
+            and self._physics_handle is not None
+        ):
+            self._physics_service.set_body_active(self._physics_handle, value)
+
     def _require_unit_label(self) -> str:
         return type(self).__name__
 
@@ -83,6 +105,8 @@ class _PhysicsNodeComponent(Component):
         svc: Physics = self.unit.one("@Physics", scope="global")
         self._physics_service = svc
         self._register_with_physics(svc)
+        if not self._enabled and self._physics_handle is not None:
+            svc.set_body_active(self._physics_handle, False)
 
     def on_exit_tree(self) -> None:
         """Unbind slot and pause simulation while detached (keeps handle/joints)."""
@@ -103,7 +127,8 @@ class _PhysicsNodeComponent(Component):
             self._register_with_physics(self._physics_service)
             return
         self._physics_service = svc
-        self._physics_service.resume_node_component(self)
+        if self._enabled:
+            self._physics_service.resume_node_component(self)
 
     def on_destroy(self) -> None:
         """Unregister from the Physics service."""
