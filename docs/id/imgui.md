@@ -45,7 +45,7 @@ app = pu.init(
 app.run()
 ```
 
-Service `ImGui` berada di `plyunit.services.imgui` dan dimuat secara lazy sehingga `import plyunit` tidak memuat `imgui_bundle` atau `PyOpenGL` sampai `ImGui` diaktifkan.
+Service `ImGui` berada di `plyunit.services.imgui` dan dimuat secara lazy sehingga `import plyunit` tidak memuat `imgui_bundle` sampai `ImGui` diaktifkan. Renderer OpenGL 3.3-nya memanggil `plyunit.utils.ffi` (`rlGetProcAddress`) secara langsung tanpa `PyOpenGL` maupun `numpy`.
 
 ## 2. Draw callback
 

@@ -29,7 +29,7 @@ uv sync
 uv run python scripts/verify_install.py
 ```
 
-Core dependencies are `raylib` and `plyunit-native` (Rust PyO3 `abi3-py313` extension built via WSL Debian `./scripts/build_native_wsl.sh`). The engine itself does not require NumPy as a dependency, and user game code is completely free to use NumPy `ndarray`s (any numeric dtype or strided view) or any Python `Buffer` seamlessly with engine buffer APIs. Physics uses the built-in Rust + Rapier2D feature (`./scripts/build_native_wsl.sh --rapier`), and optional `ImGui` (`imgui-bundle` and `PyOpenGL`) is available as an extra:
+Core dependencies are `raylib` and `plyunit-native` (Rust PyO3 `abi3-py313` extension built via WSL Debian `./scripts/build_native_wsl.sh`). The engine itself does not require NumPy as a dependency, and user game code is completely free to use NumPy `ndarray`s (any numeric dtype or strided view) or any Python `Buffer` seamlessly with engine buffer APIs. Physics uses the built-in Rust + Rapier2D feature (`./scripts/build_native_wsl.sh --rapier`), and optional `ImGui` (`imgui-bundle`, rendered via `plyunit.utils.ffi` without `PyOpenGL` or `numpy`) is available as an extra:
 
 ```bash
 uv sync --package plyunit --extra all

@@ -45,7 +45,7 @@ app = pu.init(
 app.run()
 ```
 
-`ImGui` lives in `plyunit.services.imgui` and is lazy-loaded so plain `import plyunit` does not import `imgui_bundle` or `PyOpenGL` until `ImGui` is enabled.
+`ImGui` lives in `plyunit.services.imgui` and is lazy-loaded so plain `import plyunit` does not import `imgui_bundle` until `ImGui` is enabled. Its OpenGL 3.3 renderer uses `plyunit.utils.ffi` (`rlGetProcAddress`) directly and requires neither `PyOpenGL` nor `numpy`.
 
 ## 2. Draw callbacks
 

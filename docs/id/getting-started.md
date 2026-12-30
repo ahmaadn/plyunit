@@ -29,7 +29,7 @@ uv sync
 uv run python scripts/verify_install.py
 ```
 
-Dependensi inti adalah `raylib` dan `plyunit-native` (ekstensi Rust PyO3 `abi3-py313` yang dibuild lewat WSL Debian `./scripts/build_native_wsl.sh`). Engine sendiri tidak bergantung pada NumPy, namun kode game Anda bebas menggunakan NumPy `ndarray` (berbagai dtype numerik maupun view ber-stride) atau objek `Buffer` Python apa pun secara langsung dengan API buffer engine. Fisika menggunakan feature Rust + Rapier2D bawaan (`./scripts/build_native_wsl.sh --rapier`), dan `ImGui` opsional (`imgui-bundle` dan `PyOpenGL`) tersedia melalui extra:
+Dependensi inti adalah `raylib` dan `plyunit-native` (ekstensi Rust PyO3 `abi3-py313` yang dibuild lewat WSL Debian `./scripts/build_native_wsl.sh`). Engine sendiri tidak bergantung pada NumPy, namun kode game Anda bebas menggunakan NumPy `ndarray` (berbagai dtype numerik maupun view ber-stride) atau objek `Buffer` Python apa pun secara langsung dengan API buffer engine. Fisika menggunakan feature Rust + Rapier2D bawaan (`./scripts/build_native_wsl.sh --rapier`), dan `ImGui` opsional (`imgui-bundle`, dirender via `plyunit.utils.ffi` tanpa `PyOpenGL` maupun `numpy`) tersedia melalui extra:
 
 ```bash
 uv sync --package plyunit --extra all
