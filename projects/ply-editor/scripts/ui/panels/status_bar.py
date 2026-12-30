@@ -66,6 +66,7 @@ class StatusBar(Panel):
             else:
                 imgui.text(text)
 
+            item_gap = imgui.get_style().item_spacing.x
             pending = self._jobs.pending_count
             is_playing = self._play_service.is_running
             right_label = (
@@ -77,19 +78,32 @@ class StatusBar(Panel):
             is_map = isinstance(self.ctx.workspace.active, MapDocument)
             assets_label = "Assets"
             assets_w = (widgets.button_width(assets_label) + 12.0) if is_map else 0.0
-            gap = imgui.get_style().item_spacing.x if is_map else 0.0
+            assets_cluster_w = (assets_w + item_gap) if is_map else 0.0
+
+            fps = imgui.get_io().framerate
+            fps_label = f"{fps:.0f} FPS"
+            fps_w = imgui.calc_text_size(fps_label).x
+            fps_cluster_w = fps_w + item_gap
+
             bake_label = f"{icons.REFRESH} Baking ({pending})..." if pending > 0 else ""
             bake_w = (widgets.button_width(bake_label) + 12.0) if bake_label else 0.0
 
-            right_cluster_w = btn_w + (assets_w + gap if is_map else 0.0)
+            right_cluster_w = btn_w + assets_cluster_w
+            fps_x = max(pad_x, rect.width - right_cluster_w - fps_cluster_w - pad_x)
             if bake_label:
                 imgui.set_cursor_pos(
                     imgui.ImVec2(
-                        max(pad_x, rect.width - right_cluster_w - bake_w - pad_x),
+                        max(pad_x, fps_x - bake_w - item_gap),
                         pad_y,
                     )
                 )
                 imgui.text_colored(imgui.ImVec4(0.22, 0.74, 0.97, 1.0), bake_label)
+
+            imgui.set_cursor_pos(imgui.ImVec2(fps_x, pad_y))
+            with theme.muted_text():
+                imgui.text(fps_label)
+            ms = (1000.0 / fps) if fps > 0.0 else 0.0
+            set_tooltip(f"Frame rate: {fps:.1f} FPS ({ms:.2f} ms)")
 
             if is_map:
                 imgui.set_cursor_pos(
