@@ -135,6 +135,7 @@ node.add_component(area)
 
 - `area.monitoring = False` menjeda emisi enter sambil tetap melacak overlap aktif mentah; mengubah `False -> True` langsung memancarkan enter untuk target hidup yang sedang overlap.
 - `area.monitorable = False` menyembunyikan area ini dari deteksi `PhysicsArea` lain.
+- Mengatur `body.enabled = False` atau `area.enabled = False` menjeda simulasi di Rapier2D dan menyembunyikannya dari `iter_body_states()`, `iter_dynamic_states()`, `iter_area_states()`, serta `PhysicsDebugDraw` (kirim `include_paused=True` atau `PhysicsDebugDraw(draw_paused=True)` bila ingin menampilkannya saat debug).
 - Shape sensor pada `PhysicsBody` memancarkan `on_collision_enter` / `on_collision_exit` pada `PhysicsBody` tersebut dengan `total_impulse=0.0`.
 
 ### StaticBody (lantai dan dinding)

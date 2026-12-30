@@ -488,3 +488,46 @@ def test_cross_scene_detach_reattach_preserves_state_and_sensor_matrix() -> None
         assert a2 not in entered_areas
     finally:
         physics.destroy()
+
+
+def test_enabled_pauses_body_and_area_and_filters_iter_states() -> None:
+    physics = _make_physics(gravity=(0.0, 0.0))
+    try:
+        scene = SceneUnit(name="EnabledToggle")
+        bn = NodeUnit(name="Body")
+        body = bn.add_component(PhysicsBody(body_type=BodyType.DYNAMIC, mass=1.0))
+        body.gravity_scale = 0.0
+        body.add_shape(CircleShape(radius=10.0, friction=0.0))
+        body.enabled = False
+
+        an = NodeUnit(name="Area")
+        area = an.add_component(PhysicsArea(name="Area"))
+        area.add_shape(BoxShape(width=40.0, height=40.0, friction=0.0))
+        area.enabled = False
+
+        scene.root.attach(bn)
+        scene.root.attach(an)
+        body.on_start()
+        area.on_start()
+
+        # Disabled from init -> paused immediately and excluded by default iterators.
+        assert list(physics.iter_body_states()) == []
+        assert list(physics.iter_dynamic_states()) == []
+        assert list(physics.iter_area_states()) == []
+        assert len(list(physics.iter_body_states(include_paused=True))) == 1
+        assert len(list(physics.iter_area_states(include_paused=True))) == 1
+
+        # Re-enabling makes them visible to iterators and resumes simulation.
+        body.enabled = True
+        area.enabled = True
+        assert len(list(physics.iter_body_states())) == 1
+        assert len(list(physics.iter_dynamic_states())) == 1
+        assert len(list(physics.iter_area_states())) == 1
+
+        # Detach keeps paused state if enabled=False when reattaching.
+        body.enabled = False
+        scene.root.detach(bn)
+        scene.root.attach(bn)
+        assert list(physics.iter_body_states()) == []
+    finally:
+        physics.destroy()
