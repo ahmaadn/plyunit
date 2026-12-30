@@ -226,7 +226,7 @@ class EditorApp(plyunit.App):
         self.input.bind("left_shift", plyunit.KeyBinding.KEY_LEFT_SHIFT)
         self.input.bind("right_shift", plyunit.KeyBinding.KEY_RIGHT_SHIFT)
         self.input.bind("space", plyunit.KeyBinding.KEY_SPACE)
-        self.input.bind(events.APP_SAVE, plyunit.KeyBinding.KEY_S)
+        self.input.bind(events.APP_SAVE, plyunit.KeyBinding.KEY_S.with_mods(ctrl=True))
 
         self.open_last_project()
 
