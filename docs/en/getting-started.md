@@ -12,7 +12,7 @@ How to install `plyunit`, scaffold a project, and run your first scene.
 
 ## 2. Install
 
-Clone the repository and run the bootstrap script:
+Clone the repository and run `./init.sh` (installs `plyunit-cli` globally and delegates to `plyunit-cli init`):
 
 ```bash
 git clone https://github.com/ahmaadn/plyunit.git
@@ -20,13 +20,13 @@ cd plyunit
 ./init.sh
 ```
 
-`init.sh` runs `uv sync` (which installs `plyunit[all]` and dev tools) and verifies the installation (including `plyunit._native.pyd`). You can re-run `./verify.sh` anytime to check the environment.
+`plyunit-cli init` configures git hooks, runs `uv sync` (which installs `plyunit[all]` and dev tools), and verifies the installation (including `plyunit._native.pyd`). You can re-run `plyunit-cli verify` anytime to check the environment.
 
-If you are not using bash:
+Without bash (PowerShell):
 
-```bash
-uv sync
-uv run python scripts/verify_install.py
+```powershell
+uv tool install --editable packages/plyunit-cli
+plyunit-cli init
 ```
 
 Core dependencies are `raylib` and `plyunit-native` (Rust PyO3 `abi3-py313` extension built via `./scripts/build_native_wsl.sh` for Windows or `./scripts/build_native_linux.sh` for Linux). Both scripts include the built-in Rust + Rapier2D physics feature (`plyunit._native.physics`) and native ImGui renderer (`plyunit._native.imgui`) by default; pass `--rapier` or `--imgui` to build only one. The engine itself does not require NumPy as a dependency, and user game code is completely free to use NumPy `ndarray`s (any numeric dtype or strided view) or any Python `Buffer` seamlessly with engine buffer APIs. Optional `ImGui` Python bindings (`imgui-bundle`) are available as an extra:
@@ -37,30 +37,40 @@ uv sync --package plyunit --extra all
 
 ## 3. Create a new project
 
-Scaffold a project in `projects/<name>`:
+Scaffold a standalone project in `projects/<name>` (excluded from the root `uv.lock`, with its own `.venv` and `uv.lock`):
 
 ```bash
-./new_project.sh my_project
-uv run python projects/my_project/main.py
+plyunit-cli new my_project
+plyunit-cli run my_project   # from anywhere (auto-detects entry via plyunit-build.json)
 ```
 
-This creates a workspace member that depends on the local `plyunit` package (engine changes apply immediately):
+From inside the project directory, omit the name:
+
+```bash
+cd projects/my_project
+plyunit-cli run
+```
+
+By default, the project references the root `packages/*` via editable local paths (engine changes apply immediately):
 
 ```text
 projects/my_project/
-  main.py                 # entrypoint (run with uv from repo root)
+  main.py                 # entrypoint (configured in plyunit-build.json)
   scripts/                # game Python modules (main_scene.py, player.py, ...)
   data/                   # assets (images, audio, maps)
-  pyproject.toml
+  plyunit-build.json      # entry & build config used by plyunit-cli and plyunit-build
+  pyproject.toml          # standalone project metadata (editable path to ../../packages/*)
+  uv.lock                 # project-local lockfile
+  .gitignore
 ```
 
-To isolate your project from workspace engine edits, pass `--isolated`:
+To decouple your project from root engine edits, pass `--isolated`:
 
 ```bash
-./new_project.sh my_project --isolated
+plyunit-cli new my_project --isolated
 ```
 
-This copies the `plyunit` source and compiled `.pyd`/`.so` extension into `scripts/plyunit/`:
+This copies the `plyunit` source and compiled `.pyd`/`.so` extension into `scripts/plyunit/` and keeps only core external dependencies in `pyproject.toml`:
 
 ```text
 projects/my_project/
@@ -68,8 +78,19 @@ projects/my_project/
   scripts/
   scripts/plyunit/        # standalone plyunit copy
   data/
+  plyunit-build.json
   pyproject.toml
+  uv.lock
+  .gitignore
 ```
+
+Other helpful `plyunit-cli` commands:
+
+- `plyunit-cli list` — list projects under `projects/` that have `plyunit-build.json`.
+- `plyunit-cli sync [name]` — run `uv sync` for the project's `.venv` (or the root workspace for workspace members such as `ply-editor`).
+- `plyunit-cli build [name] [args...]` — delegate to `plyunit-build build` inside the project's `.venv`.
+
+Set `PLYUNIT_ROOT` if `plyunit-cli` cannot infer the monorepo root automatically (editable installs detect it automatically).
 
 ## 4. Minimal game
 

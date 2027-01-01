@@ -12,7 +12,7 @@ Panduan memasang `plyunit`, membuat project baru, dan menjalankan scene pertama.
 
 ## 2. Instalasi
 
-Clone repositori lalu jalankan script bootstrap:
+Clone repositori lalu jalankan `./init.sh` (memasang `plyunit-cli` secara global lalu memanggil `plyunit-cli init`):
 
 ```bash
 git clone https://github.com/ahmaadn/plyunit.git
@@ -20,13 +20,13 @@ cd plyunit
 ./init.sh
 ```
 
-`init.sh` menjalankan `uv sync` (memasang `plyunit[all]` dan dev tools) lalu memverifikasi instalasi (termasuk `plyunit._native.pyd`). Jalankan `./verify.sh` kapan saja untuk mengecek ulang environment.
+`plyunit-cli init` mengatur git hooks, menjalankan `uv sync` (memasang `plyunit[all]` dan dev tools), lalu memverifikasi instalasi (termasuk `plyunit._native.pyd`). Jalankan `plyunit-cli verify` kapan saja untuk mengecek ulang environment.
 
-Jika tidak memakai bash:
+Tanpa bash (PowerShell):
 
-```bash
-uv sync
-uv run python scripts/verify_install.py
+```powershell
+uv tool install --editable packages/plyunit-cli
+plyunit-cli init
 ```
 
 Dependensi inti adalah `raylib` dan `plyunit-native` (ekstensi Rust PyO3 `abi3-py313` yang dibuild lewat `./scripts/build_native_wsl.sh` untuk Windows atau `./scripts/build_native_linux.sh` untuk Linux). Kedua script menyertakan feature fisika Rust + Rapier2D (`plyunit._native.physics`) dan renderer ImGui native (`plyunit._native.imgui`) secara default; gunakan `--rapier` atau `--imgui` untuk membangun satu fitur saja. Engine sendiri tidak bergantung pada NumPy, namun kode game Anda bebas menggunakan NumPy `ndarray` (berbagai dtype numerik maupun view ber-stride) atau objek `Buffer` Python apa pun secara langsung dengan API buffer engine. Binding Python `ImGui` opsional (`imgui-bundle`) tersedia melalui extra:
@@ -37,30 +37,40 @@ uv sync --package plyunit --extra all
 
 ## 3. Membuat project baru
 
-Buat kerangka project di `projects/<name>`:
+Buat project standalone di `projects/<name>` (tidak masuk ke `uv.lock` root, punya `.venv` dan `uv.lock` sendiri):
 
 ```bash
-./new_project.sh my_project
-uv run python projects/my_project/main.py
+plyunit-cli new my_project
+plyunit-cli run my_project   # dari mana saja (entry dibaca dari plyunit-build.json)
 ```
 
-Perintah ini membuat workspace member yang memakai package `plyunit` lokal (perubahan pada engine langsung terasa):
+Dari dalam folder project, nama project boleh dihilangkan:
+
+```bash
+cd projects/my_project
+plyunit-cli run
+```
+
+Secara default, project mengacu ke `packages/*` di root lewat path lokal editable (perubahan pada engine langsung terasa):
 
 ```text
 projects/my_project/
-  main.py                 # entrypoint (jalankan dengan uv dari root repo)
+  main.py                 # entrypoint (diatur di plyunit-build.json)
   scripts/                # script Python game (main_scene.py, player.py, ...)
   data/                   # aset (gambar, audio, map)
-  pyproject.toml
+  plyunit-build.json      # config entry & build yang dipakai plyunit-cli dan plyunit-build
+  pyproject.toml          # metadata project standalone (editable path ke ../../packages/*)
+  uv.lock                 # lockfile lokal project
+  .gitignore
 ```
 
-Jika ingin project terisolasi dari perubahan engine di workspace, tambahkan `--isolated`:
+Jika ingin project terlepas dari perubahan engine di root, tambahkan `--isolated`:
 
 ```bash
-./new_project.sh my_project --isolated
+plyunit-cli new my_project --isolated
 ```
 
-Opsi ini menyalin source `plyunit` beserta file `.pyd`/`.so` ke dalam `scripts/plyunit/`:
+Opsi ini menyalin source `plyunit` beserta file `.pyd`/`.so` ke dalam `scripts/plyunit/` dan hanya mencantumkan dependency eksternal inti di `pyproject.toml`:
 
 ```text
 projects/my_project/
@@ -68,8 +78,19 @@ projects/my_project/
   scripts/
   scripts/plyunit/        # salinan standalone plyunit
   data/
+  plyunit-build.json
   pyproject.toml
+  uv.lock
+  .gitignore
 ```
+
+Perintah `plyunit-cli` lain yang berguna:
+
+- `plyunit-cli list` — menampilkan daftar project di `projects/` yang memiliki `plyunit-build.json`.
+- `plyunit-cli sync [name]` — menjalankan `uv sync` untuk `.venv` project (atau root workspace untuk member workspace seperti `ply-editor`).
+- `plyunit-cli build [name] [args...]` — mendelegasikan ke `plyunit-build build` di dalam `.venv` project.
+
+Atur env var `PLYUNIT_ROOT` jika lokasi monorepo tidak terdeteksi otomatis (instalasi editable otomatis mendeteksinya).
 
 ## 4. Contoh game minimal
 

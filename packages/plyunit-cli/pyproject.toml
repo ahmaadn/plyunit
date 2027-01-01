@@ -1,0 +1,16 @@
+[project]
+name = "plyunit-cli"
+version = "1.0.0"
+description = "Project launcher, scaffolder, and workspace CLI for plyunit"
+requires-python = ">=3.13"
+dependencies = ["click>=8.1"]
+
+[project.scripts]
+plyunit-cli = "plyunit_cli.cli:main"
+
+[build-system]
+requires = ["hatchling>=1.25.0"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/plyunit_cli"]

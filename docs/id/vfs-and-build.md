@@ -18,14 +18,14 @@ Tidak ada tebakan runtime `if exists("data.pak")`. Jika `data.pak` hilang atau r
 ## Membuat Proyek Baru
 
 ```bash
-# Proyek workspace standar dengan VFS dan konfigurasi build
-./new_project.sh mygame --include vfs,build
+# Proyek standalone dengan VFS dan konfigurasi build
+plyunit-cli new mygame --include vfs,build
 
 # Proyek terisolasi (menyalin plyunit dan plyunit_vfs ke scripts/)
-./new_project.sh mygame --isolated --include vfs,build
+plyunit-cli new mygame --isolated --include vfs,build
 ```
 
-Saat `--include build` dipakai, `new_project.sh` menjalankan `uv run plyunit-build init projects/<name> --force` agar `plyunit-build.json` dan `plyunit-build.schema.json` selalu sinkron dengan `BuildConfig`.
+Saat `--include build` dipakai, `plyunit-cli new` menjalankan `plyunit-build init . --force` di dalam environment project agar `plyunit-build.json` dan `plyunit-build.schema.json` selalu sinkron dengan `BuildConfig`.
 
 ## Perintah CLI (`plyunit-build`)
 

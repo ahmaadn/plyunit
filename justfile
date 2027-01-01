@@ -23,7 +23,7 @@ build-native-rapier:
 
 # Verify Python env, raylib, and native Rust extension
 verify:
-    {{uv_run}} python scripts/verify_install.py
+    plyunit-cli verify
 
 # Configure git hooks path to .githooks
 hooks:

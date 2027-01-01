@@ -92,7 +92,7 @@ def load_native() -> NativeModule:
             "Build it inside WSL Debian:\n"
             "  sudo apt update && sudo apt install -y lld clang   # one-time\n"
             "  ./scripts/build_native_wsl.sh\n"
-            "See also: ./verify.sh in the repository root."
+            "See also: plyunit-cli verify"
         ) from exc
     return cast("NativeModule", module)
 

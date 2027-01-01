@@ -54,7 +54,7 @@ installs `_native.abi3.so` alongside `_native.pyd` without conflict.
 
 ## Verify
 
-From the monorepo root: `./verify.sh` (or `uv run python scripts/verify_install.py`).
+From the monorepo root: `plyunit-cli verify`.
 
 ## Layout
 

@@ -14,7 +14,7 @@ sudo apt update && sudo apt install -y lld clang   # sekali saja di WSL Debian
 # Native Linux (_native.abi3.so) di Linux/WSL:
 ./scripts/build_native_linux.sh
 
-./verify.sh
+plyunit-cli verify
 ```
 
 Jika ekstensi native tidak ditemukan saat runtime, `Renderer` langsung memunculkan `RuntimeError` ketika inisialisasi.
