@@ -16,10 +16,16 @@ uv run python benchmarks/physics_suite_benchmark.py
 
 ## 1. Mengaktifkan Fisika
 
-Build ekstensi native dengan Cargo feature `rapier` (di WSL Debian):
+Build ekstensi native (fitur `rapier` dan `imgui` sudah disertakan secara default; gunakan `--rapier` untuk membangun physics saja):
 
 ```bash
-./scripts/build_native_wsl.sh --rapier
+# Windows (_native.pyd) di WSL Debian:
+./scripts/build_native_wsl.sh            # rapier + imgui (default)
+./scripts/build_native_wsl.sh --rapier   # rapier only
+
+# Native Linux (_native.abi3.so) di Linux/WSL:
+./scripts/build_native_linux.sh          # rapier + imgui (default)
+./scripts/build_native_linux.sh --rapier # rapier only
 ```
 
 Lalu pasang `PhysicsConfig` di `AppConfig`:
@@ -232,7 +238,7 @@ physics.query_aabb_fast(aabb)  # broad-phase AABB cepat (termasuk layer=0, mask=
 
 | Masalah | Solusi |
 | --- | --- |
-| `RuntimeError: Rust physics module plyunit._native.physics is not built` | Rebuild di WSL dengan `./scripts/build_native_wsl.sh --rapier` |
+| `RuntimeError: Rust physics module plyunit._native.physics is not built` | Rebuild dengan `./scripts/build_native_wsl.sh` (Windows) atau `./scripts/build_native_linux.sh` (Linux) — keduanya sudah menyertakan `rapier` secara default |
 | Simulasi terasa bergetar di koordinat piksel | Pastikan `PhysicsConfig(length_unit=100.0)` sesuai skala piksel-per-meter game Anda |
 | `PhysicsValidationError` pada `PolygonShape` | Berikan vertex convex sederhana, atau susun geometri concave dari beberapa shape convex |
 | `PhysicsValidationError` pada `add_distance_joint` | Isi parameter `stiffness > 0.0` yang finite secara eksplisit |

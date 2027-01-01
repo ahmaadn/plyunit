@@ -66,7 +66,7 @@ The engine owns frame timing and fixed-step scheduling; your `update(dt)` hook o
 
 ## Native extension & platform notes
 
-- `plyunit-native` builds `plyunit._native` from Rust sources (`buffer`, `batch`, `fb`, `particle`, `transform`) via PyO3 `abi3-py313` using `./scripts/build_native_wsl.sh` inside WSL Debian (keeping Windows disk free of Rust toolchains and `target/` directories). See [plyunit-native](https://github.com/ahmaadn/plyunit/blob/main/packages/plyunit-native/README.md).
+- `plyunit-native` builds `plyunit._native` from Rust sources (`buffer`, `batch`, `fb`, `mesh`, `particle`, `transform`, plus `physics` and `imgui` by default) via PyO3 `abi3-py313` using `./scripts/build_native_wsl.sh` (Windows `_native.pyd`) or `./scripts/build_native_linux.sh` (Linux `_native.abi3.so`), keeping `target/` under `$HOME/.cache/`. Pass `--rapier` or `--imgui` to build only one optional feature. See [plyunit-native](https://github.com/ahmaadn/plyunit/blob/main/packages/plyunit-native/README.md).
 - Regression benchmarks in [`benchmarks/bunny_benchmark.py`](https://github.com/ahmaadn/plyunit/blob/main/benchmarks/bunny_benchmark.py) (`uv run --no-sync python -m benchmarks.bunny_benchmark`) target 8,000 sprites at >=60 FPS and 10,000 sprites at >=30 FPS.
 
 ## Documentation & development

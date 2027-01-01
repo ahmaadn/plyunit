@@ -16,10 +16,16 @@ uv run python benchmarks/physics_suite_benchmark.py
 
 ## 1. Enable Physics
 
-Build the native extension with the `rapier` Cargo feature (in WSL Debian):
+Build the native extension (both `rapier` and `imgui` are included by default; pass `--rapier` to build only physics):
 
 ```bash
-./scripts/build_native_wsl.sh --rapier
+# Windows (_native.pyd) in WSL Debian:
+./scripts/build_native_wsl.sh            # rapier + imgui (default)
+./scripts/build_native_wsl.sh --rapier   # rapier only
+
+# Native Linux (_native.abi3.so) in Linux/WSL:
+./scripts/build_native_linux.sh          # rapier + imgui (default)
+./scripts/build_native_linux.sh --rapier # rapier only
 ```
 
 Then configure `PhysicsConfig` in `AppConfig`:
@@ -234,7 +240,7 @@ physics.query_aabb_fast(aabb)  # fast broad-phase AABB (includes layer=0, mask=0
 
 | Issue | Fix |
 | --- | --- |
-| `RuntimeError: Rust physics module plyunit._native.physics is not built` | Rebuild in WSL with `./scripts/build_native_wsl.sh --rapier` |
+| `RuntimeError: Rust physics module plyunit._native.physics is not built` | Rebuild with `./scripts/build_native_wsl.sh` (Windows) or `./scripts/build_native_linux.sh` (Linux) — both include `rapier` by default |
 | Jitter or sluggish sleep in pixel coordinates | Set `PhysicsConfig(length_unit=100.0)` matching your game's pixels-per-meter scale |
 | `PhysicsValidationError` on `PolygonShape` | Supply simple convex vertices, or compose concave geometry from multiple convex shapes |
 | `PhysicsValidationError` on `add_distance_joint` | Provide explicit finite `stiffness > 0.0` |
