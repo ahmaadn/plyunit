@@ -102,6 +102,18 @@ exclude_lines = [
 [tool.ruff]
 line-length = 88
 target-version = "py312"
+include = [
+    "packages/plyunit/**/*.py",
+    "packages/plyunit/**/*.pyi",
+    "packages/plyunit-native/**/*.py",
+    "packages/plyunit-vfs/**/*.py",
+    "packages/plyunit-build/**/*.py",
+    "packages/plyunit-cli/**/*.py",
+    "projects/ply-editor/**/*.py",
+    "examples/**/*.py",
+    "benchmarks/**/*.py",
+    "scripts/**/*.py",
+]
 exclude = [
     ".venv",
     "venv",
@@ -110,7 +122,6 @@ exclude = [
     "dist/",
     ".ruff_cache/",
     "tests",
-    "projects/*/scripts/plyunit/",
 ]
 
 [tool.ruff.lint]
@@ -145,7 +156,17 @@ known_first_party = ["plyunit", "scripts"]
 combine_as_imports = true
 
 [tool.pyrefly]
-project-includes = ["**/*.py*", "**/*.ipynb"]
+project-includes = [
+    "packages/plyunit/**/*.py*",
+    "packages/plyunit-native/**/*.py*",
+    "packages/plyunit-vfs/**/*.py*",
+    "packages/plyunit-build/**/*.py*",
+    "packages/plyunit-cli/**/*.py*",
+    "projects/ply-editor/**/*.py*",
+    "examples/**/*.py*",
+    "benchmarks/**/*.py*",
+    "scripts/**/*.py*",
+]
 search-path = [
     "packages/plyunit/tests",
     "packages/plyunit/tests/services/assets",
