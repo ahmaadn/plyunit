@@ -8,7 +8,7 @@ How to install `plyunit`, scaffold a project, and run your first scene.
 
 - [uv](https://docs.astral.sh/uv/)
 - Python 3.13 or newer
-- When rebuilding `plyunit._native.pyd` from source: WSL Debian with `cargo-xwin`, `lld`, and `clang` (`./scripts/build_native_wsl.sh`, or `./scripts/build_native_wsl.sh --rapier` for native Rapier 2D physics)
+- When rebuilding `plyunit._native` from source: WSL Debian with `cargo-xwin`, `lld`, and `clang` via `./scripts/build_native_wsl.sh` (Windows `_native.pyd`), or `cargo` and `cc` via `./scripts/build_native_linux.sh` (Linux `_native.abi3.so`). Both include `rapier` and `imgui` by default; pass `--rapier` or `--imgui` to build only one optional feature.
 
 ## 2. Install
 
@@ -29,7 +29,7 @@ uv tool install --editable packages/plyunit-cli
 plyunit-cli init
 ```
 
-Core dependencies are `raylib` and `plyunit-native` (Rust PyO3 `abi3-py313` extension built via WSL Debian `./scripts/build_native_wsl.sh`). The engine itself does not require NumPy as a dependency, and user game code is completely free to use NumPy `ndarray`s (any numeric dtype or strided view) or any Python `Buffer` seamlessly with engine buffer APIs. Physics uses the built-in Rust + Rapier2D feature (`./scripts/build_native_wsl.sh --rapier`), and optional `ImGui` (`imgui-bundle`, backed by `plyunit._native.imgui` via `./scripts/build_native_wsl.sh --imgui`) is available as an extra:
+Core dependencies are `raylib` and `plyunit-native` (Rust PyO3 `abi3-py313` extension built via `./scripts/build_native_wsl.sh` for Windows or `./scripts/build_native_linux.sh` for Linux). Both scripts include the built-in Rust + Rapier2D physics feature (`plyunit._native.physics`) and native ImGui renderer (`plyunit._native.imgui`) by default; pass `--rapier` or `--imgui` to build only one. The engine itself does not require NumPy as a dependency, and user game code is completely free to use NumPy `ndarray`s (any numeric dtype or strided view) or any Python `Buffer` seamlessly with engine buffer APIs. Optional `ImGui` Python bindings (`imgui-bundle`) are available as an extra:
 
 ```bash
 uv sync --package plyunit --extra all
@@ -244,7 +244,7 @@ See [input-and-events.md](input-and-events.md) for `Mouse`, `Gamepad`, `Touch`, 
 
 ## 9. Optional physics and ImGui
 
-Enable physics by passing `PhysicsConfig` (requires `./scripts/build_native_wsl.sh --rapier`) to `AppConfig`:
+Enable physics by passing `PhysicsConfig` (included by default in `./scripts/build_native_wsl.sh` and `./scripts/build_native_linux.sh`; or pass `--rapier` for physics only) to `AppConfig`:
 
 ```python
 physics = pu.PhysicsConfig(

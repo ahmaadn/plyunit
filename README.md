@@ -15,7 +15,7 @@ A 2D game engine for Python (`>=3.13`) built on `raylib` and a unified Rust exte
 
 - **Rust-backed 2D rendering & simulation:** Sprite batching (`batch`), framebuffers (`fb`), meshes (`mesh`), particles (`particle`), transforms (`transform`), and contiguous buffers (`buffer`) run in `plyunit._native` (Rust PyO3 `abi3-py313`) on top of `raylib`. The regression target in [`benchmarks/bunny_benchmark.py`](benchmarks/bunny_benchmark.py) (and `just bench-bunny`) is 8,000 sprites at >=60 FPS (10,000 sprites at >=30 FPS).
 - **Explicit frame & scene control:** Games compose `App`, `SceneUnit`, `NodeUnit`, and `Component` and own simulation and rendering directly inside `fixed_update(dt, step)` and `update(dt)`.
-- **Lazy, opt-in optional features:** `import plyunit` uses a lazy facade so optional packages (`plyunit-vfs`, `imgui-bundle`) are not loaded until used. Rapier2D physics (`rapier2d 0.36.1`) is an opt-in Cargo feature compiled into `plyunit._native.physics` with `--rapier`, and native ImGui rendering compiles into `plyunit._native.imgui` with `--imgui`.
+- **Lazy, opt-in optional features:** `import plyunit` uses a lazy facade so optional packages (`plyunit-vfs`, `imgui-bundle`) are not loaded until used. Both build scripts include Rapier2D physics (`rapier2d 0.36.1`, `plyunit._native.physics`) and native ImGui rendering (`plyunit._native.imgui`) by default; pass `--rapier` or `--imgui` to build only a single feature.
 - **What it does not do:** There is no PyPI wheel yet, no built-in visual scene editor in the core engine, and no pure-Python draw fallback (`Renderer` fails fast if `plyunit._native` is missing).
 
 ## Quick start (from source)
@@ -39,12 +39,19 @@ uv tool install --editable packages/plyunit-cli
 plyunit-cli init
 ```
 
-To build or rebuild `plyunit._native.pyd` inside WSL Debian (keeping Rust build artifacts under WSL `$HOME/.cache/`):
+To build or rebuild `plyunit._native` inside WSL Debian / Linux (keeping Rust build artifacts under `$HOME/.cache/`):
 
 ```bash
+# Windows (_native.pyd) via cargo-xwin in WSL Debian:
 sudo apt update && sudo apt install -y lld clang   # one-time in WSL Debian
-./scripts/build_native_wsl.sh                      # core only
-./scripts/build_native_wsl.sh --rapier             # include optional Rapier2D physics
+./scripts/build_native_wsl.sh                      # rapier + imgui (default)
+./scripts/build_native_wsl.sh --rapier             # rapier only
+./scripts/build_native_wsl.sh --imgui              # imgui only
+
+# Native Linux (_native.abi3.so) inside Linux/WSL:
+./scripts/build_native_linux.sh                    # rapier + imgui (default)
+./scripts/build_native_linux.sh --rapier           # rapier only
+./scripts/build_native_linux.sh --imgui            # imgui only
 ```
 
 ## Monorepo packages

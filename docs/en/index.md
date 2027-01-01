@@ -80,7 +80,7 @@ cd plyunit
 ./init.sh   # installs plyunit-cli and runs plyunit-cli init
 ```
 
-Requirements: [uv](https://docs.astral.sh/uv/), Python 3.13 or newer, and (when rebuilding `plyunit._native.pyd`) WSL Debian with `cargo-xwin`, `lld`, and `clang` via `./scripts/build_native_wsl.sh`.
+Requirements: [uv](https://docs.astral.sh/uv/), Python 3.13 or newer, and (when rebuilding `plyunit._native`) WSL Debian with `cargo-xwin`, `lld`, and `clang` via `./scripts/build_native_wsl.sh` (Windows `_native.pyd`) or `./scripts/build_native_linux.sh` (Linux `_native.abi3.so`). Both include `rapier` and `imgui` by default.
 
 To install `plyunit` with optional extras (`vfs` and `imgui`):
 

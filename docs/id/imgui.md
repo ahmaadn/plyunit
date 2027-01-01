@@ -45,7 +45,7 @@ app = pu.init(
 app.run()
 ```
 
-Service `ImGui` berada di `plyunit.services.imgui` dan dimuat secara lazy sehingga `import plyunit` tidak memuat `imgui_bundle` sampai `ImGui` diaktifkan. Renderer OpenGL 3.3-nya berjalan di `plyunit._native.imgui` (dibuild dengan `./scripts/build_native_wsl.sh --imgui`) dan me-resolve entry point GL melalui `plyunit.utils.ffi` (`rlGetProcAddress`).
+Service `ImGui` berada di `plyunit.services.imgui` dan dimuat secara lazy sehingga `import plyunit` tidak memuat `imgui_bundle` sampai `ImGui` diaktifkan. Renderer OpenGL 3.3-nya berjalan di `plyunit._native.imgui` (sudah disertakan secara default di `./scripts/build_native_wsl.sh` untuk Windows dan `./scripts/build_native_linux.sh` untuk Linux; gunakan `--imgui` untuk membangun ImGui saja) dan me-resolve entry point GL melalui `plyunit.utils.ffi` (`rlGetProcAddress`).
 
 ## 2. Draw callback
 

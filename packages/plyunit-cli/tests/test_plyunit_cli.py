@@ -287,7 +287,7 @@ def test_cli_verify_and_init_commands(
     assert res.exit_code != 0
     assert "plyunit-cli init" in res.output
 
-    # verify delegates to root workspace python -c once .venv exists
+    # verify delegates to root workspace python <probe> once .venv exists
     (repo / ".venv").mkdir()
     with patch("plyunit_cli._verify.subprocess.run") as mock_run:
         mock_run.return_value = MagicMock(returncode=0)
@@ -302,7 +302,7 @@ def test_cli_verify_and_init_commands(
             str(repo.resolve()),
             "python",
         ]
-        assert cmd[6] == "-c"
+        assert cmd[6].endswith("_verify_probe.py")
 
     # init runs git check, uv sync, verify, and optional example args
     with (
@@ -315,15 +315,15 @@ def test_cli_verify_and_init_commands(
         mock_hooks.assert_called_once_with(repo.resolve())
         calls = [c.args[0] for c in mock_run.call_args_list]
         assert calls[0] == ["uv", "sync", "--directory", str(repo.resolve())]
-        assert calls[1][:7] == [
+        assert calls[1][:6] == [
             "uv",
             "run",
             "--no-sync",
             "--project",
             str(repo.resolve()),
             "python",
-            "-c",
         ]
+        assert calls[1][6].endswith("_verify_probe.py")
         assert calls[2] == [
             "uv",
             "run",
@@ -437,5 +437,26 @@ def test_cli_lazy_examples_and_benchmarks(
     unknown = runner.invoke(main, ["benchmark", "does-not-exist"])
     assert unknown.exit_code != 0
     assert "bunny" in unknown.output
+
+
+def test_verify_probe_platform_detection() -> None:
+    from plyunit_cli._verify_probe import _build_config
+
+    win_script, win_hints = _build_config("win32")
+    assert win_script == "./scripts/build_native_wsl.sh"
+    assert "_native.pyd" in win_hints
+    assert "--rapier" in win_hints
+    assert "--imgui" in win_hints
+
+    linux_script, linux_hints = _build_config("linux")
+    assert linux_script == "./scripts/build_native_linux.sh"
+    assert "_native.abi3.so" in linux_hints
+    assert "--rapier" in linux_hints
+    assert "--imgui" in linux_hints
+
+    other_script, other_hints = _build_config("darwin")
+    assert other_script is None
+    assert "darwin" in other_hints
+
 
 

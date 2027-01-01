@@ -4,11 +4,16 @@
 
 ## Installation and build
 
-`uv sync` on Windows installs `plyunit-native` as a lightweight metadata package and does not compile Rust on Windows. To build or rebuild `plyunit._native.pyd`, run the cross-compile script inside WSL Debian (all Rust artifacts stay under WSL `$HOME/.cache/`):
+`uv sync` on Windows installs `plyunit-native` as a lightweight metadata package and does not compile Rust on Windows. Both build scripts include `rapier` and `imgui` by default (pass `--rapier` or `--imgui` to build only one optional feature), and keep all Rust artifacts under `$HOME/.cache/`:
 
 ```bash
+# Windows (_native.pyd) via WSL Debian:
 sudo apt update && sudo apt install -y lld clang   # one-time in WSL Debian
 ./scripts/build_native_wsl.sh
+
+# Native Linux (_native.abi3.so) inside Linux/WSL:
+./scripts/build_native_linux.sh
+
 plyunit-cli verify
 ```
 

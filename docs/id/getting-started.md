@@ -8,7 +8,7 @@ Panduan memasang `plyunit`, membuat project baru, dan menjalankan scene pertama.
 
 - [uv](https://docs.astral.sh/uv/)
 - Python 3.13 atau lebih baru
-- Saat membangun ulang `plyunit._native.pyd` dari source: WSL Debian dengan `cargo-xwin`, `lld`, dan `clang` (`./scripts/build_native_wsl.sh`, atau `./scripts/build_native_wsl.sh --rapier` untuk fisika 2D Rapier native)
+- Saat membangun ulang `plyunit._native` dari source: WSL Debian dengan `cargo-xwin`, `lld`, dan `clang` melalui `./scripts/build_native_wsl.sh` (Windows `_native.pyd`), atau `cargo` dan `cc` melalui `./scripts/build_native_linux.sh` (Linux `_native.abi3.so`). Keduanya menyertakan `rapier` dan `imgui` secara default; gunakan `--rapier` atau `--imgui` untuk membangun satu fitur opsional saja.
 
 ## 2. Instalasi
 
@@ -29,7 +29,7 @@ uv tool install --editable packages/plyunit-cli
 plyunit-cli init
 ```
 
-Dependensi inti adalah `raylib` dan `plyunit-native` (ekstensi Rust PyO3 `abi3-py313` yang dibuild lewat WSL Debian `./scripts/build_native_wsl.sh`). Engine sendiri tidak bergantung pada NumPy, namun kode game Anda bebas menggunakan NumPy `ndarray` (berbagai dtype numerik maupun view ber-stride) atau objek `Buffer` Python apa pun secara langsung dengan API buffer engine. Fisika menggunakan feature Rust + Rapier2D bawaan (`./scripts/build_native_wsl.sh --rapier`), dan `ImGui` opsional (`imgui-bundle`, didukung `plyunit._native.imgui` lewat `./scripts/build_native_wsl.sh --imgui`) tersedia melalui extra:
+Dependensi inti adalah `raylib` dan `plyunit-native` (ekstensi Rust PyO3 `abi3-py313` yang dibuild lewat `./scripts/build_native_wsl.sh` untuk Windows atau `./scripts/build_native_linux.sh` untuk Linux). Kedua script menyertakan feature fisika Rust + Rapier2D (`plyunit._native.physics`) dan renderer ImGui native (`plyunit._native.imgui`) secara default; gunakan `--rapier` atau `--imgui` untuk membangun satu fitur saja. Engine sendiri tidak bergantung pada NumPy, namun kode game Anda bebas menggunakan NumPy `ndarray` (berbagai dtype numerik maupun view ber-stride) atau objek `Buffer` Python apa pun secara langsung dengan API buffer engine. Binding Python `ImGui` opsional (`imgui-bundle`) tersedia melalui extra:
 
 ```bash
 uv sync --package plyunit --extra all
@@ -244,7 +244,7 @@ Lihat [input-and-events.md](input-and-events.md) untuk penggunaan `Mouse`, `Game
 
 ## 9. Physics dan ImGui opsional
 
-Aktifkan physics dengan mengisi `PhysicsConfig` (perlu `./scripts/build_native_wsl.sh --rapier`) di `AppConfig`:
+Aktifkan physics dengan mengisi `PhysicsConfig` (sudah termasuk default di `./scripts/build_native_wsl.sh` dan `./scripts/build_native_linux.sh`; atau gunakan `--rapier` untuk physics saja) di `AppConfig`:
 
 ```python
 physics = pu.PhysicsConfig(
