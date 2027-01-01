@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -10,7 +11,6 @@ from typing import TYPE_CHECKING, Literal
 import plyunit
 from plyunit import Image
 from plyunit.services.assets import TextureProperty
-from plyunit.utils.io import read_json
 from scripts.core import limits
 from scripts.core.errors import AssetError
 from scripts.core.models.asset_document import ImageDocument
@@ -468,7 +468,7 @@ class AssetService(plyunit.Assets):
         loaded_image_paths: set[Path] = set()
         for config in image_config:
             try:
-                config_data = read_json(str(config.path))
+                config_data = json.loads(config.path.read_text(encoding="utf-8"))
                 if not config_data.get("image_path"):
                     logger.debug("image_path is required in config: '%s'", config.path)
                     failed_configs.append(config)

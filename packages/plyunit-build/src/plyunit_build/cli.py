@@ -98,11 +98,14 @@ def cmd_build(
         pack_result, cmd = run_build(project_dir, cfg, key=key, dry_run=dry_run)
     except (BuildError, VFSError, FileNotFoundError, RuntimeError) as exc:
         raise click.ClickException(str(exc)) from exc
-    click.echo(
-        f"Packed {pack_result.entry_count} entries "
-        f"({pack_result.raw_bytes} -> {pack_result.stored_bytes} bytes): "
-        f"{pack_result.output_path}"
-    )
+    if pack_result is None:
+        click.echo("Skipping .pak packaging (assets_mode=folder)")
+    else:
+        click.echo(
+            f"Packed {pack_result.entry_count} entries "
+            f"({pack_result.raw_bytes} -> {pack_result.stored_bytes} bytes): "
+            f"{pack_result.output_path}"
+        )
     if dry_run:
         click.echo("Nuitka command (dry-run):")
         click.echo("  " + " ".join(cmd))

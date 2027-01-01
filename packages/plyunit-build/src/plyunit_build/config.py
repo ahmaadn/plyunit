@@ -15,12 +15,14 @@ from plyunit_build.exceptions import ConfigError
 CONFIG_FILENAME = "plyunit-build.json"
 SCHEMA_FILENAME = "plyunit-build.schema.json"
 
+type AssetsMode = Literal["pak", "folder"]
 type BuildMode = Literal["standalone", "onefile", "accelerated", "module"]
 type Compiler = Literal["auto", "msvc", "mingw64", "gcc", "clang"]
 type LtoMode = Literal["auto", "yes", "no"]
 type CompressionCodec = Literal["none", "zlib", "zstd"]
 type EncryptionMode = Literal["none", "xor", "aes256gcm"]
 
+VALID_ASSETS_MODES: frozenset[AssetsMode] = frozenset(get_args(AssetsMode.__value__))
 VALID_MODES: frozenset[BuildMode] = frozenset(get_args(BuildMode.__value__))
 VALID_COMPILERS: frozenset[Compiler] = frozenset(get_args(Compiler.__value__))
 VALID_LTO: frozenset[LtoMode] = frozenset(get_args(LtoMode.__value__))
@@ -40,6 +42,7 @@ class BuildConfig:
 
     entry: str = "main.py"
     entry_callable: str = "main"
+    assets_mode: AssetsMode = "pak"
     assets_dir: str = "data"
     assets_exclude: list[str] = field(default_factory=list)
     output_dir: str = "dist"
@@ -84,6 +87,7 @@ class BuildConfig:
 _FIELD_TYPES: dict[str, type] = {
     "entry": str,
     "entry_callable": str,
+    "assets_mode": str,
     "assets_dir": str,
     "assets_exclude": list,
     "output_dir": str,
@@ -128,9 +132,14 @@ def validate_config(cfg: BuildConfig, project_dir: Path | None = None) -> None:
         raise ConfigError(f"'entry' must be a .py file, got: {cfg.entry!r}")
     if not _IDENT_RE.match(cfg.entry_callable):
         raise ConfigError(f"Invalid 'entry_callable': {cfg.entry_callable!r}")
+    if cfg.assets_mode not in VALID_ASSETS_MODES:
+        raise ConfigError(
+            f"Invalid 'assets_mode': {cfg.assets_mode!r} "
+            f"(expected {sorted(VALID_ASSETS_MODES)})"
+        )
     if not cfg.assets_dir:
         raise ConfigError("'assets_dir' must be non-empty")
-    if (
+    if cfg.assets_mode == "pak" and (
         not cfg.pak_name
         or cfg.pak_name in (".", "..")
         or "/" in cfg.pak_name
@@ -238,6 +247,7 @@ def load_config(
 
 
 _ENUM_FIELDS: dict[str, frozenset[str]] = {
+    "assets_mode": VALID_ASSETS_MODES,
     "mode": VALID_MODES,
     "compiler": VALID_COMPILERS,
     "lto": VALID_LTO,

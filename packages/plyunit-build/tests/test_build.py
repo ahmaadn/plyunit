@@ -319,3 +319,54 @@ def test_packer_cleans_tmp_and_enforces_limits(
     with pytest.raises(RuntimeError, match="boom"):
         pack_directory(src, out)
     assert not tmp_out.exists()
+
+
+def test_assets_mode_folder_skips_pak_and_vfs(tmp_path: Path) -> None:
+    from plyunit_build.nuitka import run_build
+
+    proj = tmp_path / "editor"
+    proj.mkdir()
+    (proj / "main.py").write_text("def main(): pass\n", encoding="utf-8")
+    (proj / "data").mkdir()
+    (proj / "data" / "font.ttf").write_bytes(b"TTF")
+
+    # Wrapper omits plyunit_vfs/PakVFS/pak_path and still compiles.
+    cfg = BuildConfig(
+        entry="main.py",
+        assets_mode="folder",
+        compression="zstd",
+        encryption="aes256gcm",
+    )
+    src = render_entry_wrapper(cfg, key=b"secret", isolated=False)
+    assert "plyunit_vfs" not in src
+    assert "PakVFS" not in src
+    assert "pak_path" not in src
+    assert "from pathlib import Path" not in src
+    compile(src, "_plyunit_entry.py", "exec")
+
+    # Isolated folder mode keeps scripts_dir setup without PakVFS.
+    src_iso = render_entry_wrapper(cfg, isolated=True)
+    assert "plyunit_vfs" not in src_iso
+    assert 'scripts_dir = exe_dir / "scripts"' in src_iso
+    compile(src_iso, "_plyunit_entry.py", "exec")
+
+    # Nuitka command omits --include-package=plyunit_vfs and excludes VFS deps.
+    cmd = build_nuitka_command(proj, proj / ".build" / "_plyunit_entry.py", cfg)
+    assert "--include-package=plyunit_vfs" not in cmd
+    assert "--nofollow-import-to=plyunit_vfs" in cmd
+    assert "--nofollow-import-to=zstandard" in cmd
+    assert "--nofollow-import-to=cryptography" in cmd
+
+    # Explicit include_packages overrides plyunit_vfs exclusion.
+    cfg_keep = BuildConfig(
+        entry="main.py",
+        assets_mode="folder",
+        include_packages=["plyunit_vfs"],
+    )
+    nofollow_keep, _ = resolve_excludes(proj, cfg_keep)
+    assert "plyunit_vfs" not in nofollow_keep
+
+    # run_build returns None pack_result and writes no .pak archive.
+    pack_result, _ = run_build(proj, cfg, key=b"secret", dry_run=True)
+    assert pack_result is None
+    assert not (proj / "dist" / cfg.pak_name).exists()
