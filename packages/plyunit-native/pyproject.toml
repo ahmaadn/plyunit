@@ -1,6 +1,6 @@
 [project]
 name = "plyunit-native"
-version = "1.0.0"
+version = "1.1.0"
 description = "Meta package for plyunit unified Rust extension (plyunit._native)"
 readme = "README.md"
 requires-python = ">=3.13"

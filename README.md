@@ -8,7 +8,7 @@
 
 A 2D game engine for Python (`>=3.13`) built on `raylib` and a unified Rust extension (`plyunit._native`, PyO3 `abi3-py313`), with optional Rapier2D physics, virtual filesystem packaging, and `ImGui` support.
 
-**Status:** Active development (pre-PyPI — install from source; `v1.0.0`).  
+**Status:** Active development (pre-PyPI — install from source; `v1.1.0`).  
 **License:** [GPL-3.0](LICENSE) (copyleft — distributed games and forks must comply with GPL-3.0).
 
 ## Why plyunit
@@ -58,11 +58,11 @@ sudo apt update && sudo apt install -y lld clang   # one-time in WSL Debian
 
 | Package | Version | Role | Docs |
 | --- | --- | --- | --- |
-| `plyunit` | `1.0.0` | Core 2D engine, unit/component tree, rendering, services | [packages/plyunit/README.md](packages/plyunit/README.md) |
-| `plyunit-native` | `1.0.0` | Unified Rust extension (`plyunit._native`: `buffer`, `batch`, `fb`, `mesh`, `particle`, `transform`, optional `physics`) | [packages/plyunit-native/README.md](packages/plyunit-native/README.md) |
-| `plyunit-vfs` | `1.0.0` | Virtual File System (`FolderVFS` + binary `.pak` reader; optional `zstd`, `crypto`) | [docs/en/vfs-and-build.md](docs/en/vfs-and-build.md) |
-| `plyunit-build` | `1.0.0` | `.pak` packer and Nuitka build CLI (`plyunit-build`) | [docs/en/vfs-and-build.md](docs/en/vfs-and-build.md) |
-| `plyunit-cli` | `1.0.0` | Standalone project scaffolder & runner (`plyunit-cli`) | [docs/en/getting-started.md](docs/en/getting-started.md) |
+| `plyunit` | `1.1.0` | Core 2D engine, unit/component tree, rendering, services | [packages/plyunit/README.md](packages/plyunit/README.md) |
+| `plyunit-native` | `1.1.0` | Unified Rust extension (`plyunit._native`: `buffer`, `batch`, `fb`, `mesh`, `particle`, `transform`, optional `physics`) | [packages/plyunit-native/README.md](packages/plyunit-native/README.md) |
+| `plyunit-vfs` | `1.1.0` | Virtual File System (`FolderVFS` + binary `.pak` reader; optional `zstd`, `crypto`) | [docs/en/vfs-and-build.md](docs/en/vfs-and-build.md) |
+| `plyunit-build` | `1.1.0` | `.pak` packer and Nuitka build CLI (`plyunit-build`) | [docs/en/vfs-and-build.md](docs/en/vfs-and-build.md) |
+| `plyunit-cli` | `1.1.0` | Standalone project scaffolder & runner (`plyunit-cli`) | [docs/en/getting-started.md](docs/en/getting-started.md) |
 
 ## Create a game project
 

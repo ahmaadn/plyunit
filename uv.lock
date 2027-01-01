@@ -888,7 +888,7 @@ wheels = [
 
 [[package]]
 name = "ply-editor"
-version = "1.0.0"
+version = "1.1.0"
 source = { virtual = "projects/ply-editor" }
 dependencies = [
     { name = "plyunit", extra = ["imgui"] },
@@ -907,7 +907,7 @@ dev = [{ name = "plyunit-build", editable = "packages/plyunit-build" }]
 
 [[package]]
 name = "plyunit"
-version = "1.0.0"
+version = "1.1.0"
 source = { editable = "packages/plyunit" }
 dependencies = [
     { name = "plyunit-native" },
@@ -955,7 +955,7 @@ dev = [
 
 [[package]]
 name = "plyunit-build"
-version = "1.0.0"
+version = "1.1.0"
 source = { editable = "packages/plyunit-build" }
 dependencies = [
     { name = "click" },
@@ -987,7 +987,7 @@ provides-extras = ["zstd", "crypto", "all"]
 
 [[package]]
 name = "plyunit-cli"
-version = "1.0.0"
+version = "1.1.0"
 source = { editable = "packages/plyunit-cli" }
 dependencies = [
     { name = "click" },
@@ -998,12 +998,12 @@ requires-dist = [{ name = "click", specifier = ">=8.1" }]
 
 [[package]]
 name = "plyunit-native"
-version = "1.0.0"
+version = "1.1.0"
 source = { editable = "packages/plyunit-native" }
 
 [[package]]
 name = "plyunit-vfs"
-version = "1.0.0"
+version = "1.1.0"
 source = { editable = "packages/plyunit-vfs" }
 
 [package.optional-dependencies]
@@ -1029,7 +1029,7 @@ provides-extras = ["zstd", "crypto", "all"]
 
 [[package]]
 name = "plyunit-workspace"
-version = "1.0.0"
+version = "1.1.0"
 source = { editable = "." }
 dependencies = [
     { name = "plyunit", extra = ["all"] },

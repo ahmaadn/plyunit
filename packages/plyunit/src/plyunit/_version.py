@@ -3,4 +3,4 @@
 #: SemVer version string of the package, read by ``plyunit.__init__`` and
 #: exposed as ``plyunit.__version__``. Automatically overwritten by hatchling
 #: when building a wheel/sdist.
-__version__ = "1.0.0"
+__version__ = "1.1.0"

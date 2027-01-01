@@ -1357,7 +1357,7 @@ impl NativeImGuiGL3 {
 
 #[pyfunction]
 fn version() -> &'static str {
-    "1.0.0-rust"
+    "1.1.0-rust"
 }
 
 pub fn init_module(m: &Bound<'_, PyModule>) -> PyResult<()> {

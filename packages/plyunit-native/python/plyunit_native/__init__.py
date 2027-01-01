@@ -7,7 +7,7 @@ Build on WSL Debian via ``./scripts/build_native_wsl.sh``.
 
 from __future__ import annotations
 
-__version__ = "1.0.0"
+__version__ = "1.1.0"
 
 _SUBMODULES = ("buffer", "batch", "fb", "particle", "transform")
 

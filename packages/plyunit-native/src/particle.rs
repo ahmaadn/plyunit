@@ -1640,7 +1640,7 @@ impl NativeParticlePool {
 
 #[pyfunction]
 fn version() -> &'static str {
-    "1.0.0-particle"
+    "1.1.0-particle"
 }
 
 pub fn init_module(m: &Bound<'_, PyModule>) -> PyResult<()> {
