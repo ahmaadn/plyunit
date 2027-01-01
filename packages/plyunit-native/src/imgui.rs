@@ -1,6 +1,6 @@
 //! `plyunit._native.imgui` — native OpenGL 3.3 renderer for Dear ImGui.
 //!
-//! Zero PyOpenGL, zero NumPy, zero external GL/windowing crates. GL entry
+//! Self-contained native renderer with no external GL/windowing crates. GL entry
 //! points are passed in as integer addresses from Python (`rlGetProcAddress`)
 //! and cast to `extern "system" fn` pointers.
 

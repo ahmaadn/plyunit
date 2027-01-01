@@ -316,7 +316,7 @@ class ImGui(ServiceUnit):
             imgui.style_colors_dark()
         else:
             imgui.style_colors_light()
-        # Creates GL objects + sets RendererHasTextures (zero PyOpenGL / NumPy).
+        # Creates GL objects + sets RendererHasTextures.
         self._renderer = GL3Renderer()
         self._configure_io(imgui.get_io())
         self._last_focused = rl.IsWindowFocused()
