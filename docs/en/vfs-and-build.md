@@ -10,7 +10,8 @@
 | Mode | Mounted VFS | Trigger |
 | --- | --- | --- |
 | Dev (`.py`) | `FolderVFS(cfg.assets_path)` | Automatic in `plyunit.init()` when `plyunit_vfs` is installed and nothing is mounted yet |
-| Built (`.exe`) | `PakVFS(exe_dir / pak_name)` | Explicit mount in generated `.build/_plyunit_entry.py` wrapper before calling the game entry |
+| Built (`.exe`, `assets_mode: "pak"`) | `PakVFS(exe_dir / pak_name)` | Explicit mount in generated `.build/_plyunit_entry.py` wrapper before calling the game entry |
+| Built (`.exe`, `assets_mode: "folder"`) | None (or `FolderVFS` if `plyunit_vfs` is explicitly bundled) | Skips `.pak` packing and `PakVFS` mounting; ship assets via `nuitka_args` (e.g. `--include-data-dir=data=data`) |
 
 There is no runtime `if exists("data.pak")` guessing. If `data.pak` is missing or corrupted in a built `.exe`, startup fails fast.
 
@@ -48,7 +49,7 @@ Validated fail-fast: unknown keys, wrong types, invalid enums, missing `entry`/`
 
 Common fields:
 
-- Project/assets: `entry`, `entry_callable`, `assets_dir`, `assets_exclude`, `output_dir`, `output_name`, `pak_name`
+- Project/assets: `entry`, `entry_callable`, `assets_mode` (`"pak"` | `"folder"`), `assets_dir`, `assets_exclude`, `output_dir`, `output_name`, `pak_name`
 - Nuitka build: `mode`, `compiler`, `jobs`, `lto`, `console`, `icon`, `remove_output`, `assume_yes_for_downloads`
 - Imports/plugins: `include_packages`, `include_modules`, `nofollow_imports`, `enable_plugins`, `disable_plugins`
 - Metadata/onefile: `product_name`, `company_name`, `file_version`, `file_description`, `onefile_tempdir_spec`, `onefile_no_compression`
