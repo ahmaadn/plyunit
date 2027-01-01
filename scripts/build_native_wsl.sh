@@ -8,21 +8,24 @@
 #
 # Usage (from WSL Debian):
 #   cd /mnt/d/Dev/\!Project-Me/plyunit
-#   ./scripts/build_native_wsl.sh                  # core _native.pyd
-#   ./scripts/build_native_wsl.sh --rapier         # include rapier2d physics
-#   ./scripts/build_native_wsl.sh --imgui          # include native ImGui GL3 renderer
+#   ./scripts/build_native_wsl.sh                  # include both rapier & imgui (default)
+#   ./scripts/build_native_wsl.sh --rapier         # include rapier2d physics only
+#   ./scripts/build_native_wsl.sh --imgui          # include native ImGui GL3 renderer only
 #   ./scripts/build_native_wsl.sh --rapier --imgui # include both optional features
 set -euo pipefail
 
 ENABLE_RAPIER=0
 ENABLE_IMGUI=0
+HAS_FEATURE_FLAG=0
 for arg in "$@"; do
     case "$arg" in
         --rapier)
             ENABLE_RAPIER=1
+            HAS_FEATURE_FLAG=1
             ;;
         --imgui)
             ENABLE_IMGUI=1
+            HAS_FEATURE_FLAG=1
             ;;
         -h|--help)
             cat <<'EOF'
@@ -30,6 +33,9 @@ Usage: ./scripts/build_native_wsl.sh [--rapier] [--imgui]
 
 Cross-compiles plyunit._native.pyd (abi3-py313 -> x86_64-pc-windows-msvc)
 inside WSL Debian using cargo-xwin.
+
+With no feature flags, both 'rapier' and 'imgui' are included by default.
+When one or more flags are passed, only the specified features are built.
 
 Options:
   --rapier   Compile with Cargo feature 'rapier' (adds plyunit._native.physics
@@ -45,6 +51,11 @@ EOF
             ;;
     esac
 done
+
+if [ "$HAS_FEATURE_FLAG" -eq 0 ]; then
+    ENABLE_RAPIER=1
+    ENABLE_IMGUI=1
+fi
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CRATE_DIR="$REPO_ROOT/packages/plyunit-native"

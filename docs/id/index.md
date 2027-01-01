@@ -80,7 +80,7 @@ cd plyunit
 ./init.sh     # menjalankan uv sync dan verifikasi setup
 ```
 
-Kebutuhan: [uv](https://docs.astral.sh/uv/), Python 3.13 atau lebih baru, serta (jika perlu membangun ulang `plyunit._native.pyd`) WSL Debian dengan `cargo-xwin`, `lld`, dan `clang` melalui `./scripts/build_native_wsl.sh`.
+Kebutuhan: [uv](https://docs.astral.sh/uv/), Python 3.13 atau lebih baru, serta (jika perlu membangun ulang `plyunit._native`) WSL Debian dengan `cargo-xwin`, `lld`, dan `clang` melalui `./scripts/build_native_wsl.sh` (Windows `_native.pyd`) atau `./scripts/build_native_linux.sh` (Linux `_native.abi3.so`). Keduanya menyertakan `rapier` dan `imgui` secara default.
 
 Untuk memasang `plyunit` beserta optional extras (`vfs` dan `imgui`):
 
