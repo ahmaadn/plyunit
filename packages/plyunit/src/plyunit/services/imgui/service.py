@@ -10,11 +10,9 @@ from typing import TYPE_CHECKING, Any
 
 import raylib as rl
 from imgui_bundle import imgui
-from imgui_bundle.python_backends.opengl_backend_programmable import (
-    ProgrammablePipelineRenderer,
-)
 
 from plyunit.core.units.service_unit import ServiceUnit
+from plyunit.services.imgui._gl3_renderer import GL3Renderer
 
 if TYPE_CHECKING:
     from plyunit.core.app import App
@@ -188,7 +186,7 @@ class ImGui(ServiceUnit):
         self._app: App | None = None
         self._active = False
         self._context: Any | None = None
-        self._renderer: ProgrammablePipelineRenderer | None = None
+        self._renderer: GL3Renderer | None = None
         self._last_focused = True
         self._modifier_state: list[bool] = [False] * len(_MODIFIER_MAP)
 
@@ -318,8 +316,8 @@ class ImGui(ServiceUnit):
             imgui.style_colors_dark()
         else:
             imgui.style_colors_light()
-        # Creates GL objects + sets RendererHasTextures (official path).
-        self._renderer = ProgrammablePipelineRenderer()
+        # Creates GL objects + sets RendererHasTextures.
+        self._renderer = GL3Renderer()
         self._configure_io(imgui.get_io())
         self._last_focused = rl.IsWindowFocused()
 

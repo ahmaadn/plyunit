@@ -3,6 +3,8 @@
 mod batch;
 mod buffer;
 mod fb;
+#[cfg(feature = "imgui")]
+mod imgui;
 mod mesh;
 mod particle;
 #[cfg(feature = "rapier")]
@@ -13,7 +15,7 @@ use pyo3::prelude::*;
 
 #[pyfunction]
 fn version() -> &'static str {
-    "1.0.0-rust"
+    "1.1.0-rust"
 }
 
 fn register_submodule(
@@ -44,5 +46,7 @@ fn _native(m: &Bound<'_, PyModule>) -> PyResult<()> {
     register_submodule(m, "transform", transform::init_module)?;
     #[cfg(feature = "rapier")]
     register_submodule(m, "physics", physics::init_module)?;
+    #[cfg(feature = "imgui")]
+    register_submodule(m, "imgui", imgui::init_module)?;
     Ok(())
 }

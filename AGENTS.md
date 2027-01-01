@@ -1,15 +1,14 @@
 # plyunit
 
-uv workspace monorepo for a 2D game engine (Python >=3.13; raylib core +
-optional switchable pymunk physics backend) plus a unified native Rust
-extension (`plyunit._native`, PyO3 `abi3-py313`). Windows is a first-class dev
-platform; bootstrap scripts are bash and Rust cross-compilation runs in WSL
-Debian via `cargo-xwin`.
+uv workspace monorepo for a 2D game engine (Python >=3.13; raylib core) plus a
+unified native Rust extension (`plyunit._native`, PyO3 `abi3-py313`, optional
+`rapier2d` physics). Windows is a first-class dev platform; bootstrap scripts
+are bash and Rust cross-compilation runs in WSL Debian via `cargo-xwin`.
 
 ## Layout
 
 - `packages/plyunit` — the engine, src layout. `plyunit/__init__.py` is a lazy
-  facade (`__getattr__`): optional deps (`pymunk`, `imgui`) are not loaded
+  facade (`__getattr__`): optional deps (`plyunit-vfs`, `imgui`) are not loaded
   by a plain `import plyunit`.
 - `packages/plyunit-native` — Rust PyO3 `abi3-py313` crate that builds a single
   unified native module `plyunit._native` (exposing `buffer`, `batch`, `fb`,
@@ -18,7 +17,7 @@ Debian via `cargo-xwin`.
   `./scripts/build_native_wsl.sh`, which copies the built `_native.pyd` into
   `packages/plyunit/src/plyunit/` (workspace installs are editable, so the
   binary must land there; binaries are gitignored).
-- `projects/*` — scaffolded games (`./new_project.sh <name> [--isolated]`),
+- `projects/*` — scaffolded standalone games (`plyunit-cli new <name> [--isolated]`),
   gitignored. Run from repo root: `uv run python projects/<name>/main.py`.
 - `docs/en` + `docs/id` — bilingual MkDocs (mkdocs-static-i18n). Keep both
   languages in sync when changing a page.
@@ -37,7 +36,7 @@ Debian via `cargo-xwin`.
 - The engine itself does not depend on NumPy, while user code is free to pass
   NumPy `ndarray`s or any PEP 3118 `Buffer` (`NativeBuffer`, `array.array`,
   `memoryview`) to engine buffer APIs.
-- Bootstrap: `./init.sh` (sync + verify); re-check anytime: `./verify.sh`.
+- Bootstrap: `./init.sh` (installs `plyunit-cli` + runs `plyunit-cli init`); re-check anytime: `plyunit-cli verify`.
 
 ## Commands
 

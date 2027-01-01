@@ -1719,14 +1719,33 @@ class Physics(ServiceUnit):
     # Introspection
     # ------------------------------------------------------------------
 
-    def iter_body_states(self) -> Iterator[RapierBodyRecord]:
-        return iter(self._body_records)
+    def iter_body_states(
+        self, *, include_paused: bool = False
+    ) -> Iterator[RapierBodyRecord]:
+        if include_paused or not self._paused_handles:
+            return iter(self._body_records)
+        paused = self._paused_handles
+        return (r for r in self._body_records if int(r.handle) not in paused)
 
-    def iter_dynamic_states(self) -> Iterator[RapierBodyRecord]:
-        return (r for r in self._body_records if r.body_type == BodyType.DYNAMIC)
+    def iter_dynamic_states(
+        self, *, include_paused: bool = False
+    ) -> Iterator[RapierBodyRecord]:
+        if include_paused or not self._paused_handles:
+            return (r for r in self._body_records if r.body_type == BodyType.DYNAMIC)
+        paused = self._paused_handles
+        return (
+            r
+            for r in self._body_records
+            if r.body_type == BodyType.DYNAMIC and int(r.handle) not in paused
+        )
 
-    def iter_area_states(self) -> Iterator[RapierAreaRecord]:
-        return iter(self._area_records)
+    def iter_area_states(
+        self, *, include_paused: bool = False
+    ) -> Iterator[RapierAreaRecord]:
+        if include_paused or not self._paused_handles:
+            return iter(self._area_records)
+        paused = self._paused_handles
+        return (r for r in self._area_records if int(r.handle) not in paused)
 
     def iter_contact_points(self) -> Iterator[tuple[float, float]]:
         return iter(self._world.contact_points())

@@ -8,35 +8,54 @@
 #
 # Usage (from WSL Debian):
 #   cd /mnt/d/Dev/\!Project-Me/plyunit
-#   ./scripts/build_native_wsl.sh           # core _native.pyd (no rapier)
-#   ./scripts/build_native_wsl.sh --rapier  # include optional rapier2d physics
+#   ./scripts/build_native_wsl.sh                  # include both rapier & imgui (default)
+#   ./scripts/build_native_wsl.sh --rapier         # include rapier2d physics only
+#   ./scripts/build_native_wsl.sh --imgui          # include native ImGui GL3 renderer only
+#   ./scripts/build_native_wsl.sh --rapier --imgui # include both optional features
 set -euo pipefail
 
 ENABLE_RAPIER=0
+ENABLE_IMGUI=0
+HAS_FEATURE_FLAG=0
 for arg in "$@"; do
     case "$arg" in
         --rapier)
             ENABLE_RAPIER=1
+            HAS_FEATURE_FLAG=1
+            ;;
+        --imgui)
+            ENABLE_IMGUI=1
+            HAS_FEATURE_FLAG=1
             ;;
         -h|--help)
             cat <<'EOF'
-Usage: ./scripts/build_native_wsl.sh [--rapier]
+Usage: ./scripts/build_native_wsl.sh [--rapier] [--imgui]
 
 Cross-compiles plyunit._native.pyd (abi3-py313 -> x86_64-pc-windows-msvc)
 inside WSL Debian using cargo-xwin.
 
+With no feature flags, both 'rapier' and 'imgui' are included by default.
+When one or more flags are passed, only the specified features are built.
+
 Options:
   --rapier   Compile with Cargo feature 'rapier' (adds plyunit._native.physics
              backed by rapier2d with parallel + simd8).
+  --imgui    Compile with Cargo feature 'imgui' (adds plyunit._native.imgui
+             native OpenGL 3.3 renderer for Dear ImGui).
 EOF
             exit 0
             ;;
         *)
-            echo "ERROR: unknown argument '$arg' (use --rapier or --help)" >&2
+            echo "ERROR: unknown argument '$arg' (use --rapier, --imgui, or --help)" >&2
             exit 2
             ;;
     esac
 done
+
+if [ "$HAS_FEATURE_FLAG" -eq 0 ]; then
+    ENABLE_RAPIER=1
+    ENABLE_IMGUI=1
+fi
 
 REPO_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 CRATE_DIR="$REPO_ROOT/packages/plyunit-native"
@@ -56,11 +75,23 @@ for tool in lld-link clang-cl; do
     fi
 done
 
-CARGO_FEATURES=()
-FEATURE_LABEL="core (no rapier)"
+FEATURES_LIST=()
+LABELS_LIST=()
 if [ "$ENABLE_RAPIER" -eq 1 ]; then
-    CARGO_FEATURES=(--features rapier)
-    FEATURE_LABEL="core + rapier (rapier2d parallel + simd8)"
+    FEATURES_LIST+=("rapier")
+    LABELS_LIST+=("rapier")
+fi
+if [ "$ENABLE_IMGUI" -eq 1 ]; then
+    FEATURES_LIST+=("imgui")
+    LABELS_LIST+=("imgui")
+fi
+
+CARGO_FEATURES=()
+FEATURE_LABEL="core"
+if [ "${#FEATURES_LIST[@]}" -gt 0 ]; then
+    JOINED_FEATURES="$(IFS=,; echo "${FEATURES_LIST[*]}")"
+    CARGO_FEATURES=(--features "$JOINED_FEATURES")
+    FEATURE_LABEL="core + ${LABELS_LIST[*]}"
 fi
 
 echo "==> Building plyunit._native [$FEATURE_LABEL] -> x86_64-pc-windows-msvc"

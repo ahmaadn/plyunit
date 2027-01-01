@@ -1,6 +1,6 @@
 """Lazy facade for the optional ImGui UI service.
 
-Importing this package does not require ``imgui-bundle``, ``pyopengl``, or a
+Importing this package does not require ``imgui-bundle`` or a
 live graphics context; ``ImGui`` is resolved on first attribute access.
 """
 

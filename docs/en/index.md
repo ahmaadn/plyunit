@@ -72,20 +72,20 @@ app.run()
 
 ## Installation
 
-`plyunit` is not published to PyPI. Clone the repository and run the bootstrap script:
+`plyunit` is not published to PyPI. Clone the repository and run the bootstrap shortcut:
 
 ```bash
 git clone https://github.com/ahmaadn/plyunit.git
 cd plyunit
-./init.sh     # runs uv sync and verifies the setup
+./init.sh   # installs plyunit-cli and runs plyunit-cli init
 ```
 
-Requirements: [uv](https://docs.astral.sh/uv/), Python 3.13 or newer, and (when rebuilding `plyunit._native.pyd`) WSL Debian with `cargo-xwin`, `lld`, and `clang` via `./scripts/build_native_wsl.sh`.
+Requirements: [uv](https://docs.astral.sh/uv/), Python 3.13 or newer, and (when rebuilding `plyunit._native`) WSL Debian with `cargo-xwin`, `lld`, and `clang` via `./scripts/build_native_wsl.sh` (Windows `_native.pyd`) or `./scripts/build_native_linux.sh` (Linux `_native.abi3.so`). Both include `rapier` and `imgui` by default.
 
-To install `plyunit` with optional extras (`physics` and `imgui`):
+To install `plyunit` with optional extras (`vfs` and `imgui`):
 
 ```bash
 uv sync --package plyunit --extra all
 ```
 
-Create a new project inside `projects/` with `./new_project.sh my_project` and run it with `uv run python projects/my_project/main.py`. Pass `--isolated` to embed a standalone copy of `plyunit` inside `scripts/plyunit/` (see [getting-started.md](getting-started.md)).
+Create a standalone project inside `projects/` with `plyunit-cli new my_project` and run it from anywhere with `plyunit-cli run my_project`. Pass `--isolated` to embed a standalone copy of `plyunit` inside `scripts/plyunit/` (see [getting-started.md](getting-started.md)).

@@ -127,9 +127,11 @@ def resolve_excludes(
         if feat not in enabled_features:
             candidates.extend(modules)
 
-    if cfg.compression != "zstd":
+    if cfg.assets_mode != "pak":
+        candidates.append("plyunit_vfs")
+    if cfg.assets_mode != "pak" or cfg.compression != "zstd":
         candidates.extend(VFS_OPTIONAL_DEPS["zstd"])
-    if cfg.encryption != "aes256gcm":
+    if cfg.assets_mode != "pak" or cfg.encryption != "aes256gcm":
         candidates.extend(VFS_OPTIONAL_DEPS["aes256gcm"])
 
     nofollow: list[str] = []
@@ -207,9 +209,13 @@ def build_nuitka_command(
     if cfg.mode == "standalone":
         cmd.append(f"--output-folder-name={Path(output_name).stem}")
 
-    # Always include engine + native C extension + VFS + configured entry module.
+    # Always include engine + native C extension + configured entry module.
+    # Include plyunit_vfs only when packaging assets as a .pak archive.
     entry_mod = entry_to_module(cfg.entry)
-    packages = list(dict.fromkeys(["plyunit", "plyunit_vfs", *cfg.include_packages]))
+    base_packages = (
+        ["plyunit", "plyunit_vfs"] if cfg.assets_mode == "pak" else ["plyunit"]
+    )
+    packages = list(dict.fromkeys([*base_packages, *cfg.include_packages]))
     modules = list(dict.fromkeys(["plyunit._native", entry_mod, *cfg.include_modules]))
     for pkg in packages:
         cmd.append(f"--include-package={pkg}")
@@ -267,35 +273,38 @@ def run_build(
     *,
     key: bytes | None = None,
     dry_run: bool = False,
-) -> tuple[PackResult, list[str]]:
-    """Pack assets, generate wrapper in .build/, and run Nuitka (unless dry_run)."""
+) -> tuple[PackResult | None, list[str]]:
+    """Optionally pack assets, generate wrapper in .build/, and run Nuitka."""
     project_dir = project_dir.resolve()
     isolated = is_isolated_project(project_dir)
     build_dir = project_dir / ".build"
     out_dir = (project_dir / cfg.output_dir).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    pak_path = out_dir / cfg.pak_name
-    pack_result = pack_directory(
-        project_dir / cfg.assets_dir,
-        pak_path,
-        compression=cfg.compression,
-        compression_level=cfg.compression_level,
-        encryption=cfg.encryption,
-        key=key,
-        verify_toc_hash=cfg.verify_toc_hash,
-        exclude=cfg.assets_exclude,
-        max_entry_bytes=cfg.max_entry_size_mb * 1024 * 1024,
-    )
-
-    if cfg.encryption != "none" and key is not None:
-        print(
-            f"warning: encryption={cfg.encryption!r} embeds the key into "
-            f"{build_dir / '_plyunit_entry.py'} for client-side decryption. "
-            "Ensure .build/ stays gitignored; client-side keys are "
-            "defense-in-depth, not absolute DRM.",
-            file=sys.stderr,
+    pack_result: PackResult | None = None
+    pak_path: Path | None = None
+    if cfg.assets_mode == "pak":
+        pak_path = out_dir / cfg.pak_name
+        pack_result = pack_directory(
+            project_dir / cfg.assets_dir,
+            pak_path,
+            compression=cfg.compression,
+            compression_level=cfg.compression_level,
+            encryption=cfg.encryption,
+            key=key,
+            verify_toc_hash=cfg.verify_toc_hash,
+            exclude=cfg.assets_exclude,
+            max_entry_bytes=cfg.max_entry_size_mb * 1024 * 1024,
         )
+
+        if cfg.encryption != "none" and key is not None:
+            print(
+                f"warning: encryption={cfg.encryption!r} embeds the key into "
+                f"{build_dir / '_plyunit_entry.py'} for client-side decryption. "
+                "Ensure .build/ stays gitignored; client-side keys are "
+                "defense-in-depth, not absolute DRM.",
+                file=sys.stderr,
+            )
 
     wrapper_path = write_entry_wrapper(
         build_dir,
@@ -320,8 +329,9 @@ def run_build(
         if proc.returncode != 0:
             raise BuildError(f"Nuitka exited with code {proc.returncode}")
 
-        exe_dir = _find_exe_output_dir(project_dir, cfg, wrapper_path)
-        if exe_dir != out_dir:
-            shutil.copy2(pak_path, exe_dir / cfg.pak_name)
+        if pak_path is not None:
+            exe_dir = _find_exe_output_dir(project_dir, cfg, wrapper_path)
+            if exe_dir != out_dir:
+                shutil.copy2(pak_path, exe_dir / cfg.pak_name)
 
     return pack_result, cmd

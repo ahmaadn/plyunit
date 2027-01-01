@@ -16,10 +16,16 @@ uv run python benchmarks/physics_suite_benchmark.py
 
 ## 1. Mengaktifkan Fisika
 
-Build ekstensi native dengan Cargo feature `rapier` (di WSL Debian):
+Build ekstensi native (fitur `rapier` dan `imgui` sudah disertakan secara default; gunakan `--rapier` untuk membangun physics saja):
 
 ```bash
-./scripts/build_native_wsl.sh --rapier
+# Windows (_native.pyd) di WSL Debian:
+./scripts/build_native_wsl.sh            # rapier + imgui (default)
+./scripts/build_native_wsl.sh --rapier   # rapier only
+
+# Native Linux (_native.abi3.so) di Linux/WSL:
+./scripts/build_native_linux.sh          # rapier + imgui (default)
+./scripts/build_native_linux.sh --rapier # rapier only
 ```
 
 Lalu pasang `PhysicsConfig` di `AppConfig`:
@@ -135,6 +141,7 @@ node.add_component(area)
 
 - `area.monitoring = False` menjeda emisi enter sambil tetap melacak overlap aktif mentah; mengubah `False -> True` langsung memancarkan enter untuk target hidup yang sedang overlap.
 - `area.monitorable = False` menyembunyikan area ini dari deteksi `PhysicsArea` lain.
+- Mengatur `body.enabled = False` atau `area.enabled = False` menjeda simulasi di Rapier2D dan menyembunyikannya dari `iter_body_states()`, `iter_dynamic_states()`, `iter_area_states()`, serta `PhysicsDebugDraw` (kirim `include_paused=True` atau `PhysicsDebugDraw(draw_paused=True)` bila ingin menampilkannya saat debug).
 - Shape sensor pada `PhysicsBody` memancarkan `on_collision_enter` / `on_collision_exit` pada `PhysicsBody` tersebut dengan `total_impulse=0.0`.
 
 ### StaticBody (lantai dan dinding)
@@ -231,7 +238,7 @@ physics.query_aabb_fast(aabb)  # broad-phase AABB cepat (termasuk layer=0, mask=
 
 | Masalah | Solusi |
 | --- | --- |
-| `RuntimeError: Rust physics module plyunit._native.physics is not built` | Rebuild di WSL dengan `./scripts/build_native_wsl.sh --rapier` |
+| `RuntimeError: Rust physics module plyunit._native.physics is not built` | Rebuild dengan `./scripts/build_native_wsl.sh` (Windows) atau `./scripts/build_native_linux.sh` (Linux) — keduanya sudah menyertakan `rapier` secara default |
 | Simulasi terasa bergetar di koordinat piksel | Pastikan `PhysicsConfig(length_unit=100.0)` sesuai skala piksel-per-meter game Anda |
 | `PhysicsValidationError` pada `PolygonShape` | Berikan vertex convex sederhana, atau susun geometri concave dari beberapa shape convex |
 | `PhysicsValidationError` pada `add_distance_joint` | Isi parameter `stiffness > 0.0` yang finite secara eksplisit |

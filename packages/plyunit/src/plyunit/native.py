@@ -13,6 +13,8 @@ if TYPE_CHECKING:
         NativeBufferModule as NativeBufferModule,
         NativeFrameBuffer as NativeFrameBuffer,
         NativeFrameBufferModule as NativeFrameBufferModule,
+        NativeImGuiGL3 as NativeImGuiGL3,
+        NativeImGuiModule as NativeImGuiModule,
         NativeMeshGeometry as NativeMeshGeometry,
         NativeMeshModule as NativeMeshModule,
         NativeModule as NativeModule,
@@ -35,6 +37,8 @@ else:
     NativeBufferModule = Any
     NativeFrameBuffer = Any
     NativeFrameBufferModule = Any
+    NativeImGuiGL3 = Any
+    NativeImGuiModule = Any
     NativeMeshGeometry = Any
     NativeMeshModule = Any
     NativeModule = Any
@@ -52,6 +56,8 @@ __all__ = (
     "NativeBufferModule",
     "NativeFrameBuffer",
     "NativeFrameBufferModule",
+    "NativeImGuiGL3",
+    "NativeImGuiModule",
     "NativeMeshGeometry",
     "NativeMeshModule",
     "NativeModule",
@@ -61,11 +67,13 @@ __all__ = (
     "NativePhysicsWorld",
     "NativeTransformModule",
     "NativeTransformStore",
+    "has_imgui",
     "has_mesh",
     "has_physics",
     "load_batch",
     "load_buffer",
     "load_fb",
+    "load_imgui",
     "load_mesh",
     "load_native",
     "load_particle",
@@ -84,7 +92,7 @@ def load_native() -> NativeModule:
             "Build it inside WSL Debian:\n"
             "  sudo apt update && sudo apt install -y lld clang   # one-time\n"
             "  ./scripts/build_native_wsl.sh\n"
-            "See also: ./verify.sh in the repository root."
+            "See also: plyunit-cli verify"
         ) from exc
     return cast("NativeModule", module)
 
@@ -134,6 +142,28 @@ def load_particle() -> NativeParticleModule:
 def load_transform() -> NativeTransformModule:
     """Return the native TransformStore submodule from ``plyunit._native``."""
     return load_native().transform
+
+
+def has_imgui() -> bool:
+    """Return ``True`` when ``plyunit._native`` was built with ``--imgui``."""
+    try:
+        return getattr(load_native(), "imgui", None) is not None
+    except RuntimeError:
+        return False
+
+
+def load_imgui() -> NativeImGuiModule:
+    """Return the optional native ImGui GL3 submodule, or fail fast."""
+    native = load_native()
+    sub = getattr(native, "imgui", None)
+    if sub is None:
+        raise RuntimeError(
+            "Rust ImGui module plyunit._native.imgui is not built into "
+            "plyunit._native.pyd. Rebuild with the optional imgui feature inside WSL "
+            "Debian:\n"
+            "  ./scripts/build_native_wsl.sh --imgui"
+        )
+    return cast("NativeImGuiModule", sub)
 
 
 def has_physics() -> bool:

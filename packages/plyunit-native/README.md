@@ -24,16 +24,37 @@ Build and install the single final binary into `packages/plyunit/src/plyunit/_na
 
 ```bash
 cd /mnt/d/Dev/\!Project-Me/plyunit
-./scripts/build_native_wsl.sh
+./scripts/build_native_wsl.sh                  # rapier + imgui (default)
+./scripts/build_native_wsl.sh --rapier         # rapier only
+./scripts/build_native_wsl.sh --imgui          # imgui only
+./scripts/build_native_wsl.sh --rapier --imgui # both explicitly
 ```
 
 The script puts `CARGO_TARGET_DIR` and `XWIN_CACHE_DIR` inside WSL `$HOME/.cache/`
 and removes any stale `_native.*.pyd` binary (CPython 3.13 prioritizes
 `_native.cp313-win_amd64.pyd` over `abi3` `_native.pyd`).
 
+## Build (Linux / WSL -> `_native.abi3.so`)
+
+Requires `cargo` and a C compiler (`cc`, e.g. `build-essential`). Build and install
+into `packages/plyunit/src/plyunit/_native.abi3.so`:
+
+```bash
+cd /mnt/d/Dev/\!Project-Me/plyunit
+./scripts/build_native_linux.sh                  # rapier + imgui (default)
+./scripts/build_native_linux.sh --rapier         # rapier only
+./scripts/build_native_linux.sh --imgui          # imgui only
+./scripts/build_native_linux.sh --rapier --imgui # both explicitly
+```
+
+Uses the same `CARGO_TARGET_DIR` (`$HOME/.cache/plyunit-native-target`; Linux
+outputs to `release/`, separate from Windows `x86_64-pc-windows-msvc/release/`),
+removes stale `_native.cpython-*.so`, `_native.abi3.so`, and `_native.so`, and
+installs `_native.abi3.so` alongside `_native.pyd` without conflict.
+
 ## Verify
 
-From the monorepo root: `./verify.sh` (or `uv run python scripts/verify_install.py`).
+From the monorepo root: `plyunit-cli verify`.
 
 ## Layout
 

@@ -2,11 +2,13 @@ UV := uv run --no-sync
 FILE ?=
 FILES ?= .
 
-.PHONY: help run test test-file lint lint-fix format format-check typecheck arch check clean
+.PHONY: help run build build-dry test test-file lint lint-fix format format-check typecheck arch check clean
 
 help:
 	@echo "Available targets:"
 	@echo "  run           Launch ply-editor"
+	@echo "  build         Build standalone executable with plyunit-build"
+	@echo "  build-dry     Pack assets and preview Nuitka command (no compile)"
 	@echo "  test          Run ply-editor pytest suite"
 	@echo "  test-file     Run single test file (FILE=path)"
 	@echo "  lint          Run ruff check"
@@ -20,6 +22,12 @@ help:
 
 run:
 	$(UV) python main.py
+
+build:
+	$(UV) plyunit-build build .
+
+build-dry:
+	$(UV) plyunit-build build . --dry-run
 
 test:
 	cd ../.. && $(UV) pytest projects/ply-editor/tests --no-cov

@@ -18,7 +18,6 @@ def isolated_registry(monkeypatch: pytest.MonkeyPatch) -> None:
 
 def test_raylib_imgui_backend_setup_shutdown(monkeypatch: pytest.MonkeyPatch) -> None:
     pytest.importorskip("imgui_bundle")
-    pytest.importorskip("OpenGL")
 
     import plyunit.services.imgui.service as backend_mod
     from plyunit.services.imgui.service import ImGui
@@ -119,7 +118,7 @@ def test_raylib_imgui_backend_setup_shutdown(monkeypatch: pytest.MonkeyPatch) ->
             self._update_textures = lambda: events.append("prog_textures")
 
     monkeypatch.setattr(backend_mod, "imgui", FakeImGui)
-    monkeypatch.setattr(backend_mod, "ProgrammablePipelineRenderer", FakeProg)
+    monkeypatch.setattr(backend_mod, "GL3Renderer", FakeProg)
 
     fake_rl = SimpleNamespace(
         IsWindowFocused=lambda: True,
@@ -205,7 +204,6 @@ def test_raylib_imgui_backend_setup_shutdown(monkeypatch: pytest.MonkeyPatch) ->
 
 def test_raylib_imgui_backend_light_style(monkeypatch: pytest.MonkeyPatch) -> None:
     pytest.importorskip("imgui_bundle")
-    pytest.importorskip("OpenGL")
 
     import plyunit.services.imgui.service as backend_mod
     from plyunit.services.imgui.service import ImGui
@@ -285,7 +283,7 @@ def test_raylib_imgui_backend_light_style(monkeypatch: pytest.MonkeyPatch) -> No
             self._update_textures = lambda: None
 
     monkeypatch.setattr(backend_mod, "imgui", FakeImGui)
-    monkeypatch.setattr(backend_mod, "ProgrammablePipelineRenderer", FakeProg)
+    monkeypatch.setattr(backend_mod, "GL3Renderer", FakeProg)
     monkeypatch.setattr(
         backend_mod,
         "rl",
@@ -312,7 +310,6 @@ def test_imgui_sync_mouse_unmaps_virtual_window_coordinates(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     pytest.importorskip("imgui_bundle")
-    pytest.importorskip("OpenGL")
 
     import plyunit.services.imgui.service as backend_mod
     from plyunit.core.units.unit import Unit

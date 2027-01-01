@@ -7,11 +7,6 @@ OPTIONAL_FEATURES: dict[str, tuple[str, ...]] = {
     "imgui": (
         "plyunit.services.imgui",
         "imgui_bundle",
-        "OpenGL",
-    ),
-    "physics": (
-        "plyunit.backends.physics.pymunk",
-        "pymunk",
     ),
 }
 
@@ -27,8 +22,6 @@ VFS_OPTIONAL_DEPS: dict[str, tuple[str, ...]] = {
 # to the corresponding optional feature name.
 DISTRIBUTION_TO_FEATURE: dict[str, str] = {
     "imgui_bundle": "imgui",
-    "pyopengl": "imgui",
-    "pymunk": "physics",
 }
 
 VALID_FEATURES: frozenset[str] = frozenset(OPTIONAL_FEATURES)

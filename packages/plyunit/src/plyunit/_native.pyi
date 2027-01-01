@@ -1051,6 +1051,52 @@ class NativeMeshModule(Protocol):
     ) -> int: ...
     def version(self) -> str: ...
 
+class NativeImGuiGL3:
+    """Typed surface of the Rust ``NativeImGuiGL3`` OpenGL 3.3 renderer."""
+
+    def __init__(
+        self,
+        gl_funcs: Mapping[str, int],
+        vertex_size: int,
+        pos_offset: int,
+        uv_offset: int,
+        col_offset: int,
+        index_size: int,
+    ) -> None: ...
+    @property
+    def max_texture_size(self) -> int: ...
+    def update_textures(self, textures: Any) -> None: ...
+    def render(
+        self,
+        draw_data: Any,
+        textures: Any,
+        display_width: float,
+        display_height: float,
+        scale_x: float,
+        scale_y: float,
+    ) -> None: ...
+    def destroy_all_textures(self, textures: Any) -> None: ...
+    def shutdown(self, textures: Any) -> None: ...
+
+class NativeImGuiModule(Protocol):
+    """Typed surface of the ``plyunit._native.imgui`` Rust submodule."""
+
+    NativeImGuiGL3: type[NativeImGuiGL3]
+    def validate_texture_pixels_ptr(
+        self,
+        vec_addr: int,
+        index: int,
+        unique_id: int,
+        status: int,
+        tex_id: int,
+        format: int,
+        width: int,
+        height: int,
+        bytes_per_pixel: int,
+        first_byte: int,
+    ) -> int: ...
+    def version(self) -> str: ...
+
 class NativeTransformModule(Protocol):
     """Typed surface of the ``plyunit._native.transform`` Rust submodule."""
 
@@ -1067,6 +1113,8 @@ class NativeModule(Protocol):
     @property
     def fb(self) -> NativeFrameBufferModule: ...
     @property
+    def imgui(self) -> NativeImGuiModule | None: ...
+    @property
     def mesh(self) -> NativeMeshModule: ...
     @property
     def particle(self) -> NativeParticleModule: ...
@@ -1079,6 +1127,7 @@ class NativeModule(Protocol):
 buffer: NativeBufferModule
 batch: NativeBatchModule
 fb: NativeFrameBufferModule
+imgui: NativeImGuiModule | None
 mesh: NativeMeshModule
 particle: NativeParticleModule
 physics: NativePhysicsModule | None

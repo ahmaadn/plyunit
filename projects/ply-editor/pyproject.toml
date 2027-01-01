@@ -1,10 +1,12 @@
 [project]
 name = "ply-editor"
-version = "1.0.0"
+version = "1.1.0"
 description = "ply-editor - a plyunit project"
 readme = "README.md"
 requires-python = ">=3.13"
-dependencies = ["plyunit[imgui]"]
+dependencies = [
+    "plyunit[imgui]",
+]
 
 # The project itself is plain source code (run via `uv run python`), never
 # built or installed as a package.
@@ -13,5 +15,9 @@ package = false
 
 [tool.uv.sources]
 plyunit = { workspace = true }
+plyunit-build = { workspace = true }
+
+[dependency-groups]
+dev = ["plyunit-build"]
 
 [tool.pyrefly]

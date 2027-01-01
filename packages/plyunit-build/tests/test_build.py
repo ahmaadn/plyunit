@@ -101,26 +101,28 @@ def test_detect_project_features_hybrid(tmp_path: Path) -> None:
     proj = tmp_path / "game"
     proj.mkdir()
     (proj / "pyproject.toml").write_text(
-        '[project]\nname = "game"\ndependencies = ["plyunit[physics]", "plyunit-vfs"]\n',
+        '[project]\nname = "game"\ndependencies = ["plyunit[imgui]", "plyunit-vfs"]\n',
         encoding="utf-8",
     )
-    assert detect_project_features(proj, BuildConfig()) == {"physics"}
-    assert detect_project_features(proj, BuildConfig(features=["imgui"])) == {
-        "physics",
-        "imgui",
-    }
+    assert detect_project_features(proj, BuildConfig()) == {"imgui"}
 
     (proj / "pyproject.toml").write_text(
         '[project]\nname = "game"\ndependencies = ["plyunit[all]"]\n',
         encoding="utf-8",
     )
-    assert detect_project_features(proj, BuildConfig()) == {"physics", "imgui"}
+    assert detect_project_features(proj, BuildConfig()) == {"imgui"}
 
     (proj / "pyproject.toml").write_text(
         '[project]\nname = "game"\ndependencies = ["plyunit", "imgui-bundle>=1.92"]\n',
         encoding="utf-8",
     )
     assert detect_project_features(proj, BuildConfig()) == {"imgui"}
+
+    (proj / "pyproject.toml").write_text(
+        '[project]\nname = "game"\ndependencies = ["plyunit"]\n',
+        encoding="utf-8",
+    )
+    assert detect_project_features(proj, BuildConfig(features=["imgui"])) == {"imgui"}
 
 
 def test_resolve_excludes_and_overrides(tmp_path: Path) -> None:
@@ -136,9 +138,6 @@ def test_resolve_excludes_and_overrides(tmp_path: Path) -> None:
     for expected in (
         "plyunit.services.imgui",
         "imgui_bundle",
-        "OpenGL",
-        "plyunit.backends.physics.pymunk",
-        "pymunk",
         "zstandard",
         "cryptography",
         "pytest",
@@ -149,14 +148,13 @@ def test_resolve_excludes_and_overrides(tmp_path: Path) -> None:
     assert "--noinclude-unittest-mode=nofollow" in flags
     assert "cffi" not in nofollow
 
-    # Enabling zstd + aes256gcm + physics keeps their dependencies.
-    cfg = BuildConfig(compression="zstd", encryption="aes256gcm", features=["physics"])
+    # Enabling zstd + aes256gcm + imgui keeps their dependencies.
+    cfg = BuildConfig(compression="zstd", encryption="aes256gcm", features=["imgui"])
     nofollow, _ = resolve_excludes(proj, cfg)
     assert "zstandard" not in nofollow
     assert "cryptography" not in nofollow
-    assert "pymunk" not in nofollow
-    assert "plyunit.backends.physics.pymunk" not in nofollow
-    assert "imgui_bundle" in nofollow
+    assert "imgui_bundle" not in nofollow
+    assert "plyunit.services.imgui" not in nofollow
 
     # Explicit include_packages overrides default exclude and anti-bloat flag.
     cfg = BuildConfig(include_packages=["pytest", "imgui_bundle"])
@@ -188,7 +186,6 @@ def test_nuitka_command_standalone_names_and_excludes(tmp_path: Path) -> None:
     assert "--output-folder-name=vfs-demo" in cmd
     assert "--include-package=plyunit_vfs" in cmd
     assert "--nofollow-import-to=imgui_bundle" in cmd
-    assert "--nofollow-import-to=pymunk" in cmd
     assert "--noinclude-pytest-mode=nofollow" in cmd
 
 
@@ -322,3 +319,54 @@ def test_packer_cleans_tmp_and_enforces_limits(
     with pytest.raises(RuntimeError, match="boom"):
         pack_directory(src, out)
     assert not tmp_out.exists()
+
+
+def test_assets_mode_folder_skips_pak_and_vfs(tmp_path: Path) -> None:
+    from plyunit_build.nuitka import run_build
+
+    proj = tmp_path / "editor"
+    proj.mkdir()
+    (proj / "main.py").write_text("def main(): pass\n", encoding="utf-8")
+    (proj / "data").mkdir()
+    (proj / "data" / "font.ttf").write_bytes(b"TTF")
+
+    # Wrapper omits plyunit_vfs/PakVFS/pak_path and still compiles.
+    cfg = BuildConfig(
+        entry="main.py",
+        assets_mode="folder",
+        compression="zstd",
+        encryption="aes256gcm",
+    )
+    src = render_entry_wrapper(cfg, key=b"secret", isolated=False)
+    assert "plyunit_vfs" not in src
+    assert "PakVFS" not in src
+    assert "pak_path" not in src
+    assert "from pathlib import Path" not in src
+    compile(src, "_plyunit_entry.py", "exec")
+
+    # Isolated folder mode keeps scripts_dir setup without PakVFS.
+    src_iso = render_entry_wrapper(cfg, isolated=True)
+    assert "plyunit_vfs" not in src_iso
+    assert 'scripts_dir = exe_dir / "scripts"' in src_iso
+    compile(src_iso, "_plyunit_entry.py", "exec")
+
+    # Nuitka command omits --include-package=plyunit_vfs and excludes VFS deps.
+    cmd = build_nuitka_command(proj, proj / ".build" / "_plyunit_entry.py", cfg)
+    assert "--include-package=plyunit_vfs" not in cmd
+    assert "--nofollow-import-to=plyunit_vfs" in cmd
+    assert "--nofollow-import-to=zstandard" in cmd
+    assert "--nofollow-import-to=cryptography" in cmd
+
+    # Explicit include_packages overrides plyunit_vfs exclusion.
+    cfg_keep = BuildConfig(
+        entry="main.py",
+        assets_mode="folder",
+        include_packages=["plyunit_vfs"],
+    )
+    nofollow_keep, _ = resolve_excludes(proj, cfg_keep)
+    assert "plyunit_vfs" not in nofollow_keep
+
+    # run_build returns None pack_result and writes no .pak archive.
+    pack_result, _ = run_build(proj, cfg, key=b"secret", dry_run=True)
+    assert pack_result is None
+    assert not (proj / "dist" / cfg.pak_name).exists()

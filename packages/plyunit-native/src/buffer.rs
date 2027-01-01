@@ -2310,7 +2310,7 @@ impl NativeArrayViewIter {
 
 #[pyfunction]
 fn version() -> &'static str {
-    "1.0.0-buffer"
+    "1.1.0-buffer"
 }
 
 pub fn init_module(m: &Bound<'_, PyModule>) -> PyResult<()> {

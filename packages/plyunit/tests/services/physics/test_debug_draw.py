@@ -87,3 +87,52 @@ def test_physics_debug_draw_submits_all_shape_types_and_callbacks() -> None:
     renderer.reset_mock()
     dd_none.render_submit(renderer)
     renderer.render_custom.assert_not_called()
+
+
+def test_physics_debug_draw_draw_paused_forwards_include_paused() -> None:
+    shapes = [BoxShape(width=16.0, height=16.0, friction=0.0)]
+    body_rec = _make_fake_record(shapes, BodyType.KINEMATIC, sleeping=False)
+    area_rec = _make_fake_record(shapes)
+    calls: list[tuple[str, bool]] = []
+
+    def _bodies(*, include_paused: bool = False):
+        calls.append(("bodies", include_paused))
+        return [body_rec] if include_paused else []
+
+    def _areas(*, include_paused: bool = False):
+        calls.append(("areas", include_paused))
+        return [area_rec] if include_paused else []
+
+    physics = SimpleNamespace(
+        get_statics=lambda: [],
+        get_static_shape_bounds=lambda s: (),
+        iter_body_states=_bodies,
+        iter_area_states=_areas,
+        iter_contact_points=lambda: (),
+    )
+    cam = SimpleNamespace(
+        get_view_rect=lambda: (-100.0, -100.0, 100.0, 100.0),
+        viewport=None,
+    )
+    scene = SimpleNamespace(active_camera=cam, root=None)
+    unit = SimpleNamespace(
+        _scene_tree=scene,
+        one=lambda target, scope=None: physics,
+        one_or_none=lambda target, scope=None: SimpleNamespace(alpha=1.0),
+    )
+
+    renderer = MagicMock()
+    dd_default = PhysicsDebugDraw()
+    dd_default.unit = unit  # type: ignore[assignment]
+    dd_default.on_start()
+    dd_default.render_submit(renderer)
+    assert calls == [("bodies", False), ("areas", False)]
+    renderer.render_custom.assert_not_called()
+
+    calls.clear()
+    dd_paused = PhysicsDebugDraw(draw_paused=True)
+    dd_paused.unit = unit  # type: ignore[assignment]
+    dd_paused.on_start()
+    dd_paused.render_submit(renderer)
+    assert calls == [("bodies", True), ("areas", True)]
+    assert renderer.render_custom.call_count >= 2

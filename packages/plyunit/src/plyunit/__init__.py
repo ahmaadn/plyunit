@@ -101,6 +101,7 @@ if TYPE_CHECKING:
     )
     from plyunit.services.animations import (
         AnimationClip as AnimationClip,
+        AnimationController as AnimationController,
         AnimationFrame as AnimationFrame,
         Animations as Animations,
     )
@@ -429,6 +430,7 @@ __getattr__, __dir__ = create_lazy_loader(
         "AnimationClip": "plyunit.services.animations",
         "AnimationFrame": "plyunit.services.animations",
         "Animations": "plyunit.services.animations",
+        "AnimationController": "plyunit.services.animations",
         "Assets": "plyunit.services.assets",
         "ImGui": "plyunit.services.imgui",
         "Gamepad": "plyunit.services.input",

@@ -1,0 +1,220 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "plyunit-build.json",
+  "description": "Build and .pak archive configuration for plyunit-build.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "$schema": {
+      "type": "string",
+      "description": "JSON Schema URI."
+    },
+    "entry": {
+      "type": "string",
+      "default": "main.py"
+    },
+    "entry_callable": {
+      "type": "string",
+      "default": "main"
+    },
+    "assets_mode": {
+      "type": "string",
+      "default": "pak",
+      "enum": [
+        "folder",
+        "pak"
+      ]
+    },
+    "assets_dir": {
+      "type": "string",
+      "default": "data"
+    },
+    "assets_exclude": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "string"
+      }
+    },
+    "output_dir": {
+      "type": "string",
+      "default": "dist"
+    },
+    "output_name": {
+      "type": "string",
+      "default": ""
+    },
+    "pak_name": {
+      "type": "string",
+      "default": "data.pak"
+    },
+    "mode": {
+      "type": "string",
+      "default": "standalone",
+      "enum": [
+        "accelerated",
+        "module",
+        "onefile",
+        "standalone"
+      ]
+    },
+    "compiler": {
+      "type": "string",
+      "default": "auto",
+      "enum": [
+        "auto",
+        "clang",
+        "gcc",
+        "mingw64",
+        "msvc"
+      ]
+    },
+    "jobs": {
+      "type": "integer",
+      "default": 0,
+      "minimum": 0
+    },
+    "lto": {
+      "type": "string",
+      "default": "auto",
+      "enum": [
+        "auto",
+        "no",
+        "yes"
+      ]
+    },
+    "console": {
+      "type": "boolean",
+      "default": true
+    },
+    "icon": {
+      "type": "string",
+      "default": ""
+    },
+    "remove_output": {
+      "type": "boolean",
+      "default": true
+    },
+    "assume_yes_for_downloads": {
+      "type": "boolean",
+      "default": true
+    },
+    "include_packages": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "string"
+      }
+    },
+    "include_modules": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "string"
+      }
+    },
+    "features": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "string",
+        "enum": [
+          "imgui"
+        ]
+      }
+    },
+    "exclude_defaults": {
+      "type": "boolean",
+      "default": true
+    },
+    "nofollow_imports": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "string"
+      }
+    },
+    "enable_plugins": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "string"
+      }
+    },
+    "disable_plugins": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "string"
+      }
+    },
+    "product_name": {
+      "type": "string",
+      "default": ""
+    },
+    "company_name": {
+      "type": "string",
+      "default": ""
+    },
+    "file_version": {
+      "type": "string",
+      "default": ""
+    },
+    "file_description": {
+      "type": "string",
+      "default": ""
+    },
+    "onefile_tempdir_spec": {
+      "type": "string",
+      "default": ""
+    },
+    "onefile_no_compression": {
+      "type": "boolean",
+      "default": false
+    },
+    "compression": {
+      "type": "string",
+      "default": "zlib",
+      "enum": [
+        "none",
+        "zlib",
+        "zstd"
+      ]
+    },
+    "compression_level": {
+      "type": "integer",
+      "default": 6,
+      "minimum": 0,
+      "maximum": 22
+    },
+    "encryption": {
+      "type": "string",
+      "default": "none",
+      "enum": [
+        "aes256gcm",
+        "none",
+        "xor"
+      ]
+    },
+    "verify_crc": {
+      "type": "boolean",
+      "default": true
+    },
+    "verify_toc_hash": {
+      "type": "boolean",
+      "default": true
+    },
+    "max_entry_size_mb": {
+      "type": "integer",
+      "default": 128,
+      "minimum": 1
+    },
+    "nuitka_args": {
+      "type": "array",
+      "default": [],
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

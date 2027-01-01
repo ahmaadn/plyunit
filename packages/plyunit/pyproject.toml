@@ -1,6 +1,6 @@
 [project]
 name = "plyunit"
-version = "1.0.0"
+version = "1.1.0"
 description = "Lightweight 2D game engine units for Python (raylib + Rust/Rapier2D physics + optional imgui)"
 readme = "README.md"
 requires-python = ">=3.13"
@@ -11,11 +11,10 @@ dependencies = ["raylib>=6.2.0.0", "typing-extensions>=4.16.0", "plyunit-native"
 vfs = ["plyunit-vfs"]
 # Prefer: uv sync --package plyunit --extra imgui (workspace;
 # plyunit is not published to PyPI at this time).
-imgui = ["imgui-bundle[opengl]>=1.92.0", "pyopengl>=3.1.0"]
+imgui = ["imgui-bundle>=1.93,<1.94"]
 all = [
   "plyunit-vfs",
-  "imgui-bundle[opengl]>=1.92.0",
-  "pyopengl>=3.1.0",
+  "imgui-bundle>=1.93,<1.94",
 ]
 
 [build-system]

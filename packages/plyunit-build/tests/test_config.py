@@ -113,11 +113,11 @@ def test_features_and_exclude_defaults_validation(tmp_path: Path) -> None:
 
     # Valid features + exclude_defaults=False.
     (proj / "plyunit-build.json").write_text(
-        json.dumps({"features": ["physics"], "exclude_defaults": False}),
+        json.dumps({"features": ["imgui"], "exclude_defaults": False}),
         encoding="utf-8",
     )
     cfg = load_config(proj)
-    assert cfg.features == ["physics"]
+    assert cfg.features == ["imgui"]
     assert cfg.exclude_defaults is False
 
     # Invalid feature fails fast.
@@ -132,7 +132,7 @@ def test_features_and_exclude_defaults_validation(tmp_path: Path) -> None:
     schema = generate_schema()
     props = schema["properties"]
     assert isinstance(props, dict)
-    assert props["features"]["items"]["enum"] == ["imgui", "physics"]
+    assert props["features"]["items"]["enum"] == ["imgui"]
     assert props["exclude_defaults"] == {"type": "boolean", "default": True}
 
 
@@ -154,6 +154,37 @@ def test_validate_config_rejects_traversal_and_dot_pak_name(tmp_path: Path) -> N
 
     with pytest.raises(ConfigError, match="escapes project directory"):
         validate_config(BuildConfig(icon="../outside.ico"), proj)
+
+
+def test_assets_mode_validation_and_schema(tmp_path: Path) -> None:
+    from plyunit_build.config import BuildConfig, validate_config
+
+    proj = _setup_project(tmp_path, "main.py", "data")
+    assert BuildConfig().assets_mode == "pak"
+
+    # Folder mode allows empty pak_name.
+    validate_config(BuildConfig(assets_mode="folder", pak_name=""), proj)
+
+    # Pak mode rejects empty pak_name.
+    with pytest.raises(ConfigError, match="pak_name"):
+        validate_config(BuildConfig(assets_mode="pak", pak_name=""), proj)
+
+    # Invalid assets_mode fails fast on load_config.
+    (proj / "plyunit-build.json").write_text(
+        '{"assets_mode": "zip"}', encoding="utf-8"
+    )
+    with pytest.raises(ConfigError, match="Invalid 'assets_mode'"):
+        load_config(proj)
+
+    # Schema exposes assets_mode enum with default "pak".
+    schema = generate_schema()
+    props = schema["properties"]
+    assert isinstance(props, dict)
+    assert props["assets_mode"] == {
+        "type": "string",
+        "default": "pak",
+        "enum": ["folder", "pak"],
+    }
 
 
 def test_resolve_pak_key_preserves_spaces_and_tabs(tmp_path: Path) -> None:

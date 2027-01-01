@@ -122,7 +122,7 @@ def _make_tilemap() -> TileMapNode:
 def test_particle_fast_version_grow_and_fail_fast(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    assert load_particle().version() == "1.0.0-particle"
+    assert load_particle().version() == "1.1.0-particle"
 
     pool = ParticlePool(initial_capacity=2, max_alive=16)
     for i in range(5):

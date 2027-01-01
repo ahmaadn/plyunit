@@ -10,6 +10,14 @@ default:
 run:
     {{uv_run}} python main.py
 
+# Build standalone executable with plyunit-build
+build *args:
+    {{uv_run}} plyunit-build build . {{args}}
+
+# Preview the plyunit-build Nuitka command and pack assets without compiling
+build-dry *args:
+    {{uv_run}} plyunit-build build . --dry-run {{args}}
+
 # Run ply-editor pytest suite
 test *args:
     Push-Location ../..; try { {{uv_run}} pytest projects/ply-editor/tests --no-cov {{args}} } finally { Pop-Location }

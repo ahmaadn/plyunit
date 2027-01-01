@@ -4,12 +4,17 @@
 
 ## Instalasi dan build
 
-`uv sync` di Windows memasang `plyunit-native` sebagai paket metadata ringan dan tidak mengompilasi Rust di Windows. Untuk membangun atau membangun ulang `plyunit._native.pyd`, jalankan script cross-compile di WSL Debian (seluruh artefak Rust tetap berada di WSL `$HOME/.cache/`):
+`uv sync` di Windows memasang `plyunit-native` sebagai paket metadata ringan dan tidak mengompilasi Rust di Windows. Kedua script build menyertakan `rapier` dan `imgui` secara default (gunakan `--rapier` atau `--imgui` untuk membangun satu fitur saja), dan menyimpan seluruh artefak Rust di `$HOME/.cache/`:
 
 ```bash
+# Windows (_native.pyd) melalui WSL Debian:
 sudo apt update && sudo apt install -y lld clang   # sekali saja di WSL Debian
 ./scripts/build_native_wsl.sh
-./verify.sh
+
+# Native Linux (_native.abi3.so) di Linux/WSL:
+./scripts/build_native_linux.sh
+
+plyunit-cli verify
 ```
 
 Jika ekstensi native tidak ditemukan saat runtime, `Renderer` langsung memunculkan `RuntimeError` ketika inisialisasi.

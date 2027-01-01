@@ -588,7 +588,7 @@ fn ubr_submit_frame(
 
 #[pyfunction]
 fn version() -> &'static str {
-    "1.0.0-ubr"
+    "1.1.0-ubr"
 }
 
 pub fn init_module(m: &Bound<'_, PyModule>) -> PyResult<()> {

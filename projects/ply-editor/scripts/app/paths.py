@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 from typing import Final
 
@@ -14,7 +15,15 @@ __all__ = (
     "SETTINGS_FILENAME",
 )
 
-EDITOR_ROOT: Final[Path] = Path(__file__).resolve().parent.parent.parent
+
+def _resolve_editor_root() -> Path:
+    """Return project root in dev mode, or executable directory when compiled."""
+    if "__compiled__" in globals() or getattr(sys, "frozen", False):
+        return Path(sys.argv[0]).resolve().parent
+    return Path(__file__).resolve().parent.parent.parent
+
+
+EDITOR_ROOT: Final[Path] = _resolve_editor_root()
 DATA_PATH: Final[Path] = EDITOR_ROOT / "data"
 LAYOUTS_PATH: Final[Path] = DATA_PATH / "layouts"
 SETTINGS_FILENAME: Final[str] = "settings.json"
