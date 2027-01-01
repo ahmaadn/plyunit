@@ -17,6 +17,14 @@
       "type": "string",
       "default": "main"
     },
+    "assets_mode": {
+      "type": "string",
+      "default": "pak",
+      "enum": [
+        "folder",
+        "pak"
+      ]
+    },
     "assets_dir": {
       "type": "string",
       "default": "data"
@@ -111,8 +119,7 @@
       "items": {
         "type": "string",
         "enum": [
-          "imgui",
-          "physics"
+          "imgui"
         ]
       }
     },

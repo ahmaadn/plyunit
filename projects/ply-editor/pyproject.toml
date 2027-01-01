@@ -6,7 +6,6 @@ readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
     "plyunit[imgui]",
-    "plyunit-vfs",
 ]
 
 # The project itself is plain source code (run via `uv run python`), never
@@ -16,7 +15,6 @@ package = false
 
 [tool.uv.sources]
 plyunit = { workspace = true }
-plyunit-vfs = { workspace = true }
 plyunit-build = { workspace = true }
 
 [dependency-groups]
