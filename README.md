@@ -15,7 +15,7 @@ A 2D game engine for Python (`>=3.13`) built on `raylib` and a unified Rust exte
 
 - **Rust-backed 2D rendering & simulation:** Sprite batching (`batch`), framebuffers (`fb`), meshes (`mesh`), particles (`particle`), transforms (`transform`), and contiguous buffers (`buffer`) run in `plyunit._native` (Rust PyO3 `abi3-py313`) on top of `raylib`. The regression target in [`benchmarks/bunny_benchmark.py`](benchmarks/bunny_benchmark.py) (and `just bench-bunny`) is 8,000 sprites at >=60 FPS (10,000 sprites at >=30 FPS).
 - **Explicit frame & scene control:** Games compose `App`, `SceneUnit`, `NodeUnit`, and `Component` and own simulation and rendering directly inside `fixed_update(dt, step)` and `update(dt)`.
-- **Lazy, opt-in optional features:** `import plyunit` uses a lazy facade so optional packages (`plyunit-vfs`, `imgui-bundle`/`pyopengl`) are not loaded until used. Rapier2D physics (`rapier2d 0.36.1`) is an opt-in Cargo feature compiled into `plyunit._native.physics` with `--rapier`.
+- **Lazy, opt-in optional features:** `import plyunit` uses a lazy facade so optional packages (`plyunit-vfs`, `imgui-bundle`) are not loaded until used. Rapier2D physics (`rapier2d 0.36.1`) is an opt-in Cargo feature compiled into `plyunit._native.physics` with `--rapier`, and native ImGui rendering compiles into `plyunit._native.imgui` with `--imgui`.
 - **What it does not do:** There is no PyPI wheel yet, no built-in visual scene editor in the core engine, and no pure-Python draw fallback (`Renderer` fails fast if `plyunit._native` is missing).
 
 ## Quick start (from source)

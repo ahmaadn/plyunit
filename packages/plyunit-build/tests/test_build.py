@@ -138,7 +138,6 @@ def test_resolve_excludes_and_overrides(tmp_path: Path) -> None:
     for expected in (
         "plyunit.services.imgui",
         "imgui_bundle",
-        "OpenGL",
         "zstandard",
         "cryptography",
         "pytest",

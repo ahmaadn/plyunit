@@ -8,6 +8,7 @@ Replaces the old ``scripts.app.context.Context``. Accepts an explicit
 from __future__ import annotations
 
 import logging
+import sys
 from pathlib import Path
 from typing import Final
 
@@ -30,9 +31,20 @@ __all__ = (
 logger = logging.getLogger(__name__)
 
 _SETTINGS_FILENAME: Final[str] = "settings.json"
-DEFAULT_GLOBAL_CONFIG_PATH: Final[Path] = (
-    Path(__file__).resolve().parent.parent.parent.parent / "data" / _SETTINGS_FILENAME
-)
+
+
+def _resolve_default_global_config_path() -> Path:
+    """Return default settings.json path in dev mode or compiled executable dir."""
+    if "__compiled__" in globals() or getattr(sys, "frozen", False):
+        return Path(sys.argv[0]).resolve().parent / "data" / _SETTINGS_FILENAME
+    return (
+        Path(__file__).resolve().parent.parent.parent.parent
+        / "data"
+        / _SETTINGS_FILENAME
+    )
+
+
+DEFAULT_GLOBAL_CONFIG_PATH: Final[Path] = _resolve_default_global_config_path()
 
 
 class ProjectService(plyunit.ServiceUnit):
