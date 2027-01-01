@@ -130,3 +130,15 @@ def _write_key(root: Path) -> Path:
     key = root / "pak.key"
     key.write_bytes(b"secret")
     return key
+
+
+def test_cli_build_folder_mode_skips_pak(tmp_path: Path) -> None:
+    proj = _setup_project(tmp_path)
+    (proj / "plyunit-build.json").write_text(
+        '{"assets_mode": "folder"}', encoding="utf-8"
+    )
+    runner = CliRunner()
+    res = runner.invoke(cli_main, ["build", str(proj), "--dry-run"])
+    assert res.exit_code == 0
+    assert "Skipping .pak packaging (assets_mode=folder)" in res.output
+    assert not (proj / "dist" / "data.pak").exists()

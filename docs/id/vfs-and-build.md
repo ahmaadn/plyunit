@@ -10,7 +10,8 @@
 | Mode | VFS Aktif | Pemicu |
 | --- | --- | --- |
 | Dev (`.py`) | `FolderVFS(cfg.assets_path)` | Otomatis di `plyunit.init()` bila `plyunit_vfs` terpasang dan belum ada VFS ter-mount |
-| Build (`.exe`) | `PakVFS(exe_dir / pak_name)` | Mount eksplisit di wrapper `.build/_plyunit_entry.py` sebelum memanggil entrypoint game |
+| Build (`.exe`, `assets_mode: "pak"`) | `PakVFS(exe_dir / pak_name)` | Mount eksplisit di wrapper `.build/_plyunit_entry.py` sebelum memanggil entrypoint game |
+| Build (`.exe`, `assets_mode: "folder"`) | Tidak ada (atau `FolderVFS` bila `plyunit_vfs` sengaja di-bundle) | Melewati packing `.pak` dan mount `PakVFS`; salin aset lewat `nuitka_args` (mis. `--include-data-dir=data=data`) |
 
 Tidak ada tebakan runtime `if exists("data.pak")`. Jika `data.pak` hilang atau rusak di `.exe`, aplikasi langsung *fail-fast* saat startup.
 
@@ -48,7 +49,7 @@ Divalidasi *fail-fast*: unknown key, tipe salah, enum tidak valid, `entry`/`asse
 
 Grup field utama:
 
-- Proyek/aset: `entry`, `entry_callable`, `assets_dir`, `assets_exclude`, `output_dir`, `output_name`, `pak_name`
+- Proyek/aset: `entry`, `entry_callable`, `assets_mode` (`"pak"` | `"folder"`), `assets_dir`, `assets_exclude`, `output_dir`, `output_name`, `pak_name`
 - Build Nuitka: `mode`, `compiler`, `jobs`, `lto`, `console`, `icon`, `remove_output`, `assume_yes_for_downloads`
 - Import/plugin: `include_packages`, `include_modules`, `nofollow_imports`, `enable_plugins`, `disable_plugins`
 - Metadata/onefile: `product_name`, `company_name`, `file_version`, `file_description`, `onefile_tempdir_spec`, `onefile_no_compression`
