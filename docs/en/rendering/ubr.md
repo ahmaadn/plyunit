@@ -9,7 +9,7 @@
 ```bash
 sudo apt update && sudo apt install -y lld clang   # one-time in WSL Debian
 ./scripts/build_native_wsl.sh
-./verify.sh
+plyunit-cli verify
 ```
 
 If the native extension is missing at runtime, `Renderer` raises a `RuntimeError` during initialization.

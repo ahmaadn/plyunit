@@ -12,10 +12,10 @@ members = [
     "ply-editor",
     "plyunit",
     "plyunit-build",
+    "plyunit-cli",
     "plyunit-native",
     "plyunit-vfs",
     "plyunit-workspace",
-    "sigilbreaker",
 ]
 
 [[package]]
@@ -892,7 +892,6 @@ version = "1.0.0"
 source = { virtual = "projects/ply-editor" }
 dependencies = [
     { name = "plyunit", extra = ["imgui"] },
-    { name = "plyunit-vfs" },
 ]
 
 [package.dev-dependencies]
@@ -901,10 +900,7 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [
-    { name = "plyunit", extras = ["imgui"], editable = "packages/plyunit" },
-    { name = "plyunit-vfs", editable = "packages/plyunit-vfs" },
-]
+requires-dist = [{ name = "plyunit", extras = ["imgui"], editable = "packages/plyunit" }]
 
 [package.metadata.requires-dev]
 dev = [{ name = "plyunit-build", editable = "packages/plyunit-build" }]
@@ -990,6 +986,17 @@ requires-dist = [
 provides-extras = ["zstd", "crypto", "all"]
 
 [[package]]
+name = "plyunit-cli"
+version = "1.0.0"
+source = { editable = "packages/plyunit-cli" }
+dependencies = [
+    { name = "click" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "click", specifier = ">=8.1" }]
+
+[[package]]
 name = "plyunit-native"
 version = "1.0.0"
 source = { editable = "packages/plyunit-native" }
@@ -1036,6 +1043,7 @@ dev = [
     { name = "import-linter" },
     { name = "isort" },
     { name = "plyunit-build" },
+    { name = "plyunit-cli" },
     { name = "pyrefly" },
     { name = "pytest" },
     { name = "pytest-cov" },
@@ -1060,6 +1068,7 @@ dev = [
     { name = "import-linter", specifier = ">=2.3" },
     { name = "isort", specifier = ">=8.0.1" },
     { name = "plyunit-build", editable = "packages/plyunit-build" },
+    { name = "plyunit-cli", editable = "packages/plyunit-cli" },
     { name = "pyrefly", specifier = ">=1.1.1" },
     { name = "pytest", specifier = ">=9.0.2" },
     { name = "pytest-cov", specifier = ">=7.1.0" },
@@ -1314,29 +1323,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/78/5d/dea1523ad4c93242561f12253f1abf8007da8f065670190e1262fc6144a5/ruff-0.17.8-py3-none-win_amd64.whl", hash = "sha256:8113402adfdac5d658656755bc8c56f457d28a9396aa6668c97d14df7f6a46d2", size = 10492674, upload-time = "2026-12-17T17:07:19.532Z" },
     { url = "https://files.pythonhosted.org/packages/e8/96/70da578a24876784bc3f79f4b7a1fa1b62e223d5583df41edd8794b23929/ruff-0.17.8-py3-none-win_arm64.whl", hash = "sha256:905fbc444636ab1625d9344b7a73053224a1012d18341d589cdce69b8f924c04", size = 9975276, upload-time = "2026-12-17T17:07:22.226Z" },
 ]
-
-[[package]]
-name = "sigilbreaker"
-version = "0.1.0"
-source = { virtual = "projects/sigilbreaker" }
-dependencies = [
-    { name = "plyunit" },
-    { name = "plyunit-vfs" },
-]
-
-[package.dev-dependencies]
-dev = [
-    { name = "plyunit-build" },
-]
-
-[package.metadata]
-requires-dist = [
-    { name = "plyunit", editable = "packages/plyunit" },
-    { name = "plyunit-vfs", editable = "packages/plyunit-vfs" },
-]
-
-[package.metadata.requires-dev]
-dev = [{ name = "plyunit-build", editable = "packages/plyunit-build" }]
 
 [[package]]
 name = "typing-extensions"

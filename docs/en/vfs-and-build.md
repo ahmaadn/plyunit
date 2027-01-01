@@ -18,14 +18,14 @@ There is no runtime `if exists("data.pak")` guessing. If `data.pak` is missing o
 ## Scaffolding a Project
 
 ```bash
-# Standard workspace project with VFS and build config
-./new_project.sh mygame --include vfs,build
+# Standalone project with VFS and build config
+plyunit-cli new mygame --include vfs,build
 
 # Isolated project copying plyunit and plyunit_vfs into scripts/
-./new_project.sh mygame --isolated --include vfs,build
+plyunit-cli new mygame --isolated --include vfs,build
 ```
 
-When `--include build` is passed, `new_project.sh` runs `uv run plyunit-build init projects/<name> --force` so `plyunit-build.json` and `plyunit-build.schema.json` stay in sync with `BuildConfig`.
+When `--include build` is passed, `plyunit-cli new` runs `plyunit-build init . --force` inside the project's environment so `plyunit-build.json` and `plyunit-build.schema.json` stay in sync with `BuildConfig`.
 
 ## CLI Commands (`plyunit-build`)
 

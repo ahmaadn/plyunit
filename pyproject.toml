@@ -21,19 +21,28 @@ package = true
 packages = ["examples"]
 
 [tool.uv.workspace]
-members = ["packages/plyunit", "packages/plyunit-native", "packages/plyunit-vfs", "packages/plyunit-build", "projects/*"]
+members = [
+    "packages/plyunit",
+    "packages/plyunit-native",
+    "packages/plyunit-vfs",
+    "packages/plyunit-build",
+    "packages/plyunit-cli",
+    "projects/ply-editor",
+]
 
 [tool.uv.sources]
 plyunit = { workspace = true }
 plyunit-native = { workspace = true }
 plyunit-vfs = { workspace = true }
 plyunit-build = { workspace = true }
+plyunit-cli = { workspace = true }
 
 [dependency-groups]
 dev = [
     "import-linter>=2.3",
     "isort>=8.0.1",
     "plyunit-build",
+    "plyunit-cli",
     "pyrefly>=1.1.1",
     "pytest>=9.0.2",
     "pytest-cov>=7.1.0",
@@ -44,7 +53,13 @@ docs = ["mkdocs-material>=9.6.0", "mkdocs-static-i18n>=1.3.0"]
 
 [tool.pytest]
 minversion = "9.0"
-testpaths = ["**/tests"]
+testpaths = [
+    "packages/plyunit/tests",
+    "packages/plyunit-vfs/tests",
+    "packages/plyunit-build/tests",
+    "packages/plyunit-cli/tests",
+    "projects/ply-editor/tests",
+]
 # Include package test helper dirs so sibling modules (e.g. fake_backend) resolve
 # when collecting from the monorepo root.
 pythonpath = [

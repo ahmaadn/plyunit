@@ -72,12 +72,12 @@ app.run()
 
 ## Instalasi
 
-`plyunit` belum dipublikasikan ke PyPI. Clone repositori lalu jalankan script bootstrap:
+`plyunit` belum dipublikasikan ke PyPI. Clone repositori lalu jalankan shortcut bootstrap:
 
 ```bash
 git clone https://github.com/ahmaadn/plyunit.git
 cd plyunit
-./init.sh     # menjalankan uv sync dan verifikasi setup
+./init.sh   # memasang plyunit-cli dan menjalankan plyunit-cli init
 ```
 
 Kebutuhan: [uv](https://docs.astral.sh/uv/), Python 3.13 atau lebih baru, serta (jika perlu membangun ulang `plyunit._native.pyd`) WSL Debian dengan `cargo-xwin`, `lld`, dan `clang` melalui `./scripts/build_native_wsl.sh`.
@@ -88,4 +88,4 @@ Untuk memasang `plyunit` beserta optional extras (`vfs` dan `imgui`):
 uv sync --package plyunit --extra all
 ```
 
-Buat project baru di dalam `projects/` dengan `./new_project.sh my_project` dan jalankan dengan `uv run python projects/my_project/main.py`. Tambahkan `--isolated` untuk menyalin `plyunit` ke `scripts/plyunit/` agar terisolasi dari perubahan workspace (lihat [getting-started.md](getting-started.md)).
+Buat project standalone di dalam `projects/` dengan `plyunit-cli new my_project` dan jalankan dari mana saja dengan `plyunit-cli run my_project`. Tambahkan `--isolated` untuk menyalin `plyunit` ke `scripts/plyunit/` agar terisolasi dari perubahan engine di root (lihat [getting-started.md](getting-started.md)).

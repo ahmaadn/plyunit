@@ -35,7 +35,7 @@ help:
 	@echo "  clean           Remove build, cache, and coverage artifacts"
 
 init: hooks sync
-	$(UV) python scripts/verify_install.py
+	plyunit-cli verify
 
 sync:
 	uv sync
@@ -44,7 +44,7 @@ rebuild-native:
 	uv sync --reinstall-package plyunit-native
 
 verify:
-	$(UV) python scripts/verify_install.py
+	plyunit-cli verify
 
 hooks:
 	git config core.hooksPath .githooks

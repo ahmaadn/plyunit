@@ -33,7 +33,7 @@ and removes any stale `_native.*.pyd` binary (CPython 3.13 prioritizes
 
 ## Verify
 
-From the monorepo root: `./verify.sh` (or `uv run python scripts/verify_install.py`).
+From the monorepo root: `plyunit-cli verify`.
 
 ## Layout
 

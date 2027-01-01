@@ -17,7 +17,7 @@ are bash and Rust cross-compilation runs in WSL Debian via `cargo-xwin`.
   `./scripts/build_native_wsl.sh`, which copies the built `_native.pyd` into
   `packages/plyunit/src/plyunit/` (workspace installs are editable, so the
   binary must land there; binaries are gitignored).
-- `projects/*` — scaffolded games (`./new_project.sh <name> [--isolated]`),
+- `projects/*` — scaffolded standalone games (`plyunit-cli new <name> [--isolated]`),
   gitignored. Run from repo root: `uv run python projects/<name>/main.py`.
 - `docs/en` + `docs/id` — bilingual MkDocs (mkdocs-static-i18n). Keep both
   languages in sync when changing a page.
@@ -36,7 +36,7 @@ are bash and Rust cross-compilation runs in WSL Debian via `cargo-xwin`.
 - The engine itself does not depend on NumPy, while user code is free to pass
   NumPy `ndarray`s or any PEP 3118 `Buffer` (`NativeBuffer`, `array.array`,
   `memoryview`) to engine buffer APIs.
-- Bootstrap: `./init.sh` (sync + verify); re-check anytime: `./verify.sh`.
+- Bootstrap: `./init.sh` (installs `plyunit-cli` + runs `plyunit-cli init`); re-check anytime: `plyunit-cli verify`.
 
 ## Commands
 
