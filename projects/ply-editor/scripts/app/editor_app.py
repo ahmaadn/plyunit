@@ -22,6 +22,8 @@ from scripts.core.commands.map_commands import (
     PaintTilesCommand,
     PasteObjectsCommand,
 )
+from scripts.core.errors import ProjectError
+from scripts.core.models.asset_document import ImageDocument
 from scripts.core.models.editor_state import EditorStateService
 from scripts.core.models.map_document import MapDocument
 from scripts.core.models.ui import StatusType
@@ -260,25 +262,51 @@ class EditorApp(plyunit.App):
             )
         )
 
+        scan_progress = self.scanner.progress()
+        if scan_progress is not None:
+            self.project_service.workspace.load_scanned_files = scan_progress.files
+
         scan_result = self.scanner.poll()
         if scan_result is not None:
-            self.assets.load_from_scan(scan_result)
+            reason = self.scanner.last_reason or "open"
             self.file_tree.build(
                 self.project_service.project_root,
                 scan_result,
-                resolve_asset_id=self.assets.get_asset_id_by_path,
+                resolve_asset_id=None,
             )
-            status_msg = (
-                "Assets rescanned."
-                if self.scanner.last_reason == "refresh"
-                else "Assets loaded."
+            self.editor_screen.sync(self.file_tree)
+            total = self.assets.start_staged_load(scan_result, reason=reason)
+            if total > 0:
+                self.project_service.workspace.begin_asset_load(total)
+                self.project_service.ui.set_status(
+                    f"Loading assets (0/{total})...", status=StatusType.INFO
+                )
+            else:
+                self._finalize_project_load(
+                    scan_result,
+                    reason=reason,
+                    failed_configs_changed=False,
+                )
+
+        if self.assets.has_staged_load:
+            progress = self.assets.pump_staged_load(
+                budget_ms=limits.ASSET_UPLOAD_BUDGET_MS
             )
-            if scan_result.cancelled:
-                status_msg = f"{status_msg} (cancelled)"
-            self.project_service.ui.set_status(status_msg, status=StatusType.INFO)
+            self.project_service.workspace.load_done = progress.done
+            self.project_service.workspace.load_total = progress.total
+            if progress.finished:
+                self._finalize_project_load(
+                    progress.scan,
+                    reason=progress.reason,
+                    failed_configs_changed=progress.failed_configs_changed,
+                )
 
         if self.project_service.project_active:
-            if not self.project_service.workspace.scanning and not self._sync_project:
+            is_loading = (
+                self.project_service.workspace.is_loading
+                or self.project_service.workspace.scanning
+            )
+            if not is_loading and not self._sync_project:
                 self.editor_screen.sync(self.file_tree)
                 self._sync_project = True
 
@@ -288,16 +316,19 @@ class EditorApp(plyunit.App):
             wants_mouse = self.ui.want_capture_mouse() or outside_viewport
             wants_keyboard = self.ui.want_capture_keyboard()
 
-            if (
-                not wants_keyboard
-                and self.input.is_down("ctrl")
-                and not self.input.is_down("shift")
-                and self.input.is_pressed(events.APP_SAVE)
-            ):
-                self.bus.publish(events.APP_SAVE)
-            self.documents.update(
-                dt, imgui_wants_mouse=wants_mouse, imgui_wants_keyboard=wants_keyboard
-            )
+            if not is_loading:
+                if (
+                    not wants_keyboard
+                    and self.input.is_down("ctrl")
+                    and not self.input.is_down("shift")
+                    and self.input.is_pressed(events.APP_SAVE)
+                ):
+                    self.bus.publish(events.APP_SAVE)
+                self.documents.update(
+                    dt,
+                    imgui_wants_mouse=wants_mouse,
+                    imgui_wants_keyboard=wants_keyboard,
+                )
             self.metadata.flush_due()
 
         self.documents.render_submit(self.renderer)
@@ -307,11 +338,41 @@ class EditorApp(plyunit.App):
         self.mouse.update(dt)
         self.input.update(dt)
 
+    def _finalize_project_load(
+        self,
+        scan_result: object,
+        *,
+        reason: str,
+        failed_configs_changed: bool,
+    ) -> None:
+        if failed_configs_changed:
+            open_dirs = self.file_tree.open_dir_paths()
+            self.file_tree.build(
+                self.project_service.project_root,
+                scan_result,  # type: ignore[arg-type]
+                resolve_asset_id=self.assets.get_asset_id_by_path,
+            )
+            self.file_tree.restore_open_dirs(open_dirs)
+        else:
+            self.file_tree.bind_asset_ids(self.assets.get_asset_id_by_path)
+
+        for tab in self.project_service.workspace.tabs:
+            if isinstance(tab, ImageDocument):
+                self.assets.rebind_image_document(tab)
+
+        self.editor_screen.sync(self.file_tree)
+        self._sync_project = True
+        self.project_service.workspace.finish_load()
+        status_msg = "Assets rescanned." if reason == "refresh" else "Assets loaded."
+        if getattr(scan_result, "cancelled", False):
+            status_msg = f"{status_msg} (cancelled)"
+        self.project_service.ui.set_status(status_msg, status=StatusType.INFO)
+
     def _draw_ui(self) -> None:
         if not self.project_service.project_active:
             self.start_screen.draw()
             self._sync_project = False
-        elif self._sync_project and self.project_service.project_active:
+        else:
             self.editor_screen.draw()
 
         self._assets_root_modal.draw()
@@ -341,7 +402,8 @@ class EditorApp(plyunit.App):
 
     def on_unload(self) -> None:
         self.play_service.stop()
-        self.scanner.cancel()
+        self.scanner.cancel(wait=True)
+        self.assets.cancel_staged_load(wait=True)
         self.jobs.shutdown(wait=self.jobs.pending_count > 0)
         self.jobs.pump()
         self.image_canvas.clear_preview()
@@ -360,7 +422,19 @@ class EditorApp(plyunit.App):
         initial_assets_root: str | None = None,
         status_message: str | None = None,
     ) -> None:
-        self.open_project(path, initial_assets_root=initial_assets_root)
+        try:
+            self.open_project(path, initial_assets_root=initial_assets_root)
+        except (ProjectError, OSError) as exc:
+            logger.exception("Failed to open project %s", path)
+            self.scanner.cancel(wait=False)
+            self.assets.cancel_staged_load(wait=False)
+            self.project_service.project_active = False
+            self.project_service.workspace.finish_load()
+            self._sync_project = False
+            self.start_screen.error = f"Failed to open project '{path.name}': {exc}"
+            return
+
+        self.start_screen.error = ""
         if status_message is not None:
             self.project_service.ui.set_status(status_message)
         else:
@@ -625,9 +699,15 @@ class EditorApp(plyunit.App):
                 )
 
     def on_refresh_assets(self) -> None:
-        if not self.project_service.project_active:
+        if (
+            not self.project_service.project_active
+            or self.project_service.workspace.is_loading
+        ):
             return
+        self.assets.cancel_staged_load(wait=False)
         self.image_canvas.clear_preview()
+        self.file_tree.reset()
+        self.editor_screen.sync(self.file_tree)
         self.scanner.start(
             self.project_service.project_root,
             self.project_service.excludes,
@@ -651,7 +731,13 @@ class EditorApp(plyunit.App):
         initial_assets_root: str | None = None,
     ) -> None:
         self.play_service.stop()
-        self.scanner.cancel()
+        self.scanner.cancel(wait=False)
+        self.assets.cancel_staged_load(wait=False)
+        prev_root = (
+            self.project_service.project_root
+            if self.project_service.project_active
+            else None
+        )
         if self.project_service.project_active:
             self.documents.store_active_camera(immediate=True)
             self.metadata.flush_all()
@@ -659,13 +745,17 @@ class EditorApp(plyunit.App):
         self.metadata.clear_caches()
         root = self.project_service.project_root
 
+        if prev_root != root:
+            self.project_service.workspace.close_all()
+            self.map_canvas.chunk_cache.dispose()
         self.image_canvas.clear_preview()
         self.assets.clear_all()
         self.assets.set_assets_path(root)
         self.history.clear()
         self.clipboard.clear()
-        if self.file_tree.root_path != root:
-            self.file_tree.reset()
+        self.file_tree.reset()
+        self.editor_screen.sync(self.file_tree)
+        self._sync_project = True
 
         logger.info("Project opened: %s", root)
         self.scanner.start(
@@ -674,12 +764,16 @@ class EditorApp(plyunit.App):
 
     def on_close_project(self) -> None:
         self.play_service.stop()
+        self.scanner.cancel(wait=False)
+        self.assets.cancel_staged_load(wait=False)
         if self.project_service.project_active:
             self.documents.store_active_camera(immediate=True)
             self.metadata.flush_all()
+        self.project_service.workspace.close_all()
         self.project_service.close_project()
+        self.project_service.workspace.finish_load()
+        self._sync_project = False
         self.metadata.clear_caches()
-        self.scanner.cancel()
         self.image_canvas.clear_preview()
         self.map_canvas.chunk_cache.dispose()
         self.assets.clear_all()

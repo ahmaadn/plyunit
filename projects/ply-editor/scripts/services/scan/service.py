@@ -23,6 +23,7 @@ from scripts.core.models.scan_types import (
     ScanResult,
 )
 from scripts.core.models.ui import StatusType
+from scripts.core.models.workspace import ProjectLoadPhase
 
 if TYPE_CHECKING:
     from scripts.core.exclude import ExcludeRules
@@ -380,34 +381,45 @@ class ScanWorker(plyunit.ServiceUnit):
         return self._scan_reason
 
     def start(self, root: Path, rules: ExcludeRules, *, reason: str = "open") -> None:
-        self.cancel()
+        self.cancel(wait=False)
         self.active_job = ScanJob(root, rules)
         self._scan_reason = reason
-        self._project.workspace.scanning = True
+        self._project.workspace.begin_scan()
         self.active_job.start()
 
-    def cancel(self) -> None:
-        if self.active_job is not None:
-            self.active_job.shutdown()
-            self._finish()
+    def cancel(self, *, wait: bool = False) -> None:
+        job = self.active_job
+        self.active_job = None
+        if job is not None:
+            if wait:
+                job.shutdown()
+            else:
+                job.cancel()
+        if self._project.workspace.scanning:
+            self._project.workspace.scanning = False
+        if self._project.workspace.load_phase is ProjectLoadPhase.SCANNING:
+            self._project.workspace.finish_load()
+
+    def progress(self) -> ScanProgress | None:
+        job = self.active_job
+        if job is None:
+            return None
+        return job.progress()
 
     def poll(self) -> ScanResult | None:
         job = self.active_job
-        if job is None:
+        if job is None or job.cancel_requested:
             return None
 
         result = job.take_result()
         if result is None:
             if job.state is ScanState.FAILED:
-                self._project.ui.set_status(
-                    "Project scan failed; check log.", status=StatusType.ERROR
-                )
-                self._finish()
+                message = "Project scan failed; check log."
+                self._project.ui.set_status(message, status=StatusType.ERROR)
+                self.active_job = None
+                self._project.workspace.fail_load(message)
             return None
 
-        self._finish()
-        return result
-
-    def _finish(self) -> None:
         self.active_job = None
         self._project.workspace.scanning = False
+        return result

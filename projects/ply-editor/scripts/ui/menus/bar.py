@@ -56,12 +56,16 @@ class MainMenuBar(Panel):
 
             doc = self.ctx.workspace.active
             active_map = doc if isinstance(doc, MapDocument) else None
-            draw_file_menu(self.bus, has_active_doc=doc is not None)
+            is_loading = self.ctx.workspace.is_loading or self.ctx.workspace.scanning
+            draw_file_menu(
+                self.bus, has_active_doc=doc is not None, is_loading=is_loading
+            )
             draw_edit_menu(
                 self._history,
                 bus=self.bus,
                 clipboard=self._clipboard,
                 active_map=active_map,
+                is_loading=is_loading,
             )
             draw_view_menu(
                 self.ctx,
@@ -104,14 +108,18 @@ class MainMenuBar(Panel):
                     ):
                         self.bus.publish(events.APP_PLAY_TOGGLE)
             else:
-                if widgets.icon_button(
-                    play_icon,
-                    text=play_label,
-                    id_suffix="menubar_play",
-                    tooltip="Run active project (main.py)",
-                    transparent=True,
-                ):
-                    self.bus.publish(events.APP_PLAY_TOGGLE)
+                with theme.disabled(is_loading):
+                    if (
+                        widgets.icon_button(
+                            play_icon,
+                            text=play_label,
+                            id_suffix="menubar_play",
+                            tooltip="Run active project (main.py)",
+                            transparent=True,
+                        )
+                        and not is_loading
+                    ):
+                        self.bus.publish(events.APP_PLAY_TOGGLE)
 
             imgui.same_line()
             if widgets.theme_toggle(is_dark=is_dark, id_suffix="menubar_theme"):

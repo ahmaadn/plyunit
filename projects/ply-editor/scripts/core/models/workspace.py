@@ -3,23 +3,70 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from enum import StrEnum
 from pathlib import Path
 
 from scripts.core.models.document import Document, DocumentKind
 
-__all__ = ("Document", "WorkspaceState")
+__all__ = ("Document", "ProjectLoadPhase", "WorkspaceState")
+
+
+class ProjectLoadPhase(StrEnum):
+    """Phases of opening or rescanning a project."""
+
+    IDLE = "idle"
+    SCANNING = "scanning"
+    LOADING_ASSETS = "loading_assets"
+    FAILED = "failed"
 
 
 @dataclass
 class WorkspaceState:
-    """Active editor session state (open tabs, active tab, scanning flag)."""
+    """Active editor session state (open tabs, active tab, loading state)."""
 
     scanning: bool = False
+    load_phase: ProjectLoadPhase = ProjectLoadPhase.IDLE
+    load_scanned_files: int = 0
+    load_done: int = 0
+    load_total: int = 0
+    load_error: str | None = None
     tabs: list[Document] = field(default_factory=list)
     active_index: int = -1
 
     def __post_init__(self) -> None:
         self._force_select_tab: int | None = None
+
+    @property
+    def is_loading(self) -> bool:
+        return self.load_phase in (
+            ProjectLoadPhase.SCANNING,
+            ProjectLoadPhase.LOADING_ASSETS,
+        )
+
+    def begin_scan(self) -> None:
+        self.scanning = True
+        self.load_phase = ProjectLoadPhase.SCANNING
+        self.load_scanned_files = 0
+        self.load_done = 0
+        self.load_total = 0
+        self.load_error = None
+
+    def begin_asset_load(self, total: int) -> None:
+        self.scanning = False
+        self.load_phase = ProjectLoadPhase.LOADING_ASSETS
+        self.load_done = 0
+        self.load_total = max(0, total)
+        self.load_error = None
+
+    def finish_load(self) -> None:
+        self.scanning = False
+        self.load_phase = ProjectLoadPhase.IDLE
+        self.load_error = None
+
+    def fail_load(self, message: str) -> None:
+        self.scanning = False
+        self.load_phase = ProjectLoadPhase.FAILED
+        self.load_error = message
 
     @property
     def active(self) -> Document | None:

@@ -26,6 +26,8 @@ MAX_UNDO_HISTORY: Final[int] = 100
 JOIN_TIMEOUT: Final[float] = 5.0
 MAP_PROBE_BYTES: Final[int] = 4096
 MIN_REGION_SIZE: Final[int] = 4
+ASSET_UPLOAD_BUDGET_MS: Final[float] = 4.0
+ASSET_DECODE_QUEUE_MAX: Final[int] = 16
 
 # Config schema versions
 PROJECT_CONFIG_VERSION: Final[int] = 1

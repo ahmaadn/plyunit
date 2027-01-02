@@ -12,6 +12,7 @@ if str(EDITOR_ROOT) not in sys.path:
     sys.path.insert(0, str(EDITOR_ROOT))
 
 from scripts.core.exclude import ExcludeRules  # noqa: E402
+from scripts.core.models.workspace import ProjectLoadPhase  # noqa: E402
 from scripts.services.project import ProjectService  # noqa: E402
 from scripts.services.scan import (  # noqa: E402
     JSON_KIND_ANIMATION,
@@ -177,6 +178,7 @@ def test_scan_worker_start_poll_cancel_and_failure(tmp_path: Path) -> None:
     worker.start(tmp_path, ExcludeRules(), reason="refresh")
     assert worker.last_reason == "refresh"
     assert project.workspace.scanning is True
+    assert project.workspace.load_phase is ProjectLoadPhase.SCANNING
 
     result = None
     deadline = time.monotonic() + 3.0
@@ -187,13 +189,14 @@ def test_scan_worker_start_poll_cancel_and_failure(tmp_path: Path) -> None:
     assert project.workspace.scanning is False
     assert worker.active_job is None
 
-    # Cancel cleans up active job
+    # Cancel cleans up active job without blocking
     worker.start(tmp_path, ExcludeRules(), reason="cancel_test")
-    worker.cancel()
+    worker.cancel(wait=False)
     assert project.workspace.scanning is False
+    assert project.workspace.load_phase is ProjectLoadPhase.IDLE
     assert worker.active_job is None
 
-    # Failure sets error status and finishes
+    # Failure sets error status and FAILED phase
     with patch(
         "scripts.services.scan.service.scan_project",
         side_effect=RuntimeError("boom"),
@@ -204,4 +207,6 @@ def test_scan_worker_start_poll_cancel_and_failure(tmp_path: Path) -> None:
             worker.poll()
             time.sleep(0.01)
     assert project.workspace.scanning is False
+    assert project.workspace.load_phase is ProjectLoadPhase.FAILED
+    assert project.workspace.load_error is not None
     assert worker.active_job is None

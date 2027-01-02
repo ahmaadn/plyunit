@@ -9,6 +9,7 @@ from imgui_bundle import imgui
 from scripts.core import events
 from scripts.core.models.document import DocumentKind
 from scripts.core.models.file_tree_types import FileKind
+from scripts.core.models.workspace import ProjectLoadPhase
 from scripts.ui import widgets
 from scripts.ui.framework import icons, theme
 from scripts.ui.framework.text_utils import set_tooltip
@@ -52,36 +53,55 @@ class AssetBrowserPanel(DockPanel):
         self._file_tree = file_tree
 
     def draw_content(self) -> None:
-        changed, text = widgets.search_input(
-            "##asset_browser_search", self._search, hint="Search assets..."
+        workspace = self._project.workspace
+        phase = workspace.load_phase
+        is_loading = workspace.is_loading or workspace.scanning
+        is_scanning = phase is ProjectLoadPhase.SCANNING or (
+            workspace.scanning and phase is ProjectLoadPhase.IDLE
         )
-        if changed:
-            self._search = text
+        is_loading_assets = phase is ProjectLoadPhase.LOADING_ASSETS
 
-        for idx, (key, label) in enumerate(_FILTERS):
-            if idx > 0:
-                imgui.same_line()
-            selected = self._filter == key
-            if selected:
-                imgui.push_style_color(
-                    imgui.Col_.button,
-                    imgui.get_style_color_vec4(imgui.Col_.button_active),
-                )
-            try:
-                if widgets.button(label, small=True):
-                    self._filter = key
-            finally:
+        with theme.disabled(is_loading or phase is ProjectLoadPhase.FAILED):
+            changed, text = widgets.search_input(
+                "##asset_browser_search", self._search, hint="Search assets..."
+            )
+            if changed and not is_loading:
+                self._search = text
+
+            for idx, (key, label) in enumerate(_FILTERS):
+                if idx > 0:
+                    imgui.same_line()
+                selected = self._filter == key
                 if selected:
-                    imgui.pop_style_color()
+                    imgui.push_style_color(
+                        imgui.Col_.button,
+                        imgui.get_style_color_vec4(imgui.Col_.button_active),
+                    )
+                try:
+                    if widgets.button(label, small=True) and not is_loading:
+                        self._filter = key
+                finally:
+                    if selected:
+                        imgui.pop_style_color()
 
         imgui.separator()
 
         is_map = (
-            self._project.workspace.active is not None
-            and self._project.workspace.active.kind is DocumentKind.MAP
+            workspace.active is not None and workspace.active.kind is DocumentKind.MAP
         )
 
         with widgets.bordered_child("##asset_browser_list"):
+            if phase is ProjectLoadPhase.FAILED:
+                widgets.error_text(
+                    workspace.load_error or "Project scan failed; check log.",
+                    wrapped=True,
+                )
+                return
+
+            if is_scanning:
+                widgets.skeleton_list_rows()
+                return
+
             if self._file_tree.is_empty:
                 widgets.disabled_text("No scanned assets yet.", wrapped=True)
                 return
@@ -93,6 +113,25 @@ class AssetBrowserPanel(DockPanel):
             ]
             if not matches:
                 widgets.disabled_text("No matching assets.", wrapped=True)
+                return
+
+            if is_loading_assets:
+                total = max(1, workspace.load_total)
+                frac = workspace.load_done / total
+                imgui.text_disabled(
+                    f"Loading assets... {workspace.load_done}/{workspace.load_total}"
+                )
+                widgets.loading_progress_bar(
+                    frac,
+                    width=max(48.0, imgui.get_content_region_avail().x - 4.0),
+                    height=3.0,
+                )
+                imgui.separator()
+                with theme.disabled(True):
+                    for entry in matches:
+                        icon = icons.icon_for_file_kind(entry.kind)
+                        label = icons.with_icon(icon, entry.name)
+                        imgui.text_disabled(label)
                 return
 
             for entry in matches:

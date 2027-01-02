@@ -9,6 +9,7 @@ from imgui_bundle import imgui
 from scripts.core import events
 from scripts.core.models.map_document import MapDocument
 from scripts.core.models.ui import StatusType
+from scripts.core.models.workspace import ProjectLoadPhase
 from scripts.ui import widgets
 from scripts.ui.framework import icons, theme
 from scripts.ui.framework.text_utils import set_tooltip
@@ -54,17 +55,49 @@ class StatusBar(Panel):
             if not opened:
                 return
             status = self.ctx.ui
-            icon = _STATUS_ICONS.get(status.status_type)
-            text = (
-                icons.with_icon(icon, status.status_msg) if icon else status.status_msg
-            )
+            workspace = self.ctx.workspace
+            phase = workspace.load_phase
             pad_x = imgui.get_style().window_padding.x
-            pad_y = max(0.0, (rect.height - imgui.get_text_line_height()) * 0.5)
+            line_h = imgui.get_text_line_height()
+            pad_y = max(0.0, (rect.height - line_h) * 0.5)
             imgui.set_cursor_pos(imgui.ImVec2(pad_x, pad_y))
-            if status.status_type == StatusType.ERROR:
-                widgets.error_text(text)
+            if phase is ProjectLoadPhase.SCANNING or (
+                workspace.scanning and phase is ProjectLoadPhase.IDLE
+            ):
+                label = icons.with_icon(
+                    icons.REFRESH,
+                    f"Scanning project... {workspace.load_scanned_files} files",
+                )
+                imgui.text(label)
+                imgui.same_line()
+                imgui.set_cursor_pos_y(max(0.0, (rect.height - 4.0) * 0.5))
+                widgets.loading_progress_bar(-1.0, width=72.0, height=4.0)
+            elif phase is ProjectLoadPhase.LOADING_ASSETS:
+                label = icons.with_icon(
+                    icons.REFRESH,
+                    f"Loading assets... {workspace.load_done}/{workspace.load_total}",
+                )
+                imgui.text(label)
+                imgui.same_line()
+                imgui.set_cursor_pos_y(max(0.0, (rect.height - 4.0) * 0.5))
+                frac = workspace.load_done / max(1, workspace.load_total)
+                widgets.loading_progress_bar(frac, width=90.0, height=4.0)
+            elif phase is ProjectLoadPhase.FAILED:
+                err_text = icons.with_icon(
+                    icons.ERROR, workspace.load_error or "Project scan failed."
+                )
+                widgets.error_text(err_text)
             else:
-                imgui.text(text)
+                icon = _STATUS_ICONS.get(status.status_type)
+                text = (
+                    icons.with_icon(icon, status.status_msg)
+                    if icon
+                    else status.status_msg
+                )
+                if status.status_type == StatusType.ERROR:
+                    widgets.error_text(text)
+                else:
+                    imgui.text(text)
 
             item_gap = imgui.get_style().item_spacing.x
             pending = self._jobs.pending_count

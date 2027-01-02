@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
+import time
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
@@ -20,6 +22,12 @@ from scripts.core.models.texture_params import (
     TextureParams,
     TextureWrapMode,
 )
+from scripts.services.assets._staged_loader import (
+    DecodedConfigAsset,
+    DecodedStandaloneAsset,
+    FailedConfigAsset,
+    StagedAssetLoader,
+)
 
 if TYPE_CHECKING:
     from plyunit import Texture2D
@@ -28,6 +36,7 @@ if TYPE_CHECKING:
 __all__ = (
     "AssetEntry",
     "AssetService",
+    "StagedLoadProgress",
     "texture_params_from_property",
     "texture_property_from_params",
 )
@@ -70,6 +79,18 @@ class AssetEntry:
     name: str
 
 
+@dataclass(slots=True)
+class StagedLoadProgress:
+    """Result snapshot from one main-thread staged asset pump."""
+
+    done: int
+    total: int
+    finished: bool
+    scan: ScanResult
+    reason: str
+    failed_configs_changed: bool = False
+
+
 class AssetService(plyunit.Assets):
     """Asset index fed by project scans, isolating ``plyunit.Assets`` internals."""
 
@@ -78,8 +99,52 @@ class AssetService(plyunit.Assets):
         self.root: Path | None = None
         self.assets_root_rel: Path | None = None
         self._configs: dict[str, AssetEntry] = {}
+        self._path_to_id: dict[Path, str] = {}
         self._missing_ids: set[str] = set()
         self.generation: int = 0
+        self._staged_loader: StagedAssetLoader | None = None
+        self._staged_done: int = 0
+        self._staged_seen_ids: set[str] = set()
+        self._staged_failed_configs: list[ScanEntry] = []
+
+    @property
+    def has_staged_load(self) -> bool:
+        return self._staged_loader is not None
+
+    def _safe_resolve(self, path: Path) -> Path:
+        try:
+            return path.resolve()
+        except OSError:
+            return path
+
+    def _index_asset_paths(
+        self,
+        asset_id: str,
+        image_path: Path | None,
+        config_path: Path | None,
+    ) -> None:
+        if config_path is not None:
+            self._path_to_id[self._safe_resolve(config_path)] = asset_id
+        if image_path is not None:
+            self._path_to_id[self._safe_resolve(image_path)] = asset_id
+
+    def _remove_asset_paths(self, asset_id: str) -> None:
+        entry = self._configs.get(asset_id)
+        if entry is not None:
+            if entry.config_path is not None:
+                key = self._safe_resolve(entry.config_path)
+                if self._path_to_id.get(key) == asset_id:
+                    self._path_to_id.pop(key, None)
+            if entry.image_path is not None:
+                key = self._safe_resolve(entry.image_path)
+                if self._path_to_id.get(key) == asset_id:
+                    self._path_to_id.pop(key, None)
+
+    def rebind_image_document(self, doc: ImageDocument) -> None:
+        """Refresh an open :class:`ImageDocument`'s texture handles after rescan."""
+        handle = self.try_get_asset(doc.asset_id)
+        if handle is not None:
+            doc.bind_textures(handle, self.get_regions(doc.asset_id))
 
     def build_image_document(self, asset_id: str) -> ImageDocument:
         """Create and texture-bind an :class:`ImageDocument` for ``asset_id``."""
@@ -120,13 +185,16 @@ class AssetService(plyunit.Assets):
         if asset_id in self._regions:
             self._regions[asset_id].difference_update(old_children)
 
+        resolved_img = self._safe_resolve(doc.image_path)
+        self._remove_asset_paths(asset_id)
         self._configs[asset_id] = AssetEntry(
-            image_path=doc.image_path.resolve(),
+            image_path=resolved_img,
             config_path=doc.config_path,
             type=doc.asset_type,
             texture=doc.texture_property.copy(),
             name=doc.asset_name or asset_id,
         )
+        self._index_asset_paths(asset_id, resolved_img, doc.config_path)
         if doc.config_path is not None:
             self._config_paths[asset_id] = doc.config_path
 
@@ -204,10 +272,12 @@ class AssetService(plyunit.Assets):
     def clear_all(self) -> None:
         super().clear_all()
         self._configs.clear()
+        self._path_to_id.clear()
         self._missing_ids.clear()
         self.generation += 1
 
     def unload_asset(self, asset_id: str) -> None:
+        self._remove_asset_paths(asset_id)
         super().unload_asset(asset_id)
         self._configs.pop(asset_id, None)
         self._missing_ids.discard(asset_id)
@@ -286,7 +356,10 @@ class AssetService(plyunit.Assets):
             self._atlases.discard(old_id)
             self._atlases.add(cleaned)
         if old_id in self._configs:
-            self._configs[cleaned] = self._configs.pop(old_id)
+            self._remove_asset_paths(old_id)
+            moved = self._configs.pop(old_id)
+            self._configs[cleaned] = moved
+            self._index_asset_paths(cleaned, moved.image_path, moved.config_path)
         self._missing_ids.discard(old_id)
         self._missing_ids.discard(cleaned)
         self._missing_logged.discard(old_id)
@@ -422,6 +495,252 @@ class AssetService(plyunit.Assets):
         ids = self.get_spritesheet_regions(asset_id)
         return [self._textures[rid] for rid in ids if rid in self._textures]
 
+    def start_staged_load(self, scan: ScanResult, *, reason: str = "open") -> int:
+        """Start background CPU decoding for ``scan``; returns total items queued."""
+        self.cancel_staged_load(wait=False)
+        self._staged_done = 0
+        self._staged_seen_ids = set()
+        self._staged_failed_configs = []
+        total = len(scan.image_configs) + len(scan.images)
+        if total == 0:
+            self.reset_missing_cache()
+            if reason == "refresh":
+                self._prune_unseen_assets(set())
+            self.generation += 1
+            return 0
+        loader = StagedAssetLoader(
+            base_dir=self._base,
+            scan=scan,
+            default_prop=replace(self._texture_default),
+            reason=reason,
+        )
+        self._staged_loader = loader
+        loader.start()
+        return loader.total
+
+    def cancel_staged_load(self, *, wait: bool = False) -> None:
+        """Cancel any active staged loader and unload queued CPU images."""
+        loader = self._staged_loader
+        self._staged_loader = None
+        self._staged_done = 0
+        self._staged_seen_ids = set()
+        self._staged_failed_configs = []
+        if loader is not None:
+            loader.cancel(wait=wait)
+
+    def pump_staged_load(
+        self, *, budget_ms: float = limits.ASSET_UPLOAD_BUDGET_MS
+    ) -> StagedLoadProgress:
+        """Upload ready CPU-decoded images on the main thread within ``budget_ms``."""
+        loader = self._staged_loader
+        if loader is None:
+            raise RuntimeError("No staged asset load is active")
+
+        deadline = time.perf_counter() + max(0.0, budget_ms) / 1000.0
+        processed = 0
+        while processed == 0 or time.perf_counter() < deadline:
+            item = loader.pop_nowait()
+            if item is None:
+                break
+            processed += 1
+            self._staged_done += 1
+            if isinstance(item, DecodedConfigAsset):
+                self._commit_decoded_config(item)
+            elif isinstance(item, DecodedStandaloneAsset):
+                self._commit_decoded_standalone(item)
+            elif isinstance(item, FailedConfigAsset):
+                self._staged_failed_configs.append(item.entry)
+
+        return self._finish_or_report_staged(loader)
+
+    def _finish_or_report_staged(self, loader: StagedAssetLoader) -> StagedLoadProgress:
+        if not loader.is_worker_done:
+            return StagedLoadProgress(
+                done=self._staged_done,
+                total=loader.total,
+                finished=False,
+                scan=loader.scan,
+                reason=loader.reason,
+            )
+        # Worker exited; drain one quick check without discarding valid items.
+        extra = loader.pop_nowait()
+        if extra is not None:
+            self._staged_done += 1
+            if isinstance(extra, DecodedConfigAsset):
+                self._commit_decoded_config(extra)
+            elif isinstance(extra, DecodedStandaloneAsset):
+                self._commit_decoded_standalone(extra)
+            elif isinstance(extra, FailedConfigAsset):
+                self._staged_failed_configs.append(extra.entry)
+            return StagedLoadProgress(
+                done=self._staged_done,
+                total=loader.total,
+                finished=False,
+                scan=loader.scan,
+                reason=loader.reason,
+            )
+
+        scan = loader.scan
+        reason = loader.reason
+        failed_configs = self._staged_failed_configs
+        seen_ids = self._staged_seen_ids
+        self._staged_loader = None
+        self._staged_failed_configs = []
+        self._staged_seen_ids = set()
+
+        failed_changed = bool(failed_configs)
+        for entry in failed_configs:
+            if entry in scan.image_configs:
+                scan.image_configs.remove(entry)
+            if entry not in scan.json_files:
+                scan.json_files.append(entry)
+
+        if reason == "refresh":
+            self._prune_unseen_assets(seen_ids)
+
+        self.reset_missing_cache()
+        self.generation += 1
+        logger.debug(
+            "Staged asset load completed (%d/%d processed, %d failed configs)",
+            self._staged_done,
+            loader.total,
+            len(failed_configs),
+        )
+        return StagedLoadProgress(
+            done=loader.total,
+            total=loader.total,
+            finished=True,
+            scan=scan,
+            reason=reason,
+            failed_configs_changed=failed_changed,
+        )
+
+    def _clear_sheet_children(self, sheet_id: str) -> None:
+        old_children = (
+            set(self._sheet_regions.pop(sheet_id, ()))
+            | set(self._sheet_region_order.pop(sheet_id, ()))
+            | set(self._regions.get(sheet_id, ()))
+        )
+        for region_id in old_children:
+            self._textures.pop(region_id, None)
+            self._config_paths.pop(region_id, None)
+            self._region_sheets.pop(region_id, None)
+            self._missing_ids.discard(region_id)
+            self._missing_logged.discard(region_id)
+        if sheet_id in self._regions:
+            self._regions[sheet_id].difference_update(old_children)
+
+    def _commit_decoded_config(self, item: DecodedConfigAsset) -> None:
+        asset_id = item.asset_id
+        try:
+            old_children = self._sheet_regions.get(asset_id, set())
+            for region_id, _ in item.regions:
+                if region_id in self._textures and region_id not in old_children:
+                    raise ValueError(f"Region ID '{region_id}' is already in use")
+            try:
+                root = self._upload(item.image, asset_id, item.prop)
+            finally:
+                item.image.unload()
+
+            if item.kind == "spritesheet" or asset_id in self._sheet_regions:
+                self._clear_sheet_children(asset_id)
+
+            self._remove_asset_paths(asset_id)
+            try:
+                self._put(root)
+            except BaseException:
+                self._unload_texture(root.raw_texture)
+                raise
+
+            config_path = item.entry.path
+            self._config_paths[asset_id] = config_path
+            self._staged_seen_ids.add(asset_id)
+
+            if item.kind == "spritesheet":
+                self._sheet_regions[asset_id] = set()
+                self._sheet_region_order[asset_id] = []
+                for region_id, rect in item.regions:
+                    self._put(
+                        root.derive(
+                            texture_id=region_id,
+                            parent_id=asset_id,
+                            source_rect=rect,
+                        )
+                    )
+                    self._sheet_regions[asset_id].add(region_id)
+                    self._sheet_region_order[asset_id].append(region_id)
+                    self._region_sheets[region_id] = asset_id
+                    self._config_paths[region_id] = config_path
+                    self._staged_seen_ids.add(region_id)
+
+            self._configs[asset_id] = AssetEntry(
+                image_path=item.image_path,
+                config_path=config_path,
+                type=item.kind,
+                texture=texture_params_from_property(item.prop),
+                name=item.name,
+            )
+            self._index_asset_paths(asset_id, item.image_path, config_path)
+            self._missing_ids.discard(asset_id)
+            self._missing_logged.discard(asset_id)
+        except Exception as error:
+            with contextlib.suppress(Exception):
+                item.image.unload()
+            logger.error(
+                "Failed to upload config '%s': %s", item.entry.path.name, error
+            )
+            self._staged_failed_configs.append(item.entry)
+
+    def _commit_decoded_standalone(self, item: DecodedStandaloneAsset) -> None:
+        asset_id = item.asset_id
+        try:
+            try:
+                root = self._upload(item.image, asset_id, item.prop)
+            finally:
+                item.image.unload()
+
+            self._remove_asset_paths(asset_id)
+            try:
+                self._put(root)
+            except BaseException:
+                self._unload_texture(root.raw_texture)
+                raise
+
+            self._configs[asset_id] = AssetEntry(
+                image_path=item.image_path,
+                config_path=None,
+                type="image",
+                texture=texture_params_from_property(item.prop),
+                name=asset_id,
+            )
+            self._index_asset_paths(asset_id, item.image_path, None)
+            self._staged_seen_ids.add(asset_id)
+            self._missing_ids.discard(asset_id)
+            self._missing_logged.discard(asset_id)
+        except Exception as error:
+            with contextlib.suppress(Exception):
+                item.image.unload()
+            logger.error("Failed to upload image '%s': %s", item.entry.path.name, error)
+
+    def _prune_unseen_assets(self, seen_ids: set[str]) -> None:
+        stale_roots = [
+            asset_id
+            for asset_id in list(self._textures)
+            if asset_id not in seen_ids and asset_id not in self._region_sheets
+        ]
+        for asset_id in stale_roots:
+            super().unload_asset(asset_id)
+            self._remove_asset_paths(asset_id)
+            self._configs.pop(asset_id, None)
+            self._missing_ids.discard(asset_id)
+        stale_configs = [
+            asset_id for asset_id in list(self._configs) if asset_id not in seen_ids
+        ]
+        for asset_id in stale_configs:
+            self._remove_asset_paths(asset_id)
+            self._configs.pop(asset_id, None)
+            self._missing_ids.discard(asset_id)
+
     def load_from_scan(self, scan: ScanResult) -> None:
         self.reset_missing_cache()
         images = scan.images
@@ -515,6 +834,7 @@ class AssetService(plyunit.Assets):
                     texture=texture_params_from_property(eng_prop),
                     name=str(config_data.get("name") or resolved_id),
                 )
+                self._index_asset_paths(resolved_id, image_path, config.path)
             except Exception as error:
                 logger.error(
                     "Failed to process config '%s': %s", config.path.name, error
@@ -540,33 +860,36 @@ class AssetService(plyunit.Assets):
             try:
                 self.load_asset(image.relative)
                 resolved_id = image.path.stem
+                resolved_img = image.path.resolve()
                 self._configs[resolved_id] = AssetEntry(
-                    image_path=image.path.resolve(),
+                    image_path=resolved_img,
                     config_path=None,
                     type="image",
                     texture=texture_params_from_property(self._texture_default),
                     name=resolved_id,
                 )
+                self._index_asset_paths(resolved_id, resolved_img, None)
                 standalone_count += 1
             except Exception as error:
                 logger.error("Failed to process image '%s': %s", image.path.name, error)
         return standalone_count
 
     def get_asset_id_by_path(self, scan: ScanEntry) -> str | None:
-        try:
-            resolved_scan = scan.path.resolve()
-        except OSError:
-            resolved_scan = scan.path
+        resolved_scan = self._safe_resolve(scan.path)
+        cached = self._path_to_id.get(resolved_scan)
+        if cached is not None:
+            return cached
         for asset_id, config in self._configs.items():
             if (
                 scan.suffix == ".json"
                 and config.config_path is not None
-                and config.config_path.resolve() == resolved_scan
+                and self._safe_resolve(config.config_path) == resolved_scan
             ) or (
                 scan.suffix in limits.IMAGE_EXTENSIONS
                 and config.image_path is not None
-                and config.image_path.resolve() == resolved_scan
+                and self._safe_resolve(config.image_path) == resolved_scan
             ):
+                self._path_to_id[resolved_scan] = asset_id
                 return asset_id
         return None
 

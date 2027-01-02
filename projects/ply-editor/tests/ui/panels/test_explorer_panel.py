@@ -17,6 +17,7 @@ import plyunit  # noqa: E402
 from scripts.core import events  # noqa: E402
 from scripts.core.models.file_tree_types import FileEntry, FileKind  # noqa: E402
 from scripts.core.models.scan_types import ScanEntry, ScanResult  # noqa: E402
+from scripts.core.models.workspace import ProjectLoadPhase  # noqa: E402
 from scripts.services.project import ProjectService  # noqa: E402
 from scripts.ui.panels.explorer import ExplorerPanel  # noqa: E402
 from scripts.utils.file_tree import FileTree  # noqa: E402
@@ -73,8 +74,14 @@ def test_draw_before_sync_project_is_safe_noop(tmp_path: Path) -> None:
 
 
 def test_explorer_scanning_and_empty_states(tmp_path: Path) -> None:
+    proj_dir = tmp_path / "proj"
+    proj_dir.mkdir()
+    ft = _build_project_tree(proj_dir)
+
     proj = ProjectService(global_config_path=tmp_path / "settings.json")
     bus = plyunit.EventBus()
+    emitted: list[str] = []
+    bus.subscribe(events.ASSET_OPEN_REQUESTED, lambda *_a: emitted.append("open"))
     panel = ExplorerPanel(proj, bus)
     panel.sync_project(FileTree())
 
@@ -83,10 +90,28 @@ def test_explorer_scanning_and_empty_states(tmp_path: Path) -> None:
         # Empty tree
         _draw(panel)
 
-        # Scanning state
-        proj.workspace.scanning = True
+        # Stage 1: SCANNING (skeleton shimmer rows)
+        proj.workspace.begin_scan()
+        proj.workspace.load_scanned_files = 42
         _draw(panel)
-        proj.workspace.scanning = False
+
+        # Stage 2: LOADING_ASSETS (real tree visible, disabled/non-interactive)
+        panel.sync_project(ft)
+        proj.workspace.begin_asset_load(10)
+        proj.workspace.load_done = 4
+        with patch(
+            "scripts.ui.panels.explorer.imgui.selectable",
+            return_value=(True, True),
+        ):
+            _draw(panel)
+        assert emitted == []
+
+        # FAILED state renders error and leaves Refresh usable
+        proj.workspace.fail_load("boom")
+        _draw(panel)
+
+        proj.workspace.finish_load()
+        _draw(panel)
     finally:
         imgui.destroy_context(ctx)
 

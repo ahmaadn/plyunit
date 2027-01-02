@@ -25,12 +25,13 @@ def draw_edit_menu(
     bus: plyunit.EventBus,
     clipboard: ClipboardService,
     active_map: MapDocument | None = None,
+    is_loading: bool = False,
 ) -> None:
     with widgets.menu("Edit") as edit_open:
         if not edit_open:
             return
-        can_undo = history is not None and history.can_undo
-        can_redo = history is not None and history.can_redo
+        can_undo = not is_loading and history is not None and history.can_undo
+        can_redo = not is_loading and history is not None and history.can_redo
         undo_suffix = (
             f" {history.peek_undo_label()}"
             if (history is not None and history.peek_undo_label())
@@ -59,12 +60,19 @@ def draw_edit_menu(
             history.redo()
 
         imgui.separator()
-        has_selection = active_map is not None and (
-            active_map.selected_tiles_rect is not None
-            or bool(active_map.selected_object_indices)
+        has_selection = (
+            not is_loading
+            and active_map is not None
+            and (
+                active_map.selected_tiles_rect is not None
+                or bool(active_map.selected_object_indices)
+            )
         )
         can_paste = (
-            active_map is not None and clipboard is not None and clipboard.has_content
+            not is_loading
+            and active_map is not None
+            and clipboard is not None
+            and clipboard.has_content
         )
         if (
             widgets.menu_item(

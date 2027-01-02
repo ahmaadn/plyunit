@@ -8,9 +8,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from scripts.core.models.file_tree_types import DirEntry, FileEntry, FileKind
+from scripts.core.models.scan_types import ScanEntry
 
 if TYPE_CHECKING:
-    from scripts.core.models.scan_types import ScanEntry, ScanResult
+    from scripts.core.models.scan_types import ScanResult
 
 __all__ = ("DirEntry", "FileEntry", "FileKind", "FileTree")
 
@@ -107,6 +108,46 @@ class FileTree:
         node.files.sort(key=lambda f: f.name.lower())
         for child in node.children.values():
             self._sort(child)
+
+    def bind_asset_ids(
+        self, resolve_asset_id: Callable[[ScanEntry], str | None]
+    ) -> None:
+        """Attach resolved asset IDs onto existing image/sidecar entries in place."""
+        for entry in self._by_relative.values():
+            if entry.kind not in (FileKind.IMAGE, FileKind.SIDECAR):
+                continue
+            scan_entry = ScanEntry(
+                path=entry.path,
+                relative=entry.relative,
+                suffix=entry.suffix,
+            )
+            entry.asset_id = resolve_asset_id(scan_entry)
+
+    def open_dir_paths(self) -> set[str]:
+        """Return relative paths of currently expanded directories."""
+        opened: set[str] = set()
+
+        def _walk(node: DirEntry) -> None:
+            if node.relative and node.is_open:
+                opened.add(node.relative)
+            for child in node.children.values():
+                _walk(child)
+
+        _walk(self.root)
+        return opened
+
+    def restore_open_dirs(self, paths: set[str]) -> None:
+        """Restore expanded state for directories present in ``paths``."""
+        if not paths:
+            return
+
+        def _walk(node: DirEntry) -> None:
+            if node.relative in paths:
+                node.is_open = True
+            for child in node.children.values():
+                _walk(child)
+
+        _walk(self.root)
 
     def get(self, relative: str) -> FileEntry | None:
         return self._by_relative.get(relative)

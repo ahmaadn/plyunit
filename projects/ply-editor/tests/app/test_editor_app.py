@@ -12,8 +12,10 @@ import plyunit
 from scripts.app import editor_app as editor_app_mod
 from scripts.app.editor_app import EditorApp, _reveal_in_file_explorer, main
 from scripts.core import events, limits
+from scripts.core.errors import ProjectError
 from scripts.core.models.map_document import MapDocument, MapObjectModel
 from scripts.core.models.ui import StatusType
+from scripts.core.models.workspace import ProjectLoadPhase, WorkspaceState
 
 
 def _make_wired_app(tmp_path: Path) -> EditorApp:
@@ -33,6 +35,8 @@ def _make_wired_app(tmp_path: Path) -> EditorApp:
     app.project_service.workspace = MagicMock()
     app.project_service.workspace.active = None
     app.project_service.workspace.scanning = False
+    app.project_service.workspace.is_loading = False
+    app.project_service.workspace.load_phase = ProjectLoadPhase.IDLE
     app.project_service.ui = MagicMock()
     app.project_service.global_ = MagicMock()
     app.project_service.global_.is_dark_theme = True
@@ -47,6 +51,8 @@ def _make_wired_app(tmp_path: Path) -> EditorApp:
     app.editor_screen.show_console = False
 
     app.assets = MagicMock()
+    app.assets.has_staged_load = False
+    app.assets.start_staged_load.return_value = 0
     app.history = MagicMock()
     app.clipboard = MagicMock()
     app.clipboard.has_content = False
@@ -66,6 +72,7 @@ def _make_wired_app(tmp_path: Path) -> EditorApp:
     app.file_tree.root_path = None
     app.scanner = MagicMock()
     app.scanner.poll.return_value = None
+    app.scanner.progress.return_value = None
     app.scanner.last_reason = "open"
 
     app.camera = MagicMock()
@@ -237,8 +244,91 @@ def test_save_map_delete_reveal_theme_refresh_close_unload(tmp_path: Path) -> No
     app.assets.clear_all.assert_called()
 
     app.on_unload()
+    app.scanner.cancel.assert_called_with(wait=True)
+    app.assets.cancel_staged_load.assert_called_with(wait=True)
     app.jobs.shutdown.assert_called_once()
     app.log_service.detach_logger.assert_called_once()
+
+
+def test_three_stage_loading_refresh_and_open_failure(tmp_path: Path) -> None:
+    app = _make_wired_app(tmp_path)
+    app.project_service.workspace = WorkspaceState()
+    app._ui.want_capture_mouse.return_value = False
+    app._ui.want_capture_keyboard.return_value = False
+
+    # Open failure falls back to StartScreen with error
+    app.project_service.open_project.side_effect = ProjectError("corrupt config")
+    app._finish_open_project(tmp_path / "bad_proj")
+    assert app.project_service.project_active is False
+    assert app._sync_project is False
+    assert "bad_proj" in app.start_screen.error
+    app.project_service.open_project.side_effect = None
+
+    # Stage 1 -> Stage 2 (real tree built disabled immediately) -> Stage 3 (IDLE)
+    app.project_service.project_active = True
+    app.project_service.workspace.begin_scan()
+    app.scanner.progress.return_value = SimpleNamespace(files=12)
+    fake_scan = SimpleNamespace(cancelled=False)
+    app.scanner.poll.return_value = fake_scan
+    app.scanner.last_reason = "open"
+    app.assets.start_staged_load.return_value = 4
+
+    with (
+        patch.object(editor_app_mod.pr, "get_mouse_x", return_value=10, create=True),
+        patch.object(editor_app_mod.pr, "get_mouse_y", return_value=10, create=True),
+    ):
+        app.update(0.016)
+        assert app.project_service.workspace.load_phase is ProjectLoadPhase.LOADING_ASSETS
+        assert app.project_service.workspace.load_total == 4
+        assert app.file_tree.build.call_args.kwargs["resolve_asset_id"] is None
+
+        # Multi-frame staged pump (not finished yet)
+        app.scanner.poll.return_value = None
+        app.scanner.progress.return_value = None
+        app.assets.has_staged_load = True
+        app.assets.pump_staged_load.return_value = SimpleNamespace(
+            done=2,
+            total=4,
+            finished=False,
+            scan=fake_scan,
+            reason="open",
+            failed_configs_changed=False,
+        )
+        app.update(0.016)
+        assert app.project_service.workspace.load_done == 2
+        assert app.project_service.workspace.load_phase is ProjectLoadPhase.LOADING_ASSETS
+        app.documents.update.assert_not_called()
+
+        # Final frame with failed_configs_changed=True rebuilds tree preserving open dirs
+        app.file_tree.open_dir_paths.return_value = {"assets"}
+        app.assets.pump_staged_load.return_value = SimpleNamespace(
+            done=4,
+            total=4,
+            finished=True,
+            scan=fake_scan,
+            reason="refresh",
+            failed_configs_changed=True,
+        )
+        app.assets.has_staged_load = True
+        app.update(0.016)
+        assert app.project_service.workspace.load_phase is ProjectLoadPhase.IDLE
+        app.file_tree.restore_open_dirs.assert_called_once_with({"assets"})
+        app.assets.has_staged_load = False
+
+    # Refresh keeps open tabs intact and ignores re-entry while already loading
+    map_doc = MapDocument.new_empty(path=tmp_path / "m.json")
+    app.project_service.workspace.add(map_doc)
+    app.scanner.start.reset_mock()
+    app.file_tree.reset.reset_mock()
+    app.on_refresh_assets()
+    app.file_tree.reset.assert_called_once()
+    assert len(app.project_service.workspace.tabs) == 1
+    app.scanner.start.assert_called_once()
+
+    app.project_service.workspace.begin_scan()
+    app.scanner.start.reset_mock()
+    app.on_refresh_assets()
+    app.scanner.start.assert_not_called()
 
 
 def test_play_toggle_flows(tmp_path: Path) -> None:
@@ -354,18 +444,20 @@ def test_update_draw_ui_and_main(tmp_path: Path) -> None:
 
     assert save_calls == ["saved"]
     app.map_canvas.prepare_cache.assert_called_once()
-    app.assets.load_from_scan.assert_called_once()
-    app.editor_screen.sync.assert_called_once()
+    app.assets.start_staged_load.assert_called_once()
+    app.file_tree.build.assert_called_once()
+    app.file_tree.bind_asset_ids.assert_called_once()
+    assert app.editor_screen.sync.call_count == 2
     assert "cancelled" in app.project_service.ui.set_status.call_args.args[0]
 
-    # _draw_ui toggles between start_screen and editor_screen
+    # _draw_ui renders editor_screen immediately even while _sync_project is False
     app.project_service.project_active = False
     app._draw_ui()
     app.start_screen.draw.assert_called_once()
     assert app._sync_project is False
 
     app.project_service.project_active = True
-    app._sync_project = True
+    app._sync_project = False
     app._draw_ui()
     app.editor_screen.draw.assert_called_once()
     assert app.ui is app._ui

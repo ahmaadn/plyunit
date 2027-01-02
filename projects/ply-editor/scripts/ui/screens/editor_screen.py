@@ -15,6 +15,7 @@ from scripts.core.models.asset_document import ImageDocument
 from scripts.core.models.document import DocumentKind
 from scripts.core.models.map_document import MapDocument, MapTool
 from scripts.core.models.tab_actions import TabAction, TabActionKind
+from scripts.core.models.workspace import ProjectLoadPhase
 from scripts.ui import widgets
 from scripts.ui.framework import icons, imgui_ctx, text_utils, theme
 from scripts.ui.framework.layout import SPLITTER_THICKNESS, DockLayout, Rect
@@ -225,11 +226,28 @@ class EditorScreen(Panel):
         self.explorer.sync_project(file_tree)
         self.asset_browser_panel.sync_file_tree(file_tree)
 
+    def _loading_overlay_info(self) -> tuple[str, str, float | None]:
+        workspace = self.ctx.workspace
+        if workspace.load_phase is ProjectLoadPhase.LOADING_ASSETS:
+            total = max(1, workspace.load_total)
+            return (
+                "Loading assets...",
+                f"{workspace.load_done}/{workspace.load_total}",
+                workspace.load_done / total,
+            )
+        return (
+            "Scanning project...",
+            f"{workspace.load_scanned_files} files",
+            -1.0,
+        )
+
     def draw(self) -> None:
         self.menus.show_console = self.show_console
         self.menus.draw()
-        has_tabs = not self.ctx.workspace.is_empty
-        active_doc = self.ctx.workspace.active
+        workspace = self.ctx.workspace
+        is_loading = workspace.is_loading or workspace.scanning
+        has_tabs = not workspace.is_empty
+        active_doc = workspace.active
         is_anim = active_doc is not None and active_doc.kind is DocumentKind.ANIMATION
         show_map_assets = (
             isinstance(active_doc, MapDocument) and active_doc.map_assets_visible
@@ -251,37 +269,49 @@ class EditorScreen(Panel):
                 "##bottom_drawer", self.layout.bottom_rect
             ) as bottom_open:
                 if bottom_open:
-                    if show_map_assets and self.show_console:
-                        pending_tab = self._pending_bottom_tab
-                        self._pending_bottom_tab = None
-                        sel_flag = int(imgui.TabItemFlags_.set_selected)
-                        assets_flags = sel_flag if pending_tab == "Assets" else 0
-                        console_flags = sel_flag if pending_tab == "Console" else 0
-                        with widgets.tab_bar("##bottom_tabs") as has_btabs:
-                            if has_btabs:
-                                with widgets.tab_item(
-                                    "Assets",
-                                    tooltip="Map Texture Assets Browser",
-                                    flags=assets_flags,
-                                ) as assets_open:
-                                    if assets_open:
-                                        self.map_assets_panel.draw_content()
-                                with widgets.tab_item(
-                                    "Console",
-                                    tooltip="Editor Log Console",
-                                    flags=console_flags,
-                                ) as console_open:
-                                    if console_open:
-                                        self.console_panel.draw_content()
-                    elif show_map_assets:
-                        self._pending_bottom_tab = None
-                        self.map_assets_panel.draw_content()
-                    elif self.show_console:
-                        self._pending_bottom_tab = None
-                        self.console_panel.draw_content()
-                    elif is_anim:
-                        self._pending_bottom_tab = None
-                        self.animation_timeline.draw()
+                    with theme.disabled(is_loading):
+                        if show_map_assets and self.show_console:
+                            pending_tab = self._pending_bottom_tab
+                            self._pending_bottom_tab = None
+                            sel_flag = int(imgui.TabItemFlags_.set_selected)
+                            assets_flags = sel_flag if pending_tab == "Assets" else 0
+                            console_flags = sel_flag if pending_tab == "Console" else 0
+                            with widgets.tab_bar("##bottom_tabs") as has_btabs:
+                                if has_btabs:
+                                    with widgets.tab_item(
+                                        "Assets",
+                                        tooltip="Map Texture Assets Browser",
+                                        flags=assets_flags,
+                                    ) as assets_open:
+                                        if assets_open:
+                                            self.map_assets_panel.draw_content()
+                                    with widgets.tab_item(
+                                        "Console",
+                                        tooltip="Editor Log Console",
+                                        flags=console_flags,
+                                    ) as console_open:
+                                        if console_open:
+                                            self.console_panel.draw_content()
+                        elif show_map_assets:
+                            self._pending_bottom_tab = None
+                            self.map_assets_panel.draw_content()
+                        elif self.show_console:
+                            self._pending_bottom_tab = None
+                            self.console_panel.draw_content()
+                        elif is_anim:
+                            self._pending_bottom_tab = None
+                            self.animation_timeline.draw()
+            if is_loading and has_tabs:
+                label, detail, progress = self._loading_overlay_info()
+                br = self.layout.bottom_rect
+                widgets.draw_panel_loading_overlay(
+                    "##bottom_loading_overlay",
+                    pos=(br.x, br.y),
+                    size=(br.width, br.height),
+                    label=label,
+                    detail=detail,
+                    progress=progress,
+                )
 
         if self.layout.show_right:
             self.draw_right_sidebar(right)
@@ -302,11 +332,12 @@ class EditorScreen(Panel):
                 avail_height=max(0.0, center.height - tabs_h),
             )
 
-        self._handle_history_shortcuts(active_doc)
-        if isinstance(active_doc, AnimationDocument):
-            self._handle_animation_shortcuts(active_doc)
-        elif isinstance(active_doc, MapDocument):
-            self._handle_map_shortcuts(active_doc)
+        if not is_loading:
+            self._handle_history_shortcuts(active_doc)
+            if isinstance(active_doc, AnimationDocument):
+                self._handle_animation_shortcuts(active_doc)
+            elif isinstance(active_doc, MapDocument):
+                self._handle_map_shortcuts(active_doc)
 
         self.status.draw()
         self._close_confirm.draw()
@@ -367,6 +398,7 @@ class EditorScreen(Panel):
             self.bus.publish(events.TAB_ACTION_REQUEST, actions)
 
     def draw_left_sidebar(self, rect: Rect) -> None:
+        is_loading = self.ctx.workspace.is_loading or self.ctx.workspace.scanning
         with self.layout.fixed_window("##sidebar_left", rect) as win_open:
             if not win_open:
                 return
@@ -380,15 +412,18 @@ class EditorScreen(Panel):
                         self.explorer.draw()
                 with widgets.tab_item(icons.ONION_SKIN, tooltip="Layers") as opened:
                     if opened:
-                        self.map_layers_panel.draw_content()
+                        with theme.disabled(is_loading):
+                            self.map_layers_panel.draw_content()
                 with widgets.tab_item(
                     icons.CHECKERBOARD, tooltip="Tileset Palette"
                 ) as opened:
                     if opened:
-                        self.tileset_palette_panel.draw_content()
+                        with theme.disabled(is_loading):
+                            self.tileset_palette_panel.draw_content()
                 with widgets.tab_item(icons.CUBE, tooltip="Objects") as opened:
                     if opened:
-                        self.map_objects_panel.draw_content()
+                        with theme.disabled(is_loading):
+                            self.map_objects_panel.draw_content()
                 with widgets.tab_item(icons.IMAGE, tooltip="Assets") as opened:
                     if opened:
                         self.asset_browser_panel.draw_content()
@@ -401,14 +436,9 @@ class EditorScreen(Panel):
         if vp.width <= 0.0 or vp.height <= 0.0:
             return
 
-        if self.ctx.workspace.is_empty:
-            msg = "Select an image or map from the Explorer to begin."
-            text_size = imgui.calc_text_size(msg)
-            pos = imgui.ImVec2(
-                vp.x + (vp.width - text_size.x) * 0.5,
-                vp.y + (vp.height - text_size.y) * 0.5,
-            )
-            imgui.set_next_window_pos(pos)
+        workspace = self.ctx.workspace
+        is_loading = workspace.is_loading or workspace.scanning
+        if workspace.is_empty:
             flags = int(
                 imgui.WindowFlags_.no_decoration
                 | imgui.WindowFlags_.no_background
@@ -417,12 +447,77 @@ class EditorScreen(Panel):
                 | imgui.WindowFlags_.always_auto_resize
                 | imgui.WindowFlags_.no_saved_settings
             )
+            if is_loading:
+                label, detail, progress = self._loading_overlay_info()
+                bar_w = min(200.0, max(80.0, vp.width - 48.0))
+                text_sz = imgui.calc_text_size(label)
+                detail_sz = imgui.calc_text_size(detail)
+                box_w = max(bar_w, text_sz.x, detail_sz.x)
+                box_h = text_sz.y + 4.0 + detail_sz.y + 10.0 + 4.0
+                pos = imgui.ImVec2(
+                    vp.x + (vp.width - box_w) * 0.5,
+                    vp.y + (vp.height - box_h) * 0.5,
+                )
+                imgui.set_next_window_pos(pos)
+                with imgui_ctx.window("##viewport_loading_hint", None, flags) as (
+                    expanded,
+                    _,
+                ):
+                    if expanded:
+                        imgui.set_cursor_pos_x(max(0.0, (box_w - text_sz.x) * 0.5))
+                        imgui.text_unformatted(label)
+                        imgui.set_cursor_pos_x(max(0.0, (box_w - detail_sz.x) * 0.5))
+                        imgui.text_disabled(detail)
+                        widgets.vspace(6.0)
+                        imgui.set_cursor_pos_x(max(0.0, (box_w - bar_w) * 0.5))
+                        widgets.loading_progress_bar(
+                            progress if progress is not None else -1.0,
+                            width=bar_w,
+                            height=4.0,
+                        )
+                return
+
+            if workspace.load_phase is ProjectLoadPhase.FAILED:
+                msg = workspace.load_error or "Project scan failed; check log."
+                text_size = imgui.calc_text_size(msg)
+                pos = imgui.ImVec2(
+                    vp.x + (vp.width - text_size.x) * 0.5,
+                    vp.y + (vp.height - text_size.y) * 0.5,
+                )
+                imgui.set_next_window_pos(pos)
+                with imgui_ctx.window("##viewport_error_hint", None, flags) as (
+                    expanded,
+                    _,
+                ):
+                    if expanded:
+                        widgets.error_text(msg)
+                return
+
+            msg = "Select an image or map from the Explorer to begin."
+            text_size = imgui.calc_text_size(msg)
+            pos = imgui.ImVec2(
+                vp.x + (vp.width - text_size.x) * 0.5,
+                vp.y + (vp.height - text_size.y) * 0.5,
+            )
+            imgui.set_next_window_pos(pos)
             with imgui_ctx.window("##viewport_empty_hint", None, flags) as (
                 expanded,
                 _,
             ):
                 if expanded:
                     imgui.text_disabled(msg)
+            return
+
+        if is_loading:
+            label, detail, progress = self._loading_overlay_info()
+            widgets.draw_panel_loading_overlay(
+                "##viewport_loading_overlay",
+                pos=(vp.x, vp.y),
+                size=(vp.width, vp.height),
+                label=label,
+                detail=detail,
+                progress=progress,
+            )
             return
 
         margin = 10.0
@@ -639,13 +734,30 @@ class EditorScreen(Panel):
             )
 
     def draw_right_sidebar(self, rect: Rect) -> None:
+        workspace = self.ctx.workspace
+        is_loading = workspace.is_loading or workspace.scanning
+        has_tabs = not workspace.is_empty
         with self.layout.fixed_window("##sidebar_right", rect) as opened:
             if not opened:
                 return
-            doc = self.ctx.workspace.active
-            if doc is not None and doc.kind is DocumentKind.MAP:
-                self.map_inspector_panel.draw_content()
-            elif doc is not None and doc.kind is DocumentKind.ANIMATION:
-                self.animation_properties.draw()
-            else:
-                self.asset_property.draw()
+            if is_loading and not has_tabs:
+                widgets.skeleton_list_rows()
+                return
+            doc = workspace.active
+            with theme.disabled(is_loading):
+                if doc is not None and doc.kind is DocumentKind.MAP:
+                    self.map_inspector_panel.draw_content()
+                elif doc is not None and doc.kind is DocumentKind.ANIMATION:
+                    self.animation_properties.draw()
+                else:
+                    self.asset_property.draw()
+        if is_loading and has_tabs:
+            label, detail, progress = self._loading_overlay_info()
+            widgets.draw_panel_loading_overlay(
+                "##right_loading_overlay",
+                pos=(rect.x, rect.y),
+                size=(rect.width, rect.height),
+                label=label,
+                detail=detail,
+                progress=progress,
+            )

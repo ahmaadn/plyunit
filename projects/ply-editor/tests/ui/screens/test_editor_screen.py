@@ -61,8 +61,17 @@ def test_editor_screen_empty_image_anim_and_map_modes(tmp_path: Path) -> None:
     ctx = _new_ctx()
     try:
         try:
-            # Empty workspace hint
+            # Empty workspace hint + loading/error states
             _draw(screen)
+            proj.workspace.begin_scan()
+            proj.workspace.load_scanned_files = 15
+            _draw(screen)
+            proj.workspace.begin_asset_load(20)
+            proj.workspace.load_done = 8
+            _draw(screen)
+            proj.workspace.fail_load("Scan boom")
+            _draw(screen)
+            proj.workspace.finish_load()
 
             # ImageDocument mode
             img = tmp_path / "a.png"
@@ -97,12 +106,18 @@ def test_editor_screen_empty_image_anim_and_map_modes(tmp_path: Path) -> None:
             anim_doc.active_clip.paused = True  # type: ignore[union-attr]
             _draw(screen)
 
-            # MapDocument mode + console open
+            # MapDocument mode + console open + Rescan overlay states
             map_doc = MapDocument.new_empty()
             proj.workspace.add(map_doc)
             screen.show_console = True
             map_doc.map_assets_visible = True
             _draw(screen)
+            proj.workspace.begin_scan()
+            _draw(screen)
+            proj.workspace.begin_asset_load(10)
+            proj.workspace.load_done = 5
+            _draw(screen)
+            proj.workspace.finish_load()
         finally:
             jobs.shutdown(wait=False)
     finally:

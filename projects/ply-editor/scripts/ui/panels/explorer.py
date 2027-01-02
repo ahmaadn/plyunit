@@ -10,6 +10,7 @@ from imgui_bundle import imgui
 
 from scripts.core import events
 from scripts.core.models.file_tree_types import FileKind
+from scripts.core.models.workspace import ProjectLoadPhase
 from scripts.ui import widgets
 from scripts.ui.framework import icons, theme
 from scripts.ui.framework.text_utils import set_tooltip
@@ -44,22 +45,60 @@ class ExplorerPanel(Panel):
 
     def draw(self) -> None:
         self._sync_persisted_state()
-        self._draw_toolbar()
+        workspace = self.ctx.workspace
+        phase = workspace.load_phase
+        is_loading = workspace.is_loading or workspace.scanning
+        is_scanning = phase is ProjectLoadPhase.SCANNING or (
+            workspace.scanning and phase is ProjectLoadPhase.IDLE
+        )
+        is_loading_assets = phase is ProjectLoadPhase.LOADING_ASSETS
+
+        self._draw_toolbar(
+            is_loading=is_loading,
+            is_scanning=is_scanning,
+            is_failed=(phase is ProjectLoadPhase.FAILED),
+        )
         imgui.separator()
 
         with widgets.bordered_child("##explorer_tree"):
-            scanning = self.ctx.workspace.scanning
-            if scanning:
-                imgui.text_disabled("Scanning Project...")
+            if phase is ProjectLoadPhase.FAILED:
+                widgets.error_text(
+                    workspace.load_error or "Project scan failed; check log.",
+                    wrapped=True,
+                )
+                widgets.disabled_text("Click Refresh (F5) to retry.", wrapped=True)
+                return
+
+            if is_scanning:
+                widgets.skeleton_tree_rows()
                 return
 
             tree = self._file_tree
+            if is_loading_assets:
+                total = max(1, workspace.load_total)
+                frac = workspace.load_done / total
+                imgui.text_disabled(
+                    f"Loading assets... {workspace.load_done}/{workspace.load_total}"
+                )
+                widgets.loading_progress_bar(
+                    frac,
+                    width=max(48.0, imgui.get_content_region_avail().x - 4.0),
+                    height=3.0,
+                )
+                imgui.separator()
+                if tree is None or tree.is_empty:
+                    imgui.text_disabled("(Empty Project)")
+                    return
+                with theme.disabled(True):
+                    self._draw_dir_children(tree.root, interactive=False)
+                return
+
             if tree is None or tree.is_empty:
                 imgui.text_disabled("(Empty Project)")
             elif self.search.strip():
                 self._draw_search_results(tree)
             else:
-                self._draw_dir_children(tree.root)
+                self._draw_dir_children(tree.root, interactive=True)
 
             self._draw_background_context_menu()
 
@@ -72,39 +111,63 @@ class ExplorerPanel(Panel):
         self._synced_root = root
         self.relevant_only = self.ctx.editor.explorer_relevant_only
 
-    def _draw_toolbar(self) -> None:
+    def _draw_toolbar(
+        self,
+        *,
+        is_loading: bool = False,
+        is_scanning: bool = False,
+        is_failed: bool = False,
+    ) -> None:
         style = imgui.get_style()
         refresh_w = widgets.icon_button_width(icons.REFRESH)
         input_w = max(
             1.0,
             imgui.get_content_region_avail().x - refresh_w - style.item_spacing.x,
         )
-        changed, text = widgets.search_input(
-            "##explorer_search", self.search, hint="Search files...", width=input_w
-        )
-        if changed:
-            self.search = text
+        with theme.disabled(is_loading or is_failed):
+            changed, text = widgets.search_input(
+                "##explorer_search", self.search, hint="Search files...", width=input_w
+            )
+            if changed and not is_loading and not is_failed:
+                self.search = text
 
         imgui.same_line()
-        if widgets.icon_button(
-            icons.REFRESH, id_suffix="explorer", tooltip="Rescan folder (F5)"
-        ):
-            self.bus.publish(events.APP_REFRESH_ASSETS)
+        with theme.disabled(is_loading):
+            if (
+                widgets.icon_button(
+                    icons.REFRESH, id_suffix="explorer", tooltip="Rescan folder (F5)"
+                )
+                and not is_loading
+            ):
+                self.bus.publish(events.APP_REFRESH_ASSETS)
 
-        changed, value = imgui.checkbox("Editor files only", self.relevant_only)
-        if changed:
-            self.relevant_only = value
-            self.ctx.editor.explorer_relevant_only = value
+        with theme.disabled(is_loading or is_failed):
+            changed, value = imgui.checkbox("Editor files only", self.relevant_only)
+            if changed and not is_loading and not is_failed:
+                self.relevant_only = value
+                self.ctx.editor.explorer_relevant_only = value
 
         set_tooltip(
             "Show only images, maps, and config files.\n"
             "When enabled, other files are hidden."
         )
 
+        workspace = self.ctx.workspace
         tree = self._file_tree
-        if tree is not None and tree.root_path != Path():
+        if is_scanning:
+            imgui.text_disabled(f"Scanning... {workspace.load_scanned_files} files")
+        elif is_failed:
+            widgets.error_text("Scan failed")
+        elif tree is not None and tree.root_path != Path():
             shown = tree.root.total_files(relevant_only=self.relevant_only)
-            imgui.text_disabled(f"{shown} files - {tree.root_path.name}")
+            suffix = (
+                f" (loading {workspace.load_done}/{workspace.load_total})"
+                if workspace.load_phase is ProjectLoadPhase.LOADING_ASSETS
+                else ""
+            )
+            imgui.text_disabled(f"{shown} files - {tree.root_path.name}{suffix}")
+        elif is_loading:
+            imgui.text_disabled("Loading...")
 
     def _visible(self, entry: FileEntry) -> bool:
         return not self.relevant_only or entry.kind.is_relevant
@@ -118,16 +181,16 @@ class ExplorerPanel(Panel):
             with theme.id_scope(entry.relative):
                 self._draw_file(entry, label=entry.relative)
 
-    def _draw_dir_children(self, node: DirEntry) -> None:
+    def _draw_dir_children(self, node: DirEntry, *, interactive: bool = True) -> None:
         for child in node.children.values():
             with theme.id_scope(f"d_{child.relative}"):
-                self._draw_dir(child)
+                self._draw_dir(child, interactive=interactive)
         for entry in node.files:
             if self._visible(entry):
                 with theme.id_scope(f"f_{entry.relative}"):
-                    self._draw_file(entry)
+                    self._draw_file(entry, interactive=interactive)
 
-    def _draw_dir(self, node: DirEntry) -> None:
+    def _draw_dir(self, node: DirEntry, *, interactive: bool = True) -> None:
         if self.relevant_only and not node.has_relevant():
             return
 
@@ -143,13 +206,14 @@ class ExplorerPanel(Panel):
         node_name = icons.with_icon(icons.folder_icon(is_open=node.is_open), node.name)
         opened = widgets.rounded_tree_node(f"{node_name}###dir_{node.relative}", flags)
 
-        if opened != node.is_open:
+        if interactive and opened != node.is_open:
             node.is_open = opened
 
-        self._draw_dir_context_menu(node)
+        if interactive:
+            self._draw_dir_context_menu(node)
         if opened:
             try:
-                self._draw_dir_children(node)
+                self._draw_dir_children(node, interactive=interactive)
             finally:
                 imgui.tree_pop()
 
@@ -179,13 +243,23 @@ class ExplorerPanel(Panel):
         draw_list.add_text(label_pos, color, text)
         return clicked
 
-    def _draw_file(self, entry: FileEntry, *, label: str | None = None) -> None:
+    def _draw_file(
+        self,
+        entry: FileEntry,
+        *,
+        label: str | None = None,
+        interactive: bool = True,
+    ) -> None:
         icon = (
             icons.icon_for_file_kind(entry.kind)
             if entry.kind is not FileKind.OTHER
             else icons.icon_for_extension(entry.suffix.removeprefix("."))
         )
         text = icons.with_icon(icon, label or entry.name)
+
+        if not interactive:
+            self._draw_file_row(entry, text, selected=False, enabled=False)
+            return
 
         if not entry.is_openable:
             self._draw_file_row(entry, text, selected=False, enabled=False)

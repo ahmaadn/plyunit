@@ -487,3 +487,184 @@ def test_load_from_scan_configs_and_standalone_images(tmp_path: Path) -> None:
     svc.unload_asset("alone")
     assert svc.get_config_for("alone") is None
 
+
+def test_staged_load_multi_frame_prune_and_path_index(tmp_path: Path) -> None:
+    import json
+    import time
+    from unittest.mock import MagicMock, patch
+
+    from scripts.core.models.scan_types import ScanEntry, ScanResult
+
+    class _FakeRaw:
+        def __init__(self, tid: int) -> None:
+            self.id = tid
+
+    @dataclass
+    class _FakeRoot:
+        texture_id: str
+        raw_id: int
+        parent_id: str | None = None
+        source_rect: tuple[float, float, float, float] = (0.0, 0.0, 32.0, 32.0)
+
+        def __post_init__(self) -> None:
+            if self.parent_id is None:
+                self.parent_id = self.texture_id
+            self.raw_texture = _FakeRaw(self.raw_id)
+            self._is_root = self.parent_id == self.texture_id
+            self._owns_texture = self._is_root
+
+        def derive(
+            self,
+            *,
+            texture_id: str,
+            parent_id: str,
+            source_rect: tuple[float, float, float, float],
+        ) -> _FakeRoot:
+            return _FakeRoot(texture_id, self.raw_texture.id, parent_id, source_rect)
+
+    svc = AssetService(tmp_path)
+    # Seed a stale asset that should be pruned on reason="refresh"
+    stale_root = _FakeRoot("stale", 99)
+    svc._textures["stale"] = stale_root  # type: ignore[assignment]
+    svc._texture_owners[99] = "stale"
+    svc._configs["stale"] = AssetEntry(
+        image_path=tmp_path / "stale.png",
+        config_path=None,
+        type="image",
+        texture=TextureParams(),
+        name="stale",
+    )
+    svc._index_asset_paths("stale", tmp_path / "stale.png", None)
+
+    sheet_img = tmp_path / "sheet.png"
+    sheet_img.write_bytes(b"png")
+    alone_img = tmp_path / "alone.png"
+    alone_img.write_bytes(b"png")
+    sheet_cfg = tmp_path / "sheet.json"
+    sheet_cfg.write_text(
+        json.dumps(
+            {
+                "id": "sheet",
+                "image_path": "sheet.png",
+                "type": "spritesheet",
+                "regions": {"frame0": [0, 0, 16, 16]},
+            }
+        ),
+        encoding="utf-8",
+    )
+    bad_cfg = tmp_path / "bad.json"
+    bad_cfg.write_text(json.dumps({"name": "no_img"}), encoding="utf-8")
+
+    scan = ScanResult(
+        images=[
+            ScanEntry(path=sheet_img, relative="sheet.png", suffix=".png"),
+            ScanEntry(path=alone_img, relative="alone.png", suffix=".png"),
+        ],
+        image_configs=[
+            ScanEntry(path=sheet_cfg, relative="sheet.json", suffix=".json"),
+            ScanEntry(path=bad_cfg, relative="bad.json", suffix=".json"),
+        ],
+    )
+
+    def _make_cpu_img(_data: bytes, _suffix: str) -> MagicMock:
+        img = MagicMock()
+        img.is_valid.return_value = True
+        img.width = 32
+        img.height = 32
+        return img
+
+    next_id = {"v": 1}
+
+    def _fake_upload(_img: object, asset_id: str, _prop: object) -> _FakeRoot:
+        tid = next_id["v"]
+        next_id["v"] += 1
+        return _FakeRoot(asset_id, tid)
+
+    gen_before = svc.generation
+    with (
+        patch(
+            "scripts.services.assets._staged_loader.Image.from_memory",
+            side_effect=_make_cpu_img,
+        ),
+        patch.object(svc, "_upload", side_effect=_fake_upload),
+        patch.object(svc, "_unload_texture"),
+    ):
+        total = svc.start_staged_load(scan, reason="refresh")
+        assert total == 4
+        assert svc.has_staged_load is True
+
+        progress = None
+        deadline = time.monotonic() + 3.0
+        while time.monotonic() < deadline:
+            progress = svc.pump_staged_load(budget_ms=0.0)
+            if progress.finished:
+                break
+            time.sleep(0.01)
+
+    assert progress is not None and progress.finished is True
+    assert progress.done == 4
+    assert progress.failed_configs_changed is True
+    assert svc.generation == gen_before + 1
+    assert "stale" not in svc._textures
+    assert "sheet" in svc._textures
+    assert "frame0" in svc._textures
+    assert "alone" in svc._textures
+    assert bad_cfg in [e.path for e in scan.json_files]
+    assert bad_cfg not in [e.path for e in scan.image_configs]
+    assert (
+        svc.get_asset_id_by_path(
+            ScanEntry(path=sheet_cfg, relative="sheet.json", suffix=".json")
+        )
+        == "sheet"
+    )
+    assert (
+        svc.get_asset_id_by_path(
+            ScanEntry(path=alone_img, relative="alone.png", suffix=".png")
+        )
+        == "alone"
+    )
+
+    # Rename updates O(1) path index
+    svc.request_change_id("alone", "hero")
+    assert (
+        svc.get_asset_id_by_path(
+            ScanEntry(path=alone_img, relative="alone.png", suffix=".png")
+        )
+        == "hero"
+    )
+
+    # Cancel drains and unloads any queued CPU images
+    from scripts.services.assets._staged_loader import DecodedStandaloneAsset
+
+    unloaded: list[str] = []
+    fake_cpu = MagicMock()
+    fake_cpu.unload.side_effect = lambda: unloaded.append("u")
+    assert svc.start_staged_load(ScanResult(), reason="open") == 0
+
+    with (
+        patch(
+            "scripts.services.assets._staged_loader.Image.from_memory",
+            side_effect=_make_cpu_img,
+        ),
+        patch.object(svc, "_upload", side_effect=_fake_upload),
+    ):
+        svc.start_staged_load(
+            ScanResult(
+                images=[ScanEntry(path=alone_img, relative="alone.png", suffix=".png")]
+            ),
+            reason="open",
+        )
+        assert svc._staged_loader is not None
+        svc._staged_loader._queue.put(
+            DecodedStandaloneAsset(
+                entry=ScanEntry(path=alone_img, relative="alone.png", suffix=".png"),
+                image_path=alone_img.resolve(),
+                asset_id="queued",
+                prop=svc._texture_default,
+                image=fake_cpu,
+            )
+        )
+        svc.cancel_staged_load(wait=True)
+    assert svc.has_staged_load is False
+    assert unloaded == ["u"]
+
