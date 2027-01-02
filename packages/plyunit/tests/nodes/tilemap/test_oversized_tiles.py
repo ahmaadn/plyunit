@@ -283,7 +283,13 @@ def test_overhang_keeps_offscreen_owning_chunk_visible(
     camera = MagicMock()
     camera.get_view_rect.return_value = view
     node.one_or_none = MagicMock(
-        side_effect=lambda query, **kwargs: camera if query == "@Camera2D" else None
+        side_effect=lambda query, **kwargs: (
+            camera
+            if query == "@Camera2D"
+            else assets
+            if query == "@Assets"
+            else None
+        )
     )
     renderer = MagicMock()
 

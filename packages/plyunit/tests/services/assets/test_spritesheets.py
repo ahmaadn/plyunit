@@ -12,6 +12,7 @@ import pytest
 
 from plyunit.core.units.unit_registry import UnitRegistry
 from plyunit.services.assets import Assets
+from plyunit.utils.io import reset_io_state, set_asset_root
 
 
 @pytest.fixture(autouse=True)
@@ -49,20 +50,25 @@ def native(monkeypatch: pytest.MonkeyPatch) -> MagicMock:
 
 
 @pytest.fixture
-def manager(tmp_path: Path, native: MagicMock) -> Assets:
-    return Assets(tmp_path)
+def manager(tmp_path: Path, native: MagicMock):
+    set_asset_root(tmp_path)
+    mgr = Assets()
+    try:
+        yield mgr
+    finally:
+        reset_io_state()
 
 
-def write_config(tmp_path: Path, data: dict, name: str = "sheet.json") -> Path:
+def write_config(tmp_path: Path, data: dict, name: str = "sheet.json") -> str:
     path = tmp_path / name
     path.write_text(json.dumps(data), encoding="utf-8")
-    return path
+    return f"vfs://{name}"
 
 
 def test_assets_load_spritesheet(
     manager: Assets, native: MagicMock, tmp_path: Path
 ) -> None:
-    (tmp_path / "image.png").touch()
+    (tmp_path / "image.png").write_bytes(b"IMG")
     config = write_config(
         tmp_path,
         {
@@ -72,11 +78,11 @@ def test_assets_load_spritesheet(
             "regions": {"left": [0, 0, 32, 32], "right": [32, 0, 32, 32]},
         },
     )
-    manager.load_spritesheet(str(config))
-    assert manager["left"].raw_texture is manager["sheet"].raw_texture
-    assert manager["left"].parent_id == "sheet"
-    assert manager["left"].source_rect == (0.0, 0.0, 32.0, 32.0)
-    assert manager.get_config_path_for("left") == config
+    manager.load_spritesheet(config)
+    assert manager["sheet#left"].raw_texture is manager["sheet"].raw_texture
+    assert manager["sheet#left"].parent_id == "sheet"
+    assert manager["sheet#left"].source_rect == (0.0, 0.0, 32.0, 32.0)
+    assert manager.get_config_uri_for("sheet#left") == config
     native.LoadTextureFromImage.assert_called_once()
     native.UnloadImage.assert_called_once()
 
@@ -84,7 +90,7 @@ def test_assets_load_spritesheet(
 def test_spritesheet_does_not_load_embedded_animations(
     manager: Assets, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    (tmp_path / "image.png").touch()
+    (tmp_path / "image.png").write_bytes(b"IMG")
     config = write_config(
         tmp_path,
         {
@@ -96,20 +102,20 @@ def test_spritesheet_does_not_load_embedded_animations(
     )
     lookup = MagicMock()
     monkeypatch.setattr(manager, "one_or_none", lookup)
-    manager.load_spritesheet(str(config))
+    manager.load_spritesheet(config)
     lookup.assert_not_called()
 
 
 def test_spritesheet_missing_image_path(manager: Assets, tmp_path: Path) -> None:
     config = write_config(tmp_path, {"id": "sheet"})
     with pytest.raises(ValueError, match="image_path is required"):
-        manager.load_spritesheet(str(config))
+        manager.load_spritesheet(config)
 
 
 def test_spritesheet_missing_image(manager: Assets, tmp_path: Path) -> None:
     config = write_config(tmp_path, {"id": "sheet", "image_path": "missing.png"})
     with pytest.raises(FileNotFoundError):
-        manager.load_spritesheet(str(config))
+        manager.load_spritesheet(config)
 
 
 @pytest.mark.parametrize(
@@ -127,12 +133,12 @@ def test_spritesheet_id_resolution(
     override: str | None,
     expected: str,
 ) -> None:
-    (tmp_path / "image.png").touch()
+    (tmp_path / "image.png").write_bytes(b"IMG")
     data = {"image_path": "image.png", "regions": {}}
     if config_id is not None:
         data["id"] = config_id
     config = write_config(tmp_path, data)
-    manager.load_spritesheet(str(config), asset_id=override)
+    manager.load_spritesheet(config, asset_id=override)
     assert set(manager.all_assets) == {expected}
     assert manager[expected].texture_id == manager[expected].parent_id == expected
 
@@ -145,7 +151,6 @@ def test_spritesheet_id_resolution(
         {"bad": [0, 0, 65, 8]},
         {"bad": [-1, 0, 8, 8]},
         {"bad": [0, 0, 0, 8]},
-        {"sheet": [0, 0, 8, 8]},
         [{"name": "dup", "rect": [0, 0, 8, 8]}, {"name": "dup", "rect": [8, 0, 8, 8]}],
         [{"name": "missing"}],
         "invalid-container",
@@ -154,52 +159,55 @@ def test_spritesheet_id_resolution(
 def test_invalid_regions_do_not_replace_or_allocate(
     manager: Assets, native: MagicMock, tmp_path: Path, regions
 ) -> None:
-    (tmp_path / "image.png").touch()
+    (tmp_path / "image.png").write_bytes(b"IMG1")
     config = write_config(
         tmp_path,
         {"id": "sheet", "image_path": "image.png", "regions": {"old": [0, 0, 8, 8]}},
     )
-    manager.load_spritesheet(str(config))
+    manager.load_spritesheet(config)
     old = manager["sheet"]
     native.LoadTextureFromImage.reset_mock()
     native.UnloadTexture.reset_mock()
+    (tmp_path / "image.png").write_bytes(b"IMG2")
     write_config(
         tmp_path, {"id": "sheet", "image_path": "image.png", "regions": regions}
     )
     with pytest.raises(ValueError):
-        manager.load_spritesheet(str(config))
+        manager.load_spritesheet(config, replace=True)
     assert manager["sheet"] is old
-    assert "old" in manager.all_assets
+    assert "sheet#old" in manager.all_assets
     native.LoadTextureFromImage.assert_not_called()
     native.UnloadTexture.assert_not_called()
 
 
-def test_region_name_cannot_overwrite_an_unrelated_owner(
+def test_region_namespace_is_disjoint_from_root_assets(
     manager: Assets, native: MagicMock, tmp_path: Path
 ) -> None:
-    (tmp_path / "image.png").touch()
-    manager.load_asset("image.png", asset_id="owned")
+    (tmp_path / "image.png").write_bytes(b"IMG1")
+    (tmp_path / "sheet.png").write_bytes(b"IMG2")
+    manager.load_asset("vfs://image.png", asset_id="owned")
     owner = manager["owned"]
     config = write_config(
         tmp_path,
-        {"id": "sheet", "image_path": "image.png", "regions": {"owned": [0, 0, 8, 8]}},
+        {"id": "sheet", "image_path": "sheet.png", "regions": {"owned": [0, 0, 8, 8]}},
     )
-    with pytest.raises(ValueError, match="already in use"):
-        manager.load_spritesheet(str(config))
+    manager.load_spritesheet(config)
     assert manager["owned"] is owner
-    assert "sheet" not in manager.all_assets
+    assert "sheet#owned" in manager.all_assets
+    assert manager["sheet#owned"].parent_id == "sheet"
 
 
 def test_reloading_sheet_removes_old_frames(
     manager: Assets, native: MagicMock, tmp_path: Path
 ) -> None:
-    (tmp_path / "image.png").touch()
+    (tmp_path / "image.png").write_bytes(b"IMG1")
     config = write_config(
         tmp_path,
         {"id": "sheet", "image_path": "image.png", "regions": {"old": [0, 0, 8, 8]}},
     )
-    manager.load_spritesheet(str(config))
+    manager.load_spritesheet(config)
     old_raw = manager["sheet"].raw_texture
+    (tmp_path / "image.png").write_bytes(b"IMG2")
     write_config(
         tmp_path,
         {
@@ -208,7 +216,7 @@ def test_reloading_sheet_removes_old_frames(
             "regions": [{"name": "new", "rect": [8, 0, 8, 8]}],
         },
     )
-    manager.load_spritesheet(str(config))
-    assert set(manager.all_assets) == {"sheet", "new"}
-    assert manager["new"].raw_texture is manager["sheet"].raw_texture
+    manager.load_spritesheet(config, replace=True)
+    assert set(manager.all_assets) == {"sheet", "sheet#new"}
+    assert manager["sheet#new"].raw_texture is manager["sheet"].raw_texture
     native.UnloadTexture.assert_called_once_with(old_raw)

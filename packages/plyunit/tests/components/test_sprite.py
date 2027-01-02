@@ -67,10 +67,10 @@ def _make_node(
 
 def test_on_start_requires_asset_key_or_texture() -> None:
     comp = SpriteRenderer()
-    with pytest.raises(ValueError, match="Either asset_key or texture must be provided"):
+    with pytest.raises(ValueError, match="Either asset_id or texture must be provided"):
         comp.on_start()
 
-    with pytest.raises(RuntimeError, match="requires an asset key or texture handle"):
+    with pytest.raises(RuntimeError, match="requires an asset_id or texture handle"):
         comp.texture()
 
 
@@ -79,20 +79,25 @@ def test_texture_resolution_and_setters() -> None:
     tex_b = _make_texture(64, 32)
     node = _make_node(assets={"hero": tex_a})
 
-    comp = SpriteRenderer(asset_key="hero")
+    comp = SpriteRenderer(asset_id="hero")
     node.add_component(comp)
     assert comp.texture() is tex_a
 
     comp.set_texture(texture=tex_b)
     assert comp.texture() is tex_b
-    assert comp._asset_key is None
+    assert comp._asset_id is None
 
-    comp.set_texture(asset_key="hero")
+    comp.set_texture(asset_id="hero")
     assert comp.texture() is tex_a
     assert comp._texture is None
 
-    with pytest.raises(ValueError, match="Either asset_key or texture must be provided"):
+    with pytest.raises(ValueError, match="Either asset_id or texture must be provided"):
         comp.set_texture()
+
+    with pytest.raises(ValueError, match="not both"):
+        SpriteRenderer(asset_id="hero", texture=tex_a)
+    with pytest.raises(ValueError, match="non-empty"):
+        SpriteRenderer(asset_id="")
 
     comp.set_source_rect((4.0, 8.0, 12.0, 10.0))
     assert comp.source_rect == (4.0, 8.0, 12.0, 10.0)

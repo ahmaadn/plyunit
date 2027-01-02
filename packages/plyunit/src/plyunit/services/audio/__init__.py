@@ -12,6 +12,7 @@ if TYPE_CHECKING:
     from ._types import VoiceId
     from .components.audio_source import AudioSource
     from .exceptions import AudioError
+    from .handles import Music, Sound
     from .schemas import SoundBankConfig, SoundBankEntry
     from .service import Audio
 
@@ -19,6 +20,8 @@ __all__ = (
     "Audio",
     "AudioError",
     "AudioSource",
+    "Music",
+    "Sound",
     "SoundBankConfig",
     "SoundBankEntry",
     "VoiceId",
@@ -32,6 +35,8 @@ __getattr__, __dir__ = create_lazy_loader(
         "Audio": "plyunit.services.audio.service",
         "AudioError": "plyunit.services.audio.exceptions",
         "AudioSource": "plyunit.services.audio.components.audio_source",
+        "Music": "plyunit.services.audio.handles",
+        "Sound": "plyunit.services.audio.handles",
         "SoundBankConfig": "plyunit.services.audio.schemas",
         "SoundBankEntry": "plyunit.services.audio.schemas",
         "VoiceId": "plyunit.services.audio._types",

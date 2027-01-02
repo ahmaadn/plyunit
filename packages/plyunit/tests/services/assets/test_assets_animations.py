@@ -50,9 +50,6 @@ def test_animations_add_clip_groups_and_base_path(
     assert animations.is_clip_in_group("idle", "player") is True
     assert "idle" in animations.get_clips_by_group("player")
 
-    animations.set_base_path(Path("assets"))
-    assert animations.base_path == Path("assets")
-
 
 def test_animations_load_animation_defaults_and_group(
     isolated_registry: UnitRegistry,

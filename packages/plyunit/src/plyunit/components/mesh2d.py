@@ -89,7 +89,7 @@ class Mesh2D(Component):
         colors: Sequence[ColorType] | Buffer | None = None,
         indices: Sequence[int] | Buffer | None = None,
         primitive: MeshPrimitive = "triangles",
-        asset_key: str | None = None,
+        asset_id: str | None = None,
         texture: Texture2D | None = None,
         tint: ColorType = (255, 255, 255, 255),
         pivot: Vec2Type = (0.0, 0.0),
@@ -102,8 +102,12 @@ class Mesh2D(Component):
         super().__init__(name=name)
         if primitive not in _PRIM_CODES:
             raise ValueError(f"invalid mesh primitive {primitive!r}")
+        if asset_id is not None and texture is not None:
+            raise ValueError("Provide either asset_id or texture, not both")
+        if asset_id is not None and not asset_id.strip():
+            raise ValueError("asset_id must be a non-empty string")
         self.primitive: MeshPrimitive = primitive
-        self._asset_key: str | None = asset_key
+        self._asset_id: str | None = asset_id
         self._texture: Texture2D | None = texture
         self.tint: ColorType = tint
         self.pivot: Vec2Type = pivot
@@ -185,22 +189,26 @@ class Mesh2D(Component):
     def set_texture(
         self,
         *,
-        asset_key: str | None = None,
+        asset_id: str | None = None,
         texture: Texture2D | None = None,
     ) -> None:
-        if asset_key is not None:
-            self._asset_key = asset_key
+        if asset_id is not None and texture is not None:
+            raise ValueError("Provide either asset_id or texture, not both")
+        if asset_id is not None:
+            if not asset_id.strip():
+                raise ValueError("asset_id must be a non-empty string")
+            self._asset_id = asset_id
             self._texture = None
         elif texture is not None:
             self._texture = texture
-            self._asset_key = None
+            self._asset_id = None
         else:
-            self._asset_key = None
+            self._asset_id = None
             self._texture = None
 
     def _resolve_texture(self) -> Texture2D | None:
-        if self._asset_key is not None:
-            return self.unit.one("@Assets").get_asset(self._asset_key)
+        if self._asset_id is not None:
+            return self.unit.one("@Assets").get_asset(self._asset_id)
         return self._texture
 
     def get_render_bounds(self) -> RectType | None:

@@ -30,7 +30,6 @@ cfg = pu.AppConfig(
         master_volume=1.0,
         sfx_volume=1.0,
         music_volume=0.8,
-        assets_path="./data/audio",
         max_voices=32,
         spatial_min_distance=50.0,
         spatial_max_distance=800.0,
@@ -46,11 +45,11 @@ Ambil service ini lewat `self.one("@Audio", scope="global")`.
 
 ```python
 audio: pu.Audio = self.one("@Audio", scope="global")
-audio.load_sound("sfx/jump.wav", sound_id="jump")
-audio.load_music("music/title.ogg", music_id="bgm")
+jump = audio.load_sound("vfs://audio/sfx/jump.wav", asset_id="jump")
+bgm = audio.load_music("vfs://audio/music/title.ogg", asset_id="bgm")
 
-audio.play_sound("jump", volume=0.9)
-audio.play_music("bgm", loop=True)
+audio.play_sound(jump, volume=0.9)
+audio.play_music(bgm, loop=True)
 ```
 
 ### 2D spatial audio
@@ -91,10 +90,10 @@ Music stream diperbarui sekali per wall-clock frame (`on_start_frame`).
 ```
 
 ```python
-audio.load_bank("bank.json")
+audio.load_bank("vfs://audio/bank.json")
 ```
 
-`base_path` di dalam bank bersifat relatif terhadap `AudioConfig.assets_path` dan tetap dibatasi di dalam direktori tersebut. Format yang didukung bergantung pada build raylib (umumnya `.wav` dan `.ogg`, serta `.mp3` jika tersedia). Lihat [configuration-schemas.md](configuration-schemas.md#audio-bank-configuration) untuk skema lengkap.
+`base_path` di dalam bank diselesaikan terhadap `AppConfig.assets_path` di bawah root `vfs://` (dan setiap entry juga dapat memakai URI `vfs://` atau `uid://` eksplisit). Format yang didukung bergantung pada build raylib (umumnya `.wav` dan `.ogg`, serta `.mp3` jika tersedia). Lihat [configuration-schemas.md](configuration-schemas.md#audio-bank-configuration) untuk skema lengkap.
 
 ## Volume bus
 

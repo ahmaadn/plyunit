@@ -125,17 +125,41 @@ def test_pak_max_entry_bytes_and_raw_size_mismatch(tmp_path: Path) -> None:
 
     # Tamper with raw_size in the TOC (shrink expected size by 10 bytes) to simulate
     # a decompression-bomb / size-mismatch payload.
-    from plyunit_vfs._format import ENTRY_FIXED_STRUCT, HEADER_STRUCT, PATH_LEN_STRUCT
+    from plyunit_vfs._format import (
+        BLOB_RECORD_STRUCT,
+        HEADER_STRUCT,
+    )
 
     data = bytearray(pak.read_bytes())
-    _, _, _, _, index_offset, index_size, _ = HEADER_STRUCT.unpack_from(data, 0)
-    (path_len,) = PATH_LEN_STRUCT.unpack_from(data, index_offset)
-    entry_pos = index_offset + PATH_LEN_STRUCT.size + path_len
-    offset, stored_size, raw_size, codec, crc = ENTRY_FIXED_STRUCT.unpack_from(
-        data, entry_pos
+    _, _, _, blob_count, _, index_offset, _, _ = HEADER_STRUCT.unpack_from(data, 0)
+    # Find the blob record for config.json.
+    blob_id = 0
+    pos = index_offset + blob_count * BLOB_RECORD_STRUCT.size
+    from plyunit_vfs._format import ENTRY_FIXED_STRUCT, PATH_LEN_STRUCT
+
+    while pos < len(data):
+        (path_len,) = PATH_LEN_STRUCT.unpack_from(data, pos)
+        pos += PATH_LEN_STRUCT.size
+        entry_path = data[pos : pos + path_len].decode("utf-8")
+        pos += path_len
+        (bid,) = ENTRY_FIXED_STRUCT.unpack_from(data, pos)
+        pos += ENTRY_FIXED_STRUCT.size
+        if entry_path == "config.json":
+            blob_id = bid
+            break
+    blob_pos = index_offset + blob_id * BLOB_RECORD_STRUCT.size
+    offset, stored_size, raw_size, codec, crc, content_hash = (
+        BLOB_RECORD_STRUCT.unpack_from(data, blob_pos)
     )
-    ENTRY_FIXED_STRUCT.pack_into(
-        data, entry_pos, offset, stored_size, raw_size - 10, codec, crc
+    BLOB_RECORD_STRUCT.pack_into(
+        data,
+        blob_pos,
+        offset,
+        stored_size,
+        raw_size - 10,
+        codec,
+        crc,
+        content_hash,
     )
     bomb_pak = tmp_path / "bomb.pak"
     bomb_pak.write_bytes(data)
@@ -224,6 +248,7 @@ def test_pak_invalid_utf8_path_raises_format_error(tmp_path: Path) -> None:
     import hashlib
 
     from plyunit_vfs._format import (
+        BLOB_RECORD_STRUCT,
         CODEC_NONE,
         ENTRY_FIXED_STRUCT,
         FLAG_TOC_HASH,
@@ -233,18 +258,20 @@ def test_pak_invalid_utf8_path_raises_format_error(tmp_path: Path) -> None:
     )
 
     payload = b"hello"
+    content_hash = hashlib.sha256(payload).digest()
     bad_path = b"\xff\xfe.txt"
-    index_bytes = (
-        PATH_LEN_STRUCT.pack(len(bad_path))
-        + bad_path
-        + ENTRY_FIXED_STRUCT.pack(
-            HEADER_STRUCT.size, len(payload), len(payload), CODEC_NONE, 0
-        )
+    blob_bytes = BLOB_RECORD_STRUCT.pack(
+        HEADER_STRUCT.size, len(payload), len(payload), CODEC_NONE, 0, content_hash
     )
+    entry_bytes = (
+        PATH_LEN_STRUCT.pack(len(bad_path)) + bad_path + ENTRY_FIXED_STRUCT.pack(0)
+    )
+    index_bytes = blob_bytes + entry_bytes
     header = HEADER_STRUCT.pack(
         MAGIC,
         FORMAT_VERSION,
         FLAG_TOC_HASH,
+        1,
         1,
         HEADER_STRUCT.size + len(payload),
         len(index_bytes),
@@ -263,6 +290,7 @@ def test_pak_truncated_zlib_stream_raises_integrity_error(tmp_path: Path) -> Non
     import zlib
 
     from plyunit_vfs._format import (
+        BLOB_RECORD_STRUCT,
         ENTRY_FIXED_STRUCT,
         FLAG_TOC_HASH,
         FORMAT_VERSION,
@@ -271,24 +299,27 @@ def test_pak_truncated_zlib_stream_raises_integrity_error(tmp_path: Path) -> Non
     )
 
     raw = b"A" * 200
+    content_hash = hashlib.sha256(raw).digest()
     comp = zlib.compress(raw)
     truncated = comp[:-4]
     path_bytes = b"a.txt"
-    index_bytes = (
-        PATH_LEN_STRUCT.pack(len(path_bytes))
-        + path_bytes
-        + ENTRY_FIXED_STRUCT.pack(
-            HEADER_STRUCT.size,
-            len(truncated),
-            len(raw),
-            CODEC_ZLIB,
-            zlib.crc32(raw) & 0xFFFFFFFF,
-        )
+    blob_bytes = BLOB_RECORD_STRUCT.pack(
+        HEADER_STRUCT.size,
+        len(truncated),
+        len(raw),
+        CODEC_ZLIB,
+        zlib.crc32(raw) & 0xFFFFFFFF,
+        content_hash,
     )
+    entry_bytes = (
+        PATH_LEN_STRUCT.pack(len(path_bytes)) + path_bytes + ENTRY_FIXED_STRUCT.pack(0)
+    )
+    index_bytes = blob_bytes + entry_bytes
     header = HEADER_STRUCT.pack(
         MAGIC,
         FORMAT_VERSION,
         FLAG_TOC_HASH,
+        1,
         1,
         HEADER_STRUCT.size + len(truncated),
         len(index_bytes),

@@ -120,9 +120,9 @@ class _StubUbr:
 
 
 @pytest.fixture
-def assets_env(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-) -> tuple[Assets, MagicMock, Path]:
+def assets_env(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    from plyunit.utils.io import reset_io_state, set_asset_root
+
     service_mod = importlib.import_module("plyunit.services.assets.service")
     handler_mod = importlib.import_module("plyunit.handler")
     native = MagicMock()
@@ -155,13 +155,17 @@ def assets_env(
     native.UnloadTexture.side_effect = lambda raw: setattr(raw, "unloaded", True)
     monkeypatch.setattr(service_mod, "rl", native)
     monkeypatch.setattr(handler_mod, "rl", native)
-    return Assets(tmp_path), native, tmp_path
+    set_asset_root(tmp_path)
+    try:
+        yield Assets(), native, tmp_path
+    finally:
+        reset_io_state()
 
 
 def _write_spritesheet(
     tmp_path: Path, *, name: str = "fx", regions: dict | list | None = None
-) -> Path:
-    (tmp_path / f"{name}.png").touch()
+) -> str:
+    (tmp_path / f"{name}.png").write_bytes(f"PNG:{name}".encode("utf-8"))
     cfg = tmp_path / f"{name}.json"
     data = {
         "id": name,
@@ -179,7 +183,7 @@ def _write_spritesheet(
         ),
     }
     cfg.write_text(json.dumps(data), encoding="utf-8")
-    return cfg
+    return f"vfs://{name}.json"
 
 
 def test_particle_pool_is_service_unit_and_attaches_to_app() -> None:
@@ -385,7 +389,7 @@ def test_local_registration_and_behavior_re_registration_override() -> None:
     pool.emit("custom_fx")
     assert float(pool.native.size[0]) == pytest.approx(4.0)
 
-    pool.register_behavior("custom_fx", ViewB)
+    pool.register_behavior("custom_fx", ViewB, replace=True)
     pool.emit("custom_fx")
     assert float(pool.native.size[1]) == pytest.approx(9.0)
 
@@ -572,21 +576,31 @@ def test_assets_spritesheet_regions_and_frames_queries(
 ) -> None:
     assets, _, tmp_path = assets_env
     cfg = _write_spritesheet(tmp_path, name="boom")
-    assets.load_spritesheet(str(cfg))
+    assets.load_spritesheet(cfg)
 
-    assert assets.get_spritesheet_regions("boom") == ("f0", "f1", "f2", "f3")
+    assert assets.get_spritesheet_regions("boom") == (
+        "boom#f0",
+        "boom#f1",
+        "boom#f2",
+        "boom#f3",
+    )
     frames = assets.get_spritesheet_frames("boom")
     assert len(frames) == 4
-    assert [f.texture_id for f in frames] == ["f0", "f1", "f2", "f3"]
+    assert [f.texture_id for f in frames] == [
+        "boom#f0",
+        "boom#f1",
+        "boom#f2",
+        "boom#f3",
+    ]
 
     sub_frames = assets.get_spritesheet_frames("boom", ("f3", "f1"))
-    assert [f.texture_id for f in sub_frames] == ["f3", "f1"]
+    assert [f.texture_id for f in sub_frames] == ["boom#f3", "boom#f1"]
 
     with pytest.raises(KeyError):
         assets.get_spritesheet_regions("missing")
     assets.create_solid_color("other", 8, 8, (255, 255, 255, 255))
     with pytest.raises(ValueError, match="does not belong"):
-        assets.get_spritesheet_frames("boom", ("other",))
+        assets.get_spritesheet_frames("boom", ("other#f0",))
     with pytest.raises(KeyError):
         assets.get_spritesheet_frames("boom", ("nope",))
 
@@ -596,7 +610,7 @@ def test_spritesheet_animation_from_assets_lifetime_and_fps_and_atlas_remap(
 ) -> None:
     assets, _, tmp_path = assets_env
     cfg = _write_spritesheet(tmp_path, name="smoke_sheet")
-    assets.load_spritesheet(str(cfg))
+    assets.load_spritesheet(cfg)
     assets.create_solid_color("pad", 32, 32, (255, 255, 255, 255))
 
     @register_particle("sheet_lifetime")
@@ -628,15 +642,17 @@ def test_spritesheet_animation_from_assets_lifetime_and_fps_and_atlas_remap(
 
     pages = assets.build_texture_atlas(atlas_id="atlas", max_size=512, padding=2)
     assert pages == ["atlas"]
-    expected_f1 = assets["f1"].source_rect
+    expected_f1 = assets["smoke_sheet#f1"].source_rect
     assert (
-        pool.get_texture(0) is assets["f1"]
+        pool.get_texture(0) is assets["smoke_sheet#f1"]
         or pool.get_texture(0).raw_texture is assets["atlas"].raw_texture
     )
     assert pool.native.source_rect[0] == pytest.approx(expected_f1)
 
     pool.emit("sheet_lifetime", (30.0, 30.0))
-    assert pool.native.source_rect[1] == pytest.approx(assets["f0"].source_rect)
+    assert pool.native.source_rect[1] == pytest.approx(
+        assets["smoke_sheet#f0"].source_rect
+    )
 
 
 def test_set_frames_grid_and_animation_clip_and_static_reset(
@@ -644,15 +660,15 @@ def test_set_frames_grid_and_animation_clip_and_static_reset(
 ) -> None:
     assets, _, tmp_path = assets_env
     cfg = _write_spritesheet(tmp_path, name="fx_sheet")
-    assets.load_spritesheet(str(cfg))
+    assets.load_spritesheet(cfg)
 
     anims = Animations()
     anims.add_clip(
         AnimationClip(
             name="pop",
             frames=[
-                AnimationFrame(asset_id="f0", duration=0.25),
-                AnimationFrame(asset_id="f2", duration=0.25),
+                AnimationFrame(asset_id="fx_sheet#f0", duration=0.25),
+                AnimationFrame(asset_id="fx_sheet#f2", duration=0.25),
             ],
             loop=False,
         )
@@ -709,7 +725,7 @@ def test_set_frames_grid_and_animation_clip_and_static_reset(
         16.0,
         16.0,
     ))
-    assert pool.native.source_rect[2] == pytest.approx(assets["f2"].source_rect)
+    assert pool.native.source_rect[2] == pytest.approx(assets["fx_sheet#f2"].source_rect)
 
 
 def test_submit_ubr_batches_circles_and_sprites_with_origins() -> None:
@@ -864,12 +880,12 @@ def test_particle_view_asset_helpers_and_batch_curves(
 ) -> None:
     assets, _, tmp_path = assets_env
     cfg = _write_spritesheet(tmp_path, name="seq_fx")
-    assets.load_spritesheet(str(cfg))
+    assets.load_spritesheet(cfg)
 
     @register_particle("by_asset_batch")
     class ByAssetBatchView(ParticleView):
         def init(self) -> None:
-            self.set_asset("f1")
+            self.set_asset("seq_fx#f1")
             self.set_size_random(2.0, 2.0)
             self.set_tint(100, 150, 200, 255)
 
@@ -880,12 +896,13 @@ def test_particle_view_asset_helpers_and_batch_curves(
 
     pool = ParticlePool(seed=7)
     pool.emit_burst(3, "by_asset_batch", lifetime_range=(1.0, 1.0))
-    assert pool.get_texture(0) is assets["f1"]
+    assert pool.get_texture(0) is assets["seq_fx#f1"]
     assert float(pool.native.size[0]) == pytest.approx(2.0)
 
     pool.update(0.5)
     assert float(pool.native.size[0]) == pytest.approx(4.0)
     assert pool.native.tint[0][3] == 100
     assert isinstance(
-        pool._get_or_create_frames_clip(("f0", "f2"))[1], SpriteSheetAnimation
+        pool._get_or_create_frames_clip(("seq_fx#f0", "seq_fx#f2"))[1],
+        SpriteSheetAnimation,
     )

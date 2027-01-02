@@ -37,7 +37,19 @@ def env(monkeypatch: pytest.MonkeyPatch):
             new=Mock(side_effect=lambda kind, values: (kind, tuple(values))),
         ),
     )
-    monkeypatch.setattr(shader_mod, "read_text", lambda path, **_: str(path))
+    monkeypatch.setattr(
+        shader_mod,
+        "resolve_asset_uri",
+        lambda uri: (uri.removeprefix("vfs://").removeprefix("uid://"), None, None),
+    )
+    monkeypatch.setattr(
+        shader_mod,
+        "read_bytes_with_hash",
+        lambda uri: (
+            uri.removeprefix("vfs://").encode("utf-8"),
+            shader_mod.compute_content_hash(uri.removeprefix("vfs://").encode("utf-8")),
+        ),
+    )
     monkeypatch.setattr(shader_mod, "rl", fake_rl)
     service = Shaders()
     yield SimpleNamespace(service=service, rl=fake_rl, disk=disk, memory=memory)
@@ -46,7 +58,7 @@ def env(monkeypatch: pytest.MonkeyPatch):
 
 
 def test_shader_service_delegates_loading_and_uniforms_to_raylib(env) -> None:
-    disk = env.service.load("sprite.vs", "sprite.fs")
+    disk = env.service.load("vfs://sprite.vs", "vfs://sprite.fs")
     memory = env.service.load_from_memory("vs-code", "fs-code")
     assert disk.raw_shader is env.memory
     assert memory.raw_shader is env.memory
@@ -87,8 +99,11 @@ def test_compile_failure_returning_default_does_not_own_or_unload_it(
     default = SimpleNamespace(id=1, locs=object())
     env.rl.LoadShaderFromMemory.return_value = default
     with pytest.raises(RuntimeError, match="raylib returned its default shader"):
-        getattr(env.service, loader)("bad-vs", "bad-fs")
-    assert env.service._handles == {}
+        getattr(env.service, loader)(
+            "vfs://bad.vs" if loader == "load" else "bad-vs",
+            "vfs://bad.fs" if loader == "load" else "bad-fs",
+        )
+    assert env.service._registry.slot_count == 0
     env.rl.UnloadShader.assert_not_called()
     assert default.id == 1
     assert default.locs is not None
@@ -100,8 +115,8 @@ def test_invalid_load_results_are_rejected_and_partial_resources_released(
 ) -> None:
     env.rl.LoadShaderFromMemory.return_value = raw
     with pytest.raises(RuntimeError, match="failed to load shader"):
-        env.service.load("v", "f")
-    assert env.service._handles == {}
+        env.service.load("vfs://v.vs", "vfs://f.fs")
+    assert env.service._registry.slot_count == 0
     if raw is None:
         env.rl.UnloadShader.assert_not_called()
     else:
@@ -115,7 +130,7 @@ def test_zero_id_shader_is_released_when_no_default_program_exists(env) -> None:
     with pytest.raises(RuntimeError, match="failed to load shader"):
         env.service.load("v", "f")
     env.rl.UnloadShader.assert_called_once_with(partial)
-    assert env.service._handles == {}
+    assert env.service._registry.slot_count == 0
 
 
 def test_handle_creation_failure_releases_owned_shader(env, monkeypatch) -> None:
@@ -125,7 +140,7 @@ def test_handle_creation_failure_releases_owned_shader(env, monkeypatch) -> None
     with pytest.raises(RuntimeError, match="wrap failed"):
         env.service.load("v", "f")
     env.rl.UnloadShader.assert_called_once_with(env.memory)
-    assert env.service._handles == {}
+    assert env.service._registry.slot_count == 0
 
 
 @pytest.mark.parametrize(
@@ -179,7 +194,7 @@ def test_handle_creation_failure_releases_owned_shader(env, monkeypatch) -> None
 def test_uniform_values_are_converted_to_correctly_sized_buffers(
     env, kind, value, storage, expected
 ) -> None:
-    handle = env.service.load("v", "f")
+    handle = env.service.load("vfs://v.vs", "vfs://f.fs")
     env.service.set_value(handle, "value", value, int(kind))
     env.rl.ffi.new.assert_called_once_with(storage, expected)
     env.rl.SetShaderValue.assert_called_once_with(
@@ -188,7 +203,7 @@ def test_uniform_values_are_converted_to_correctly_sized_buffers(
 
 
 def test_general_numeric_sequence_is_supported(env) -> None:
-    handle = env.service.load("v", "f")
+    handle = env.service.load("vfs://v.vs", "vfs://f.fs")
     env.service.set_value(
         handle,
         "value",
@@ -202,7 +217,7 @@ def test_general_numeric_sequence_is_supported(env) -> None:
 
 @pytest.mark.parametrize("value", [1, (), [1], [1, 2], [1, 2, 3, 4]])
 def test_wrong_component_count_is_rejected_before_backend_update(env, value) -> None:
-    handle = env.service.load("v", "f")
+    handle = env.service.load("vfs://v.vs", "vfs://f.fs")
     with pytest.raises(ValueError, match="exactly 3 component"):
         env.service.set_value(
             handle, "value", value, ShaderUniformDataType.SHADER_UNIFORM_VEC3
@@ -215,7 +230,7 @@ def test_wrong_component_count_is_rejected_before_backend_update(env, value) -> 
 def test_raw_pointers_and_nonnumeric_values_are_not_part_of_the_service_port(
     env, value
 ) -> None:
-    handle = env.service.load("v", "f")
+    handle = env.service.load("vfs://v.vs", "vfs://f.fs")
     with pytest.raises(TypeError, match="numeric"):
         env.service.set_value(
             handle, "value", value, ShaderUniformDataType.SHADER_UNIFORM_FLOAT
@@ -226,7 +241,7 @@ def test_raw_pointers_and_nonnumeric_values_are_not_part_of_the_service_port(
 
 @pytest.mark.parametrize("value", [float("nan"), float("inf"), -float("inf"), 1e100])
 def test_nonfinite_or_overflowing_float_uniforms_are_rejected(env, value) -> None:
-    handle = env.service.load("v", "f")
+    handle = env.service.load("vfs://v.vs", "vfs://f.fs")
     with pytest.raises(ValueError, match="finite 32-bit"):
         env.service.set_value(
             handle, "value", value, ShaderUniformDataType.SHADER_UNIFORM_FLOAT
@@ -238,7 +253,7 @@ def test_nonfinite_or_overflowing_float_uniforms_are_rejected(env, value) -> Non
     "value", [1.5, float("inf"), float("nan"), 2**31, -(2**31) - 1]
 )
 def test_fractional_or_out_of_range_integer_uniforms_are_rejected(env, value) -> None:
-    handle = env.service.load("v", "f")
+    handle = env.service.load("vfs://v.vs", "vfs://f.fs")
     with pytest.raises(ValueError):
         env.service.set_value(
             handle, "value", value, ShaderUniformDataType.SHADER_UNIFORM_INT
@@ -261,7 +276,7 @@ def test_unsigned_int_boundaries_and_range_validation(env) -> None:
     assert uniform_components(
         2**32 - 1, ShaderUniformDataType.SHADER_UNIFORM_UINT
     ) == (2**32 - 1,)
-    handle = env.service.load("v", "f")
+    handle = env.service.load("vfs://v.vs", "vfs://f.fs")
     for bad in (-1, 2**32):
         with pytest.raises(ValueError, match="unsigned 32-bit"):
             env.service.set_value(
@@ -271,7 +286,7 @@ def test_unsigned_int_boundaries_and_range_validation(env) -> None:
 
 
 def test_huge_integer_cannot_overflow_float_uniform_storage(env) -> None:
-    handle = env.service.load("v", "f")
+    handle = env.service.load("vfs://v.vs", "vfs://f.fs")
     with pytest.raises(ValueError, match="finite 32-bit"):
         env.service.set_value(
             handle, "value", 10**1000, ShaderUniformDataType.SHADER_UNIFORM_FLOAT
@@ -281,7 +296,7 @@ def test_huge_integer_cannot_overflow_float_uniform_storage(env) -> None:
 
 @pytest.mark.parametrize("bad_type", [100, True, False, "float"])
 def test_invalid_uniform_enum_raises_without_backend_update(env, bad_type) -> None:
-    handle = env.service.load("v", "f")
+    handle = env.service.load("vfs://v.vs", "vfs://f.fs")
     with pytest.raises(ValueError):
         env.service.set_value(handle, "value", 1.0, bad_type)
     env.rl.ffi.new.assert_not_called()

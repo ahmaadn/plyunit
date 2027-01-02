@@ -14,7 +14,7 @@ class Level(pu.SceneUnit):
     def on_load(self) -> None:
         tilemap = pu.TileMapNode(
             name="WorldMap",
-            config_path="data/maps/level.json",
+            config_path="vfs://maps/level.json",
             on_objects=self._load_objects,
             pass_name="world",
             margin_chunks=1,

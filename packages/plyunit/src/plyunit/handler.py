@@ -259,6 +259,20 @@ class Texture2D:
     source_rect: RectType
     metadata: TextureProperty
     _owns_texture: bool = field(default=True, repr=False, kw_only=True)
+    uid: str | None = field(default=None, kw_only=True)
+    generation: int = field(default=0, kw_only=True)
+    sub_asset: str | None = field(default=None, kw_only=True)
+    _valid: bool = field(default=True, repr=False, kw_only=True)
+
+    @property
+    def asset_id(self) -> str:
+        """Canonical logical asset identifier (including ``#sub`` when a region)."""
+        return self.texture_id
+
+    @property
+    def is_valid(self) -> bool:
+        """Return whether this handle has not been marked invalid/released."""
+        return self._valid
 
     @classmethod
     def from_raw(
@@ -267,6 +281,8 @@ class Texture2D:
         *,
         texture_id: TextureID = "",
         metadata: TextureProperty | None = None,
+        uid: str | None = None,
+        generation: int = 0,
     ) -> Texture2D:
         """Wrap an existing raylib texture as a root handle covering all of it.
 
@@ -287,6 +303,8 @@ class Texture2D:
                 float(raw_texture.height),
             ),
             metadata=metadata or TextureProperty(),
+            uid=uid,
+            generation=generation,
         )
 
     @property
@@ -305,7 +323,14 @@ class Texture2D:
         return self.raw_texture.format
 
     def derive(
-        self, *, texture_id: TextureID, parent_id: TextureID, source_rect: RectType
+        self,
+        *,
+        texture_id: TextureID,
+        parent_id: TextureID,
+        source_rect: RectType,
+        uid: str | None = None,
+        generation: int | None = None,
+        sub_asset: str | None = None,
     ) -> Texture2D:
         """Return a handle on the same GPU texture with a new identity/region."""
         return replace(
@@ -316,6 +341,9 @@ class Texture2D:
             _owns_texture=self._owns_texture
             and self._is_root
             and parent_id == texture_id,
+            uid=self.uid if uid is None else uid,
+            generation=self.generation if generation is None else generation,
+            sub_asset=self.sub_asset if sub_asset is None else sub_asset,
         )
 
     @property
@@ -331,16 +359,34 @@ class Shader:
     Attributes:
         raw_shader: Native raylib shader object, or ``None`` after unloading.
         locations: Resolved uniform locations keyed by name.
+        asset_id: Canonical logical asset ID within the ``shader`` domain.
+        uid: Optional immutable UID from ``.meta.json``.
+        generation: Registry generation assigned when loaded.
     """
 
     raw_shader: rl.Shader | None
     locations: dict[str, int] = field(default_factory=dict, repr=False)
     _valid: bool = field(default=True, repr=False)
+    asset_id: str = field(default="", kw_only=True)
+    uid: str | None = field(default=None, kw_only=True)
+    generation: int = field(default=0, kw_only=True)
+
+    @property
+    def is_valid(self) -> bool:
+        """Return True while the underlying shader has not been unloaded."""
+        return self._valid and self.raw_shader is not None
 
     @classmethod
-    def from_raw(cls, raw_shader: rl.Shader) -> Shader:
+    def from_raw(
+        cls,
+        raw_shader: rl.Shader,
+        *,
+        asset_id: str = "",
+        uid: str | None = None,
+        generation: int = 0,
+    ) -> Shader:
         """Wrap a newly loaded raylib shader with an empty location cache."""
-        return cls(raw_shader)
+        return cls(raw_shader, asset_id=asset_id, uid=uid, generation=generation)
 
 
 @dataclass(frozen=True, slots=True, eq=False)
@@ -484,14 +530,33 @@ class Font:
     raw_font: rl.Font | None = field()
     _texture: Texture2D = field(repr=False)
     _valid: bool = field(default=True, repr=False)
+    asset_id: str = field(default="", kw_only=True)
+    uid: str | None = field(default=None, kw_only=True)
+    generation: int = field(default=0, kw_only=True)
+
+    @property
+    def is_valid(self) -> bool:
+        """Return True while the font handle remains live."""
+        return self._valid and self.raw_font is not None
 
     @classmethod
-    def from_raw(cls, raw_font: rl.Font, *, texture_id: TextureID = "") -> Font:
+    def from_raw(
+        cls,
+        raw_font: rl.Font,
+        *,
+        texture_id: TextureID = "",
+        asset_id: str = "",
+        uid: str | None = None,
+        generation: int = 0,
+    ) -> Font:
         """Wrap a loaded font and give its atlas a logical texture identity.
 
         Args:
             raw_font: Native font resource to wrap, not transfer or copy.
             texture_id: Logical atlas identity assigned by the text service.
+            asset_id: Canonical logical asset ID within the ``font`` domain.
+            uid: Optional immutable UID from ``.meta.json``.
+            generation: Registry generation assigned when loaded.
 
         Returns:
             A font handle with a stable borrowed atlas handle.
@@ -499,9 +564,17 @@ class Font:
         return cls(
             raw_font,
             replace(
-                Texture2D.from_raw(raw_font.texture, texture_id=texture_id),
+                Texture2D.from_raw(
+                    raw_font.texture,
+                    texture_id=texture_id,
+                    uid=uid,
+                    generation=generation,
+                ),
                 _owns_texture=False,
             ),
+            asset_id=asset_id,
+            uid=uid,
+            generation=generation,
         )
 
     def _resource(self) -> rl.Font:

@@ -225,3 +225,16 @@ class TextureProperty:
             premultiply_alpha=self.premultiply_alpha,
             color_key=self.color_key,
         )
+
+    def dedup_tuple(self) -> tuple[tuple[str, Any], ...]:
+        """Return canonical hashable import settings for texture deduplication."""
+        filter_mode = _coerce_enum_int(self.filter, TextureFilter, "texture filter")
+        wrap_mode = _coerce_enum_int(self.wrap, TextureWrap, "texture wrap")
+        return (
+            ("color_key", tuple(self.color_key)),
+            ("filter", int(filter_mode)),
+            ("mipmap", bool(self.mipmap)),
+            ("premultiply_alpha", bool(self.premultiply_alpha)),
+            ("srgb", bool(self.srgb)),
+            ("wrap", int(wrap_mode)),
+        )

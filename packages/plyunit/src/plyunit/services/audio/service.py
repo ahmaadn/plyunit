@@ -5,7 +5,7 @@ from __future__ import annotations
 import contextlib
 import logging
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Any, cast
 
 import raylib as rl
@@ -14,9 +14,18 @@ from plyunit.core.schema_config import AudioConfig
 from plyunit.core.units.service_unit import ServiceUnit
 from plyunit.services.audio._spatial import compute_spatial
 from plyunit.services.audio._types import VoiceId
-from plyunit.utils.io import is_file, load_disk, read_bytes, read_json
+from plyunit.services.audio.handles import Music, Sound
+from plyunit.utils.asset_registry import AssetRegistry
+from plyunit.utils.exceptions import DuplicateAssetError
+from plyunit.utils.io import is_file, read_bytes_with_hash, read_json, resolve_asset_uri
 from plyunit.utils.math import clamp, finite_float
 from plyunit.utils.text import bstr
+from plyunit.utils.vfs_uri import (
+    ASSET_SCHEME,
+    default_asset_id_from_path,
+    is_asset_uri,
+    normalize_rel_posix_path,
+)
 
 if TYPE_CHECKING:
     from plyunit.core.app import App
@@ -32,20 +41,19 @@ class _Sound:
     """Own a sound's shared sample buffer and its loading defaults."""
 
     raw: rl.Sound
-    path: Path
+    source: str
     default_volume: float = 1.0
     group: str | None = None
     _released: bool = field(default=False, init=False, repr=False)
 
     def release(self, *, device_ready: bool) -> bool:
-        """Release samples once, after all aliases have been released."""
         if self._released:
             return True
         if device_ready:
             try:
                 rl.UnloadSound(self.raw)
             except Exception:
-                logger.warning("Failed to unload sound %s", self.path, exc_info=True)
+                logger.warning("Failed to unload sound %s", self.source, exc_info=True)
                 return False
         self._released = True
         return True
@@ -53,10 +61,10 @@ class _Sound:
 
 @dataclass(slots=True, eq=False)
 class _Music:
-    """Own a music decoder and its stream-loading defaults."""
+    """Own a music decoder and retain its encoded buffer until after unload."""
 
     raw: rl.Music
-    path: Path
+    source: str
     default_volume: float = 1.0
     default_loop: bool = True
     group: str | None = None
@@ -64,21 +72,19 @@ class _Music:
     _released: bool = field(default=False, init=False, repr=False)
 
     def stop(self) -> None:
-        """Stop a live stream without releasing its decoder."""
         try:
             rl.StopMusicStream(self.raw)
         except Exception:
-            logger.debug("Failed to stop music %s", self.path, exc_info=True)
+            logger.debug("Failed to stop music %s", self.source, exc_info=True)
 
     def release(self, *, device_ready: bool) -> bool:
-        """Release the stream and decoder at most once."""
         if self._released:
             return True
         if device_ready:
             try:
                 rl.UnloadMusicStream(self.raw)
             except Exception:
-                logger.warning("Failed to unload music %s", self.path, exc_info=True)
+                logger.warning("Failed to unload music %s", self.source, exc_info=True)
                 return False
         self._released = True
         self.buffer = None
@@ -102,7 +108,6 @@ class _Voice:
     _released: bool = field(default=False, init=False, repr=False)
 
     def release(self, *, device_ready: bool) -> bool:
-        """Stop and unload the alias once, even if stopping raises."""
         if self._released:
             return True
         if not device_ready:
@@ -122,57 +127,39 @@ class _Voice:
 
 
 def clamp_volume(volume: float) -> float:
-    """Return a finite volume clamped to the public bus range.
-
-    Args:
-        volume: Requested volume.
-
-    Returns:
-        A value in the range ``[0.0, 1.0]``.
-
-    Raises:
-        ValueError: If the volume is not finite.
-    """
+    """Return a finite volume clamped to ``[0.0, 1.0]``."""
     return clamp(finite_float(volume, "volume"), 0.0, 1.0)
 
 
 def _native_pan(pan: float) -> float:
-    """Translate public left-to-right pan to the installed raylib version.
-
-    Raylib 5.5 uses left-channel gain in ``[0, 1]``. Raylib 6 uses signed
-    left-to-right pan in ``[-1, 1]``. Neither accepts the public range directly.
-
-    Args:
-        pan: Public stereo position, from zero (left) to one (right).
-
-    Returns:
-        The native stereo position for the installed raylib version.
-    """
-    # The native binding exports this constant but its stub omits it.
+    """Translate public left-to-right pan to the installed raylib version."""
     if int(rl.RAYLIB_VERSION_MAJOR) >= 6:  # pyrefly: ignore [missing-attribute]
         return 2.0 * pan - 1.0
     return 1.0 - pan
 
 
+def _resolve_bank_entry_uri(epath: str, base_rel: str, bank_rel: str) -> str:
+    if is_asset_uri(epath):
+        return epath
+    bank_dir = PurePosixPath(bank_rel).parent
+    joined = (
+        PurePosixPath(base_rel) / epath
+        if base_rel not in ("", ".")
+        else PurePosixPath(epath)
+    )
+    if str(bank_dir) not in ("", ".") and not base_rel.startswith("/"):
+        candidate = normalize_rel_posix_path((bank_dir / joined).as_posix())
+        if is_file(f"{ASSET_SCHEME}{candidate}"):
+            return f"{ASSET_SCHEME}{candidate}"
+    return f"{ASSET_SCHEME}{normalize_rel_posix_path(joined.as_posix())}"
+
+
 class Audio(ServiceUnit):
-    """Host audio service for SFX, music streams, buses, and 2D spatial voices.
-
-    This service attaches itself to the active ``App`` automatically. Once
-    active, it manages loading/unloading sounds and music, plays voices (with a
-    ``max_voices`` limit), and performs 2D spatial audio (attenuation + pan)
-    for ``tracked`` voices. The listener can be pinned to fixed coordinates or
-    follow a ``NodeUnit`` (auto-follow).
-
-    Attributes:
-        master_volume: Master bus volume (0.0-1.0).
-        sfx_volume: SFX bus volume (0.0-1.0).
-        music_volume: Music bus volume (0.0-1.0).
-    """
+    """Host audio service using strict ``vfs://``/``uid://`` URIs and thin handles."""
 
     def __init__(
         self,
         *,
-        assets_path: str | Path,
         max_voices: int,
         spatial_min_distance: float,
         spatial_max_distance: float,
@@ -181,23 +168,6 @@ class Audio(ServiceUnit):
         sfx_volume: float = 1.0,
         music_volume: float = 1.0,
     ) -> None:
-        """Initialize the Audio service.
-
-        Args:
-            assets_path: Base path for loading sounds/music.
-            master_volume: Master bus volume (0.0-1.0).
-            sfx_volume: SFX bus volume (0.0-1.0).
-            music_volume: Music bus volume (0.0-1.0).
-            max_voices: Maximum simultaneous voices (steals the oldest when full).
-            spatial_min_distance: Minimum attenuation distance.
-            spatial_max_distance: Maximum attenuation distance.
-            spatial_rolloff: Spatial falloff exponent.
-
-        Raises:
-            ValueError: If the voice limit is not a positive integer, a volume
-                is non-finite, or spatial parameters are invalid.
-        """
-        self._asset_base_path = Path(assets_path).resolve()
         self._master_volume = clamp_volume(master_volume)
         self._sfx_volume = clamp_volume(sfx_volume)
         self._music_volume = clamp_volume(music_volume)
@@ -207,8 +177,8 @@ class Audio(ServiceUnit):
             raise ValueError("max_voices must be a positive integer")
         self._max_voices = max_voices
 
-        self._sounds: dict[str, _Sound] = {}
-        self._music: dict[str, _Music] = {}
+        self._sounds: AssetRegistry[_Sound, Sound] = AssetRegistry("sound")
+        self._music: AssetRegistry[_Music, Music] = AssetRegistry("music")
         self._pending_resources: list[_Sound | _Music] = []
         self._voices: dict[VoiceId, _Voice] = {}
         self._voice_order: list[VoiceId] = []
@@ -231,17 +201,8 @@ class Audio(ServiceUnit):
 
     @classmethod
     def from_config(cls, cfg: AudioConfig) -> Audio:
-        """Create an ``Audio`` service from an :class:`AudioConfig`.
-
-        Args:
-            cfg: Audio configuration holding volumes and spatial parameters.
-
-        Returns:
-            A new ``Audio`` instance.
-        """
         cfg.validate()
         return cls(
-            assets_path=cfg.assets_path,
             master_volume=cfg.master_volume,
             sfx_volume=cfg.sfx_volume,
             music_volume=cfg.music_volume,
@@ -253,7 +214,6 @@ class Audio(ServiceUnit):
 
     @property
     def active(self) -> bool:
-        """Return whether this attached service has a live audio device."""
         if not self._active:
             return False
         if rl.IsAudioDeviceReady():
@@ -265,14 +225,6 @@ class Audio(ServiceUnit):
         return False
 
     def on_attach(self, app: App) -> None:
-        """Open or borrow the audio device and subscribe to frame updates.
-
-        Args:
-            app: App hosting this service.
-
-        Raises:
-            RuntimeError: If the service is already attached to another app.
-        """
         if self._app is not None and self._app is not app:
             raise RuntimeError("Audio is already attached to another app")
         if self._app is app and self.active:
@@ -301,11 +253,6 @@ class Audio(ServiceUnit):
             self._active = False
 
     def on_detach(self, app: App) -> None:
-        """Release aliases before samples, then close only an owned device.
-
-        Args:
-            app: App being detached; other apps cannot tear down this service.
-        """
         if self._app is not app:
             return
         with contextlib.suppress(Exception):
@@ -326,7 +273,6 @@ class Audio(ServiceUnit):
             self._app = None
 
     def _on_start_frame(self) -> None:
-        """Pump music, reclaim finished aliases, and refresh spatial voices."""
         if not self.active:
             return
         entry = self._active_music_entry()
@@ -339,73 +285,27 @@ class Audio(ServiceUnit):
         self._release_pending_resources()
 
     def _require_active(self) -> None:
-        """Reject native resource creation or playback without a live device.
-
-        Raises:
-            RuntimeError: If the device is not ready.
-        """
         if not self.active:
             raise RuntimeError("Audio is not active (device not ready)")
 
-    def set_assets_path(self, path: str | Path) -> None:
-        """Set the base path for subsequent sound/music loads.
-
-        Args:
-            path: The new base directory path.
-        """
-        self._asset_base_path = Path(path).resolve()
-
-    def _resolve_under_base(self, path: str | Path) -> Path:
-        """Resolve a path relative to the base path; forbid path traversal.
-
-        Args:
-            path: The relative or absolute path to resolve.
-
-        Returns:
-            The absolute path under ``_asset_base_path``.
-
-        Raises:
-            ValueError: If the resolved path escapes the base path.
-        """
-        base = self._asset_base_path.resolve()
-        candidate = (base / path).resolve()
-        try:
-            candidate.relative_to(base)
-        except ValueError as exc:
-            raise ValueError(f"Audio path escapes base path: {path}") from exc
-        return candidate
-
     @property
     def master_volume(self) -> float:
-        """Master bus volume (0.0-1.0)."""
         return self._master_volume
 
     @property
     def sfx_volume(self) -> float:
-        """SFX bus volume (0.0-1.0)."""
         return self._sfx_volume
 
     @property
     def music_volume(self) -> float:
-        """Music bus volume (0.0-1.0)."""
         return self._music_volume
 
     def set_master_volume(self, volume: float) -> None:
-        """Set the native master bus without applying its gain twice.
-
-        Args:
-            volume: Finite volume clamped to ``[0.0, 1.0]``.
-        """
         self._master_volume = clamp_volume(volume)
         if self.active:
             rl.SetMasterVolume(self._master_volume)
 
     def set_sfx_volume(self, volume: float) -> None:
-        """Set the SFX bus volume and re-apply it to all voices.
-
-        Args:
-            volume: The new volume; clamped to ``[0.0, 1.0]``.
-        """
         self._sfx_volume = clamp_volume(volume)
         if not self.active:
             return
@@ -420,62 +320,25 @@ class Audio(ServiceUnit):
                 )
 
     def set_music_volume(self, volume: float) -> None:
-        """Set the music bus volume and re-apply it to the active music stream.
-
-        Args:
-            volume: The new volume; clamped to ``[0.0, 1.0]``.
-        """
         self._music_volume = clamp_volume(volume)
         self._reapply_music_volume()
 
     def _sfx_gain(self, instance: float, attenuation: float = 1.0) -> float:
-        """Compute per-voice SFX gain before the native master bus.
-
-        Args:
-            instance: Instance volume (per-play gain).
-            attenuation: Spatial attenuation factor (default 1.0).
-
-        Returns:
-            SFX bus times instance times attenuation, clamped to ``[0.0, 1.0]``.
-        """
         return max(0.0, min(1.0, self._sfx_volume * instance * attenuation))
 
     def _music_gain(self, instance: float) -> float:
-        """Compute music-stream gain before the native master bus.
-
-        Args:
-            instance: Music instance volume.
-
-        Returns:
-            Music bus times instance volume, clamped to ``[0.0, 1.0]``.
-        """
         return max(0.0, min(1.0, self._music_volume * instance))
 
     def _reapply_music_volume(self) -> None:
-        """Re-apply the music volume to raylib for the active music stream."""
         if not self.active or self._active_music_id is None:
             return
-        entry = self._music.get(self._active_music_id)
+        entry = self._active_music_entry()
         if entry is not None:
             rl.SetMusicVolume(
                 entry.raw, self._music_gain(self._active_music_instance_volume)
             )
 
     def set_listener(self, x: float | NodeUnit, y: float | None = None) -> None:
-        """Set the global listener position (fixed coordinates or a follow node).
-
-        Two modes:
-            - ``set_listener(x, y)`` — fixed coordinates. Clears node following.
-            - ``set_listener(node)`` — auto-follows ``node.transform.world.position``
-              every frame (no need to call it again).
-
-        Args:
-            x: X coordinate, or a node (when ``y`` is ``None``).
-            y: Y coordinate, or ``None`` if ``x`` is a node.
-
-        Raises:
-            TypeError: If ``x`` is an object without a ``.transform`` attribute.
-        """
         if y is None:
             node = cast("NodeUnit", x)
             try:
@@ -503,17 +366,11 @@ class Audio(ServiceUnit):
         self._refresh_tracked_voices()
 
     def clear_listener_follow(self) -> None:
-        """Stop following the listener node; keep the last listener position."""
         self._listener = self.listener
         self._listener_node = None
 
     @property
     def listener(self) -> tuple[float, float]:
-        """The current world-space listener position.
-
-        Follows the bound follow node if one is set; otherwise the last fixed
-        ``(x, y)`` position.
-        """
         if self._listener_node is not None:
             try:
                 pos = self._listener_node.transform.world.position
@@ -528,7 +385,6 @@ class Audio(ServiceUnit):
 
     @property
     def listener_node(self) -> NodeUnit | None:
-        """The node currently followed as the listener, or ``None``."""
         return self._listener_node
 
     def set_spatial_params(
@@ -537,16 +393,6 @@ class Audio(ServiceUnit):
         max_distance: float,
         rolloff: float = 1.0,
     ) -> None:
-        """Set global spatial audio parameters.
-
-        Args:
-            min_distance: Distance below which a voice is at full volume.
-            max_distance: Distance beyond which a voice is silent.
-            rolloff: Falloff exponent (default 1.0 = linear).
-
-        Raises:
-            ValueError: If a parameter is outside the valid range.
-        """
         min_distance = finite_float(min_distance, "spatial_min_distance")
         max_distance = finite_float(max_distance, "spatial_max_distance")
         rolloff = finite_float(rolloff, "spatial_rolloff")
@@ -562,11 +408,6 @@ class Audio(ServiceUnit):
         self._refresh_tracked_voices()
 
     def _apply_spatial(self, rec: _Voice) -> None:
-        """Recompute and apply spatial volume + pan for one tracked voice.
-
-        Args:
-            rec: The tracked voice record to update.
-        """
         att, pan = compute_spatial(
             self.listener,
             (rec.x, rec.y),
@@ -580,7 +421,6 @@ class Audio(ServiceUnit):
         rl.SetSoundPan(rec.voice_raw, _native_pan(pan))
 
     def _refresh_tracked_voices(self) -> None:
-        """Re-apply spatial attenuation + pan for all ``tracked`` voices."""
         if not self.active:
             return
         _ = self.listener
@@ -588,254 +428,326 @@ class Audio(ServiceUnit):
             if rec.tracked:
                 self._apply_spatial(rec)
 
-    def load_sound(
-        self,
-        path: str | Path,
-        *,
-        sound_id: str | None = None,
-        default_volume: float = 1.0,
-        group: str | None = None,
-    ) -> str:
-        """Load a sound from a file and register it with the service.
+    def _dispose_sound_entry(self, entry: _Sound) -> None:
+        if not entry.release(device_ready=self.active):
+            self._pending_resources.append(entry)
 
-        Args:
-            path: Path relative to ``assets_path`` (or absolute).
-            sound_id: Custom ID; defaults to ``path.stem``.
-            default_volume: Default sound volume (0.0-1.0+).
-            group: Optional logical group.
+    def _dispose_music_entry(self, entry: _Music) -> None:
+        if not entry.release(device_ready=self.active):
+            self._pending_resources.append(entry)
 
-        Returns:
-            The sound ID used (``sound_id`` or ``path.stem``).
+    def _resolve_sound_id(self, sound: str | Sound) -> str:
+        if isinstance(sound, Sound):
+            if not sound.is_valid or not self._sounds.is_handle_live(
+                sound.asset_id, sound.generation
+            ):
+                raise ValueError(f"Sound handle '{sound.asset_id}' is invalid")
+            return sound.asset_id
+        if sound.startswith("uid://"):
+            rel_path, _, uid = resolve_asset_uri(sound)
+            if uid is not None:
+                alias = self._sounds.find_alias_by_uid(uid)
+                if alias is not None:
+                    return alias
+            return default_asset_id_from_path(rel_path)
+        return sound
 
-        Raises:
-            RuntimeError: If the audio device is not ready.
-            FileNotFoundError: If the sound file does not exist.
-        """
+    def _resolve_music_id(self, music: str | Music) -> str:
+        if isinstance(music, Music):
+            if not music.is_valid or not self._music.is_handle_live(
+                music.asset_id, music.generation
+            ):
+                raise ValueError(f"Music handle '{music.asset_id}' is invalid")
+            return music.asset_id
+        if music.startswith("uid://"):
+            rel_path, _, uid = resolve_asset_uri(music)
+            if uid is not None:
+                alias = self._music.find_alias_by_uid(uid)
+                if alias is not None:
+                    return alias
+            return default_asset_id_from_path(rel_path)
+        return music
 
-        self._require_active()
-        resolved = self._resolve_under_base(path)
-        if not is_file(resolved, self._asset_base_path):
-            raise FileNotFoundError(f"Sound file not found: {resolved}")
-        default_volume = finite_float(default_volume, "default_volume")
-        with load_disk(resolved, base_dir=self._asset_base_path) as data:
-            wave = rl.LoadWaveFromMemory(bstr(resolved.suffix.lower()), data, len(data))
-        del data
-        try:
-            raw = rl.LoadSoundFromWave(wave)
-        finally:
-            rl.UnloadWave(wave)
-        owner = _Sound(raw, resolved, default_volume, group)
-        try:
-            if not rl.IsSoundValid(raw):
-                raise RuntimeError(f"Failed to load sound: {resolved}")
-        except BaseException:
-            self._release_or_defer(owner)
-            raise
-        sid = sound_id or resolved.stem
-        if sid in self._sounds:
-            self.unload_sound(sid)
-            if sid in self._sounds:
-                self._release_or_defer(owner)
-                raise RuntimeError(f"Failed to release the previous sound: {sid}")
-        self._sounds[sid] = owner
-        return sid
+    def get_sound(self, asset_id: str) -> Sound:
+        """Return the ``Sound`` handle registered for ``asset_id`` or ``uid://``."""
+        return self._sounds.get(self._resolve_sound_id(asset_id))
 
-    def load_music(
-        self,
-        path: str | Path,
-        *,
-        music_id: str | None = None,
-        default_volume: float = 1.0,
-        default_loop: bool = True,
-        group: str | None = None,
-    ) -> str:
-        """Load a music stream from a file and register it with the service.
+    def get_music(self, asset_id: str) -> Music:
+        """Return the ``Music`` handle registered for ``asset_id`` or ``uid://``."""
+        return self._music.get(self._resolve_music_id(asset_id))
 
-        Args:
-            path: Path relative to ``assets_path``.
-            music_id: Custom ID; defaults to ``path.stem``.
-            default_volume: Default music volume (0.0-1.0+).
-            default_loop: Whether the stream loops by default.
-            group: Optional logical group.
-
-        Returns:
-            The music ID used.
-
-        Raises:
-            RuntimeError: If the audio device is not ready.
-            FileNotFoundError: If the music file does not exist.
-        """
-
-        self._require_active()
-        resolved = self._resolve_under_base(path)
-        if not is_file(resolved, self._asset_base_path):
-            raise FileNotFoundError(f"Music file not found: {resolved}")
-        default_volume = finite_float(default_volume, "default_volume")
-        buffer = read_bytes(resolved, base_dir=self._asset_base_path)
-        raw = rl.LoadMusicStreamFromMemory(
-            bstr(resolved.suffix.lower()), buffer, len(buffer)
-        )
-        owner = _Music(raw, resolved, default_volume, default_loop, group, buffer)
-        try:
-            if not rl.IsMusicValid(raw):
-                raise RuntimeError(f"Failed to load music: {resolved}")
-        except BaseException:
-            self._release_or_defer(owner)
-            raise
-        mid = music_id or resolved.stem
-        if mid in self._music:
-            self.unload_music(mid)
-            if mid in self._music:
-                self._release_or_defer(owner)
-                raise RuntimeError(f"Failed to release the previous music: {mid}")
-        self._music[mid] = owner
-        return mid
-
-    def unload_sound(self, sound_id: str) -> None:
-        """Stop all voices for a sound, then unload it.
-
-        Args:
-            sound_id: The sound ID to unload.
-        """
-        entry = self._sounds.get(sound_id)
-        if entry is None:
-            return
+    def _stop_voices_for_sound(self, sound_id: str) -> None:
         to_stop = [vid for vid, rec in self._voices.items() if rec.sound_id == sound_id]
         for vid in to_stop:
             self.stop_voice(vid)
-        if any(rec.sound_id == sound_id for rec in self._voices.values()):
-            logger.warning(
-                "Retaining sound %s until its aliases are released", sound_id
+
+    def load_sound(
+        self,
+        uri: str,
+        *,
+        asset_id: str | None = None,
+        default_volume: float = 1.0,
+        group: str | None = None,
+        replace: bool = False,
+    ) -> Sound:
+        """Load a sound via ``vfs://`` or ``uid://`` with dedup and refcounting."""
+        self._require_active()
+        rel_posix, _, uid = resolve_asset_uri(uri)
+        if not is_file(uri):
+            raise FileNotFoundError(f"Sound file not found: {uri}")
+        default_volume = finite_float(default_volume, "default_volume")
+        resolved_id = asset_id or default_asset_id_from_path(rel_posix)
+        if not replace and self._sounds.has(resolved_id):
+            raise DuplicateAssetError("sound", resolved_id)
+
+        suffix = PurePosixPath(rel_posix).suffix.lower()
+        data, content_hash = read_bytes_with_hash(uri)
+        try:
+
+            def _factory() -> _Sound:
+                nonlocal data
+                wave = rl.LoadWaveFromMemory(bstr(suffix), data, len(data))
+                del data
+                try:
+                    raw = rl.LoadSoundFromWave(wave)
+                finally:
+                    rl.UnloadWave(wave)
+                owner = _Sound(raw, uri, default_volume, group)
+                try:
+                    valid = rl.IsSoundValid(raw)
+                except BaseException:
+                    self._release_or_defer(owner)
+                    raise
+                if not valid:
+                    self._release_or_defer(owner)
+                    raise RuntimeError(f"Failed to load sound: {uri}")
+                return owner
+
+            def _dispose_old(entry: _Sound) -> None:
+                self._stop_voices_for_sound(resolved_id)
+                if any(rec.sound_id == resolved_id for rec in self._voices.values()):
+                    logger.warning(
+                        "Retaining sound %s until its aliases are released",
+                        resolved_id,
+                    )
+                    self._pending_resources.append(entry)
+                    return
+                self._dispose_sound_entry(entry)
+
+            previous = self._sounds.get_or_none(resolved_id) if replace else None
+            handle = self._sounds.register(
+                resolved_id,
+                dedup_key=(f"hash:{content_hash}", ()),
+                uid=uid,
+                primary_path=rel_posix,
+                factory=_factory,
+                make_handle=lambda aid, h_uid, gen, entry: Sound(
+                    asset_id=aid,
+                    uid=h_uid,
+                    generation=gen,
+                    default_volume=default_volume,
+                    group=group,
+                ),
+                dispose=_dispose_old if replace else self._dispose_sound_entry,
+                replace=replace,
             )
+            if previous is not None and previous is not handle:
+                previous._valid = False
+            return handle
+        finally:
+            with contextlib.suppress(UnboundLocalError):
+                del data
+
+    def load_music(
+        self,
+        uri: str,
+        *,
+        asset_id: str | None = None,
+        default_volume: float = 1.0,
+        default_loop: bool = True,
+        group: str | None = None,
+        replace: bool = False,
+    ) -> Music:
+        """Load a music stream via ``vfs://`` or ``uid://``, retaining its buffer."""
+        self._require_active()
+        rel_posix, _, uid = resolve_asset_uri(uri)
+        if not is_file(uri):
+            raise FileNotFoundError(f"Music file not found: {uri}")
+        default_volume = finite_float(default_volume, "default_volume")
+        resolved_id = asset_id or default_asset_id_from_path(rel_posix)
+        if not replace and self._music.has(resolved_id):
+            raise DuplicateAssetError("music", resolved_id)
+
+        suffix = PurePosixPath(rel_posix).suffix.lower()
+        buffer, content_hash = read_bytes_with_hash(uri)
+
+        def _factory() -> _Music:
+            raw = rl.LoadMusicStreamFromMemory(bstr(suffix), buffer, len(buffer))
+            owner = _Music(raw, uri, default_volume, default_loop, group, buffer)
+            try:
+                valid = rl.IsMusicValid(raw)
+            except BaseException:
+                self._release_or_defer(owner)
+                raise
+            if not valid:
+                self._release_or_defer(owner)
+                raise RuntimeError(f"Failed to load music: {uri}")
+            return owner
+
+        def _dispose_old(entry: _Music) -> None:
+            if self._active_music_id == resolved_id:
+                self.stop_music()
+            self._dispose_music_entry(entry)
+
+        previous = self._music.get_or_none(resolved_id) if replace else None
+        handle = self._music.register(
+            resolved_id,
+            dedup_key=(f"hash:{content_hash}", ()),
+            uid=uid,
+            primary_path=rel_posix,
+            factory=_factory,
+            make_handle=lambda aid, h_uid, gen, entry: Music(
+                asset_id=aid,
+                uid=h_uid,
+                generation=gen,
+                default_volume=default_volume,
+                default_loop=default_loop,
+                group=group,
+            ),
+            dispose=_dispose_old if replace else self._dispose_music_entry,
+            replace=replace,
+        )
+        if previous is not None and previous is not handle:
+            previous._valid = False
+        return handle
+
+    def unload_sound(self, sound: str | Sound) -> None:
+        """Stop voices for this alias and decrement refcount; free at zero."""
+        sid = (
+            sound.asset_id
+            if isinstance(sound, Sound)
+            else self._resolve_sound_id(sound)
+        )
+        handle = self._sounds.get_or_none(sid)
+        if handle is None:
             return
-        if entry.release(device_ready=self.active):
-            self._sounds.pop(sound_id, None)
+        self._stop_voices_for_sound(sid)
+        if any(rec.sound_id == sid for rec in self._voices.values()):
+            logger.warning("Retaining sound %s until its aliases are released", sid)
+            return
+        handle._valid = False
+        self._sounds.unregister(sid, dispose=self._dispose_sound_entry)
 
-    def unload_music(self, music_id: str) -> None:
-        """Stop the active music stream if the ID matches, then unload it.
-
-        Args:
-            music_id: The music ID to unload.
-        """
-        if self._active_music_id == music_id:
+    def unload_music(self, music: str | Music) -> None:
+        """Stop if active and decrement refcount; unload & free buffer at zero."""
+        mid = (
+            music.asset_id
+            if isinstance(music, Music)
+            else self._resolve_music_id(music)
+        )
+        if self._active_music_id == mid:
             self.stop_music()
-        entry = self._music.get(music_id)
-        if entry is None:
+        handle = self._music.get_or_none(mid)
+        if handle is None:
             return
-        if entry.release(device_ready=self.active):
-            self._music.pop(music_id, None)
+        handle._valid = False
+        self._music.unregister(mid, dispose=self._dispose_music_entry)
 
     def clear_all(self) -> None:
         """Release every voice and loaded asset without closing the device."""
         self.stop_all_sounds()
         self.stop_music()
-        for sid in list(self._sounds):
+        for sid in list(self._sounds.aliases):
             self.unload_sound(sid)
-        for mid in list(self._music):
+        for mid in list(self._music.aliases):
             self.unload_music(mid)
         self._release_pending_resources()
 
     def _release_or_defer(self, resource: _Sound | _Music) -> None:
-        """Retain an uncached allocation if native cleanup needs another attempt."""
         if not resource.release(device_ready=self.active):
             self._pending_resources.append(resource)
 
     def _release_pending_resources(self) -> None:
-        """Retry allocations retained after a failed load or replacement cleanup."""
         self._pending_resources = [
             resource
             for resource in self._pending_resources
             if not resource.release(device_ready=self.active)
         ]
 
-    def load_bank(self, path: str | Path) -> str:
-        """Eagerly load a JSON sound bank. Returns the bank ID (or file stem).
-
-        Args:
-            path: Path to the sound bank JSON file.
-
-        Returns:
-            The bank ID (from the JSON ``id`` field, or the file stem if absent).
-
-        Raises:
-            RuntimeError: If the audio device is not ready.
-            FileNotFoundError: If the bank file is not found.
-            ValueError: If a bank entry is invalid.
-        """
-        from plyunit.utils.io import is_file
-
+    def load_bank(self, uri: str, *, replace: bool = False) -> str:
+        """Eagerly load a JSON sound bank from ``vfs://`` or ``uid://``."""
         self._require_active()
-        bank_path = self._resolve_under_base(path)
-        if not is_file(bank_path, self._asset_base_path):
-            raise FileNotFoundError(f"Sound bank not found: {bank_path}")
-        data = read_json(bank_path, base_dir=self._asset_base_path)
-        bank_id = str(data.get("id") or bank_path.stem)
+        bank_rel, _, _ = resolve_asset_uri(uri)
+        if not is_file(uri):
+            raise FileNotFoundError(f"Sound bank not found: {uri}")
+        data = read_json(uri)
+        bank_id = str(data.get("id") or default_asset_id_from_path(bank_rel))
         base_rel = str(data.get("base_path") or ".")
+        seen: set[tuple[str, str]] = set()
         for item in data.get("entries") or []:
-            self._load_bank_entry(item, base_rel, bank_path)
+            eid = item.get("id")
+            epath = item.get("path")
+            if not eid or not epath:
+                raise ValueError(f"Bank entry missing id/path in {uri}")
+            kind = item.get("kind", "sound")
+            pair = (kind, str(eid))
+            if pair in seen:
+                raise DuplicateAssetError(kind, str(eid), detail=f"in bank '{uri}'")
+            seen.add(pair)
+            self._load_bank_entry(item, base_rel, bank_rel, uri, replace=replace)
         return bank_id
 
     def _load_bank_entry(
-        self, item: dict[str, Any], base_rel: str, bank_path: Path
+        self,
+        item: dict[str, Any],
+        base_rel: str,
+        bank_rel: str,
+        bank_uri: str,
+        *,
+        replace: bool,
     ) -> None:
-        """Load one sound bank entry.
-
-        Args:
-            item: The raw entry dict from the bank JSON.
-            base_rel: The bank's relative ``base_path``.
-            bank_path: Bank file path (used for error messages).
-
-        Raises:
-            ValueError: If the entry has no id/path or an unknown kind.
-        """
-        eid = item.get("id")
-        epath = item.get("path")
-        if not eid or not epath:
-            raise ValueError(f"Bank entry missing id/path in {bank_path}")
+        eid = str(item["id"])
+        epath = str(item["path"])
         kind = item.get("kind", "sound")
         vol = float(item.get("volume", 1.0))
         group = item.get("group")
-        rel = Path(base_rel) / epath
+        entry_uri = _resolve_bank_entry_uri(epath, base_rel, bank_rel)
         if kind == "music":
             self.load_music(
-                rel,
-                music_id=str(eid),
+                entry_uri,
+                asset_id=eid,
                 default_volume=vol,
                 default_loop=bool(item.get("loop", True)),
                 group=group,
+                replace=replace,
             )
         elif kind == "sound":
-            self.load_sound(rel, sound_id=str(eid), default_volume=vol, group=group)
+            self.load_sound(
+                entry_uri,
+                asset_id=eid,
+                default_volume=vol,
+                group=group,
+                replace=replace,
+            )
         else:
-            raise ValueError(f"Unknown bank entry kind {kind!r} for {eid}")
+            raise ValueError(
+                f"Unknown bank entry kind {kind!r} for {eid} in {bank_uri}"
+            )
 
     def play_sound(
         self,
-        sound_id: str,
+        sound: str | Sound,
         *,
         volume: float | None = None,
         pitch: float = 1.0,
         pan: float = 0.5,
     ) -> VoiceId:
-        """Play a one-shot SFX sound (without spatial tracking).
-
-        Args:
-            sound_id: The ID of a loaded sound.
-            volume: Instance volume (overrides the default).
-            pitch: Pitch (1.0 = normal).
-            pan: Stereo pan ``0.0`` (left) - ``0.5`` (center) - ``1.0`` (right).
-
-        Returns:
-            VoiceId: The ID of the newly started voice.
-
-        Raises:
-            RuntimeError: If the audio device is not ready.
-            KeyError: If ``sound_id`` is not found.
-        """
         self._require_active()
-        entry = self._sounds[sound_id]
+        sound_id = self._resolve_sound_id(sound)
+        handle = self._sounds.get(sound_id)
+        entry = self._sounds.get_resource(sound_id)
         inst = finite_float(
-            entry.default_volume if volume is None else volume, "volume"
+            handle.default_volume if volume is None else volume, "volume"
         )
         pitch = finite_float(pitch, "pitch")
         if pitch <= 0:
@@ -854,7 +766,7 @@ class Audio(ServiceUnit):
 
     def play_sound_at(
         self,
-        sound_id: str,
+        sound: str | Sound,
         x: float,
         y: float,
         *,
@@ -862,28 +774,12 @@ class Audio(ServiceUnit):
         pitch: float = 1.0,
         track: bool = False,
     ) -> VoiceId:
-        """Play a sound at a world position (2D spatial).
-
-        Args:
-            sound_id: The ID of a loaded sound.
-            x: Source X position.
-            y: Source Y position.
-            volume: Instance volume (overrides the default).
-            pitch: Pitch (1.0 = normal).
-            track: If ``True``, the voice position updates automatically as
-                the listener/node moves.
-
-        Returns:
-            VoiceId: The ID of the newly started voice.
-
-        Raises:
-            RuntimeError: If the audio device is not ready.
-            KeyError: If ``sound_id`` is not found.
-        """
         self._require_active()
-        entry = self._sounds[sound_id]
+        sound_id = self._resolve_sound_id(sound)
+        handle = self._sounds.get(sound_id)
+        entry = self._sounds.get_resource(sound_id)
         inst = finite_float(
-            entry.default_volume if volume is None else volume, "volume"
+            handle.default_volume if volume is None else volume, "volume"
         )
         pitch = finite_float(pitch, "pitch")
         if pitch <= 0:
@@ -916,18 +812,6 @@ class Audio(ServiceUnit):
     def _start_voice(
         self, entry: _Sound, sound_id: str, volume: float, pitch: float, pan: float
     ) -> rl.Sound:
-        """Start a raylib sound alias so one sound can overlap itself.
-
-        Args:
-            entry: Concrete source sound owning the samples.
-            sound_id: ID of the loaded source sound.
-            volume: Voice volume (0.0-1.0).
-            pitch: Pitch multiplier.
-            pan: Stereo pan (0.0 left .. 1.0 right).
-
-        Returns:
-            The raylib sound alias playing as the voice.
-        """
         voice = rl.LoadSoundAlias(entry.raw)
         owner = _Voice(VoiceId(0), voice, sound_id, volume, pitch, pan)
         try:
@@ -939,7 +823,6 @@ class Audio(ServiceUnit):
             rl.PlaySound(voice)
         except BaseException:
             if not owner.release(device_ready=self.active):
-                # Failed startup aliases must still keep their samples alive.
                 self._register_voice(
                     voice,
                     sound_id=sound_id,
@@ -952,11 +835,6 @@ class Audio(ServiceUnit):
         return voice
 
     def stop_voice(self, voice_id: VoiceId) -> None:
-        """Stop an individual voice and release its raylib alias.
-
-        Args:
-            voice_id: The voice ID to stop.
-        """
         rec = self._voices.get(voice_id)
         if rec is None or not rec.release(device_ready=self.active):
             return
@@ -965,32 +843,16 @@ class Audio(ServiceUnit):
             self._voice_order.remove(voice_id)
 
     def stop_all_sounds(self) -> None:
-        """Stop all active (SFX) voices."""
         for vid in list(self._voices):
             self.stop_voice(vid)
 
     def is_voice_playing(self, voice_id: VoiceId) -> bool:
-        """Check whether a specific voice is currently active.
-
-        Args:
-            voice_id: The voice ID to check.
-
-        Returns:
-            True if the voice exists and raylib reports it as playing.
-        """
         rec = self._voices.get(voice_id)
         if rec is None or not self.active:
             return False
         return rl.IsSoundPlaying(rec.voice_raw)
 
     def set_voice_position(self, voice_id: VoiceId, x: float, y: float) -> None:
-        """Update the world position of a ``tracked`` voice (re-applies spatial).
-
-        Args:
-            voice_id: The tracked voice ID.
-            x: New X position.
-            y: New Y position.
-        """
         rec = self._voices.get(voice_id)
         if rec is None or not rec.tracked:
             return
@@ -1012,22 +874,6 @@ class Audio(ServiceUnit):
         x: float = 0.0,
         y: float = 0.0,
     ) -> VoiceId:
-        """Take ownership of a new alias and issue a service-local token.
-
-        Args:
-            voice_raw: Native alias whose lifetime is now owned by the service.
-            sound_id: ID of the source sound.
-            instance_volume: Per-play gain before buses and attenuation.
-            pitch: Positive pitch multiplier.
-            pan: Public stereo position.
-            tracked: Whether listener and position changes update spatial gain.
-            attenuation: Initial spatial volume factor.
-            x: Source world X coordinate.
-            y: Source world Y coordinate.
-
-        Returns:
-            The token of the newly registered voice.
-        """
         vid = VoiceId(self._next_voice_id)
         self._next_voice_id += 1
         self._voices[vid] = _Voice(
@@ -1046,7 +892,6 @@ class Audio(ServiceUnit):
         return vid
 
     def _ensure_voice_slot(self) -> None:
-        """Ensure a voice slot is available; steals the oldest voice when full."""
         self._prune_finished_voices()
         if len(self._voices) >= self._max_voices and self._voice_order:
             self.stop_voice(self._voice_order[0])
@@ -1054,7 +899,6 @@ class Audio(ServiceUnit):
             raise RuntimeError("Failed to release an audio voice slot")
 
     def _prune_finished_voices(self) -> None:
-        """Release voices that raylib reports as finished."""
         if not self.active:
             return
         finished = [
@@ -1067,36 +911,24 @@ class Audio(ServiceUnit):
 
     def play_music(
         self,
-        music_id: str,
+        music: str | Music,
         *,
         loop: bool | None = None,
         volume: float | None = None,
     ) -> int:
-        """Start a music stream.
-
-        Args:
-            music_id: The ID of a loaded music stream.
-            loop: Overrides the default loop flag; ``None`` = use the entry default.
-            volume: Instance volume (overrides the default).
-
-        Returns:
-            int: Generation token for ``owns_music`` (incremented on every stop/play).
-
-        Raises:
-            RuntimeError: If the audio device is not ready.
-            KeyError: If ``music_id`` is not found.
-        """
         self._require_active()
-        entry = self._music.get(music_id)
-        if entry is None:
+        music_id = self._resolve_music_id(music)
+        if not self._music.has(music_id):
             raise KeyError(f"Unknown music id: {music_id}")
+        handle = self._music.get(music_id)
+        entry = self._music.get_resource(music_id)
         inst = finite_float(
-            entry.default_volume if volume is None else volume, "volume"
+            handle.default_volume if volume is None else volume, "volume"
         )
         if self._active_music_id is not None:
             self.stop_music()
         try:
-            entry.raw.looping = entry.default_loop if loop is None else loop
+            entry.raw.looping = handle.default_loop if loop is None else loop
             rl.SetMusicVolume(entry.raw, self._music_gain(inst))
             rl.PlayMusicStream(entry.raw)
         except BaseException:
@@ -1109,13 +941,11 @@ class Audio(ServiceUnit):
         return self._music_generation
 
     def _active_music_entry(self) -> _Music | None:
-        """Return the active music entry, or ``None`` if nothing is active."""
-        if self._active_music_id is None:
+        if self._active_music_id is None or not self._music.has(self._active_music_id):
             return None
-        return self._music.get(self._active_music_id)
+        return self._music.get_resource(self._active_music_id)
 
     def stop_music(self) -> None:
-        """Stop the active music stream (no-op if there is none)."""
         if self._active_music_id is None:
             return
         entry = self._active_music_entry()
@@ -1127,21 +957,18 @@ class Audio(ServiceUnit):
             entry.stop()
 
     def pause_music(self) -> None:
-        """Pause the active music stream (no-op if there is none)."""
         entry = self._active_music_entry()
         if entry is not None and self.active and not self._music_paused:
             rl.PauseMusicStream(entry.raw)
             self._music_paused = True
 
     def resume_music(self) -> None:
-        """Resume the active music stream (no-op if there is none)."""
         entry = self._active_music_entry()
         if entry is not None and self.active and self._music_paused:
             rl.ResumeMusicStream(entry.raw)
             self._music_paused = False
 
     def is_music_playing(self) -> bool:
-        """Check whether the active music stream is playing."""
         entry = self._active_music_entry()
         return (
             self.active
@@ -1152,25 +979,13 @@ class Audio(ServiceUnit):
 
     @property
     def active_music_id(self) -> str | None:
-        """The ID of the currently active music stream, or ``None``."""
         return self._active_music_id
 
     @property
     def music_generation(self) -> int:
-        """Generation token for the current music stream (increments on stop/play)."""
         return self._music_generation
 
     def owns_music(self, generation: int, music_id: str | None = None) -> bool:
-        """Check whether ``generation`` (and optionally ``music_id``) is still active.
-
-        Args:
-            generation: Generation token obtained from ``play_music``.
-            music_id: Optional music ID for additional validation.
-
-        Returns:
-            True if the live generation and optional asset ID match. Pausing
-            preserves ownership; completion and device teardown invalidate it.
-        """
         if not self.active or generation != self._music_generation:
             return False
         if music_id is not None and self._active_music_id != music_id:

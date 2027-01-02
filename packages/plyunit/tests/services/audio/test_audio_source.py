@@ -348,7 +348,6 @@ def test_audio_subclass_uses_real_registry(
     class CustomAudio(Audio):
         def __init__(self) -> None:
             super().__init__(
-                assets_path="assets",
                 max_voices=16,
                 spatial_min_distance=50.0,
                 spatial_max_distance=500.0,
@@ -358,13 +357,13 @@ def test_audio_subclass_uses_real_registry(
 
         def play_sound(
             self,
-            sound_id: str,
+            sound: str,
             *,
             volume: float = 1.0,
             pitch: float = 1.0,
             pan: float = 0.5,
         ) -> VoiceId:
-            return contract.play_sound(sound_id, volume=volume, pitch=pitch)
+            return contract.play_sound(sound, volume=volume, pitch=pitch)
 
         def stop_voice(self, voice_id: VoiceId) -> None:
             contract.stop_voice(voice_id)

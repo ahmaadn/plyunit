@@ -18,29 +18,29 @@ from examples.test_assets.run_assets import load_tiles
 
 SPRITE_COUNT = 100
 TILE_KEYS = [
-    "well",
-    "dirt_path_rect_1",
-    "dirt_path_rect_3",
-    "dirt_path_rect_5",
-    "dirt_path_rect_7",
-    "dirt_path_rect_2",
-    "dirt_path_rect_4",
-    "dirt_path_rect_6",
+    "showcase_tiles#well",
+    "showcase_tiles#dirt_path_rect_1",
+    "showcase_tiles#dirt_path_rect_3",
+    "showcase_tiles#dirt_path_rect_5",
+    "showcase_tiles#dirt_path_rect_7",
+    "showcase_tiles#dirt_path_rect_2",
+    "showcase_tiles#dirt_path_rect_4",
+    "showcase_tiles#dirt_path_rect_6",
 ]
-PLAYER_KEYS = [f"player:run_{i}" for i in range(4)]
+PLAYER_KEYS = [f"player/run_{i}" for i in range(4)]
 ALL_KEYS = TILE_KEYS + PLAYER_KEYS
 
 
 class Bouncer(pu.NodeUnit):
-    """Satu sprite memantul; texture diselesaikan lazy lewat asset_key."""
+    """Satu sprite memantul; texture diselesaikan lazy lewat asset_id."""
 
-    def __init__(self, asset_key: str) -> None:
-        super().__init__(name=f"bouncer-{asset_key}")
+    def __init__(self, asset_id: str) -> None:
+        super().__init__(name=f"bouncer-{asset_id}")
         self.velocity = (
             random.uniform(-60.0, 60.0),
             random.uniform(-60.0, 60.0),
         )
-        self.add_component(pu.SpriteRenderer(asset_key=asset_key))
+        self.add_component(pu.SpriteRenderer(asset_id=asset_id))
 
     def update(self, dt: float) -> None:
         x, y = self.transform.local.position
@@ -87,12 +87,10 @@ class AtlasApp(pu.App):
             self.FIELD_SIZE[0] / 2.0, self.FIELD_SIZE[1] / 2.0
         )
 
-        data_dir = Path(__file__).parent / "test_assets" / "data"
         assets = self.one("@Assets")
-        assets.set_assets_path(data_dir)
         load_tiles(assets)
         assets.load_folder(
-            "player/run",
+            "vfs://player/run",
             allow_extensions=[".png", ".jpg", ".jpeg", ".bmp", ".tga"],
         )
 
@@ -104,8 +102,7 @@ class AtlasApp(pu.App):
         )
         print(f"atlas pages: {page_ids}")
 
-        self.animations.set_base_path(data_dir)
-        self.animations.load("player/animations.json")
+        self.animations.load("vfs://player/animations.json")
 
         self.one("@SceneManager").push(MainScene())
         self.text = pu.Text()
@@ -155,10 +152,12 @@ class AtlasApp(pu.App):
 
 
 def main():
+    data_dir = Path(__file__).parent / "test_assets" / "data"
     app = pu.init(
         AtlasApp(),
         default_app_config(
             title="Texture Atlas Example",
+            assets_path=data_dir,
             window_width=1280,
             window_height=720,
             target_fps=60,

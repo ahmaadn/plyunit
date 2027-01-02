@@ -15,10 +15,9 @@ import plyunit as pu
 
 class MyApp(pu.App):
     def on_load(self) -> None:
-        self.assets.set_assets_path(Path(__file__).parent / "data")
-        self.assets.load_spritesheet("tile/tileset.json")
-        self.assets.load_asset("sprites/player.png")
-        tex = self.assets.get_asset("player")  # atau self.assets["player"]
+        self.assets.load_spritesheet("vfs://tile/tileset.json")
+        self.assets.load_asset("vfs://sprites/player.png")
+        tex = self.assets.get_asset("sprites/player")  # atau self.assets["sprites/player"]
 ```
 
 Skema JSON lengkap untuk asset, spritesheet, dan animasi ada di [configuration-schemas.md](configuration-schemas.md).
@@ -30,8 +29,8 @@ Skema JSON lengkap untuk asset, spritesheet, dan animasi ada di [configuration-s
 ```python
 class MyApp(pu.App):
     def on_load(self) -> None:
-        self.assets.load_spritesheet("tile/tileset.json")
-        self.assets.load_asset("sprites/player.png")
+        self.assets.load_spritesheet("vfs://tile/tileset.json")
+        self.assets.load_asset("vfs://sprites/player.png")
         self.assets.build_texture_atlas(
             atlas_id="atlas",
             max_size=2048,
@@ -42,7 +41,7 @@ class MyApp(pu.App):
 - Asset ID tidak berubah; cache otomatis diarahkan ke region atlas.
 - Region spritesheet dan frame `Animations` ikut di-remap, dan texture lama dilepas dari GPU.
 - Texture yang lebih besar dari `max_size` tetap berdiri sendiri, sedangkan kelebihan asset masuk ke halaman atlas tambahan.
-- Panggil `build_texture_atlas()` setelah memuat asset dan sebelum scene atau entity menyimpan referensi `Texture2D` mentah (`SpriteRenderer` dengan `asset_key` aman karena di-resolve tiap frame).
+- Panggil `build_texture_atlas()` setelah memuat asset dan sebelum scene atau entity menyimpan referensi `Texture2D` mentah (`SpriteRenderer` dengan `asset_id` aman karena di-resolve tiap frame).
 
 Contoh bawaan: `uv run plyunit-example --texture-atlas` (`examples/example_texture_atlas.py`).
 
@@ -53,7 +52,7 @@ Contoh bawaan: `uv run plyunit-example --texture-atlas` (`examples/example_textu
 ```python
 class Level(pu.SceneUnit):
     def on_load(self) -> None:
-        self.tilemap = pu.TileMapNode("WorldMap", "data/maps/level.json")
+        self.tilemap = pu.TileMapNode("WorldMap", "vfs://maps/level.json")
         self.root.attach(self.tilemap)
 ```
 
@@ -155,7 +154,7 @@ Contoh bawaan: `uv run plyunit-example --scissor-camera`.
 
 | Masalah | Solusi |
 | --- | --- |
-| Asset gagal dimuat | Berikan path absolut atau yang sudah di-resolve ke `set_assets_path` |
+| Asset gagal dimuat | Pastikan `AppConfig.assets_path` mengarah ke root aset dan gunakan URI `vfs://` atau `uid://` |
 | Tilemap kosong | Pastikan path map dan JSON tileset valid |
 | Partikel tidak muncul | Panggil `particles.submit(...)` di `render_submit` atau `App.update` |
 | Sisa collider tilemap tertinggal | Bersihkan static body atau unload scene dengan benar |

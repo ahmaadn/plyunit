@@ -5,8 +5,8 @@ from __future__ import annotations
 import logging
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
-from dataclasses import replace
-from pathlib import Path
+from dataclasses import dataclass, replace
+from pathlib import PurePosixPath
 from types import MappingProxyType
 from typing import TYPE_CHECKING, Any
 
@@ -17,15 +17,27 @@ from plyunit.core.units import ServiceUnit
 from plyunit.handler import Image, Texture2D
 from plyunit.services.assets._atlas import pack_shelf
 from plyunit.services.assets.schemas import TextureProperty, _coerce_enum_int
-from plyunit.utils import (
-    ffi,
-    full_rect,
-    iter_region_rects,
-    resolve_config_resource,
-    resolve_inside,
-    shift_rect,
+from plyunit.utils import ffi, full_rect, iter_region_rects, shift_rect
+from plyunit.utils.asset_registry import AssetRegistry, DedupKey
+from plyunit.utils.exceptions import DuplicateAssetError
+from plyunit.utils.io import (
+    glob,
+    is_dir,
+    is_file,
+    list_dir,
+    read_bytes_with_hash,
+    read_json,
+    resolve_asset_uri,
 )
-from plyunit.utils.io import read_json
+from plyunit.utils.meta_registry import META_FILENAME
+from plyunit.utils.vfs_uri import (
+    ASSET_SCHEME,
+    compute_content_hash,
+    default_asset_id_from_path,
+    is_asset_uri,
+    normalize_rel_posix_path,
+    validate_asset_id,
+)
 
 if TYPE_CHECKING:
     from plyunit.services.assets._atlas import AtlasPage, AtlasPlacement
@@ -39,277 +51,261 @@ logger = logging.getLogger(__name__)
 TRANSPARENT: ColorType = (0, 0, 0, 0)
 
 
-class Assets(ServiceUnit):
-    """Raylib-backed texture asset manager.
+@dataclass(slots=True)
+class _TextureSlot:
+    raw_texture: rl.Texture
+    width: int
+    height: int
+    format_id: int
+    metadata: TextureProperty
+    parent_id: str | None = None
+    source_rect: RectType | None = None
+    owns_texture: bool = True
 
-    Attributes:
-        _textures: Primary cache of id -> :class:`Texture2D` (roots and
-            regions alike).
-        _regions: Mapping of ``parent_id`` -> the set of ``region_id``
-            values owned by the spritesheet (or atlas page).
-        _config_paths: ``asset_id`` -> the JSON file it was loaded from.
-        _atlases: Atlas page IDs produced by :meth:`build_texture_atlas`
-            (so they are not re-packed).
-        _base: Absolute, symlink-free base directory for all asset paths.
-        _texture_default: Default parameters for assets that give none.
+
+def _resolve_config_image_uri(image_ref: str, config_rel_posix: str | None) -> str:
+    """Resolve ``image_path`` inside a JSON config strictly under ``vfs://``."""
+    if is_asset_uri(image_ref):
+        return image_ref
+    norm_ref = normalize_rel_posix_path(image_ref)
+    root_uri = f"{ASSET_SCHEME}{norm_ref}"
+    if is_file(root_uri):
+        return root_uri
+    if config_rel_posix is not None:
+        parent = PurePosixPath(config_rel_posix).parent
+        if str(parent) != ".":
+            sidecar_path = normalize_rel_posix_path((parent / norm_ref).as_posix())
+            sidecar_uri = f"{ASSET_SCHEME}{sidecar_path}"
+            if is_file(sidecar_uri):
+                return sidecar_uri
+    return root_uri
+
+
+class Assets(ServiceUnit):
+    """Raylib-backed texture asset manager using strict ``vfs://``/``uid://`` URIs.
+
+    Root textures live under canonical ``asset_id`` (default: extensionless
+    POSIX path relative to the single VFS root). Spritesheet regions live under
+    disjoint ``root#region`` sub-asset keys so root loads can never overwrite or
+    detach regions. Identical content + ``TextureProperty`` share one GPU
+    texture via refcounting.
     """
 
     def __init__(
         self,
-        asset_base_path: Path = Path("./"),
         *,
         texture_default: TextureProperty | None = None,
     ) -> None:
-        """Initialize the asset manager.
-
-        Args:
-            asset_base_path: Base path (relative or absolute) of the asset
-                folder; resolved to an absolute path immediately.
-            texture_default: Default texture parameters; ``None`` uses
-                ``TextureProperty()``.
-        """
+        """Initialize the asset manager."""
         super().__init__(name="Assets", tags={"service", "asset_manager", "assets"})
-
-        self._textures: dict[str, Texture2D] = {}
+        self._registry: AssetRegistry[_TextureSlot, Texture2D] = AssetRegistry(
+            "texture"
+        )
         self._texture_owners: dict[int, str] = {}
-        self._regions: dict[str, set[str]] = {}
-        self._sheet_regions: dict[str, set[str]] = {}
         self._sheet_region_order: dict[str, list[str]] = {}
-        self._region_sheets: dict[str, str] = {}
-        self._config_paths: dict[str, Path] = {}
+        self._config_uris: dict[str, str] = {}
         self._atlases: set[str] = set()
         self._missing_logged: set[str] = set()
-        self._base: Path = Path(asset_base_path).resolve()
-
         self._texture_default = replace(texture_default or TextureProperty())
 
-    @property
-    def asset_base_path(self) -> Path:
-        """Absolute base directory for all asset paths."""
-        return self._base
+    def _make_handle(
+        self,
+        asset_id: str,
+        uid: str | None,
+        generation: int,
+        slot: _TextureSlot,
+    ) -> Texture2D:
+        parent_id = slot.parent_id if slot.parent_id is not None else asset_id
+        source_rect = (
+            slot.source_rect
+            if slot.source_rect is not None
+            else full_rect(slot.width, slot.height)
+        )
+        return Texture2D(
+            raw_texture=slot.raw_texture,
+            texture_id=asset_id,
+            parent_id=parent_id,
+            source_rect=source_rect,
+            metadata=slot.metadata,
+            _owns_texture=slot.owns_texture and parent_id == asset_id,
+            uid=uid,
+            generation=generation,
+        )
+
+    def _dispose_slot(self, slot: _TextureSlot) -> None:
+        if not slot.owns_texture:
+            return
+        self._texture_owners.pop(self._texture_key(slot.raw_texture), None)
+        try:
+            self._unload_texture(slot.raw_texture)
+        except Exception:
+            logger.warning("Failed to unload GPU texture", exc_info=True)
 
     @property
     def all_assets(self) -> MappingProxyType[str, Texture2D]:
-        """Read-only view of all assets currently in the cache."""
-        return MappingProxyType(self._textures)
-
-    def set_assets_path(self, path: str | Path) -> None:
-        """Set the base path for the asset folder (resolved immediately)."""
-        self._base = Path(path).resolve()
-        logger.info(f"Asset base path updated to: {self._base}")
+        """Read-only view of all root and ``root#sub`` texture handles."""
+        merged: dict[str, Texture2D] = dict(self._registry.aliases)
+        for (root_id, sub_id), handle in self._registry.sub_assets.items():
+            merged[f"{root_id}#{sub_id}"] = handle
+        return MappingProxyType(merged)
 
     def set_default_texture(self, config: TextureProperty) -> None:
         """Set the default texture parameters used when an asset gives none."""
         self._check_texture_params(config)
         self._texture_default = replace(config)
-        logger.info(f"Default texture parameters updated: {config}")
+        logger.info("Default texture parameters updated: %s", config)
 
-    def get_asset(self, key: str) -> Texture2D:
-        """Get the handle of an asset by ID.
+    def _resolve_lookup_id(self, asset_id: str) -> str:
+        if asset_id.startswith("uid://"):
+            rel_path, sub, uid = resolve_asset_uri(asset_id)
+            root_id = (
+                self._registry.find_alias_by_uid(uid) if uid is not None else None
+            ) or default_asset_id_from_path(rel_path)
+            return f"{root_id}#{sub}" if sub is not None else root_id
+        return asset_id
 
-        Raises:
-            KeyError: If the asset is not found.
-        """
+    def get_asset(self, asset_id: str) -> Texture2D:
+        """Get a texture handle by ``asset_id``, ``sheet#region``, or ``uid://``."""
+        resolved = self._resolve_lookup_id(asset_id)
         try:
-            return self._textures[key]
+            return self._registry.get(resolved)
         except KeyError:
-            if key not in self._missing_logged:
-                self._missing_logged.add(key)
-                logger.error(f"Asset ID '{key}' not found in cache")
-            raise KeyError(f"Asset ID '{key}' not found") from None
+            if resolved not in self._missing_logged:
+                self._missing_logged.add(resolved)
+                logger.error("Asset ID '%s' not found in cache", resolved)
+            raise KeyError(f"Asset ID '{resolved}' not found") from None
 
-    def get_config_path_for(self, asset_id: str) -> Path | None:
-        """Return the JSON config path an asset was loaded from, or ``None``."""
-        return self._config_paths.get(asset_id)
+    def get_config_uri_for(self, asset_id: str) -> str | None:
+        """Return the ``vfs://`` config URI an asset was loaded from, or ``None``."""
+        return self._config_uris.get(self._resolve_lookup_id(asset_id))
 
     def get_source_rect(self, asset_id: str) -> RectType | None:
         """Get the source rect of an asset, or ``None`` if unknown."""
-        handle = self._textures.get(asset_id)
+        resolved = self._resolve_lookup_id(asset_id)
+        handle = self._registry.get_or_none(resolved)
         return handle.source_rect if handle is not None else None
 
     def get_region_parent(self, asset_id: str) -> str:
-        """Get the parent spritesheet ID, or ``asset_id`` if not a region."""
-        handle = self._textures.get(asset_id)
-        return (handle.parent_id or asset_id) if handle is not None else asset_id
+        """Get the parent spritesheet/atlas ID, or ``asset_id`` if not a region."""
+        resolved = self._resolve_lookup_id(asset_id)
+        handle = self._registry.get_or_none(resolved)
+        return (handle.parent_id or resolved) if handle is not None else resolved
 
     def get_spritesheet_regions(self, sheet_id: str) -> tuple[str, ...]:
-        """Return ordered region IDs registered for spritesheet ``sheet_id``.
-
-        Raises:
-            KeyError: If ``sheet_id`` is not a loaded spritesheet.
-        """
-        if sheet_id in self._sheet_region_order:
-            return tuple(self._sheet_region_order[sheet_id])
-        if sheet_id in self._sheet_regions:
-            return tuple(sorted(self._sheet_regions[sheet_id]))
-        raise KeyError(f"Spritesheet '{sheet_id}' not found")
+        """Return ordered qualified ``sheet#region`` IDs for ``sheet_id``."""
+        resolved = self._resolve_lookup_id(sheet_id)
+        order = self._sheet_region_order.get(resolved)
+        if order is None:
+            raise KeyError(f"Spritesheet '{resolved}' not found")
+        return tuple(f"{resolved}#{rid}" for rid in order)
 
     def get_spritesheet_frames(
         self,
         sheet_id: str,
         region_ids: Sequence[str] | None = None,
     ) -> tuple[Texture2D, ...]:
-        """Return ordered ``Texture2D`` frame handles for a loaded spritesheet.
-
-        Args:
-            sheet_id: ID of the loaded spritesheet asset.
-            region_ids: Optional subset/order of region IDs within ``sheet_id``.
-                When ``None``, returns all regions in declaration order.
-
-        Raises:
-            KeyError: If ``sheet_id`` or a region handle is not found.
-            ValueError: If a requested region does not belong to ``sheet_id``
-                or the resulting frame list is empty.
-        """
-        ordered = self.get_spritesheet_regions(sheet_id)
+        """Return ordered ``Texture2D`` frame handles for a loaded spritesheet."""
+        resolved_sheet = self._resolve_lookup_id(sheet_id)
+        order = self._sheet_region_order.get(resolved_sheet)
+        if order is None:
+            raise KeyError(f"Spritesheet '{resolved_sheet}' not found")
+        member_set = set(order)
         if region_ids is None:
-            target_ids = ordered
+            target_subs = tuple(order)
         else:
-            member_set = self._sheet_regions.get(sheet_id, set())
-            target_list: list[str] = []
-            for rid in region_ids:
-                if rid not in member_set:
-                    if rid not in self._textures:
-                        raise KeyError(f"Region '{rid}' not found")
-                    raise ValueError(
-                        f"Region '{rid}' does not belong to spritesheet '{sheet_id}'"
+            targets: list[str] = []
+            for raw_rid in region_ids:
+                root_part, sub_part = validate_asset_id(raw_rid, allow_fragment=True)
+                if sub_part is not None:
+                    if root_part != resolved_sheet:
+                        raise ValueError(
+                            f"Region '{raw_rid}' does not belong to "
+                            f"spritesheet '{resolved_sheet}'"
+                        )
+                    sub = sub_part
+                else:
+                    sub = root_part
+                if sub not in member_set:
+                    raise KeyError(
+                        f"Region '{resolved_sheet}#{sub}' not found in spritesheet"
                     )
-                target_list.append(rid)
-            target_ids = tuple(target_list)
+                targets.append(sub)
+            target_subs = tuple(targets)
 
-        if not target_ids:
-            raise ValueError(f"Spritesheet '{sheet_id}' has no regions")
-        return tuple(self.get_asset(rid) for rid in target_ids)
+        if not target_subs:
+            raise ValueError(f"Spritesheet '{resolved_sheet}' has no regions")
+        return tuple(self.get_asset(f"{resolved_sheet}#{sub}") for sub in target_subs)
 
-    def __getitem__(self, key: str) -> Texture2D:
-        """Shorthand for :meth:`get_asset`."""
-        return self.get_asset(key)
+    def __getitem__(self, asset_id: str) -> Texture2D:
+        return self.get_asset(asset_id)
 
     def is_valid(self, asset_id: str) -> bool:
-        """Return ``True`` if the asset exists and its GPU texture is valid."""
-        handle = self._textures.get(asset_id)
-        return handle is not None and rl.IsTextureValid(handle.raw_texture)
+        """Return ``True`` if ``asset_id`` exists and its GPU texture is valid."""
+        resolved = self._resolve_lookup_id(asset_id)
+        handle = self._registry.get_or_none(resolved)
+        if handle is None or not handle.is_valid:
+            return False
+        if not self._registry.is_handle_live(resolved, handle.generation):
+            return False
+        return bool(rl.IsTextureValid(handle.raw_texture))
 
     def clear_all(self) -> None:
-        """Unload all assets and clear configuration data."""
-        for asset_id in list(self._textures):
-            self.unload_asset(asset_id)
+        """Unload all assets and clear metadata caches."""
+        self._registry.clear(dispose=self._dispose_slot)
         self._texture_owners.clear()
-        self._regions.clear()
-        self._sheet_regions.clear()
         self._sheet_region_order.clear()
-        self._region_sheets.clear()
-        self._config_paths.clear()
+        self._config_uris.clear()
         self._atlases.clear()
         self._missing_logged.clear()
         logger.info("All assets unloaded and cache cleared.")
 
     def destroy(self) -> None:
-        """Unload all textures still stored in the cache."""
         self.clear_all()
         super().destroy()
 
     def unload_asset(self, asset_id: str) -> None:
-        """Remove an asset and its logical regions, releasing only owned VRAM.
-
-        Spritesheet frames remain logically owned by their sheet after atlas
-        packing. Removing a packed sheet therefore removes its frames without
-        releasing the atlas page shared by other assets.
-        """
-        self._missing_logged.discard(asset_id)
-        handle = self._textures.get(asset_id)
-        if handle is None:
+        """Remove an alias or ``root#sub``; VRAM frees only when refcount hits 0."""
+        resolved = self._resolve_lookup_id(asset_id)
+        self._missing_logged.discard(resolved)
+        root, sub = validate_asset_id(resolved, allow_fragment=True)
+        if sub is not None:
+            if self._registry.unregister(resolved, dispose=self._dispose_slot):
+                self._config_uris.pop(resolved, None)
+                order = self._sheet_region_order.get(root)
+                if order is not None and sub in order:
+                    order.remove(sub)
             return
-        children = set(self._sheet_regions.get(asset_id, ()))
-        if handle._is_root:
-            children.update(self._regions.get(asset_id, ()))
-        for region_id in children:
-            self.unload_asset(region_id)
 
-        self._textures.pop(asset_id, None)
-        self._config_paths.pop(asset_id, None)
-        self._sheet_regions.pop(asset_id, None)
-        self._sheet_region_order.pop(asset_id, None)
-        sheet_id = self._region_sheets.pop(asset_id, None)
-        if sheet_id is not None:
-            self._sheet_regions.get(sheet_id, set()).discard(asset_id)
-            order = self._sheet_region_order.get(sheet_id)
-            if order is not None and asset_id in order:
-                order.remove(asset_id)
-        if handle._is_root:
-            self._texture_owners.pop(self._texture_key(handle.raw_texture), None)
-            self._regions.pop(asset_id, None)
-            self._atlases.discard(asset_id)
-            try:
-                self._unload_texture(handle.raw_texture)
-            except Exception:
-                logger.warning("Failed to unload texture '%s'", asset_id, exc_info=True)
-        else:
-            self._regions.get(handle.parent_id, set()).discard(asset_id)
+        if root in self._atlases:
+            members = [
+                aid
+                for aid, handle in list(self._registry.aliases.items())
+                if aid != root and handle.parent_id == root
+            ]
+            for member_id in members:
+                self.unload_asset(member_id)
 
-    @staticmethod
-    def _check_asset_id(asset_id: str) -> None:
-        """Reject asset IDs that cannot identify a cache entry."""
-        if not isinstance(asset_id, str) or not asset_id.strip():
-            raise ValueError("Asset IDs must be non-empty strings")
+        removed_subs = self._sheet_region_order.pop(root, ())
+        for rid in removed_subs:
+            self._config_uris.pop(f"{root}#{rid}", None)
+            self._missing_logged.discard(f"{root}#{rid}")
+        self._config_uris.pop(root, None)
+        self._atlases.discard(root)
+        self._registry.unregister(root, dispose=self._dispose_slot)
 
     @staticmethod
     def _texture_key(raw_texture: rl.Texture) -> int:
-        """Identify GPU ownership even when raylib returns another struct wrapper."""
         return raw_texture.id
 
-    def _put(self, handle: Texture2D) -> None:
-        """Cache a handle without creating duplicate GPU owners."""
-        asset_id = handle.texture_id
-        self._check_asset_id(asset_id)
-        existing = self._textures.get(asset_id)
-        texture_key = self._texture_key(handle.raw_texture)
-        if handle._is_root:
-            if not handle._owns_texture:
-                raise ValueError("A borrowed texture cannot own a cache entry")
-            owner_id = self._texture_owners.get(texture_key)
-            if owner_id is not None and owner_id != asset_id:
-                raise ValueError(f"Texture is already owned by asset '{owner_id}'")
-            if (
-                existing is not None
-                and existing._is_root
-                and self._texture_key(existing.raw_texture) == texture_key
-            ):
-                self._textures[asset_id] = handle
-                return
-        else:
-            parent = self._textures.get(handle.parent_id)
-            if (
-                parent is None
-                or not parent._is_root
-                or self._texture_key(parent.raw_texture) != texture_key
-            ):
-                raise ValueError(f"Region '{asset_id}' requires a live root owner")
-        if existing is not None:
-            self.unload_asset(asset_id)
-        self._textures[asset_id] = handle
-        self._missing_logged.discard(asset_id)
-        if handle._is_root:
-            self._texture_owners[texture_key] = asset_id
-            self._regions.setdefault(asset_id, set())
-        else:
-            self._regions.setdefault(handle.parent_id, set()).add(asset_id)
-
-    def store_texture(self, asset_id: str, texture: Texture2D) -> None:
-        """Store an already-created GPU texture in the cache.
-
-        The handle is re-identified as a root asset named ``asset_id`` that
-        covers the whole texture. Used for staged loading and for textures
-        baked from primitives (wrap a raw one with
-        ``Texture2D.from_raw``). Raylib texture calls are NOT
-        thread-safe — always call from the main thread.
-
-        Raises:
-            ValueError: If the texture is invalid, borrowed, or already owned
-                by another asset ID.
-            TypeError: If the texture is not a raylib ``Texture2D`` handle.
-        """
-        self._check_asset_id(asset_id)
+    def store_texture(
+        self,
+        asset_id: str,
+        texture: Texture2D,
+        *,
+        replace: bool = False,
+    ) -> Texture2D:
+        """Store an externally created owned ``Texture2D`` in the cache."""
+        validate_asset_id(asset_id, allow_fragment=False)
         if texture is None:
             raise ValueError(f"Texture for asset '{asset_id}' must not be None")
         if not isinstance(texture, Texture2D):
@@ -320,36 +316,64 @@ class Assets(ServiceUnit):
             )
         if not rl.IsTextureValid(texture.raw_texture):
             raise ValueError(f"Texture for asset '{asset_id}' is invalid")
-        self._put(
-            texture.derive(
-                texture_id=asset_id,
-                parent_id=asset_id,
-                source_rect=full_rect(texture.width, texture.height),
+
+        tex_key = self._texture_key(texture.raw_texture)
+        owner = self._texture_owners.get(tex_key)
+        if owner is not None and owner != asset_id:
+            raise ValueError(f"Texture is already owned by asset '{owner}'")
+        if not replace and self._registry.has(asset_id):
+            raise DuplicateAssetError("texture", asset_id)
+        if replace and owner == asset_id:
+            existing = self._registry.get_or_none(asset_id)
+            if existing is not None:
+                self._missing_logged.discard(asset_id)
+                return existing
+
+        def _factory() -> _TextureSlot:
+            slot = _TextureSlot(
+                raw_texture=texture.raw_texture,
+                width=texture.width,
+                height=texture.height,
+                format_id=texture.format_id,
+                metadata=texture.metadata,
+                owns_texture=True,
             )
+            self._texture_owners[tex_key] = asset_id
+            return slot
+
+        handle = self._registry.register(
+            asset_id,
+            dedup_key=None,
+            uid=texture.uid,
+            factory=_factory,
+            make_handle=self._make_handle,
+            dispose=self._dispose_slot,
+            replace=replace,
         )
-        logger.debug(f"Stored external texture for asset '{asset_id}'")
+        self._missing_logged.discard(asset_id)
+        logger.debug("Stored external texture for asset '%s'", asset_id)
+        return handle
 
-    def store_textures(self, textures: Mapping[str, Texture2D]) -> None:
-        """Store many GPU textures at once; existing IDs are overwritten.
-
-        Raises:
-            ValueError: If any texture is ``None``.
-        """
+    def store_textures(
+        self,
+        textures: Mapping[str, Texture2D],
+        *,
+        replace: bool = False,
+    ) -> None:
+        """Store multiple GPU textures at once."""
         for asset_id, texture in textures.items():
             if texture is None:
                 raise ValueError(f"Texture for asset '{asset_id}' must not be None")
         for asset_id, texture in textures.items():
-            self.store_texture(asset_id, texture)
+            self.store_texture(asset_id, texture, replace=replace)
 
     @staticmethod
     def _unload_texture(raw_texture: Any) -> None:
-        """Unload a raw GPU texture from VRAM (no-op if ``None``)."""
         if raw_texture is not None:
             rl.UnloadTexture(raw_texture)
 
     @staticmethod
     def _check_texture_params(prop: TextureProperty) -> None:
-        """Raise ``ValueError`` if the filter or wrap mode of ``prop`` is unknown."""
         from raylib.enums import TextureFilter, TextureWrap
 
         _coerce_enum_int(prop.filter, TextureFilter, "texture filter")
@@ -357,14 +381,14 @@ class Assets(ServiceUnit):
 
     @classmethod
     def _apply_texture_params(cls, raw_texture: Any, prop: TextureProperty) -> None:
-        """Apply filter and wrap mode of ``prop`` to a raw texture."""
         cls._check_texture_params(prop)
         rl.SetTextureFilter(raw_texture, int(prop.filter))
         rl.SetTextureWrap(raw_texture, int(prop.wrap))
 
-    def _upload(self, image: Image, asset_id: str, prop: TextureProperty) -> Texture2D:
-        """Upload ``image`` to the GPU as a root handle named ``asset_id``."""
-        self._check_asset_id(asset_id)
+    def _upload_slot(
+        self, image: Image, asset_id: str, prop: TextureProperty
+    ) -> _TextureSlot:
+        validate_asset_id(asset_id, allow_fragment=False)
         self._check_texture_params(prop)
         prop = replace(prop)
         raw = rl.LoadTextureFromImage(image.raw_image)
@@ -374,24 +398,26 @@ class Assets(ServiceUnit):
             if prop.mipmap:
                 rl.GenTextureMipmaps(ffi.ptr(raw))
             self._apply_texture_params(raw, prop)
-            return Texture2D(
+            slot = _TextureSlot(
                 raw_texture=raw,
-                texture_id=asset_id,
-                parent_id=asset_id,
-                source_rect=full_rect(raw.width, raw.height),
+                width=raw.width,
+                height=raw.height,
+                format_id=raw.format,
                 metadata=prop,
+                owns_texture=True,
             )
+            self._texture_owners[self._texture_key(raw)] = asset_id
+            return slot
         except BaseException:
             self._unload_texture(raw)
             raise
 
     def _prepare_image(self, image: Image, prop: TextureProperty) -> None:
-        """Replace the color key with transparency, then optionally premultiply."""
         image.apply_filters(replace_color=(prop.color_key, TRANSPARENT))
         if prop.premultiply_alpha:
             image.apply_alpha(premultiply=True)
 
-    def _texture_from_owned_image(
+    def _slot_from_owned_image(
         self,
         image: Image,
         asset_id: str,
@@ -399,125 +425,127 @@ class Assets(ServiceUnit):
         *,
         source: str,
         regions: Sequence[tuple[str, RectType]] = (),
-    ) -> Texture2D:
-        """Validate, prepare and upload ``image``, then unload it.
-
-        Raises:
-            ValueError: If ``image`` could not be decoded.
-        """
+    ) -> _TextureSlot:
         try:
             if not image.is_valid():
                 raise ValueError(f"Failed to decode image '{source}'")
             self._validate_region_bounds(regions, image.width, image.height)
             self._prepare_image(image, prop)
-            return self._upload(image, asset_id, prop)
+            return self._upload_slot(image, asset_id, prop)
         finally:
             image.unload()
 
-    def _texture_from_file(
+    def _register_encoded(
         self,
-        path: Path,
         asset_id: str,
+        data: bytes,
+        suffix: str,
+        content_hash: str,
         prop: TextureProperty,
         *,
+        uid: str | None,
+        primary_path: str | None,
+        source: str,
         regions: Sequence[tuple[str, RectType]] = (),
+        replace: bool = False,
     ) -> Texture2D:
-        """Decode an image (uniformly from memory) into a root texture handle."""
-        from plyunit.utils.io import load_disk
+        dedup_key: DedupKey = (f"hash:{content_hash}", prop.dedup_tuple())
 
-        with load_disk(path, base_dir=self._base) as data:
-            image = Image.from_memory(data, path.suffix.lower())
-        del data
-        return self._texture_from_owned_image(
-            image, asset_id, prop, source=path.name, regions=regions
+        def _factory() -> _TextureSlot:
+            image = Image.from_memory(data, suffix)
+            return self._slot_from_owned_image(
+                image, asset_id, prop, source=source, regions=regions
+            )
+
+        handle = self._registry.register(
+            asset_id,
+            dedup_key=dedup_key,
+            uid=uid,
+            primary_path=primary_path,
+            factory=_factory,
+            make_handle=self._make_handle,
+            dispose=self._dispose_slot,
+            replace=replace,
+        )
+        self._missing_logged.discard(asset_id)
+        return handle
+
+    def load_asset(
+        self,
+        uri: str,
+        *,
+        asset_id: str | None = None,
+        replace: bool = False,
+    ) -> Texture2D:
+        """Load an image or JSON asset config from a ``vfs://`` or ``uid://`` URI."""
+        rel_posix, _, uid = resolve_asset_uri(uri)
+        if PurePosixPath(rel_posix).suffix.lower() == ".json":
+            config = dict(read_json(uri))
+            config["_config_uri"] = uri
+            config["_config_rel"] = rel_posix
+            config["_config_uid"] = uid
+            handle, _ = self._load_config(config, asset_id=asset_id, replace=replace)
+            return handle
+        return self._load_image_asset(
+            uri, rel_posix, uid=uid, asset_id=asset_id, replace=replace
         )
 
-    def load_asset(self, path: str, *, asset_id: str | None = None) -> None:
-        """Load an image or JSON config relative to the base path.
-
-        Raises:
-            FileNotFoundError: If the file is not found.
-            ValueError: If the asset ID cannot be determined or the path
-                escapes the base path.
-        """
-        asset_path = resolve_inside(self._base, path)
-        logger.debug(f"Loading asset: {asset_path}")
-
-        if asset_path.suffix.lower() == ".json":
-            self.load_from_dict(self._read_config(asset_path), asset_id=asset_id)
-        else:
-            self._load_image_asset(asset_path, asset_id=asset_id)
-
     def load_spritesheet(
-        self, config_path: str, *, asset_id: str | None = None
-    ) -> None:
-        """Load a spritesheet from its JSON configuration file.
-
-        Raises:
-            FileNotFoundError: If the image file is not found.
-            ValueError: If ``image_path`` is missing, no asset ID can be
-                determined, or a region is malformed.
-        """
-        logger.debug(f"Loading spritesheet from {config_path}")
-        config = self._read_config(resolve_inside(self._base, config_path))
+        self,
+        uri: str,
+        *,
+        asset_id: str | None = None,
+        replace: bool = False,
+    ) -> Texture2D:
+        """Load a spritesheet from a ``vfs://`` or ``uid://`` JSON config URI."""
+        rel_posix, _, uid = resolve_asset_uri(uri)
+        config = dict(read_json(uri))
         config.setdefault("type", "spritesheet")
-        self.load_from_dict(config, asset_id=asset_id)
+        config["_config_uri"] = uri
+        config["_config_rel"] = rel_posix
+        config["_config_uid"] = uid
+        handle, _ = self._load_config(config, asset_id=asset_id, replace=replace)
+        return handle
 
     def load_from_dict(
         self,
         data: ImageConfig | SpriteSheetConfig | Mapping[str, Any],
         *,
         asset_id: str | None = None,
-    ) -> None:
-        """Load an image or spritesheet from a config mapping.
+        replace: bool = False,
+    ) -> Texture2D:
+        """Load an image or spritesheet from a config mapping."""
+        handle, _ = self._load_config(dict(data), asset_id=asset_id, replace=replace)
+        return handle
 
-        For type ``"spritesheet"`` the regions are registered as handles
-        sharing the sheet's texture. Texture settings come from the optional
-        ``"texture"`` entry, falling back to the manager's defaults.
+    def _load_config(
+        self,
+        raw: dict[str, Any],
+        *,
+        asset_id: str | None,
+        replace: bool,
+    ) -> tuple[Texture2D, str]:
+        config_uri: str | None = raw.get("_config_uri")
+        config_rel: str | None = raw.get("_config_rel")
+        config_uid: str | None = raw.get("_config_uid")
 
-        Raises:
-            FileNotFoundError: If the image file is not found.
-            ValueError: If ``image_path`` is missing, no asset ID can be
-                determined, or a region is malformed.
-        """
-        self._load_config(dict(data), asset_id=asset_id)
-
-    def _read_config(self, config_file: Path) -> dict[str, Any]:
-        """Read a JSON config and attach its own path as ``config_path``."""
-        config_file = resolve_inside(self._base, config_file)
-        config = read_json(config_file, base_dir=self._base)
-        if not isinstance(config, dict):
-            raise ValueError(f"Asset config '{config_file.name}' must be an object")
-        config["config_path"] = config_file
-        return config
-
-    def _load_config(self, raw: dict[str, Any], *, asset_id: str | None) -> Path:
-        """Load an image/spritesheet from a config dict.
-
-        Returns:
-            The absolute path of the image file that was loaded.
-
-        Raises:
-            FileNotFoundError: If the image file is not found.
-            ValueError: If ``image_path`` is missing, no asset ID can be
-                determined, or a region is malformed.
-        """
-        config_path = raw.get("config_path")
-        if config_path is not None:
-            config_path = resolve_inside(self._base, config_path)
-        if not raw.get("image_path"):
-            name = Path(config_path).name if config_path else raw.get("id", "<dict>")
+        image_ref = raw.get("image_path")
+        if not image_ref:
+            name = config_uri or raw.get("id", "<dict>")
             raise ValueError(f"image_path is required in config '{name}'")
 
-        resolved_id = asset_id or str(raw.get("id") or "")
-        if not resolved_id.strip() and config_path is not None:
-            resolved_id = Path(config_path).stem
-        if not resolved_id.strip():
+        if asset_id is not None:
+            resolved_id = asset_id
+        elif raw.get("id"):
+            resolved_id = str(raw["id"])
+        elif config_rel is not None:
+            resolved_id = default_asset_id_from_path(config_rel)
+        else:
             raise ValueError(
-                "Asset ID is required (asset_id, data['id'], or config_path)"
+                "Asset ID is required (asset_id, data['id'], or config URI)"
             )
+        validate_asset_id(resolved_id, allow_fragment=False)
 
-        self._check_asset_id(resolved_id)
         kind = raw.get("type", "image")
         if kind not in {"image", "spritesheet"}:
             raise ValueError(f"Unknown asset config type: {kind!r}")
@@ -526,69 +554,74 @@ class Assets(ServiceUnit):
             if kind == "spritesheet"
             else []
         )
+        seen_regions: set[str] = set()
         for region_id, _ in regions:
-            if region_id == resolved_id:
-                raise ValueError("A spritesheet region cannot use its sheet ID")
-            if region_id in self._textures and region_id not in self._sheet_regions.get(
-                resolved_id, set()
-            ):
-                raise ValueError(f"Region ID '{region_id}' is already in use")
+            validate_asset_id(region_id, allow_fragment=False)
+            if region_id in seen_regions:
+                raise DuplicateAssetError("texture", f"{resolved_id}#{region_id}")
+            seen_regions.add(region_id)
 
-        image_ref = str(raw["image_path"])
-        if config_path is not None:
-            image_path = resolve_config_resource(
-                self._base, image_ref, Path(config_path)
+        image_uri = _resolve_config_image_uri(str(image_ref), config_rel)
+        image_rel, _, image_uid = resolve_asset_uri(image_uri)
+        if not is_file(image_uri):
+            raise FileNotFoundError(
+                f"Image file '{image_uri}' not found for asset '{resolved_id}'"
             )
-        else:
-            image_path = resolve_inside(self._base, image_ref)
-
-        from plyunit.utils.io import is_file
-
-        if not is_file(image_path, self._base):
-            message = (
-                f"Image file '{image_path.name}' not found for asset '{resolved_id}'"
-            )
-            logger.error(message)
-            raise FileNotFoundError(message)
 
         prop = TextureProperty.from_dict(
             raw.get("texture") or {}, default=self._texture_default
         )
-        root = self._texture_from_file(image_path, resolved_id, prop, regions=regions)
+        data, content_hash = read_bytes_with_hash(image_uri)
+        suffix = PurePosixPath(image_rel).suffix.lower()
         try:
-            self._put(root)
-        except BaseException:
-            self._unload_texture(root.raw_texture)
-            raise
-        if config_path is not None:
-            self._config_paths[resolved_id] = config_path
+            root = self._register_encoded(
+                resolved_id,
+                data,
+                suffix,
+                content_hash,
+                prop,
+                uid=config_uid or image_uid,
+                primary_path=image_rel,
+                source=image_uri,
+                regions=regions,
+                replace=replace,
+            )
+        finally:
+            del data
+
+        if config_uri is not None:
+            self._config_uris[resolved_id] = config_uri
 
         if kind == "spritesheet":
-            self._sheet_regions[resolved_id] = set()
-            self._sheet_region_order[resolved_id] = []
+            order: list[str] = []
             for region_id, rect in regions:
-                self._put(
-                    root.derive(
-                        texture_id=region_id, parent_id=resolved_id, source_rect=rect
-                    )
+                qualified = f"{resolved_id}#{region_id}"
+                region_handle = root.derive(
+                    texture_id=qualified,
+                    parent_id=resolved_id,
+                    source_rect=rect,
+                    uid=root.uid,
+                    generation=root.generation,
+                    sub_asset=region_id,
                 )
-                self._sheet_regions[resolved_id].add(region_id)
-                self._sheet_region_order[resolved_id].append(region_id)
-                self._region_sheets[region_id] = resolved_id
-                if config_path is not None:
-                    self._config_paths[region_id] = config_path
+                self._registry.register_sub_asset(
+                    resolved_id, region_id, region_handle, replace=replace
+                )
+                order.append(region_id)
+                if config_uri is not None:
+                    self._config_uris[qualified] = config_uri
+            self._sheet_region_order[resolved_id] = order
             logger.info(
                 "Loaded spritesheet '%s' with %d regions", resolved_id, len(regions)
             )
         else:
             logger.info("Loaded asset '%s'", resolved_id)
-        return image_path
+        return root, image_rel
 
     @staticmethod
     def _validate_region_bounds(
         regions: Sequence[tuple[str, RectType]], width: int, height: int
     ) -> None:
-        """Reject regions that cannot describe pixels within the source image."""
         for region_id, (x, y, w, h) in regions:
             if (
                 x < 0
@@ -604,129 +637,82 @@ class Assets(ServiceUnit):
                 )
 
     def _load_image_asset(
-        self, asset_path: Path, *, asset_id: str | None = None
-    ) -> None:
-        """Load an image directly (no JSON) using the default parameters."""
-        logger.debug(f"Loading standalone image asset: {asset_path.name}")
-
-        from plyunit.utils.io import is_file
-
-        if not is_file(asset_path, self._base):
-            raise FileNotFoundError(f"Image file not found: {asset_path}")
-        resolved_id = asset_id or asset_path.stem
-        self._check_asset_id(resolved_id)
-        handle = self._texture_from_file(asset_path, resolved_id, self._texture_default)
+        self,
+        uri: str,
+        rel_posix: str,
+        *,
+        uid: str | None,
+        asset_id: str | None,
+        replace: bool,
+    ) -> Texture2D:
+        if not is_file(uri):
+            raise FileNotFoundError(f"Image file not found: {uri}")
+        resolved_id = asset_id or default_asset_id_from_path(rel_posix)
+        validate_asset_id(resolved_id, allow_fragment=False)
+        data, content_hash = read_bytes_with_hash(uri)
+        suffix = PurePosixPath(rel_posix).suffix.lower()
         try:
-            self._put(handle)
-        except BaseException:
-            self._unload_texture(handle.raw_texture)
-            raise
-        logger.info(f"Loaded asset '{resolved_id}'")
+            handle = self._register_encoded(
+                resolved_id,
+                data,
+                suffix,
+                content_hash,
+                self._texture_default,
+                uid=uid,
+                primary_path=rel_posix,
+                source=uri,
+                replace=replace,
+            )
+        finally:
+            del data
+        logger.info("Loaded asset '%s'", resolved_id)
+        return handle
 
     def load_folder(
         self,
-        path: str,
+        uri: str,
         *,
         allow_extensions: Sequence[str],
-    ) -> None:
-        """Load all assets from a folder.
-
-        JSON configs are loaded first; every remaining image that no config
-        referenced is then loaded as a standalone asset.
-
-        Raises:
-            FileNotFoundError: If the folder does not exist.
-        """
+        replace: bool = False,
+    ) -> tuple[Texture2D, ...]:
+        """Load all assets from a ``vfs://`` folder (skipping ``.meta.json``)."""
+        if not is_dir(uri):
+            raise FileNotFoundError(f"Folder not found: {uri}")
         extensions = {ext.lower() for ext in allow_extensions}
-        folder_path = resolve_inside(self._base, path)
+        loaded: list[Texture2D] = []
+        config_images: set[str] = set()
 
-        from plyunit.utils.io import is_dir
-
-        if not is_dir(folder_path, self._base):
-            logger.error(f"Folder not found: {folder_path}")
-            raise FileNotFoundError(f"Folder not found: {folder_path}")
-
-        logger.info(f"Processing asset folder '{path}'")
-
-        config_images = self._load_folder_configs(folder_path)
-        self._load_folder_images(folder_path, extensions, config_images)
-
-        logger.info(
-            f"Folder processed ({len(config_images)} config-backed assets loaded)"
-        )
-
-    def _load_folder_configs(self, folder_path: Path) -> set[Path]:
-        """Load folder JSON configs, skipping those without ``image_path``.
-
-        Returns:
-            The set of image file paths loaded through a config.
-
-        Raises:
-            FileNotFoundError: If the image file for a config is not found.
-        """
-        from plyunit.utils.io import glob
-
-        config_files = glob(folder_path, self._base, "*.json")
-        logger.debug(f"Found {len(config_files)} config files")
-
-        loaded_images: set[Path] = set()
-        for config_file in config_files:
-            try:
-                config = self._read_config(config_file)
-                if not config.get("image_path"):
-                    logger.debug(
-                        f"image_path is required in config '{config_file.name}'"
-                    )
-                    continue
-
-                image_path = self._load_config(config, asset_id=None)
-            except Exception as error:
-                logger.error(f"Failed to process config '{config_file.name}': {error}")
-                raise
-
-            loaded_images.add(image_path)
-            if image_path.parent != config_file.parent:
-                logger.warning(
-                    f"Config '{config_file.name}' and image {image_path.name!r} "
-                    "should be in the same folder."
-                )
-            logger.debug(
-                f"Config processed: {config_file.stem} (image: {image_path.name})"
+        for config_uri in glob(uri, None, "*.json"):
+            rel_posix, _, uid = resolve_asset_uri(config_uri)
+            if PurePosixPath(rel_posix).name == META_FILENAME:
+                continue
+            config = dict(read_json(config_uri))
+            if not config.get("image_path"):
+                logger.debug("Skipping JSON without image_path: %s", config_uri)
+                continue
+            config["_config_uri"] = config_uri
+            config["_config_rel"] = rel_posix
+            config["_config_uid"] = uid
+            handle, image_rel = self._load_config(
+                config, asset_id=None, replace=replace
             )
+            config_images.add(image_rel)
+            loaded.append(handle)
 
-        return loaded_images
-
-    def _load_folder_images(
-        self,
-        folder_path: Path,
-        extensions: set[str],
-        loaded_images: set[Path],
-    ) -> None:
-        """Load standalone images that no configuration file referenced."""
-        from plyunit.utils.io import is_file, list_dir
-
-        count = 0
-        for image_file in list_dir(folder_path, self._base):
-            if (
-                not is_file(image_file, self._base)
-                or image_file.suffix.lower() not in extensions
-            ):
+        for entry_uri in list_dir(uri):
+            if not is_file(entry_uri):
                 continue
-
-            image_path = resolve_inside(self._base, image_file)
-            if image_path in loaded_images:
+            rel_posix, _, uid = resolve_asset_uri(entry_uri)
+            if PurePosixPath(rel_posix).suffix.lower() not in extensions:
                 continue
-
-            try:
-                logger.debug(f"Processing standalone image: {image_path.stem}")
-                self._load_image_asset(image_path)
-                count += 1
-            except Exception as error:
-                logger.error(f"Failed to process image '{image_file.name}': {error}")
-                raise
-
-        if count > 0:
-            logger.info(f"Loaded {count} standalone images from '{folder_path}'")
+            if rel_posix in config_images:
+                continue
+            loaded.append(
+                self._load_image_asset(
+                    entry_uri, rel_posix, uid=uid, asset_id=None, replace=replace
+                )
+            )
+        return tuple(loaded)
 
     def load_from_memory(
         self,
@@ -735,36 +721,27 @@ class Assets(ServiceUnit):
         file_type: str,
         *,
         texture: TextureProperty | None = None,
-    ) -> None:
-        """Create an asset from encoded image bytes (embedded, downloaded...).
-
-        Args:
-            asset_id: Unique ID in the cache.
-            data: Encoded bytes (PNG, JPG, ...).
-            file_type: Extension naming the format, e.g. ``".png"``.
-            texture: Texture parameters; ``None`` uses the defaults.
-
-        Raises:
-            ValueError: If the bytes are empty or cannot be decoded.
-        """
-        self._check_asset_id(asset_id)
+        replace: bool = False,
+    ) -> Texture2D:
+        """Create a texture asset from encoded image bytes (deduped by content hash)."""
+        validate_asset_id(asset_id, allow_fragment=False)
         if not data:
             raise ValueError(f"Image data for asset '{asset_id}' is empty")
-
         suffix = file_type if file_type.startswith(".") else f".{file_type}"
-        image = Image.from_memory(data, suffix.lower())
-        handle = self._texture_from_owned_image(
-            image,
+        content_hash = compute_content_hash(data)
+        handle = self._register_encoded(
             asset_id,
+            data,
+            suffix.lower(),
+            content_hash,
             texture or self._texture_default,
+            uid=None,
+            primary_path=None,
             source=f"memory:{asset_id}",
+            replace=replace,
         )
-        try:
-            self._put(handle)
-        except BaseException:
-            self._unload_texture(handle.raw_texture)
-            raise
-        logger.info(f"Loaded asset '{asset_id}' from memory")
+        logger.info("Loaded asset '%s' from memory", asset_id)
+        return handle
 
     def load_from_image(
         self,
@@ -773,60 +750,48 @@ class Assets(ServiceUnit):
         *,
         texture: TextureProperty | None = None,
         take_ownership: bool = False,
-    ) -> None:
-        """Upload a CPU image as a GPU texture asset.
-
-        The pixels are uploaded as-is: ``color_key`` and ``premultiply_alpha``
-        are NOT applied (edit the image with ``Image`` methods first).
-        Filter, wrap and mipmap settings are applied. Must run on the main
-        thread, which makes this the upload step of staged loading.
-
-        Args:
-            asset_id: Unique ID in the cache.
-            image: Source image.
-            texture: Texture parameters; ``None`` uses the defaults.
-            take_ownership: If ``True`` the image is unloaded after upload;
-                otherwise the caller keeps and must release it.
-
-        Raises:
-            ValueError: If the image is not valid.
-        """
+        replace: bool = False,
+    ) -> Texture2D:
+        """Upload a CPU image as a GPU texture asset."""
+        validate_asset_id(asset_id, allow_fragment=False)
         try:
             if not image.is_valid():
                 raise ValueError(f"Image for asset '{asset_id}' is invalid")
-            handle = self._upload(image, asset_id, texture or self._texture_default)
+            prop = texture or self._texture_default
+            handle = self._registry.register(
+                asset_id,
+                dedup_key=None,
+                uid=None,
+                factory=lambda: self._upload_slot(image, asset_id, prop),
+                make_handle=self._make_handle,
+                dispose=self._dispose_slot,
+                replace=replace,
+            )
         finally:
             if take_ownership:
                 image.unload()
-
-        try:
-            self._put(handle)
-        except BaseException:
-            self._unload_texture(handle.raw_texture)
-            raise
-        logger.info(f"Loaded asset '{asset_id}' from image")
+        logger.info("Loaded asset '%s' from image", asset_id)
+        return handle
 
     def create_solid_color(
-        self, asset_id: str, width: int, height: int, color: ColorType
-    ) -> None:
-        """Create a ``width x height`` single-color texture asset.
-
-        Raises:
-            ValueError: If ``width`` or ``height`` is not positive.
-        """
+        self,
+        asset_id: str,
+        width: int,
+        height: int,
+        color: ColorType,
+        *,
+        replace: bool = False,
+    ) -> Texture2D:
+        """Create a ``width x height`` single-color texture asset."""
         if width <= 0 or height <= 0:
             raise ValueError(f"Dimensions must be > 0, got: {width}x{height}")
         image = Image.gen_color(width, height, color)
-        self.load_from_image(asset_id, image, take_ownership=True)
+        return self.load_from_image(
+            asset_id, image, take_ownership=True, replace=replace
+        )
 
     def copy_image(self, asset_id: str) -> Image:
-        """Read an asset (its region only) back into a new CPU image.
-
-        The caller owns the result and must release it with ``image.unload()``.
-
-        Raises:
-            KeyError: If the asset is unknown.
-        """
+        """Read an asset (its region only) back into a new CPU image."""
         handle = self.get_asset(asset_id)
         image = Image.from_texture(handle)
         try:
@@ -840,14 +805,7 @@ class Assets(ServiceUnit):
         return image
 
     def update_from_image(self, asset_id: str, image: Image) -> None:
-        """Re-upload the pixels of an asset (its region only) from ``image``.
-
-        Works on atlas and spritesheet regions too. Mipmaps are not rebuilt.
-
-        Raises:
-            KeyError: If the asset is unknown.
-            ValueError: If the image size or pixel format does not match.
-        """
+        """Re-upload pixels of an asset (its region only) from ``image``."""
         handle = self.get_asset(asset_id)
         if not image.is_valid():
             raise ValueError(f"Image for asset '{asset_id}' is invalid")
@@ -859,8 +817,6 @@ class Assets(ServiceUnit):
             )
         if image.format_id != handle.format_id:
             raise ValueError(f"Image pixel format does not match asset '{asset_id}'")
-
-        # Assets is the raylib adapter, so ``Image.data`` (the pixels) is safe here.
         rl.UpdateTextureRec(handle.raw_texture, (x, y, w, h), image.raw_image.data)
 
     def build_texture_atlas(
@@ -871,30 +827,8 @@ class Assets(ServiceUnit):
         max_size: int,
         padding: int,
     ) -> list[str]:
-        """Merge already-loaded assets into an in-memory texture atlas.
-
-        Assets are shelf-packed into pages and each old asset ID is
-        repointed to an atlas region (IDs do not change). Spritesheet
-        regions and animation frames with a ``source_rect`` are remapped,
-        and old textures are unloaded from the GPU. Purely optional, for
-        render performance; nothing is written to disk.
-
-        Args:
-            asset_ids: Asset IDs to pack; ``None`` means all root assets
-                not already in an atlas.
-            atlas_id: Base ID of the atlas pages (``_2``, ``_3``, ... after
-                the first page).
-            max_size: Maximum side of one page; larger assets stay standalone.
-            padding: Pixel spacing between assets (anti-bleeding).
-
-        Returns:
-            The created atlas page IDs (empty if nothing was eligible).
-
-        Raises:
-            KeyError: If any ID in ``asset_ids`` is not in the cache.
-            ValueError: If ``max_size`` or ``padding`` is invalid.
-        """
-        self._check_asset_id(atlas_id)
+        """Pack loaded textures into in-memory atlas page(s), bumping generations."""
+        validate_asset_id(atlas_id, allow_fragment=False)
         if max_size <= 0:
             raise ValueError(f"max_size must be positive: {max_size}")
         if padding < 0:
@@ -906,7 +840,6 @@ class Assets(ServiceUnit):
             return []
 
         pages, placements = pack_shelf(entries, max_size=max_size, padding=padding)
-
         placements_by_page: defaultdict[int, list[tuple[str, AtlasPlacement]]] = (
             defaultdict(list)
         )
@@ -914,22 +847,32 @@ class Assets(ServiceUnit):
             placements_by_page[placement.page].append((root_id, placement))
 
         page_ids: list[str] = []
+        page_slots: list[_TextureSlot] = []
         page_handles: list[Texture2D] = []
         try:
             for index, page in enumerate(pages):
                 page_id = self._unique_atlas_id(atlas_id, index, page_ids)
-                handle = self._compose_atlas_page(
+                slot = self._compose_atlas_page(
                     page_id, page, placements_by_page[index]
                 )
                 page_ids.append(page_id)
-                page_handles.append(handle)
+                page_slots.append(slot)
         except BaseException:
-            for handle in page_handles:
-                self._unload_texture(handle.raw_texture)
+            for slot in page_slots:
+                self._unload_texture(slot.raw_texture)
             raise
-        for handle in page_handles:
-            self._put(handle)
-            self._atlases.add(handle.texture_id)
+
+        for page_id, slot in zip(page_ids, page_slots, strict=True):
+            handle = self._registry.register(
+                page_id,
+                dedup_key=None,
+                uid=None,
+                factory=lambda s=slot: s,
+                make_handle=self._make_handle,
+                dispose=self._dispose_slot,
+            )
+            self._atlases.add(page_id)
+            page_handles.append(handle)
 
         old_textures, delta_map, texture_map = self._repoint_to_atlas(
             placements, page_ids, page_handles
@@ -944,33 +887,28 @@ class Assets(ServiceUnit):
                 self._unload_texture(raw_texture)
 
         logger.info(
-            f"Texture atlas built: {len(entries)} assets -> {len(pages)} pages "
-            f"({', '.join(f'{p.width}x{p.height}' for p in pages)}), "
-            f"{len(old_textures)} texture lama di-unload."
+            "Texture atlas built: %d assets -> %d pages, %d old textures unloaded.",
+            len(entries),
+            len(pages),
+            len(old_textures),
         )
         return page_ids
 
     def _collect_atlas_roots(self, asset_ids: Sequence[str] | None) -> list[str]:
-        """Collect the unique root asset IDs to pack into the atlas.
-
-        Raises:
-            KeyError: If any explicit ID is not in the cache.
-        """
         if asset_ids is None:
             return [
-                asset_id
-                for asset_id, handle in self._textures.items()
-                if handle._is_root and asset_id not in self._atlases
+                aid
+                for aid, handle in self._registry.aliases.items()
+                if handle._is_root and aid not in self._atlases
             ]
 
-        roots: dict[str, None] = {}  # ordered, unique
-        for asset_id in asset_ids:
-            handle = self._textures.get(asset_id)
-            if handle is None:
-                raise KeyError(f"Asset ID '{asset_id}' not found")
-            root_id = handle.parent_id or asset_id
+        roots: dict[str, None] = {}
+        for raw_id in asset_ids:
+            resolved = self._resolve_lookup_id(raw_id)
+            handle = self._registry.get(resolved)
+            root_id = handle.parent_id or resolved.split("#", 1)[0]
             if root_id in self._atlases:
-                logger.debug(f"Asset '{asset_id}' is already in an atlas; skipped.")
+                logger.debug("Asset '%s' is already in an atlas; skipped.", raw_id)
                 continue
             roots[root_id] = None
         return list(roots)
@@ -978,25 +916,31 @@ class Assets(ServiceUnit):
     def _atlas_entries(
         self, roots: Sequence[str], max_size: int
     ) -> list[tuple[str, int, int]]:
-        """Build ``(root_id, width, height)`` entries eligible for packing.
-
-        Assets with invalid dimensions or larger than ``max_size`` are skipped.
-        """
         entries: list[tuple[str, int, int]] = []
+        seen_raw_ids: set[int] = set()
         for root_id in roots:
-            handle = self._textures[root_id]
+            handle = self._registry.get(root_id)
+            raw_key = self._texture_key(handle.raw_texture)
+            if raw_key in seen_raw_ids:
+                continue
             width, height = handle.width, handle.height
             if width <= 0 or height <= 0:
                 logger.warning(
-                    f"build_texture_atlas: asset '{root_id}' has invalid "
-                    f"dimensions ({width}x{height}); skipped."
+                    "build_texture_atlas: asset '%s' has invalid dimensions (%dx%d)",
+                    root_id,
+                    width,
+                    height,
                 )
             elif width > max_size or height > max_size:
                 logger.info(
-                    f"build_texture_atlas: asset '{root_id}' ({width}x{height}) "
-                    f"exceeds max_size={max_size}; keeping as standalone texture."
+                    "build_texture_atlas: asset '%s' (%dx%d) exceeds max_size=%d",
+                    root_id,
+                    width,
+                    height,
+                    max_size,
                 )
             else:
+                seen_raw_ids.add(raw_key)
                 entries.append((root_id, width, height))
         return entries
 
@@ -1005,11 +949,7 @@ class Assets(ServiceUnit):
         page_id: str,
         page: AtlasPage,
         entries: Sequence[tuple[str, AtlasPlacement]],
-    ) -> Texture2D:
-        """Compose one atlas page from already-loaded textures.
-
-        Mipmaps are never generated for a page (they would bleed neighbours).
-        """
+    ) -> _TextureSlot:
         prop = replace(self._texture_default, mipmap=False)
         self._check_texture_params(prop)
         image = Image.gen_color(page.width, page.height, TRANSPARENT)
@@ -1017,15 +957,14 @@ class Assets(ServiceUnit):
             if not image.is_valid():
                 raise ValueError(f"Failed to create atlas page '{page_id}'")
             for root_id, placement in entries:
-                self._blit_texture(image, self._textures[root_id], placement)
-            return self._upload(image, page_id, prop)
+                self._blit_texture(image, self._registry.get(root_id), placement)
+            return self._upload_slot(image, page_id, prop)
         finally:
             image.unload()
 
     def _blit_texture(
         self, dst_image: Image, handle: Texture2D, placement: AtlasPlacement
     ) -> None:
-        """Copy a GPU texture's pixels onto ``dst_image`` at ``placement``."""
         source = Image.from_texture(handle)
         try:
             if not source.is_valid():
@@ -1040,60 +979,63 @@ class Assets(ServiceUnit):
         page_ids: Sequence[str],
         page_handles: Sequence[Texture2D],
     ) -> tuple[
-        dict[str, Any],
+        dict[int, Any],
         dict[str, tuple[float, float]],
         dict[int, tuple[Texture2D, float, float]],
     ]:
-        """Repoint cache entries (root + region) to the texture atlas.
-
-        Every entry becomes a handle derived from its atlas page, so all of
-        them share the page's GPU texture.
-
-        Returns:
-            Tuple ``(old_textures, delta_map, texture_map)``: old raw textures
-            ready to unload, the ``(dx, dy)`` shift per ID (root + region),
-            and the GPU texture ID -> ``(atlas_page_handle, dx, dy)``.
-        """
-        old_textures: dict[str, Any] = {}
+        old_textures: dict[int, Any] = {}
         delta_map: dict[str, tuple[float, float]] = {}
         texture_map: dict[int, tuple[Texture2D, float, float]] = {}
         for root_id, placement in placements.items():
-            old = self._textures[root_id]
-            old_textures[root_id] = old.raw_texture
+            old = self._registry.get(root_id)
+            raw_key = self._texture_key(old.raw_texture)
+            old_textures.setdefault(raw_key, old.raw_texture)
 
             page_id = page_ids[placement.page]
             page = page_handles[placement.page]
             dx = float(placement.x) - old.source_rect[0]
             dy = float(placement.y) - old.source_rect[1]
-
-            self._textures[root_id] = page.derive(
-                texture_id=root_id,
-                parent_id=page_id,
-                source_rect=(
-                    float(placement.x),
-                    float(placement.y),
-                    float(placement.width),
-                    float(placement.height),
-                ),
+            new_rect = (
+                float(placement.x),
+                float(placement.y),
+                float(placement.width),
+                float(placement.height),
             )
-            self._regions[page_id].add(root_id)
+            new_slot = _TextureSlot(
+                raw_texture=page.raw_texture,
+                width=page.width,
+                height=page.height,
+                format_id=page.format_id,
+                metadata=page.metadata,
+                parent_id=page_id,
+                source_rect=new_rect,
+                owns_texture=False,
+            )
+            self._registry.repoint_resource(
+                root_id, new_slot, make_handle=self._make_handle
+            )
             delta_map[root_id] = (dx, dy)
-            texture_key = self._texture_key(old.raw_texture)
-            texture_map[texture_key] = (page, dx, dy)
-            self._texture_owners.pop(texture_key, None)
+            texture_map[raw_key] = (page, dx, dy)
+            self._texture_owners.pop(raw_key, None)
 
-            for region_id in self._regions.pop(root_id, ()):
-                self._textures[region_id] = page.derive(
-                    texture_id=region_id,
-                    parent_id=page_id,
-                    source_rect=shift_rect(
-                        self._textures[region_id].source_rect, dx, dy
+            new_root = self._registry.get(root_id)
+            for sub_id in self._registry.get_sub_asset_ids(root_id):
+                qualified = f"{root_id}#{sub_id}"
+                old_sub = self._registry.get(qualified)
+                self._registry.update_sub_asset(
+                    root_id,
+                    sub_id,
+                    page.derive(
+                        texture_id=qualified,
+                        parent_id=page_id,
+                        source_rect=shift_rect(old_sub.source_rect, dx, dy),
+                        uid=old_sub.uid,
+                        generation=new_root.generation,
+                        sub_asset=sub_id,
                     ),
                 )
-                self._regions[page_id].add(region_id)
-                delta_map[region_id] = (dx, dy)
-
-            logger.debug(f"Moved asset '{root_id}' to atlas '{page_id}'")
+                delta_map[qualified] = (dx, dy)
+            logger.debug("Moved asset '%s' to atlas '%s'", root_id, page_id)
         return old_textures, delta_map, texture_map
 
     def _remap_animation_references(
@@ -1101,19 +1043,10 @@ class Assets(ServiceUnit):
         delta_map: Mapping[str, tuple[float, float]],
         texture_map: Mapping[int, tuple[Texture2D, float, float]],
     ) -> None:
-        """Fix animation frames holding old texture/source_rect values.
-
-        Frames with an ``asset_id`` but no ``source_rect`` need no change
-        (resolution is lazy via :meth:`get_source_rect`). Frames holding a
-        ``Texture2D`` of a packed texture get a handle derived from the
-        atlas page, and frames with an explicit ``source_rect`` are shifted to
-        match the asset's position in the atlas.
-        """
         animations = self.one_or_none("@Animations")
         clips = getattr(animations, "clips", None)
         if not clips:
             return
-
         for clip in clips.values():
             for frame in clip.frames:
                 delta: tuple[float, float] | None = None
@@ -1123,7 +1056,6 @@ class Assets(ServiceUnit):
                     texture_delta = self._remap_frame_texture(frame, texture_map)
                     if delta is None:
                         delta = texture_delta
-
                 if delta is not None and frame.source_rect is not None:
                     frame.source_rect = shift_rect(frame.source_rect, *delta)
 
@@ -1132,28 +1064,27 @@ class Assets(ServiceUnit):
         frame: Any,
         texture_map: Mapping[int, tuple[Texture2D, float, float]],
     ) -> tuple[float, float] | None:
-        """Repoint ``frame.texture`` to the atlas; return its shift or ``None``."""
         old: Texture2D = frame.texture
         entry = texture_map.get(self._texture_key(old.raw_texture))
         if entry is None:
             return None
-
         page, dx, dy = entry
         frame.texture = page.derive(
             texture_id=old.texture_id,
             parent_id=page.texture_id,
             source_rect=shift_rect(old.source_rect, dx, dy),
+            uid=old.uid,
+            generation=page.generation,
         )
         return dx, dy
 
     def _unique_atlas_id(
         self, base: str, page_index: int, reserved: Sequence[str] = ()
     ) -> str:
-        """Find an atlas page ID not yet used by another asset."""
         suffix = "" if page_index == 0 else f"_{page_index + 1}"
         candidate = f"{base}{suffix}"
         counter = 2
-        while candidate in self._textures or candidate in reserved:
+        while self._registry.has(candidate) or candidate in reserved:
             candidate = f"{base}{suffix}_{counter}"
             counter += 1
         return candidate

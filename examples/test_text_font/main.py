@@ -4,7 +4,7 @@ Demonstrates the unified ``Text`` service: load fonts, define styles, measure
 text, draw immediately, and submit cached glyph quads to the renderer.
 """
 
-import os
+from pathlib import Path
 from typing import cast
 
 import plyunit as pu
@@ -19,15 +19,15 @@ class TextShowcase(pu.NodeUnit):
     def on_ready(self):
         self.text = cast(Text, self.one("@Text"))
 
-        # Resolve font paths relative to this example, not the working directory.
-        font_dir = os.path.join(os.path.dirname(__file__), "assets", "IBM_Plex_Mono")
-        regular_font = os.path.join(font_dir, "IBMPlexMono-Regular.ttf")
-        bold_font = os.path.join(font_dir, "IBMPlexMono-Bold.ttf")
-        italic_font = os.path.join(font_dir, "IBMPlexMono-Italic.ttf")
-
-        self.text.load_font("ibm_regular", regular_font)
-        self.text.load_font("ibm_bold", bold_font)
-        self.text.load_font("ibm_italic", italic_font)
+        self.text.load_font(
+            "vfs://IBM_Plex_Mono/IBMPlexMono-Regular.ttf", asset_id="ibm_regular"
+        )
+        self.text.load_font(
+            "vfs://IBM_Plex_Mono/IBMPlexMono-Bold.ttf", asset_id="ibm_bold"
+        )
+        self.text.load_font(
+            "vfs://IBM_Plex_Mono/IBMPlexMono-Italic.ttf", asset_id="ibm_italic"
+        )
 
         self.text.load_templates({
             "title": {"font": "ibm_bold", "spacing": 2, "size": 32},
@@ -135,6 +135,7 @@ def main():
         TextApp(),
         default_app_config(
             title="Text Font Showcase",
+            assets_path=Path(__file__).parent / "assets",
             window_width=720,
             window_height=420,
         ),

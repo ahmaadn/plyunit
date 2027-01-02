@@ -36,7 +36,12 @@ def _make_node(textures) -> tuple[TileMapNode, MagicMock, FakeCanvas]:
         layers={"1": {"render_mode": "tiles"}},
         chunks={"0,0": ChunkRT(raw_layers={"1": [1, 0, 0, 0]})},
     )
-    node.one = MagicMock(return_value=SimpleNamespace(canvas=canvas))
+    def _one(query, **kwargs):
+        if query == "@Assets":
+            return assets
+        return SimpleNamespace(canvas=canvas)
+
+    node.one = MagicMock(side_effect=_one)
     node.one_or_none = MagicMock(
         side_effect=lambda query, **kwargs: assets if query == "@Assets" else None
     )
@@ -53,7 +58,8 @@ def test_region_handle_and_logical_id_reach_sprite_submission_unchanged() -> Non
 
     node.render_submit(renderer)
 
-    assets.get_asset.assert_called_once_with("tile")
+    assets.get_asset.assert_has_calls([call("tile"), call("tile")])
+    assert assets.get_asset.call_count == 2
     entry = node._gid_map[1]
     assert entry.texture is texture
     assert entry.oversized is False
@@ -82,7 +88,7 @@ def test_refresh_replaces_repacked_handle_and_resets_overhang() -> None:
     renderer = MagicMock()
     node.render_submit(renderer)
 
-    assert assets.get_asset.call_count == 2
+    assert assets.get_asset.call_count == 3
     assert node._gid_map[1].texture is replacement
     assert node._max_overhang == (0.0, 0.0)
     kwargs = renderer.render_sprite.call_args.kwargs
@@ -109,15 +115,13 @@ def test_refresh_discards_missing_assets_without_dropping_valid_ones(caplog) -> 
     assert "tile" in caplog.text
 
 
-@pytest.mark.parametrize("missing", ["config", "assets", "tileset"])
+@pytest.mark.parametrize("missing", ["config", "tileset"])
 def test_refresh_clears_stale_entries_when_source_disappears(missing: str) -> None:
     node, _, _ = _make_node({"tile": make_texture("tile", 100, 90)})
     node.on_ready()
     assert node._gid_map
     if missing == "config":
         node.config = None
-    elif missing == "assets":
-        node.one_or_none = MagicMock(return_value=None)
     else:
         assert node.config is not None
         node.config.tilesets.clear()
@@ -128,17 +132,13 @@ def test_refresh_clears_stale_entries_when_source_disappears(missing: str) -> No
     assert node._max_overhang == (0.0, 0.0)
 
 
-def test_asset_resolution_falls_back_to_mixed_scope() -> None:
+def test_asset_resolution_uses_explicit_one_lookup() -> None:
     texture = make_texture("tile")
     node, assets, _ = _make_node({"tile": texture})
-    node.one_or_none = MagicMock(side_effect=[None, assets])
 
     node._resolve_gid_map()
 
-    assert node.one_or_none.call_args_list == [
-        call("@Assets", scope="global"),
-        call("@Assets"),
-    ]
+    node.one.assert_any_call("@Assets")
     assert node._gid_map[1].texture is texture
 
 

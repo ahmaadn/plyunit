@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 import math
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Self
 
@@ -17,7 +17,7 @@ from raylib.enums import TextureFilter
 from plyunit._constants import MAX_SPRITES
 from plyunit.core.types import ColorType
 from plyunit.services.window._types import DisplayMode, ScaleMode, StretchMode
-from plyunit.utils.io import read_json
+from plyunit.utils.io import read_json_os
 
 logger = logging.getLogger(__name__)
 
@@ -133,9 +133,6 @@ class AudioConfig:
     music_volume: float
     """Music volume in the ``[0.0, 1.0]`` range."""
 
-    assets_path: str
-    """Path to the directory containing audio assets."""
-
     max_voices: int
     """Maximum number of voices that can play simultaneously."""
 
@@ -157,8 +154,8 @@ class AudioConfig:
         Raises:
             ValueError: If a volume is outside ``[0.0, 1.0]``,
                 ``max_voices <= 0``, ``spatial_min_distance < 0``,
-                ``spatial_max_distance <= spatial_min_distance``,
-                ``spatial_rolloff <= 0``, or ``assets_path`` is empty.
+                ``spatial_max_distance <= spatial_min_distance``, or
+                ``spatial_rolloff <= 0``.
         """
         for name, value in (
             ("master_volume", self.master_volume),
@@ -177,8 +174,6 @@ class AudioConfig:
             )
         if self.spatial_rolloff <= 0:
             raise ValueError("audio.spatial_rolloff must be > 0")
-        if not self.assets_path:
-            raise ValueError("audio.assets_path must not be empty")
 
 
 def _normalize_size_pair(value: Any, name: str) -> tuple[int, int]:
@@ -337,8 +332,6 @@ class AppConfig:
     graphics: GraphicsConfig
     """Display, scaling, VSync, and rendering quality configuration."""
 
-    animation_path: Path | None = field(default=None)
-
     log_file_path: Path | str | None = None
     """Log file path. ``None`` means logging is not configured automatically."""
 
@@ -375,6 +368,8 @@ class AppConfig:
             raise ValueError("max_frame_delta_time must be > 0")
         if self.max_substeps_per_frame <= 0:
             raise ValueError("max_substeps_per_frame must be > 0")
+        if not str(self.assets_path).strip():
+            raise ValueError("assets_path must not be empty")
         if not self.log_level:
             raise ValueError("log_level must not be empty")
         if self.physics is not None:
@@ -399,7 +394,7 @@ class AppConfig:
             ValueError: If loading or validating the file fails.
         """
         try:
-            return cls.from_dict(read_json(path))
+            return cls.from_dict(read_json_os(path))
         except Exception as e:
             raise ValueError(f"Failed to load AppConfig from file: {e}") from e
 

@@ -15,10 +15,9 @@ import plyunit as pu
 
 class MyApp(pu.App):
     def on_load(self) -> None:
-        self.assets.set_assets_path(Path(__file__).parent / "data")
-        self.assets.load_spritesheet("tile/tileset.json")
-        self.assets.load_asset("sprites/player.png")
-        tex = self.assets.get_asset("player")  # or self.assets["player"]
+        self.assets.load_spritesheet("vfs://tile/tileset.json")
+        self.assets.load_asset("vfs://sprites/player.png")
+        tex = self.assets.get_asset("sprites/player")  # or self.assets["sprites/player"]
 ```
 
 Complete JSON schemas for assets, spritesheets, and animations are in [configuration-schemas.md](configuration-schemas.md).
@@ -30,8 +29,8 @@ Complete JSON schemas for assets, spritesheets, and animations are in [configura
 ```python
 class MyApp(pu.App):
     def on_load(self) -> None:
-        self.assets.load_spritesheet("tile/tileset.json")
-        self.assets.load_asset("sprites/player.png")
+        self.assets.load_spritesheet("vfs://tile/tileset.json")
+        self.assets.load_asset("vfs://sprites/player.png")
         self.assets.build_texture_atlas(
             atlas_id="atlas",
             max_size=2048,
@@ -42,7 +41,7 @@ class MyApp(pu.App):
 - Asset IDs stay the same; cache entries are redirected to atlas regions.
 - Spritesheet regions and `Animations` frames are remapped automatically, and old standalone textures are unloaded from the GPU.
 - Textures larger than `max_size` remain standalone; overflow assets spill into extra atlas pages.
-- Call `build_texture_atlas()` after loading assets and before scenes or entities cache raw `Texture2D` references (`SpriteRenderer` using `asset_key` resolves lazily per frame).
+- Call `build_texture_atlas()` after loading assets and before scenes or entities cache raw `Texture2D` references (`SpriteRenderer` using `asset_id` resolves lazily per frame).
 
 Example: `uv run plyunit-example --texture-atlas` (`examples/example_texture_atlas.py`).
 
@@ -53,7 +52,7 @@ Example: `uv run plyunit-example --texture-atlas` (`examples/example_texture_atl
 ```python
 class Level(pu.SceneUnit):
     def on_load(self) -> None:
-        self.tilemap = pu.TileMapNode("WorldMap", "data/maps/level.json")
+        self.tilemap = pu.TileMapNode("WorldMap", "vfs://maps/level.json")
         self.root.attach(self.tilemap)
 ```
 
@@ -155,7 +154,7 @@ Example: `uv run plyunit-example --scissor-camera`.
 
 | Issue | Fix |
 | --- | --- |
-| Assets fail to load | Pass an absolute or resolved path to `set_assets_path` |
+| Assets fail to load | Ensure `AppConfig.assets_path` points to your asset root and use `vfs://` or `uid://` URIs |
 | Blank tilemap | Verify map path and tileset JSON paths |
 | Particles do not appear | Call `particles.submit(...)` inside `render_submit` or `App.update` |
 | Leftover tilemap colliders | Clear statics or unload the scene cleanly |

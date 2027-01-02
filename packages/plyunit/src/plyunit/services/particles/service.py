@@ -173,6 +173,8 @@ class ParticlePool(ServiceUnit):
             self._connected_fixed = False
         self.clear()
         self._tex_meta_cache.clear()
+        self._anim_clips.clear()
+        self._anim_cache.clear()
         self._release_circle_texture()
         self._app = None
 
@@ -214,22 +216,42 @@ class ParticlePool(ServiceUnit):
             return source
         raise TypeError("physics_source must be None, a TileCollider, or callable")
 
-    def register_behavior(self, name: str, view_cls: type[ParticleView]) -> None:
-        """Register or override a behavior class locally on this pool."""
+    def register_behavior(
+        self,
+        name: str,
+        view_cls: type[ParticleView],
+        *,
+        replace: bool = False,
+    ) -> None:
+        """Register a behavior class locally on this pool (fail-fast on duplicate)."""
+        from plyunit.utils.exceptions import DuplicateAssetError
+
         if not isinstance(name, str) or not name.strip():
             raise ValueError("Particle behavior name must be a non-empty string")
         if not isinstance(view_cls, type) or not issubclass(view_cls, ParticleView):
             raise TypeError(
                 f"Particle behavior {name!r} must inherit from ParticleView"
             )
+        if name in self._local_behaviors and not replace:
+            raise DuplicateAssetError("particle_behavior", name)
         self._local_behaviors[name] = view_cls
 
-    def register_effect(self, name: str, func: Callable[..., None]) -> None:
-        """Register or override a composite effect recipe locally on this pool."""
+    def register_effect(
+        self,
+        name: str,
+        func: Callable[..., None],
+        *,
+        replace: bool = False,
+    ) -> None:
+        """Register a composite effect recipe locally on this pool."""
+        from plyunit.utils.exceptions import DuplicateAssetError
+
         if not isinstance(name, str) or not name.strip():
             raise ValueError("Particle effect name must be a non-empty string")
         if not callable(func):
             raise TypeError(f"Particle effect {name!r} must be callable")
+        if name in self._local_effects and not replace:
+            raise DuplicateAssetError("particle_effect", name)
         self._local_effects[name] = func
 
     def has_behavior(self, name: str) -> bool:
@@ -343,7 +365,17 @@ class ParticlePool(ServiceUnit):
                 self.one("@Assets").get_asset(item) if isinstance(item, str) else item
                 for item in frames
             )
-            key = ("frames_id", tuple(id(f) for f in resolved))
+            key = (
+                "frames_id",
+                tuple(
+                    (
+                        getattr(f, "asset_id", ""),
+                        getattr(f, "generation", 0),
+                        _raw_texture_identity(f),
+                    )
+                    for f in resolved
+                ),
+            )
             existing_id = self._anim_cache.get(key)
             if existing_id is not None:
                 return existing_id, self._anim_clips[existing_id]
@@ -413,7 +445,13 @@ class ParticlePool(ServiceUnit):
         key: tuple[Any, ...] = (
             ("grid_str", texture, *spec_key)
             if is_str
-            else ("grid_tex", id(texture), *spec_key)
+            else (
+                "grid_tex",
+                getattr(texture, "asset_id", ""),
+                getattr(texture, "generation", 0),
+                _raw_texture_identity(texture),
+                *spec_key,
+            )
         )
         existing_id = self._anim_cache.get(key)
         if existing_id is not None:
@@ -460,7 +498,7 @@ class ParticlePool(ServiceUnit):
             if total_dur > 0.0
             else 0.0
         )
-        key = ("anim_clip", clip_name, id(anim_clip))
+        key = ("anim_clip", clip_name, getattr(anim_clip, "generation", 0))
         existing_id = self._anim_cache.get(key)
         if existing_id is not None:
             return (
@@ -541,7 +579,11 @@ class ParticlePool(ServiceUnit):
             if tex is None:
                 continue
             tid = getattr(tex, "texture_id", None)
-            if tid is not None and tid in delta_map:
+            if (
+                tid is not None
+                and tid in delta_map
+                and getattr(tex, "generation", 0) > 0
+            ):
                 with contextlib.suppress(KeyError):
                     native.set_texture_at(i, assets.get_asset(tid))
                 if native.has_source[i]:
