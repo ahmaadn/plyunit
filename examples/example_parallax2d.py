@@ -45,7 +45,7 @@ STATUE_H = 224.0
 def _make_sprite_layer(
     *,
     name: str,
-    asset_key: str,
+    asset_id: str,
     pivot: tuple[float, float],
     layer: int,
     scroll_scale: tuple[float, float],
@@ -70,7 +70,7 @@ def _make_sprite_layer(
     sprite_node.transform.set_position(position[0], position[1])
     sprite_node.add_component(
         pu.SpriteRenderer(
-            asset_key=asset_key,
+            asset_id=asset_id,
             pivot=pivot,
             scale=scale,
             tint=tint,
@@ -93,7 +93,7 @@ class ParallaxScene(pu.SceneUnit):
         self.root.attach(
             _make_sprite_layer(
                 name="SkyBackground",
-                asset_key="bg_sky",
+                asset_id="bg_sky",
                 pivot=(SKY_W * 0.5, SKY_H * 0.5),
                 layer=LAYER_BACKGROUND,
                 scroll_scale=(0.12, 0.06),
@@ -107,7 +107,7 @@ class ParallaxScene(pu.SceneUnit):
         self.root.attach(
             _make_sprite_layer(
                 name="FarGrass",
-                asset_key="bg_grass",
+                asset_id="bg_grass",
                 pivot=(GRASS_W * 0.5, GRASS_H * 0.5),
                 layer=LAYER_BACKGROUND + 20,
                 scroll_scale=(0.35, 0.14),
@@ -123,7 +123,7 @@ class ParallaxScene(pu.SceneUnit):
         self.root.attach(
             _make_sprite_layer(
                 name="NearGrass",
-                asset_key="bg_grass",
+                asset_id="bg_grass",
                 pivot=(GRASS_W * 0.5, GRASS_H * 0.5),
                 layer=LAYER_BACKGROUND + 40,
                 scroll_scale=(0.65, 0.24),
@@ -137,7 +137,7 @@ class ParallaxScene(pu.SceneUnit):
         self.root.attach(
             _make_sprite_layer(
                 name="ForegroundStatues",
-                asset_key="fg_statue",
+                asset_id="fg_statue",
                 pivot=(STATUE_W * 0.5, STATUE_H),
                 layer=LAYER_WORLD,
                 scroll_scale=(1.0, 1.0),
@@ -166,9 +166,9 @@ class ParallaxApp(pu.App):
         setup_default_passes(self.renderer)
 
         assets: pu.Assets = self.one("@Assets")
-        assets.load_asset("Background_0.png", asset_id="bg_sky")
-        assets.load_asset("Grass_background_1.png", asset_id="bg_grass")
-        assets.load_asset("Salt.png", asset_id="fg_statue")
+        assets.load_asset("vfs://Background_0.png", asset_id="bg_sky")
+        assets.load_asset("vfs://Grass_background_1.png", asset_id="bg_grass")
+        assets.load_asset("vfs://Salt.png", asset_id="fg_statue")
         for key in ("bg_sky", "bg_grass", "fg_statue"):
             pu.Canvas2D.set_texture_filter(
                 assets.get_asset(key), rl.TEXTURE_FILTER_POINT

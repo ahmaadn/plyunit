@@ -45,6 +45,7 @@ class VFSBackend(Protocol):
     def list_dir(self, path: str = "") -> list[str]: ...
     def glob(self, directory: str, pattern: str) -> list[str]: ...
     def resolve_path(self, path: str) -> Path | None: ...
+    def content_hash(self, path: str) -> bytes | None: ...
     def close(self) -> None: ...
 
 
@@ -115,6 +116,9 @@ class FolderVFS:
 
     def resolve_path(self, path: str) -> Path | None:
         return self._safe_path(path, allow_empty=True)
+
+    def content_hash(self, path: str) -> bytes | None:
+        return None
 
     def close(self) -> None:
         return None
@@ -204,6 +208,9 @@ class PakVFS:
     def resolve_path(self, path: str) -> Path | None:
         return None
 
+    def content_hash(self, path: str) -> bytes | None:
+        return self._reader.entry_meta(path).content_hash
+
     def close(self) -> None:
         self._reader.close()
 
@@ -282,6 +289,13 @@ class LayeredVFS:
             if backend.is_file(path):
                 return backend.resolve_path(path)
         return None
+
+    def content_hash(self, path: str) -> bytes | None:
+        normalize_vfs_path(path)
+        for _, _, _, backend in self._layers:
+            if backend.is_file(path):
+                return backend.content_hash(path)
+        raise AssetNotFoundError(f"Asset not found in any VFS layer: {path}")
 
     def close(self) -> None:
         for _, _, _, backend in self._layers:

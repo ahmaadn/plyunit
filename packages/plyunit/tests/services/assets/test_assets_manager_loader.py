@@ -12,6 +12,7 @@ from asset_fakes import FakeGPU, FakeImages
 from plyunit.handler import Texture2D
 from plyunit.services.assets import Assets
 from plyunit.utils.paths import resolve_config_resource, resolve_inside
+from plyunit.utils.vfs_uri import InvalidAssetURIError
 
 
 def write_config(path: Path, data: dict) -> None:
@@ -28,36 +29,36 @@ def test_asset_manager_all_assets_view(
     with pytest.raises(TypeError):
         view["other"] = manager["asset"]
     manager.unload_asset("asset")
-    assert view == {}
+    assert manager.all_assets == {}
 
 
 def test_asset_manager_load_asset_from_json_and_image(
     manager: Assets, images: FakeImages, tmp_path: Path
 ) -> None:
     image = tmp_path / "hero.png"
-    image.touch()
+    image.write_bytes(b"HERO")
     config = tmp_path / "hero.json"
     write_config(
         config, {"id": "hero", "image_path": "hero.png", "texture": {"wrap": "clamp"}}
     )
-    manager.load_asset("hero.json")
+    manager.load_asset("vfs://hero.json")
     assert len(images.memory) == 1
     assert images.memory[0][1] == ".png"
     assert manager["hero"].texture_id == "hero"
-    assert manager.get_config_path_for("hero") == config
+    assert manager.get_config_uri_for("hero") == "vfs://hero.json"
     standalone = tmp_path / "coin.png"
-    standalone.touch()
-    manager.load_asset("coin.png")
+    standalone.write_bytes(b"COIN")
+    manager.load_asset("vfs://coin.png")
     assert len(images.memory) == 2
     assert images.memory[1][1] == ".png"
     assert manager["coin"].source_rect == (0.0, 0.0, 100.0, 100.0)
-    assert manager.get_config_path_for("coin") is None
+    assert manager.get_config_uri_for("coin") is None
 
 
 def test_asset_manager_load_spritesheet(
     manager: Assets, images: FakeImages, tmp_path: Path
 ) -> None:
-    (tmp_path / "sheet.png").touch()
+    (tmp_path / "sheet.png").write_bytes(b"SHEET")
     config = tmp_path / "sheet.json"
     write_config(
         config,
@@ -68,10 +69,10 @@ def test_asset_manager_load_spritesheet(
             "regions": {"tile": [0, 0, 16, 16]},
         },
     )
-    manager.load_spritesheet("sheet.json")
-    assert manager["tile"].raw_texture is manager["sheet"].raw_texture
-    assert manager["tile"].parent_id == "sheet"
-    assert manager.get_config_path_for("tile") == config
+    manager.load_spritesheet("vfs://sheet.json")
+    assert manager["sheet#tile"].raw_texture is manager["sheet"].raw_texture
+    assert manager["sheet#tile"].parent_id == "sheet"
+    assert manager.get_config_uri_for("sheet#tile") == "vfs://sheet.json"
 
 
 @pytest.mark.parametrize(
@@ -86,15 +87,15 @@ def test_asset_manager_load_spritesheet(
 def test_asset_manager_loads_supported_region_formats(
     manager: Assets, tmp_path: Path, regions
 ) -> None:
-    (tmp_path / "sheet.png").touch()
+    (tmp_path / "sheet.png").write_bytes(b"SHEET")
     manager.load_from_dict({
         "id": "sheet",
         "type": "spritesheet",
         "image_path": "sheet.png",
         "regions": regions,
     })
-    assert manager["tile"].source_rect == (0.0, 0.0, 16.0, 16.0)
-    assert manager["tile"].parent_id == "sheet"
+    assert manager["sheet#tile"].source_rect == (0.0, 0.0, 16.0, 16.0)
+    assert manager["sheet#tile"].parent_id == "sheet"
 
 
 @pytest.mark.parametrize(
@@ -111,7 +112,7 @@ def test_asset_manager_loads_supported_region_formats(
 def test_asset_manager_rejects_malformed_nested_region_before_upload(
     manager: Assets, images: FakeImages, gpu: FakeGPU, tmp_path: Path, region
 ) -> None:
-    (tmp_path / "sheet.png").touch()
+    (tmp_path / "sheet.png").write_bytes(b"SHEET")
     with pytest.raises(ValueError):
         manager.load_from_dict({
             "id": "sheet",
@@ -130,47 +131,41 @@ def test_nested_sidecar_preserves_relative_subdirectories(
     folder = tmp_path / "sprites"
     (folder / "frames").mkdir(parents=True)
     image = folder / "frames" / "sheet.png"
-    image.touch()
+    image.write_bytes(b"NESTED")
     write_config(
         folder / "sheet.json", {"id": "sheet", "image_path": "frames/sheet.png"}
     )
-    manager.load_asset("sprites/sheet.json")
+    manager.load_asset("vfs://sprites/sheet.json")
     assert [ext for _, ext in images.memory] == [".png"]
 
 
 def test_asset_root_path_has_priority(
     manager: Assets, images: FakeImages, tmp_path: Path
 ) -> None:
-    (tmp_path / "sheet.png").touch()
+    (tmp_path / "sheet.png").write_bytes(b"ROOT")
     folder = tmp_path / "sprites"
     folder.mkdir()
-    (folder / "sheet.png").touch()
+    (folder / "sheet.png").write_bytes(b"SUB")
     write_config(folder / "sheet.json", {"id": "sheet", "image_path": "sheet.png"})
-    manager.load_asset("sprites/sheet.json")
+    manager.load_asset("vfs://sprites/sheet.json")
     assert [ext for _, ext in images.memory] == [".png"]
 
 
 @pytest.mark.parametrize("method", ["load_asset", "load_spritesheet", "load_folder"])
 def test_asset_manager_rejects_path_traversal(manager: Assets, method: str) -> None:
-    with pytest.raises(ValueError, match="escapes base directory"):
+    with pytest.raises(InvalidAssetURIError):
         if method == "load_folder":
-            manager.load_folder("../outside", allow_extensions=(".png",))
+            manager.load_folder("vfs://../outside", allow_extensions=(".png",))
         else:
-            getattr(manager, method)("../outside")
+            getattr(manager, method)("vfs://../outside")
 
 
 def test_config_image_and_context_must_stay_inside_base(
     manager: Assets, tmp_path: Path
 ) -> None:
-    (tmp_path / "hero.png").touch()
-    with pytest.raises(ValueError, match="escapes base directory"):
+    (tmp_path / "hero.png").write_bytes(b"HERO")
+    with pytest.raises(InvalidAssetURIError):
         manager.load_from_dict({"id": "evil", "image_path": "../outside.png"})
-    with pytest.raises(ValueError, match="escapes base directory"):
-        manager.load_from_dict({
-            "id": "evil",
-            "image_path": "hero.png",
-            "config_path": tmp_path.parent / "evil.json",
-        })
 
 
 def test_resolve_inside_normalizes_base(tmp_path: Path) -> None:
@@ -194,7 +189,7 @@ def test_sidecar_path_cannot_escape_or_discard_components(tmp_path: Path) -> Non
 
 def test_symlink_escape_is_rejected(manager: Assets, tmp_path: Path) -> None:
     outside = tmp_path.parent / f"{tmp_path.name}-outside.png"
-    outside.touch()
+    outside.write_bytes(b"OUTSIDE")
     link = tmp_path / "link.png"
     try:
         link.symlink_to(outside)
@@ -203,13 +198,13 @@ def test_symlink_escape_is_rejected(manager: Assets, tmp_path: Path) -> None:
         pytest.skip("Windows symlink creation requires suitable privileges")
     try:
         with pytest.raises(ValueError, match="escapes"):
-            manager.load_asset("link.png")
+            manager.load_asset("vfs://link.png")
     finally:
         outside.unlink(missing_ok=True)
 
 
 def test_load_from_dict_does_not_mutate_input(manager: Assets, tmp_path: Path) -> None:
-    (tmp_path / "enemy.png").touch()
+    (tmp_path / "enemy.png").write_bytes(b"ENEMY")
     data = {"id": "enemy", "image_path": "enemy.png", "texture": {}}
     manager.load_from_dict(data)
     assert data == {"id": "enemy", "image_path": "enemy.png", "texture": {}}
@@ -223,41 +218,46 @@ def test_load_folder_processes_configs_once(
 ) -> None:
     folder = tmp_path / "sprites"
     folder.mkdir()
-    for name in ("hero.png", "coin.PNG"):
-        (folder / name).touch()
+    (folder / "hero.png").write_bytes(b"HERO")
+    (folder / "coin.PNG").write_bytes(b"COIN")
     write_config(folder / "hero.json", {"id": "hero", "image_path": "hero.png"})
     write_config(folder / "animations.json", {"animations": {}})
-    manager.load_folder("sprites", allow_extensions=(".png",))
+    manager.load_folder("vfs://sprites", allow_extensions=(".png",))
     assert [ext for _, ext in images.memory] == [".png", ".png"]
-    assert set(manager.all_assets) == {"hero", "coin"}
+    assert set(manager.all_assets) == {"hero", "sprites/coin"}
     with pytest.raises(FileNotFoundError):
-        manager.load_folder("missing", allow_extensions=(".png",))
+        manager.load_folder("vfs://missing", allow_extensions=(".png",))
 
 
 def test_load_folder_respects_extensions(manager: Assets, tmp_path: Path) -> None:
-    (tmp_path / "hero.png").touch()
-    (tmp_path / "icon.bmp").touch()
-    manager.load_folder(".", allow_extensions=[".bmp"])
+    (tmp_path / "hero.png").write_bytes(b"HERO")
+    (tmp_path / "icon.bmp").write_bytes(b"BMP")
+    manager.load_folder("vfs://", allow_extensions=[".bmp"])
     assert set(manager.all_assets) == {"icon"}
     manager.clear_all()
-    manager.load_folder(".", allow_extensions=[])
+    manager.load_folder("vfs://", allow_extensions=[])
     assert manager.all_assets == {}
 
 
 def test_missing_image_fails_before_decode(manager: Assets, images: FakeImages) -> None:
     with pytest.raises(FileNotFoundError):
-        manager.load_asset("missing.png")
+        manager.load_asset("vfs://missing.png")
     assert images.loaded == []
 
 
 def test_unload_region_does_not_free_parent(manager: Assets, gpu: FakeGPU) -> None:
     manager.store_texture("sheet", gpu.texture("sheet", 32, 32))
-    manager._put(
+    manager._registry.register_sub_asset(
+        "sheet",
+        "tile",
         manager["sheet"].derive(
-            texture_id="tile", parent_id="sheet", source_rect=(0.0, 0.0, 8.0, 8.0)
-        )
+            texture_id="sheet#tile",
+            parent_id="sheet",
+            source_rect=(0.0, 0.0, 8.0, 8.0),
+            sub_asset="tile",
+        ),
     )
-    manager.unload_asset("tile")
+    manager.unload_asset("sheet#tile")
     manager.unload_asset("missing")
     assert manager.is_valid("sheet")
     assert gpu.unloaded == []
@@ -272,4 +272,4 @@ def test_destroy_unloads_each_owned_resource_once(
     manager.destroy()
     assert [raw.name for raw in gpu.unloaded] == ["hero", "coin"]
     assert manager.all_assets == {}
-    assert manager._regions == {}
+    assert manager._registry.sub_assets == {}

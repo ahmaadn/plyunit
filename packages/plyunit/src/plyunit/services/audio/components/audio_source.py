@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Literal
 from plyunit.core.components.component import Component
 
 if TYPE_CHECKING:
-    from plyunit.services.audio import Audio, VoiceId
+    from plyunit.services.audio import Audio, Music, Sound, VoiceId
 
 
 class AudioSource(Component):
@@ -22,7 +22,7 @@ class AudioSource(Component):
 
     def __init__(
         self,
-        asset_id: str,
+        asset_id: str | Sound | Music,
         *,
         auto_play: bool = False,
         loop: bool = False,
@@ -31,32 +31,34 @@ class AudioSource(Component):
         pitch: float = 1.0,
         kind: Literal["sound", "music"] = "sound",
     ) -> None:
-        """Initialize a node-attached audio source.
+        """Initialize a node-attached audio source."""
+        from plyunit.services.audio.handles import (
+            Music as MusicHandle,
+            Sound as SoundHandle,
+        )
 
-        Args:
-            asset_id: Loaded sound or music ID in the audio service.
-            auto_play: Start playback automatically in ``on_start``.
-            loop: Restart completed sounds or enable music-stream looping.
-            spatial: Track the node's 2D world position for sounds.
-            volume: Per-play volume.
-            pitch: Sound pitch multiplier; ignored for music.
-            kind: Asset kind, either ``"sound"`` or ``"music"``.
-
-        Raises:
-            ValueError: If music is spatial or the asset kind is unknown.
-        """
         super().__init__("AudioSource")
-        if kind == "music" and spatial:
+        if isinstance(asset_id, MusicHandle):
+            resolved_kind: Literal["sound", "music"] = "music"
+            resolved_id = asset_id.asset_id
+        elif isinstance(asset_id, SoundHandle):
+            resolved_kind = "sound"
+            resolved_id = asset_id.asset_id
+        else:
+            resolved_kind = kind
+            resolved_id = asset_id
+
+        if resolved_kind == "music" and spatial:
             raise ValueError("AudioSource music cannot be spatial")
-        if kind not in ("sound", "music"):
-            raise ValueError(f"Unknown AudioSource kind: {kind!r}")
-        self.asset_id = asset_id
+        if resolved_kind not in ("sound", "music"):
+            raise ValueError(f"Unknown AudioSource kind: {resolved_kind!r}")
+        self.asset_id: str = resolved_id
         self.auto_play = auto_play
         self.loop = loop
         self.spatial = spatial
         self.volume = volume
         self.pitch = pitch
-        self.kind = kind
+        self.kind: Literal["sound", "music"] = resolved_kind
         self._voice_id: VoiceId | None = None
         self._music_generation: int | None = None
         self._music_id: str | None = None

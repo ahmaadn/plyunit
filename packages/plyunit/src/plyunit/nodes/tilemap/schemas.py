@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import logging
-from pathlib import Path
 from typing import TypedDict
 
 from plyunit.utils.io import read_json
@@ -98,7 +97,9 @@ def parse_map_config(raw: dict) -> MapConfig:
     for entry in raw.get("tilesets", {}).values():
         gid = entry.get("gid")
         if gid is None:
-            continue
+            raise ValueError("Tilemap tileset entry missing required 'gid'")
+        if gid in tilesets:
+            raise ValueError(f"Duplicate tilemap tileset GID: {gid}")
         tilesets[gid] = TilesetRuntime(
             gid=gid,
             asset_id=entry.get("asset_id"),
@@ -135,10 +136,7 @@ def parse_map_config(raw: dict) -> MapConfig:
     )
 
 
-def load_map_file(config_path: str | Path) -> MapConfig:
-    """
-    Load a map JSON file from the filesystem (or mounted VFS)
-    into a :class:`MapConfig`.
-    """
-    raw: dict = read_json(config_path)
+def load_map_file(config_uri: str) -> MapConfig:
+    """Load a map JSON file from a ``vfs://`` or ``uid://`` URI into a ``MapConfig``."""
+    raw: dict = read_json(config_uri)
     return parse_map_config(raw)

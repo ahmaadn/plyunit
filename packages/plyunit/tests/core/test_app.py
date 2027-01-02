@@ -306,7 +306,7 @@ def test_app_config_from_dict_and_from_file(monkeypatch: pytest.MonkeyPatch) -> 
 
     monkeypatch.setattr(
         schema_config_module,
-        "read_json",
+        "read_json_os",
         lambda path: {
             "title": "FileConfig",
             "window_width": 640,
@@ -326,7 +326,7 @@ def test_app_config_from_dict_and_from_file(monkeypatch: pytest.MonkeyPatch) -> 
 
     monkeypatch.setattr(
         schema_config_module,
-        "read_json",
+        "read_json_os",
         lambda _path: (_ for _ in ()).throw(OSError("missing")),
     )
     with pytest.raises(ValueError, match="Failed to load AppConfig from file"):

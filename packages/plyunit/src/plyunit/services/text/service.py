@@ -1,11 +1,11 @@
-"""Raylib text service — fonts, templates, shaping cache, and UBR rendering."""
+"""Raylib text service — fonts, templates, shaping cache, and vfs:// loading."""
 
 from __future__ import annotations
 
 import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, Self, cast
 
 import raylib as rl
@@ -14,8 +14,10 @@ from plyunit.core.types import ColorType
 from plyunit.core.units.service_unit import ServiceUnit
 from plyunit.handler import Font, Image
 from plyunit.native import load_buffer
-from plyunit.utils.io import load_disk, read_json
+from plyunit.utils.io import read_bytes_with_hash, read_json, resolve_asset_uri
+from plyunit.utils.resource_store import DedupKey, ResourceStore
 from plyunit.utils.text import bstr
+from plyunit.utils.vfs_uri import default_asset_id_from_path
 
 from ._cache import ShapeCache
 from ._models import ShapedText, TemplateText
@@ -37,7 +39,7 @@ _PNG_SUFFIX = ".png"
 type ConfigReader = Callable[[str], Mapping[str, object] | None]
 type Quad = tuple[
     tuple[float, float], tuple[float, float], tuple[float, float, float, float]
-]  # (offset_xy, size_wh, uv_rect)
+]
 
 
 def _font_is_valid(font: rl.Font | None) -> bool:
@@ -72,7 +74,6 @@ class _QuadBuffer:
         )
 
     def add(self, quad: Quad) -> None:
-        """Append one glyph quad directly into Rust backing storage."""
         offset, size, uv = quad
         self.offsets.push_2(offset[0], offset[1])  # type: ignore[attr-defined]
         self.sizes.push_2(size[0], size[1])  # type: ignore[attr-defined]
@@ -80,7 +81,6 @@ class _QuadBuffer:
 
 
 def _glyph_index(font: rl.Font, ch: str, glyph_index_cache: dict[int, int]) -> int:
-    """Look up a glyph index through the per-font cache."""
     codepoint = ord(ch)
     glyph_idx = glyph_index_cache.get(codepoint)
     if glyph_idx is None:
@@ -95,7 +95,6 @@ def _glyph_index(font: rl.Font, ch: str, glyph_index_cache: dict[int, int]) -> i
 def _glyph_quad(
     font: rl.Font, glyph_idx: int, pen: tuple[float, float], scale: float
 ) -> Quad:
-    """Compute offset, size and UV rect of one glyph at the pen position."""
     rec = font.recs[glyph_idx]
     glyph = font.glyphs[glyph_idx]
     tex_w = float(font.texture.width)
@@ -116,7 +115,6 @@ def _glyph_quad(
 
 
 def _glyph_advance(font: rl.Font, glyph_idx: int, scale: float) -> float:
-    """Horizontal pen advance of a glyph (falls back to its rect width)."""
     glyph = font.glyphs[glyph_idx]
     advance = glyph.advanceX if glyph.advanceX != 0 else font.recs[glyph_idx].width
     return advance * scale
@@ -129,21 +127,7 @@ def shape_glyphs(
     spacing: float,
     glyph_index_cache: dict[int, int],
 ) -> ShapedText:
-    """Compute position/size/UV for each visible glyph in ``text``.
-
-    Deterministic given the font; only ``glyph_index_cache`` is mutated, as a
-    memo of codepoint → glyph index lookups.
-
-    Args:
-        font: Font handle returned by this adapter's text service.
-        text: String to shape; ``"\\n"`` starts a new line.
-        font_size: Target font size in pixels.
-        spacing: Extra pixels between glyphs on a line.
-        glyph_index_cache: Per-font codepoint → glyph index memo.
-
-    Returns:
-        ShapedText: Glyph quads relative to the pen origin ``(0, 0)``.
-    """
+    """Compute position/size/UV for each visible glyph in ``text``."""
     if not isinstance(font, Font):
         raise TypeError("expected a raylib Font handle")
     raw = font.raw_font
@@ -163,7 +147,6 @@ def shape_glyphs(
             pen_x, pen_y = 0.0, pen_y + line_height
             line_has_character = False
             continue
-
         if line_has_character:
             pen_x += spacing
         glyph_idx = _glyph_index(raw, ch, glyph_index_cache)
@@ -182,89 +165,69 @@ def shape_glyphs(
     )
 
 
-def _load_font_resource(
-    path: str,
+def _decode_font_bytes(
+    data: bytes,
+    suffix: str,
+    label: str,
     color_key: ColorType | None,
     first_char: int | None,
 ) -> rl.Font:
-    """Load a font uniformly from memory, releasing bitmap-image memory."""
-
-    suffix = Path(path).suffix.lower()
-    with load_disk(path) as data:
-        if suffix != _PNG_SUFFIX:
-            font = rl.LoadFontFromMemory(
-                bstr(suffix), data, len(data), 32, rl.ffi.NULL, 0
-            )
-            del data
-            return font
-        if color_key is None or first_char is None:
-            raise ValueError(
-                f"bitmap font {path!r} requires explicit color_key and first_char"
-            )
-        font_image = Image.from_memory(data, suffix)
-    del data
+    """Decode font bytes into raylib font memory, releasing CPU images early."""
+    if suffix != _PNG_SUFFIX:
+        return rl.LoadFontFromMemory(bstr(suffix), data, len(data), 32, rl.ffi.NULL, 0)
+    if color_key is None or first_char is None:
+        raise ValueError(
+            f"bitmap font {label!r} requires explicit color_key and first_char"
+        )
+    font_image = Image.from_memory(data, suffix)
     try:
         if not rl.IsImageValid(font_image.raw_image):
-            raise OSError(f"failed to load bitmap font image {path!r}")
+            raise OSError(f"failed to load bitmap font image {label!r}")
         return rl.LoadFontFromImage(font_image.raw_image, color_key, first_char)
     finally:
         rl.UnloadImage(font_image.raw_image)
 
 
 class Text(ServiceUnit):
-    """Text service (raylib): fonts, templates, shaping cache and drawing.
-
-    The raylib default font is fetched lazily, so constructing the service
-    does not require an initialized window/GL context. ``push``/``render``
-    and ``measure`` share the shaping cache.
-    """
+    """Text service (raylib): ``vfs://`` fonts, templates, shaping cache, and draw."""
 
     def __init__(
         self, tags: set[str] | None = None, config_reader: ConfigReader = read_json
     ) -> None:
-        """Initialize the text service.
-
-        Args:
-            tags: Extra tags added to the service unit's tag set.
-            config_reader: Callable that reads a config file path into a
-                mapping (``None`` on failure); injectable for tests.
-            renderer: Rendering port; omitted to resolve ``@Renderer`` on demand.
-        """
         super().__init__("Text", tags={"service", "text"} | (tags or set()))
         self._config_reader = config_reader
-        self._fonts: dict[str, Font] = {}
-        self._font_generation = 0
+        self._registry: ResourceStore[rl.Font, Font] = ResourceStore("font")
+        self._default_handle: Font | None = None
+        self._default_generation = 0
         self._glyph_index_caches: dict[str, dict[int, int]] = {}
-        self._templates: dict[str, TemplateText] = {}
+        self._templates: ResourceStore[TemplateText, TemplateText] = ResourceStore(
+            "template"
+        )
         self._selected_template_name: str | None = None
         self._shape_cache = ShapeCache()
 
+    def _dispose_raw_font(self, raw: rl.Font) -> None:
+        rl.UnloadFont(raw)
+
     def __getitem__(self, item: str) -> Self:
-        """Select a template on this service; do not treat the result as a view."""
         self.get_template(item)
         self._selected_template_name = item
         return self
 
-    def load(self, config_path: str | Path) -> None:
-        """Load fonts and templates from a JSON config file.
-
-        Args:
-            config_path: Path to a config with optional ``fonts`` and
-                ``templates`` sections.
-        """
-        config = self._config_reader(str(config_path))
+    def load(self, config_uri: str, *, replace: bool = False) -> None:
+        """Load fonts and templates from a ``vfs://`` or ``uid://`` JSON config."""
+        config = self._config_reader(config_uri)
         if not config:
-            logger.error("Failed to load config from '%s'", config_path)
+            logger.error("Failed to load config from '%s'", config_uri)
             return
         fonts = config.get("fonts", {})
         templates = config.get("templates", {})
         if not isinstance(fonts, Mapping) or not isinstance(templates, Mapping):
             raise ValueError("text config fonts and templates must be mappings")
-        self._load_fonts(fonts)
-        self.load_templates(cast(TemplateConfig, templates))
+        self._load_fonts(fonts, replace=replace)
+        self.load_templates(cast(TemplateConfig, templates), replace=replace)
 
-    def _load_fonts(self, fonts: Mapping[str, object]) -> None:
-        """Load every font entry of a config ``fonts`` section."""
+    def _load_fonts(self, fonts: Mapping[str, object], *, replace: bool) -> None:
         for font_name, font_data in fonts.items():
             if not isinstance(font_data, Mapping):
                 raise ValueError(f"font config {font_name!r} must be a mapping")
@@ -278,156 +241,161 @@ class Text(ServiceUnit):
             color_key = cast(ColorType, tuple(raw_ck)) if raw_ck is not None else None
             raw_fc = font_data.get("first_char")
             first_char = int(raw_fc) if raw_fc is not None else None
-            self.load_font(font_name, path, color_key=color_key, first_char=first_char)
+            self.load_font(
+                str(path),
+                asset_id=font_name,
+                color_key=color_key,
+                first_char=first_char,
+                replace=replace,
+            )
 
     def load_font(
         self,
-        name: str,
-        path: str | Path,
+        uri: str,
+        *,
+        asset_id: str | None = None,
         color_key: ColorType | None = None,
         first_char: int | None = None,
+        replace: bool = False,
     ) -> Font:
-        """Load a font from a path (.ttf/.otf or .png) and return it.
-
-        Args:
-            name: Name to register the font under; ``"default"`` is reserved.
-            path: Font file path.
-            color_key: Key color for bitmap (.png) fonts.
-            first_char: First codepoint of bitmap (.png) fonts.
-
-        Returns:
-            The loaded handle, or the borrowed default when the name is reserved.
-
-        Raises:
-            OSError: If loading fails or raylib returns its default-font fallback.
-            ValueError: If an existing font handle has been released.
-        """
-        if name == "default":
-            logger.error(
-                "Font name '%s' is reserved for raylib's built-in font and "
-                "cannot be used in config. Skipping load.",
-                "default",
+        """Load a font from ``vfs://`` or ``uid://`` with dedup and refcounting."""
+        rel_path, _, uid = resolve_asset_uri(uri)
+        resolved_id = asset_id or default_asset_id_from_path(rel_path)
+        if resolved_id == "default":
+            raise ValueError(
+                "Font asset_id 'default' is reserved for raylib's built-in font"
             )
-            return self._default_font()
 
-        raw = _load_font_resource(str(path), color_key, first_char)
-        default = rl.GetFontDefault()
-        if default.texture.id > 0 and raw.texture.id == default.texture.id:
-            raise OSError(
-                f"failed to load font {name!r} from {str(path)!r}; "
-                "raylib returned the default font"
-            )
-        if not _font_is_valid(raw):
-            rl.UnloadFont(raw)
-            raise OSError(f"failed to load font {name!r} from {str(path)!r}")
-
-        try:
-            font = self._wrap_font(name, raw)
-            previous = self._fonts.get(name)
-            if previous is not None and previous.raw_font is not None:
-                rl.UnloadFont(previous.raw_font)
-        except BaseException:
-            rl.UnloadFont(raw)
-            raise
-
-        if previous is not None:
-            previous.raw_font = None
-            previous._valid = False
-        self._fonts[name] = font
-        self._glyph_index_caches.pop(name, None)
-        self._shape_cache.clear()
-        logger.debug("Loaded font '%s' from '%s'", name, path)
-        return font
-
-    def get_font(self, name: str = "default") -> Font:
-        """Return a named font handle, falling back lazily to the default font.
-
-        Args:
-            name: Font name, independent of the selected text template.
-
-        Returns:
-            A borrowed handle managed by this text service.
-
-        Raises:
-            RuntimeError: If the default font is unavailable before window setup.
-        """
-        return self._resolve(name)[1]
-
-    def _wrap_font(self, name: str, raw: rl.Font) -> Font:
-        """Create a handle with a unique logical identity for its borrowed atlas."""
-        self._font_generation += 1
-        return Font.from_raw(
-            raw,
-            texture_id=f"font:{id(self)}:{name}:{self._font_generation}",
+        suffix = PurePosixPath(rel_path).suffix.lower() or Path(rel_path).suffix.lower()
+        data, content_hash = read_bytes_with_hash(uri)
+        dedup_key: DedupKey = (
+            f"hash:{content_hash}",
+            (
+                ("color_key", tuple(color_key) if color_key is not None else None),
+                ("first_char", first_char),
+            ),
         )
 
-    def unload_fonts(self) -> None:
-        """Release owned fonts and caches after queued text has been rendered.
+        def _factory() -> rl.Font:
+            nonlocal data
+            raw = _decode_font_bytes(data, suffix, uri, color_key, first_char)
+            default = rl.GetFontDefault()
+            if default.texture.id > 0 and raw.texture.id == default.texture.id:
+                raise OSError(
+                    f"failed to load font {resolved_id!r} from {uri!r}; "
+                    "raylib returned the default font"
+                )
+            if not _font_is_valid(raw):
+                rl.UnloadFont(raw)
+                raise OSError(f"failed to load font {resolved_id!r} from {uri!r}")
+            return raw
 
-        Every font is attempted. Failed unloads remain tracked for retry; the
-        built-in default is only forgotten, never passed to ``UnloadFont``.
-        """
+        previous = self._registry.get_or_none(resolved_id)
+        try:
+            handle = self._registry.register(
+                resolved_id,
+                dedup_key=dedup_key,
+                uid=uid,
+                primary_path=rel_path,
+                factory=_factory,
+                make_handle=lambda aid, h_uid, gen, raw: Font.from_raw(
+                    raw,
+                    texture_id=f"font:{id(self)}:{aid}:{gen}",
+                    asset_id=aid,
+                    uid=h_uid,
+                    generation=gen,
+                ),
+                dispose=self._dispose_raw_font,
+                replace=replace,
+            )
+        finally:
+            del data
+
+        if previous is not None and previous is not handle:
+            previous.raw_font = None
+            previous._valid = False
+        self._glyph_index_caches.pop(resolved_id, None)
+        self._shape_cache.clear()
+        logger.debug("Loaded font '%s' from '%s'", resolved_id, uri)
+        return handle
+
+    def get_font(self, asset_id: str = "default") -> Font:
+        """Return a named font handle, failing fast with ``KeyError`` if absent."""
+        return self._resolve(asset_id)[1]
+
+    def unload_fonts(self) -> None:
+        """Release owned fonts and caches; never passes built-in default to raylib."""
         self._glyph_index_caches.clear()
         self._shape_cache.clear()
         errors: list[Exception] = []
-        for name, font in list(self._fonts.items()):
+        for aid, font in list(self._registry.aliases.items()):
             try:
-                if name != "default" and font.raw_font is not None:
-                    rl.UnloadFont(font.raw_font)
+                self._registry.unregister(aid, dispose=self._dispose_raw_font)
             except Exception as exc:
                 errors.append(exc)
                 continue
             font.raw_font = None
             font._valid = False
-            del self._fonts[name]
+        if self._default_handle is not None:
+            self._default_handle.raw_font = None
+            self._default_handle._valid = False
+            self._default_handle = None
         if errors:
             raise ExceptionGroup("failed to unload fonts", errors)
 
-    def _has_font(self, name: str) -> bool:
-        """Return whether ``name`` is the default font or a loaded font."""
-        return name == "default" or name in self._fonts
+    def _has_font(self, asset_id: str) -> bool:
+        return asset_id == "default" or self._registry.has(asset_id)
 
     def _default_font(self) -> Font:
-        """Fetch a usable borrowed default font without caching pre-window results."""
-        font = self._fonts.get("default")
+        font = self._default_handle
         if font is None or not font._valid or not _font_is_valid(font.raw_font):
             self._glyph_index_caches.pop("default", None)
             self._shape_cache.clear()
             if font is not None:
                 font.raw_font = None
                 font._valid = False
-                del self._fonts["default"]
+                self._default_handle = None
             raw = rl.GetFontDefault()
             if not _font_is_valid(raw):
                 raise RuntimeError(
                     "raylib default font is unavailable; initialize the window first"
                 )
-            font = self._wrap_font("default", raw)
-            self._fonts["default"] = font
+            self._default_generation += 1
+            font = Font.from_raw(
+                raw,
+                texture_id=f"font:{id(self)}:default:{self._default_generation}",
+                asset_id="default",
+                generation=self._default_generation,
+            )
+            self._default_handle = font
         return font
 
-    def _resolve(self, name: str) -> tuple[str, Font]:
-        """Resolve a name without fetching the default when a custom font exists."""
-        if name != "default":
-            font = self._fonts.get(name)
-            if font is not None:
-                if not font._valid or not _font_is_valid(font.raw_font):
-                    raise ValueError(f"font {name!r} is invalid")
-                return name, font
-            logger.warning("Font '%s' not found. Using the default font.", name)
-        return "default", self._default_font()
+    def _resolve(self, asset_id: str) -> tuple[str, Font]:
+        if asset_id == "default":
+            return "default", self._default_font()
+        if asset_id.startswith("uid://"):
+            rel_path, _, uid = resolve_asset_uri(asset_id)
+            if uid is not None:
+                alias = self._registry.find_alias_by_uid(uid)
+                if alias is not None:
+                    asset_id = alias
+                else:
+                    asset_id = default_asset_id_from_path(rel_path)
+        font = self._registry.get(asset_id)
+        if not font._valid or not _font_is_valid(font.raw_font):
+            raise ValueError(f"font {asset_id!r} is invalid")
+        return font.asset_id, font
 
     def on_detach(self, app: App) -> None:
-        """Release font resources before the owning app closes its window."""
         self.unload_fonts()
 
     def destroy(self) -> None:
-        """Release fonts even if the service was never attached to an app."""
         self.unload_fonts()
         super().destroy()
 
-    def load_templates(self, templates: TemplateConfig) -> None:
-        """Load templates from a ``{name: {font, spacing, size}}`` mapping."""
+    def load_templates(
+        self, templates: TemplateConfig, *, replace: bool = False
+    ) -> None:
         for template_name, data in templates.items():
             gap = data.get("spacing")
             size = data.get("size")
@@ -441,6 +409,7 @@ class Text(ServiceUnit):
                 str(font_name),
                 size=int(size),
                 spacing=None if gap is None else float(gap),
+                replace=replace,
             )
 
     def set_template(
@@ -450,33 +419,35 @@ class Text(ServiceUnit):
         *,
         size: int,
         spacing: float | None = None,
+        replace: bool = False,
     ) -> None:
-        """Set or override template ``template_name``. Always creates a new instance."""
         validate_font_size(size)
         gap = None if spacing is None else resolve_spacing(spacing, None, size)
         if not self._has_font(font_name):
             logger.warning(
-                "Font '%s' is not loaded. Using the default until it is loaded.",
+                "Font '%s' is not loaded yet for template '%s'.",
                 font_name,
+                template_name,
             )
-
-        if template_name in self._templates:
-            logger.warning("Template '%s' already exists. Overwriting.", template_name)
-
-        self._templates[template_name] = TemplateText(
-            font_name=font_name, spacing=gap, font_size=size
+        tpl = TemplateText(font_name=font_name, spacing=gap, font_size=size)
+        self._templates.register(
+            template_name,
+            dedup_key=None,
+            uid=None,
+            factory=lambda: tpl,
+            make_handle=lambda _aid, _uid, _gen, t: t,
+            dispose=lambda _t: None,
+            replace=replace,
         )
         logger.debug("Set template '%s' with font '%s'", template_name, font_name)
 
     def get_template(self, template_name: str) -> TemplateText:
-        """Get a template by name."""
-        template = self._templates.get(template_name)
+        template = self._templates.get_or_none(template_name)
         if template is None:
             raise TextError(f"Template {template_name!r} not found")
         return template
 
     def _current_template(self) -> TemplateText:
-        """Return the currently selected template or raise ``TextError``."""
         if self._selected_template_name is None:
             raise TextError("No text template selected; call set_template() first")
         return self.get_template(self._selected_template_name)
@@ -484,7 +455,6 @@ class Text(ServiceUnit):
     def shape(
         self, text: str, font_size: int | None = None, spacing: float | None = None
     ) -> ShapedText:
-        """Return cached, read-only glyph quads for the currently selected template."""
         template = self._current_template()
         return self.shape_for(
             text,
@@ -509,7 +479,6 @@ class Text(ServiceUnit):
         font_size: float | None = None,
         spacing: float | None = None,
     ) -> ShapedText:
-        """Stateless shaping via shared ``_shape_cache``."""
         tpl = self.get_template(template_name) if template_name is not None else None
         raw_size = (
             font_size
@@ -524,7 +493,7 @@ class Text(ServiceUnit):
         gap = resolve_spacing(spacing, tpl.spacing if tpl is not None else None, size)
 
         if font is not None:
-            cache_name = f"handle:{id(font)}"
+            cache_name = f"handle:{font.asset_id}:{font.generation}"
             glyph_cache = self._glyph_index_caches.setdefault(cache_name, {})
             key: ShapeKey = (cache_name, text, size, gap)
             shaped = self._shape_cache.get(key)
@@ -539,10 +508,11 @@ class Text(ServiceUnit):
             else (tpl.font_name if tpl is not None else "default")
         )
         name, resolved_font = self._resolve(target_font_name)
-        key = (name, text, size, gap)
+        cache_key_name = f"{name}:{resolved_font.generation}"
+        key = (cache_key_name, text, size, gap)
         shaped = self._shape_cache.get(key)
         if shaped is None:
-            glyph_cache = self._glyph_index_caches.setdefault(name, {})
+            glyph_cache = self._glyph_index_caches.setdefault(cache_key_name, {})
             shaped = shape_glyphs(resolved_font, text, size, gap, glyph_cache)
             self._shape_cache.set(key, shaped)
         return shaped
@@ -558,7 +528,6 @@ class Text(ServiceUnit):
         rotation: float = 0,
         spacing: float | None = None,
     ) -> None:
-        """DEBUG ONLY — immediate draw via canvas, fully bypassing the UBR buffer."""
         template = self._current_template()
         size = validate_font_size(
             template.font_size if font_size is None else font_size
@@ -589,7 +558,6 @@ class Text(ServiceUnit):
         spacing: float | None = None,
         screen_space: bool = False,
     ) -> None:
-        """Shape and queue glyph quads using their borrowed atlas handle."""
         shaped = self.shape(text, font_size, spacing)
         self.one("@Renderer").render_shaped_text(
             shaped,
@@ -606,6 +574,5 @@ class Text(ServiceUnit):
     def measure(
         self, text: str, font_size: int | None = None, spacing: float | None = None
     ) -> tuple[int, int]:
-        """Measure integer layout dimensions using the shared shaping cache."""
         shaped = self.shape(text, font_size, spacing)
         return int(shaped.total_width), int(shaped.total_height)

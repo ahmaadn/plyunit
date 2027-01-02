@@ -101,12 +101,35 @@ def init[T: App](
     from plyunit.services.assets import Assets
     from plyunit.services.scene_manager import SceneManager
     from plyunit.services.window import Window
-    from plyunit.utils.io import mount_vfs
+    from plyunit.utils.io import (
+        is_file,
+        is_pak_vfs,
+        mount_vfs,
+        read_text,
+        set_asset_root,
+        set_meta_registry,
+    )
+    from plyunit.utils.meta_registry import META_FILENAME, MetaRegistry
 
     cfg = AppConfig.from_file(config) if isinstance(config, str) else config
     cfg.validate()
 
+    set_asset_root(cfg.assets_path)
     mount_vfs(cfg.assets_path)
+    if is_pak_vfs():
+        meta_uri = f"vfs://{META_FILENAME}"
+        if is_file(meta_uri):
+            registry = MetaRegistry.from_json_text(read_text(meta_uri))
+        else:
+            registry = MetaRegistry()
+        set_meta_registry(registry)
+    else:
+        root = Path(cfg.assets_path).resolve()
+        registry = MetaRegistry.load_from_folder(root)
+        if root.is_dir():
+            registry.sync_folder(root, write=True)
+        set_meta_registry(registry)
+
     app.window = Window()
     app.canvas = Canvas2D()
     app.renderer = Renderer(
@@ -115,13 +138,8 @@ def init[T: App](
         max_sprites=cfg.max_sprites,
     )
     app.scene_manager = _service(app, scene_manager, SceneManager)
-    app.assets = _service(
-        app, asset, lambda: Assets(asset_base_path=Path(cfg.assets_path))
-    )
-    animation_path = Path(cfg.animation_path or cfg.assets_path)
-    app.animations = _service(
-        app, animations, lambda: Animations(asset_base_path=animation_path)
-    )
+    app.assets = _service(app, asset, Assets)
+    app.animations = _service(app, animations, Animations)
     app.init(cfg)
     if cfg.physics is not None and cfg.physics.enabled:
         _physics(app, cfg.physics)

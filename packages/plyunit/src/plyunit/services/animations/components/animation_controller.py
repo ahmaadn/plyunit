@@ -65,8 +65,7 @@ class AnimationController(Component):
             raise KeyError(
                 f"animation clip '{clip_name}' not found in group '{self.group}'"
             )
-        elif not animations.get_clip(clip_name):
-            raise KeyError(f"animation clip '{clip_name}' not found")
+        animations.get_clip(clip_name)
 
         should_reset = self.current_clip_name != clip_name or restart
         self.current_clip_name = clip_name
@@ -185,5 +184,5 @@ class AnimationController(Component):
             self.sprite.set_texture(texture=frame.texture)
             self.sprite.set_source_rect(frame.source_rect)
         elif frame.asset_id is not None:
-            self.sprite.set_texture(asset_key=frame.asset_id)
+            self.sprite.set_texture(asset_id=frame.asset_id)
             self.sprite.set_source_rect(frame.source_rect)

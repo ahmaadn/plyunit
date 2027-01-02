@@ -249,6 +249,8 @@ def _render_readme(project_name: str, *, isolated: bool) -> str:
         f"Or from inside this folder:\n\n"
         f"    plyunit-cli run\n\n"
         f"Layout: {layout}\n\n"
+        f"Assets load via `vfs://` (relative to `data/`); `.meta.json` is "
+        f"auto-synced in dev mode.\n\n"
         f"Docs: `docs/en/getting-started.md`.\n"
     )
 

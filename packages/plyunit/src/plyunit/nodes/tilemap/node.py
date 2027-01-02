@@ -14,6 +14,7 @@ from raylib.enums import TextureFilter
 from plyunit.core.units.node_unit import NodeUnit
 from plyunit.events.signal import Signal
 from plyunit.nodes.tilemap._chunk_tile import ChunkTile
+from plyunit.nodes.tilemap._models import TileMapHandle
 from plyunit.nodes.tilemap._physics_baker import bake_all_chunks_runtime
 from plyunit.nodes.tilemap._physics_bridge import TileMapPhysicsBridge
 from plyunit.nodes.tilemap._types import (
@@ -73,6 +74,8 @@ class TileMapNode(NodeUnit):
         self._render_layer = render_layer
 
         self._gid_map: dict[GID, _GidEntry] = {}
+        self._gid_generations: dict[GID, int] = {}
+        self._handle: TileMapHandle | None = None
         self._baked_render: dict[tuple[ChunkKey, LayerID], RenderTexture] = {}
         self._spawned_physics: dict[ChunkKey, Sequence[object]] = {}
         self._max_overhang: tuple[float, float] = (0.0, 0.0)
@@ -98,6 +101,11 @@ class TileMapNode(NodeUnit):
 
         if config_path is not None:
             self.load_map(config_path, on_objects=on_objects)
+
+    @property
+    def handle(self) -> TileMapHandle | None:
+        """Thin read-only handle describing the currently loaded map."""
+        return self._handle
 
     @property
     def tile_size(self) -> int:
@@ -236,32 +244,39 @@ class TileMapNode(NodeUnit):
 
     def load_map(
         self,
-        config_path: str | Path,
+        config_uri: str | Path,
         on_objects: Callable[[list[ObjectData]], None] | None = None,
-    ) -> None:
-        """Loads and parses a map JSON file; triggers the baked-physics
-        fallback if needed.
+        *,
+        asset_id: str | None = None,
+    ) -> TileMapHandle:
+        """Loads and parses a map JSON from a ``vfs://`` or ``uid://`` URI."""
+        from plyunit.utils.io import resolve_asset_uri
+        from plyunit.utils.vfs_uri import default_asset_id_from_path
 
-        Args:
-            config_path: Path to the map JSON file.
-            on_objects: Hook called exactly once after the whole load
-                finishes (parse, tile/chunk sizes, and the baked-physics
-                fallback), receiving the list of map objects
-                (``config.objects``). There is no fallback implementation —
-                when ``None``, objects are only stored in ``config.objects``
-                without processing.
-        """
-        path = Path(config_path)
-        raw: dict = read_json(path)
+        uri = str(config_uri)
+        rel_posix, _, uid = resolve_asset_uri(uri)
+        raw: dict = read_json(uri)
 
         self.config = parse_map_config(raw)
         self.tile_size_x = self.config.settings.tile_size[0]
         self.tile_size_y = self.config.settings.tile_size[1]
         self.chunk_size = self.config.settings.chunk_size
+        resolved_id = asset_id or default_asset_id_from_path(rel_posix)
+        gen = (self._handle.generation + 1) if self._handle is not None else 1
+        if self._handle is not None:
+            self._handle._valid = False
+        self._handle = TileMapHandle(
+            asset_id=resolved_id,
+            uid=uid,
+            generation=gen,
+            tile_size=(self.tile_size_x, self.tile_size_y),
+        )
+        self._gid_generations.clear()
         self._ensure_baked_physics()
-        logger.info("Map loaded from: %s", path.name)
+        logger.info("Map loaded from: %s", uri)
         if on_objects is not None:
             on_objects(self.config.objects)
+        return self._handle
 
     def _decode_chunk_layers(self, chunk: ChunkRT) -> None:
         """Decodes every layer of a chunk into ``gid_arrays`` (idempotent)."""
@@ -301,24 +316,14 @@ class TileMapNode(NodeUnit):
         return arr
 
     def _resolve_gid_map(self) -> None:
-        """Refresh borrowed handles and geometry from the asset port.
-
-        Previously resolved handles are discarded even when an asset is no
-        longer available. Asset replacement or atlas repacking requires a new
-        resolution before the handles are submitted again.
-        """
+        """Refresh borrowed handles and geometry from ``@Assets``."""
         self._gid_map.clear()
+        self._gid_generations.clear()
         self._max_overhang = (0.0, 0.0)
         if self.config is None:
             return
 
-        assets: Assets | None = self.one_or_none("@Assets", scope="global")
-        if assets is None:
-            assets = self.one_or_none("@Assets")
-        if assets is None:
-            logger.warning("Assets service not available; GID map empty.")
-            return
-
+        assets: Assets = self.one("@Assets")
         ts = self._tile_size_pair()
         max_over_x = max_over_y = 0.0
         for entry in self.config.tilesets.values():
@@ -340,6 +345,7 @@ class TileMapNode(NodeUnit):
                     asset_id=asset_id,
                     oversized=oversized,
                 )
+                self._gid_generations[gid] = texture.generation
             except KeyError:
                 logger.warning("Asset '%s' (GID %d) not found.", asset_id, gid)
 
@@ -350,6 +356,32 @@ class TileMapNode(NodeUnit):
                 "Oversized tile detected; max overhang (right, top)=%s",
                 self._max_overhang,
             )
+
+    def _refresh_if_assets_changed(self) -> None:
+        """Invalidate GID handles and baked RTs if any tileset texture changed."""
+        if not self._gid_map or self.config is None:
+            return
+        assets: Assets = self.one("@Assets")
+        for gid, gen in self._gid_generations.items():
+            entry = self._gid_map.get(gid)
+            if entry is None:
+                continue
+            try:
+                tex = assets.get_asset(entry.asset_id)
+            except KeyError:
+                continue
+            if tex.generation != gen:
+                self._resolve_gid_map()
+                self._clear_baked_renders()
+                return
+
+    def _clear_baked_renders(self) -> None:
+        if not self._baked_render:
+            return
+        canvas: Canvas2D = self.one("@Renderer").canvas
+        for rt in self._baked_render.values():
+            canvas.unload_render_texture(rt)
+        self._baked_render.clear()
 
     def get_gid_at(
         self, world_x: float, world_y: float, layer_id: LayerID
@@ -703,6 +735,9 @@ class TileMapNode(NodeUnit):
         """
         if self.config is None:
             return
+
+        if self._gid_map:
+            self._refresh_if_assets_changed()
 
         visible_keys = self._visible_chunk_keys()
         store = self._chunk_tile

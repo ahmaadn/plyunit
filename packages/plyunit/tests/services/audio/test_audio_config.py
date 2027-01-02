@@ -21,7 +21,6 @@ def _audio_kwargs(**overrides: object) -> dict:
         "master_volume": 1.0,
         "sfx_volume": 1.0,
         "music_volume": 1.0,
-        "assets_path": "assets/audio",
         "max_voices": 32,
         "spatial_min_distance": 64.0,
         "spatial_max_distance": 1024.0,

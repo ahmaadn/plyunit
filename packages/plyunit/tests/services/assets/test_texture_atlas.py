@@ -16,13 +16,20 @@ from plyunit.services.assets._atlas import pack_shelf
 
 
 def inject_region(manager: Assets, parent: str, name: str, rect) -> None:
-    manager._put(
-        manager[parent].derive(
-            texture_id=name, parent_id=parent, source_rect=tuple(float(v) for v in rect)
-        )
+    root = manager[parent]
+    qualified = f"{parent}#{name}"
+    manager._registry.register_sub_asset(
+        parent,
+        name,
+        root.derive(
+            texture_id=qualified,
+            parent_id=parent,
+            source_rect=tuple(float(v) for v in rect),
+            generation=root.generation,
+            sub_asset=name,
+        ),
     )
-    manager._sheet_regions.setdefault(parent, set()).add(name)
-    manager._region_sheets[name] = parent
+    manager._sheet_region_order.setdefault(parent, []).append(name)
 
 
 def rects_are_disjoint(a, b, padding: float) -> bool:
@@ -69,13 +76,11 @@ def test_atlas_remaps_spritesheet_regions(manager: Assets, gpu: FakeGPU) -> None
     manager.store_texture("sheet", gpu.texture("sheet", 64, 64))
     inject_region(manager, "sheet", "tile", (16, 16, 16, 16))
     manager.build_texture_atlas(atlas_id="atlas", max_size=2048, padding=2)
-    assert manager["tile"].raw_texture is manager["atlas"].raw_texture
+    assert manager["sheet#tile"].raw_texture is manager["atlas"].raw_texture
     assert manager["sheet"].source_rect == (0.0, 0.0, 64.0, 64.0)
-    assert manager["tile"].source_rect == (16.0, 16.0, 16.0, 16.0)
-    assert manager["tile"].parent_id == "atlas"
-    assert manager._regions["atlas"] == {"sheet", "tile"}
-    assert "sheet" not in manager._regions
-    assert manager._sheet_regions["sheet"] == {"tile"}
+    assert manager["sheet#tile"].source_rect == (16.0, 16.0, 16.0, 16.0)
+    assert manager["sheet#tile"].parent_id == "atlas"
+    assert manager._registry.get_sub_asset_ids("sheet") == ("tile",)
 
 
 def test_atlas_skips_oversized_assets(manager: Assets, gpu: FakeGPU) -> None:
@@ -114,7 +119,15 @@ def test_atlas_explicit_ids_pack_subset(manager: Assets, gpu: FakeGPU) -> None:
 def test_atlas_region_id_packs_parent_only_once(manager: Assets, gpu: FakeGPU) -> None:
     manager.store_texture("sheet", gpu.texture("sheet", 32, 32))
     inject_region(manager, "sheet", "tile", (0, 0, 16, 16))
-    assert manager.build_texture_atlas(["tile", "sheet", "tile"], atlas_id="atlas", max_size=2048, padding=2) == ["atlas"]
+    assert (
+        manager.build_texture_atlas(
+            ["sheet#tile", "sheet", "sheet#tile"],
+            atlas_id="atlas",
+            max_size=2048,
+            padding=2,
+        )
+        == ["atlas"]
+    )
     assert [raw.name for raw in gpu.unloaded] == ["sheet"]
 
 
@@ -155,8 +168,8 @@ def test_atlas_remaps_animation_ids_and_concrete_handles(
     clip = AnimationClip(
         name="run",
         frames=[
-            AnimationFrame(asset_id="tile", duration=0.1, source_rect=(0, 0, 8, 8)),
-            AnimationFrame(asset_id="tile", duration=0.1),
+            AnimationFrame(asset_id="sheet#tile", duration=0.1, source_rect=(0, 0, 8, 8)),
+            AnimationFrame(asset_id="sheet#tile", duration=0.1),
             AnimationFrame(asset_id="tall", duration=0.1),
             AnimationFrame(texture=another_wrapper, duration=0.1, source_rect=(16, 16, 16, 16)),
             AnimationFrame(asset_id="sheet", texture=sheet, duration=0.1, source_rect=(0, 0, 8, 8)),
@@ -186,8 +199,8 @@ def test_unload_packed_sheet_removes_its_regions_only(
     assert set(manager.all_assets) == {"atlas", "coin"}
     assert manager.is_valid("coin")
     assert gpu.unloaded == []
-    assert manager._regions["atlas"] == {"coin"}
-    assert manager._sheet_regions == {} and manager._region_sheets == {}
+    assert manager._registry.get_sub_asset_ids("sheet") == ()
+    assert manager._sheet_region_order == {}
 
 
 def test_replace_packed_sheet_does_not_leave_stale_frames(
@@ -199,8 +212,8 @@ def test_replace_packed_sheet_does_not_leave_stale_frames(
     manager.build_texture_atlas(atlas_id="atlas", max_size=2048, padding=2)
     gpu.unloaded.clear()
     replacement = gpu.texture("new-sheet", 32, 32)
-    manager.store_texture("sheet", replacement)
-    assert "tile" not in manager.all_assets
+    manager.store_texture("sheet", replacement, replace=True)
+    assert "sheet#tile" not in manager.all_assets
     assert manager["sheet"].raw_texture is replacement.raw_texture
     assert manager.is_valid("coin")
     assert gpu.unloaded == []
@@ -223,12 +236,13 @@ def test_unloading_page_removes_every_region_and_config(
 ) -> None:
     manager.store_texture("sheet", gpu.texture("sheet", 32, 32))
     inject_region(manager, "sheet", "tile", (0, 0, 16, 16))
-    manager._config_paths["tile"] = Path("sheet.json")
+    manager._config_uris["sheet#tile"] = "vfs://sheet.json"
     manager.build_texture_atlas(atlas_id="atlas", max_size=2048, padding=2)
     manager.unload_asset("atlas")
     assert manager.all_assets == {}
-    assert manager._config_paths == {}
-    assert manager._sheet_regions == {} and manager._region_sheets == {}
+    assert manager._config_uris == {}
+    assert manager._sheet_region_order == {}
+    assert manager._registry.sub_assets == {}
 
 
 def test_atlas_composition_failure_is_transactional(

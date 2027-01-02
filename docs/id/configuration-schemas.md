@@ -35,7 +35,6 @@ Contoh komplit:
   "window_width": 1280,
   "window_height": 720,
   "assets_path": "./data/assets",
-  "animation_path": "./data/animations",
   "max_sprites": 16384,
   "target_fps": 60,
   "fixed_update_hz": 60,
@@ -62,7 +61,6 @@ Contoh komplit:
     "master_volume": 1.0,
     "sfx_volume": 1.0,
     "music_volume": 0.8,
-    "assets_path": "./data/audio",
     "max_voices": 32,
     "spatial_min_distance": 50.0,
     "spatial_max_distance": 800.0,
@@ -110,10 +108,13 @@ Aturan validasi penting:
 - `spatial_max_distance` harus lebih besar daripada `spatial_min_distance`.
 - Kunci yang tidak dikenal di root atau nested ditolak.
 
-`animation_path: null` uses `assets_path` for the `Animations` service.
-`AppConfig` has no `background_color` field; choose the clear color in
-`App.update(dt)` with `window.clear_background((24, 32, 48, 255))`.
-The map's `settings.background_color` below is separate map metadata.
+Seluruh domain aset (`Assets`, `Audio`, `Shaders`, `Text`, `Animations`,
+`TileMapNode`) berbagi satu root non-kosong `assets_path` dan memuat aset lewat
+URI `vfs://` (atau `uid://` melalui `<assets_path>/.meta.json`). Field root
+per-domain (`animation_path`, `AudioConfig.assets_path`) telah dihapus.
+`AppConfig` tidak memiliki field `background_color`; atur warna clear di
+`App.update(dt)` memakai `window.clear_background((24, 32, 48, 255))`.
+Field `settings.background_color` di bawah adalah metadata map yang terpisah.
 
 Neutral image/spritesheet schemas live in `plyunit.services.assets.schemas`.
 Service `Assets` berada di `plyunit.services.assets`; loading GPU resources
@@ -121,11 +122,10 @@ still requires the initialized window/context.
 
 ## Image asset configuration
 
-Konfigurasikan basis aset sekali saja, lalu muat jalur yang relatif terhadapnya:
+Muat config image melalui `vfs://` (atau `uid://`) relatif terhadap `AppConfig.assets_path`:
 
 ```python
-self.assets.set_assets_path("data/assets")
-self.assets.load_asset("characters/hero.json")
+self.assets.load_asset("vfs://characters/hero.json")
 hero_texture = self.assets["hero"]
 ```
 
@@ -151,7 +151,7 @@ Asset fields:
 
 | Field | Required | Default |
 | --- | --- | --- |
-| `id` | No | JSON filename stem |
+| `id` | No | Path POSIX tanpa ekstensi relatif terhadap root `vfs://` (mis. `characters/hero`) |
 | `type` | No | `"image"` |
 | `image_path` | Yes | None |
 | `texture` | No | Loader defaults |
@@ -179,7 +179,7 @@ Path yang telah diselesaikan harus tetap berada di dalam direktori basis aset.
 File gambar langsung tidak memerlukan JSON:
 
 ```python
-self.assets.load_asset("ui/icon.png")  # cache ID: icon
+self.assets.load_asset("vfs://ui/icon.png")  # cache ID: ui/icon
 ```
 
 ## Spritesheet asset configuration
@@ -212,15 +212,15 @@ Baik region berupa array ringkas maupun region berupa objek dapat diterima:
 Load and query it:
 
 ```python
-self.assets.load_spritesheet("characters/hero-sheet.json")
+self.assets.load_spritesheet("vfs://characters/hero-sheet.json")
 
-texture = self.assets.get_asset("hero_run_0")  # or self.assets["hero_run_0"]
+texture = self.assets.get_asset("hero_sheet#hero_run_0")
 source = texture.source_rect
-parent_id = texture.parent_id  # hero_sheet before atlas packing
-asset_id = texture.texture_id  # logical string "hero_run_0", not a GPU integer
+parent_id = texture.parent_id  # hero_sheet sebelum atlas packing
+asset_id = texture.texture_id  # "hero_sheet#hero_run_0", bukan integer GPU
 
 self.renderer.render_sprite(texture=texture, pass_name="world", pos=(100.0, 80.0))
-# source=None uses the handle's source_rect automatically.
+# source=None memakai source_rect handle secara otomatis.
 ```
 
 `get_asset` returns a `Texture2D` directly, not a texture-data wrapper.
@@ -231,9 +231,10 @@ not by reading the handle's logical `texture_id`.
 Region rectangles must contain exactly four finite values. Mapping entries
 accept `[x, y, w, h]` or `{"rect": [x, y, w, h]}`; a list of
 `{"name": "hero_run_0", "rect": [0, 32, 32, 32]}` entries is also accepted.
-Raylib region loading requires integer pixel coordinates, positive width/height,
-and a rectangle inside the source image. Region IDs share the asset cache
-namespace, must be unique, and cannot equal the owning sheet ID.
+Raylib region loading membutuhkan koordinat piksel integer, lebar/tinggi
+positif, dan rectangle di dalam gambar sumber. ID region disimpan pada
+namespace sub-asset `root#region` terpisah (`hero_sheet#hero_run_0`), sehingga
+load root tidak dapat menimpa atau mencabut region.
 
 Atlas packing replaces cache handles; resolve asset IDs again afterward.
 `Assets.store_texture` only adopts standalone root textures. Render-target,
@@ -272,8 +273,7 @@ animation files use these group and clip shapes:
 ```
 
 ```python
-self.animations.set_base_path(Path("data/animations"))
-self.animations.load("hero.json")
+self.animations.load("vfs://animations/hero.json")
 run = self.animations.get_clip("hero.run")
 ```
 
@@ -284,13 +284,13 @@ Animation fields:
 | `group` | No | No group |
 | `animations` | For useful output | `{}` |
 | clip `frames` | For clip creation | Empty clips are skipped |
-| clip `default.duration` | No | `0.1` |
+| clip `default.duration` | No | Tidak ada (jika kosong, tiap frame wajib mengisi `duration`) |
 | clip `default.source_rect` | No | `null` |
 | clip `loop` | No | `true` |
 | clip `speed` | No | `1.0` |
 | clip `paused` | No | `false` |
 | frame `asset_id` | Yes in JSON | None |
-| frame `duration` | No | Clip default or `0.1` |
+| frame `duration` | Wajib kecuali `default.duration` diisi | Melempar `ValueError` jika kosong |
 | frame `source_rect` | No | Clip default or `null` |
 
 Every frame duration and clip speed must be greater than zero.
@@ -304,10 +304,10 @@ templates:
 {
   "fonts": {
     "main": {
-      "path": "fonts/main.ttf"
+      "path": "vfs://fonts/main.ttf"
     },
     "pixel": {
-      "path": "fonts/pixel.png",
+      "path": "vfs://fonts/pixel.png",
       "color_key": [255, 0, 255, 255],
       "first_char": 32
     }
@@ -328,26 +328,27 @@ templates:
 ```
 
 ```python
-text = pu.Text()  # create once in App.on_load, after bootstrap
-text.load("data/text.json")
+text = pu.Text()  # buat sekali di App.on_load setelah bootstrap
+text.load("vfs://fonts/text.json")
 text["title"].render(
     "My Game", pos=(20, 20), color=(255, 255, 255, 255), pass_name="ui", layer=100
 )
 ```
 
-`Text.load` loads both fonts and templates. `Font` is a raylib resource handle
-in `plyunit.handler`, not a config loader. `TemplateText` and `ShapedText` data
-classes live in `plyunit.services.text.shape`; the `Text` service and helpers
-live in `plyunit.services.text.service`. Keep the text service and its fonts alive until queued
-text has flushed. Font atlas textures are borrowed, not `Assets` entries.
+`Text.load` memuat font sekaligus template. `Font` adalah resource handle
+raylib di `plyunit.handler`, bukan config loader. Dataclass `TemplateText` dan
+`ShapedText` berada di `plyunit.services.text._models`; service `Text` dan
+helper-nya berada di `plyunit.services.text.service`. Pertahankan service text
+dan font tetap hidup selama text ter-antre belum di-flush. Texture atlas font
+bersifat borrowed, bukan entry `Assets`.
 
 Font entry fields:
 
 | Field | Required | Default |
 | --- | --- | --- |
-| `path` | Yes | Missing entries are skipped |
-| `color_key` | Bitmap font only | `[255, 0, 255, 255]` |
-| `first_char` | Bitmap font only | `32` |
+| `path` | Ya (`vfs://` atau `uid://`) | Entry kosong dilewati |
+| `color_key` | Wajib untuk bitmap font (`.png`) | Tidak ada (melempar `ValueError` jika kosong) |
+| `first_char` | Wajib untuk bitmap font (`.png`) | Tidak ada (melempar `ValueError` jika kosong) |
 
 Template fields default to `font: "default"`, `spacing: 0`, and `size: 16`.
 The logical font name `default` is reserved for the backend default font.
@@ -471,12 +472,12 @@ Supported layer encodings:
 The sample object above demonstrates the shapes; actual chunk `layers` values
 must use the encoding selected by the map or chunk.
 
-`render_mode` has explicit behavior for `"baked"` and `"tiles"`; `"auto"` and
-unknown values use automatic behavior because unknown values are not rejected.
-For layers other than `"1"`, `y_sort_enabled: true` forces per-tile rendering;
-layer `"1"` does not apply this override. `visible`, `opacity`, and
-`physics_enabled` are currently parsed metadata but are not applied. Physics is
-generated for any chunk layer containing GIDs with `tileset.physics` data.
+`render_mode` mendukung `"baked"`, `"tiles"`, dan `"auto"` (yang saat ini
+berperilaku sama dengan `"tiles"`). Untuk semua layer (termasuk layer `"1"`),
+`y_sort_enabled: true` memaksa render per-tile. `visible` menyembunyikan layer
+(melewati bake dan submit), `opacity` menskalakan alpha sprite dibatasi ke
+`[0.0, 1.0]`, dan `physics_enabled: false` melewati physics baking dan
+pembuatan static body untuk layer tersebut.
 
 ### Tile physics shapes
 
@@ -569,14 +570,14 @@ Place this object in a chunk alongside `chunk_x`, `chunk_y`, and `layers`.
 
 ```python
 audio = self.one("@Audio", scope="global")
-bank_id = audio.load_bank("main-bank.json")
+bank_id = audio.load_bank("vfs://audio/main-bank.json")
 ```
 
 Bank defaults:
 
 | Field | Default |
 | --- | --- |
-| Root `id` | JSON filename stem |
+| Root `id` | Path POSIX tanpa ekstensi relatif terhadap root `vfs://` |
 | `base_path` | `"."` |
 | `entries` | `[]` |
 | Entry `kind` | `"sound"` |
@@ -584,9 +585,10 @@ Bank defaults:
 | Entry `loop` | `true` |
 | Entry `group` | `null` |
 
-Every entry requires non-empty `id` and `path`. `kind` accepts only `"sound"`
-or `"music"`. Paths are resolved under `AudioConfig.assets_path`; traversal
-outside that directory is rejected.
+Setiap entry wajib memiliki `id` dan `path` non-kosong. `kind` hanya menerima
+`"sound"` atau `"music"`. Duplikat `(kind, id)` fail-fast dengan
+`DuplicateAssetError`. Path diselesaikan di bawah `AppConfig.assets_path` lewat
+`vfs://` (atau `uid://`); traversal di luar root VFS ditolak.
 
 ## Autotile configuration
 

@@ -40,7 +40,7 @@ class SpriteRenderer(Component):
 
     def __init__(
         self,
-        asset_key: str | None = None,
+        asset_id: str | None = None,
         texture: Texture2D | None = None,
         *,
         source_rect: RectType | None = None,
@@ -55,11 +55,11 @@ class SpriteRenderer(Component):
         layer: int | None = None,
         z_index: int | None = None,
     ) -> None:
-        """Initializes the SpriteComponent.
+        """Initializes the SpriteRenderer component.
 
         Args:
-            asset_key: Key used to fetch the texture from the AssetManager.
-            texture: Borrowed texture handle (alternative to asset_key).
+            asset_id: Canonical ID (or ``sheet#region`` / ``uid://``) in ``Assets``.
+            texture: Borrowed texture handle (mutually exclusive with ``asset_id``).
             source_rect: Region (x, y, w, h), or ``None`` for the handle's region.
             layer: Render layer (default WORLD). Lower values are drawn first.
             pivot: Rotation pivot point (default top-left).
@@ -74,10 +74,15 @@ class SpriteRenderer(Component):
                 are drawn first.
 
         Raises:
-            ValueError: If neither asset_key nor texture is provided.
+            ValueError: If both ``asset_id`` and ``texture`` are provided, or
+                if ``asset_id`` is an empty string.
         """
         super().__init__(name=name)
-        self._asset_key = asset_key
+        if asset_id is not None and texture is not None:
+            raise ValueError("Provide either asset_id or texture, not both")
+        if asset_id is not None and not asset_id.strip():
+            raise ValueError("asset_id must be a non-empty string")
+        self._asset_id = asset_id
         self._texture = texture
         self.layer = layer
         self.pivot = pivot
@@ -91,45 +96,34 @@ class SpriteRenderer(Component):
         self.z_index = z_index
 
     def on_start(self):
-        if self._asset_key is None and self._texture is None:
-            raise ValueError("Either asset_key or texture must be provided")
+        if self._asset_id is None and self._texture is None:
+            raise ValueError("Either asset_id or texture must be provided")
 
     def texture(self) -> Texture2D:
-        """Gets the current texture.
-
-        If using asset_key, fetch it from the AssetManager.
-        If using a direct texture, return that texture.
-
-        Returns:
-            The borrowed texture handle to render.
-        """
-        if self._asset_key:
-            return self.unit.one("@Assets").get_asset(self._asset_key)
+        """Gets the current texture handle."""
+        if self._asset_id is not None:
+            return self.unit.one("@Assets").get_asset(self._asset_id)
 
         if self._texture is None:
-            raise RuntimeError("SpriteRenderer requires an asset key or texture handle")
+            raise RuntimeError("SpriteRenderer requires an asset_id or texture handle")
         return self._texture
 
     def set_texture(
-        self, *, asset_key: str | None = None, texture: Texture2D | None = None
+        self, *, asset_id: str | None = None, texture: Texture2D | None = None
     ) -> None:
-        """Changes the sprite's texture.
-
-        Args:
-            asset_key: Key used to fetch the texture from the AssetManager.
-            texture: Direct texture.
-
-        Raises:
-            ValueError: If neither asset_key nor texture is provided.
-        """
-        if asset_key is not None:
-            self._asset_key = asset_key
+        """Changes the sprite's texture."""
+        if asset_id is not None and texture is not None:
+            raise ValueError("Provide either asset_id or texture, not both")
+        if asset_id is not None:
+            if not asset_id.strip():
+                raise ValueError("asset_id must be a non-empty string")
+            self._asset_id = asset_id
             self._texture = None
         elif texture is not None:
             self._texture = texture
-            self._asset_key = None
+            self._asset_id = None
         else:
-            raise ValueError("Either asset_key or texture must be provided")
+            raise ValueError("Either asset_id or texture must be provided")
 
     def set_source_rect(
         self, rect: tuple[float, float, float, float] | None = None

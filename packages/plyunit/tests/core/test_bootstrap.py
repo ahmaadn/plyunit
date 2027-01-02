@@ -20,6 +20,14 @@ from plyunit.core.schema_config import (
 )
 
 
+@pytest.fixture(autouse=True)
+def cleanup_io_state():
+    from plyunit.utils.io import reset_io_state
+
+    yield
+    reset_io_state()
+
+
 @pytest.fixture
 def bindings(monkeypatch: pytest.MonkeyPatch):
     window, canvas = Mock(), object()
@@ -105,9 +113,7 @@ def test_init_default(bindings, monkeypatch: pytest.MonkeyPatch) -> None:
     assert app.assets is bindings["Assets"].return_value
     assert app.animations is animations
     assert app.scene_manager is scene
-    bindings["Assets"].assert_called_once_with(
-        asset_base_path=Path(config.assets_path)
-    )
+    bindings["Assets"].assert_called_once_with()
     renderer_factory.assert_called_once_with(
         canvas=app.canvas,
         ubr=bindings["UnifiedBufferBatch"].return_value,
@@ -165,7 +171,6 @@ def test_bootstrap_optional_services_use_configured_factories(
             master_volume=1.0,
             sfx_volume=1.0,
             music_volume=1.0,
-            assets_path="assets",
             max_voices=16,
             spatial_min_distance=50.0,
             spatial_max_distance=500.0,

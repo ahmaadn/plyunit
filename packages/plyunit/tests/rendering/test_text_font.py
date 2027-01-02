@@ -67,7 +67,16 @@ def env(monkeypatch: pytest.MonkeyPatch):
     )
     import plyunit.utils.io as io_mod
 
-    monkeypatch.setattr(io_mod, "read_bytes", lambda path, **_: b"FONTBYTES")
+    monkeypatch.setattr(
+        text_mod,
+        "resolve_asset_uri",
+        lambda uri: (uri.removeprefix("vfs://").removeprefix("uid://"), None, None),
+    )
+    monkeypatch.setattr(
+        text_mod,
+        "read_bytes_with_hash",
+        lambda uri: (b"FONTBYTES", "0" * 64),
+    )
     monkeypatch.setattr(text_mod, "rl", fake_rl)
     renderer = SimpleNamespace(
         canvas=SimpleNamespace(draw_text=Mock()),
@@ -121,16 +130,17 @@ def test_get_font_lazily_returns_concrete_handle_with_borrowed_atlas(env) -> Non
     assert font.texture.source_rect == (0.0, 0.0, 32.0, 32.0)
     assert font.texture.width == 32
     assert font.texture.height == 32
-    assert env.text.get_font("missing") is font
+    with pytest.raises(KeyError):
+        env.text.get_font("missing")
     env.rl.GetFontDefault.assert_called_once_with()
 
 
 def test_reserved_default_font_name_never_loads_or_unloads_a_file(env) -> None:
     env.text.set_template("base", "default", size=16)
     env.text["base"]
-    font = env.text.get_font()
     shape = env.text.shape("AB")
-    assert env.text.load_font("default", "hack.ttf") is font
+    with pytest.raises(ValueError, match="reserved"):
+        env.text.load_font("vfs://hack.ttf", asset_id="default")
     assert env.text.shape("AB") is shape
     env.rl.LoadFont.assert_not_called()
     env.rl.UnloadFont.assert_not_called()
@@ -152,7 +162,7 @@ def test_replacing_selected_template_changes_measurement_without_reselecting(
     env.text.set_template("title", "default", spacing=0, size=16)
     env.text["title"]
     old = env.text.shape("AB")
-    env.text.set_template("title", "default", spacing=2, size=32)
+    env.text.set_template("title", "default", spacing=2, size=32, replace=True)
     new = env.text.shape("AB")
     assert new is not old
     assert new.total_width == 34
@@ -292,7 +302,7 @@ def test_invalid_cached_glyph_index_is_rejected(env) -> None:
 def test_raw_fonts_and_released_handles_are_rejected(env) -> None:
     with pytest.raises(TypeError, match="Font handle"):
         shape_glyphs(env.default, "A", 16, 0, {})
-    font = env.text.load_font("custom", "custom.ttf")
+    font = env.text.load_font("vfs://custom.ttf", asset_id="custom")
     env.text.unload_fonts()
     with pytest.raises(ValueError, match="invalid font"):
         shape_glyphs(font, "A", 16, 0, {})

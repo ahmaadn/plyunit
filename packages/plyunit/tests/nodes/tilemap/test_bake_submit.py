@@ -67,6 +67,12 @@ def _make_node(canvas: FakeCanvas) -> TileMapNode:
             ),
         },
     )
+    def _one(query, **kwargs):
+        if query == "@Assets":
+            return assets
+        return SimpleNamespace(canvas=canvas)
+
+    node.one = MagicMock(side_effect=_one)
     node.one_or_none = MagicMock(
         side_effect=lambda query, **kwargs: assets if query == "@Assets" else None
     )
@@ -230,6 +236,11 @@ def test_oversized_tile_bake_skip_and_submit(_canvas: FakeCanvas) -> None:
         1: TilesetRuntime(gid=1, asset_id="tree"),
         2: TilesetRuntime(gid=2, asset_id="missing_asset"),
     }
+    node.one = MagicMock(
+        side_effect=lambda query, **kwargs: assets
+        if query == "@Assets"
+        else SimpleNamespace(canvas=_canvas)
+    )
     node.one_or_none = MagicMock(
         side_effect=lambda query, **kwargs: assets if query == "@Assets" else None
     )
@@ -347,11 +358,17 @@ def test_load_map_on_objects_and_sync_physics_fallback(
     path = tmp_path / "m.json"
     path.write_text(json.dumps(map_data), encoding="utf-8")
 
+    from plyunit.utils.io import reset_io_state, set_asset_root
+
     received: list = []
     node = TileMapNode(name="tm", pass_name="world", margin_chunks=1, max_loaded_chunks=4)
     node._background_bake_enabled = False
-    with pytest.warns(DeprecationWarning):
-        node.load_map(path, on_objects=lambda objs: received.extend(objs))
+    set_asset_root(tmp_path)
+    try:
+        with pytest.warns(DeprecationWarning):
+            node.load_map("vfs://m.json", on_objects=lambda objs: received.extend(objs))
+    finally:
+        reset_io_state()
     assert len(received) == 1
 
     # _rebake_chunk_physics runs cleanly on loaded chunk

@@ -38,7 +38,6 @@ Complete example:
   "window_width": 1280,
   "window_height": 720,
   "assets_path": "./data/assets",
-  "animation_path": "./data/animations",
   "max_sprites": 16384,
   "target_fps": 60,
   "fixed_update_hz": 60,
@@ -65,7 +64,6 @@ Complete example:
     "master_volume": 1.0,
     "sfx_volume": 1.0,
     "music_volume": 0.8,
-    "assets_path": "./data/audio",
     "max_voices": 32,
     "spatial_min_distance": 50.0,
     "spatial_max_distance": 800.0,
@@ -113,7 +111,10 @@ Important validation rules:
 - `spatial_max_distance` must exceed `spatial_min_distance`.
 - Unknown root or nested fields are rejected.
 
-`animation_path: null` uses `assets_path` for the `Animations` service.
+All asset domains (`Assets`, `Audio`, `Shaders`, `Text`, `Animations`,
+`TileMapNode`) share the single non-empty `assets_path` root and load assets via
+`vfs://` (or `uid://` resolved through `<assets_path>/.meta.json`). Per-domain
+root fields (`animation_path`, `AudioConfig.assets_path`) have been removed.
 `AppConfig` has no `background_color` field; choose the clear color in
 `App.update(dt)` with `window.clear_background((24, 32, 48, 255))`.
 The map's `settings.background_color` below is separate map metadata.
@@ -124,11 +125,10 @@ still requires the initialized window/context.
 
 ## Image asset configuration
 
-Configure the asset base once, then load paths relative to it:
+Load image configs via `vfs://` (or `uid://`) relative to `AppConfig.assets_path`:
 
 ```python
-self.assets.set_assets_path("data/assets")
-self.assets.load_asset("characters/hero.json")
+self.assets.load_asset("vfs://characters/hero.json")
 hero_texture = self.assets["hero"]
 ```
 
@@ -154,7 +154,7 @@ Asset fields:
 
 | Field | Required | Default |
 | --- | --- | --- |
-| `id` | No | JSON filename stem |
+| `id` | No | Extensionless POSIX path relative to `vfs://` root (e.g. `characters/hero`) |
 | `type` | No | `"image"` |
 | `image_path` | Yes | None |
 | `texture` | No | Loader defaults |
@@ -182,7 +182,7 @@ Resolved paths must remain under the asset base directory.
 Direct image files need no JSON:
 
 ```python
-self.assets.load_asset("ui/icon.png")  # cache ID: icon
+self.assets.load_asset("vfs://ui/icon.png")  # cache ID: ui/icon
 ```
 
 ## Spritesheet asset configuration
@@ -215,12 +215,12 @@ Both compact array regions and object regions are accepted:
 Load and query it:
 
 ```python
-self.assets.load_spritesheet("characters/hero-sheet.json")
+self.assets.load_spritesheet("vfs://characters/hero-sheet.json")
 
-texture = self.assets.get_asset("hero_run_0")  # or self.assets["hero_run_0"]
+texture = self.assets.get_asset("hero_sheet#hero_run_0")
 source = texture.source_rect
 parent_id = texture.parent_id  # hero_sheet before atlas packing
-asset_id = texture.texture_id  # logical string "hero_run_0", not a GPU integer
+asset_id = texture.texture_id  # "hero_sheet#hero_run_0", not a GPU integer
 
 self.renderer.render_sprite(texture=texture, pass_name="world", pos=(100.0, 80.0))
 # source=None uses the handle's source_rect automatically.
@@ -235,8 +235,9 @@ Region rectangles must contain exactly four finite values. Mapping entries
 accept `[x, y, w, h]` or `{"rect": [x, y, w, h]}`; a list of
 `{"name": "hero_run_0", "rect": [0, 32, 32, 32]}` entries is also accepted.
 Raylib region loading requires integer pixel coordinates, positive width/height,
-and a rectangle inside the source image. Region IDs share the asset cache
-namespace, must be unique, and cannot equal the owning sheet ID.
+and a rectangle inside the source image. Region IDs are stored under a disjoint
+`root#region` sub-asset namespace (`hero_sheet#hero_run_0`), so root loads
+cannot overwrite or detach regions.
 
 Atlas packing replaces cache handles; resolve asset IDs again afterward.
 `Assets.store_texture` only adopts standalone root textures. Render-target,
@@ -275,8 +276,7 @@ animation files use these group and clip shapes:
 ```
 
 ```python
-self.animations.set_base_path(Path("data/animations"))
-self.animations.load("hero.json")
+self.animations.load("vfs://animations/hero.json")
 run = self.animations.get_clip("hero.run")
 ```
 
@@ -287,13 +287,13 @@ Animation fields:
 | `group` | No | No group |
 | `animations` | For useful output | `{}` |
 | clip `frames` | For clip creation | Empty clips are skipped |
-| clip `default.duration` | No | `0.1` |
+| clip `default.duration` | No | None (if omitted, every frame must specify `duration`) |
 | clip `default.source_rect` | No | `null` |
 | clip `loop` | No | `true` |
 | clip `speed` | No | `1.0` |
 | clip `paused` | No | `false` |
 | frame `asset_id` | Yes in JSON | None |
-| frame `duration` | No | Clip default or `0.1` |
+| frame `duration` | Required unless `default.duration` is set | Raises `ValueError` if missing |
 | frame `source_rect` | No | Clip default or `null` |
 
 Every frame duration and clip speed must be greater than zero.
@@ -307,10 +307,10 @@ templates:
 {
   "fonts": {
     "main": {
-      "path": "fonts/main.ttf"
+      "path": "vfs://fonts/main.ttf"
     },
     "pixel": {
-      "path": "fonts/pixel.png",
+      "path": "vfs://fonts/pixel.png",
       "color_key": [255, 0, 255, 255],
       "first_char": 32
     }
@@ -332,7 +332,7 @@ templates:
 
 ```python
 text = pu.Text()  # create once in App.on_load, after bootstrap
-text.load("data/text.json")
+text.load("vfs://fonts/text.json")
 text["title"].render(
     "My Game", pos=(20, 20), color=(255, 255, 255, 255), pass_name="ui", layer=100
 )
@@ -340,7 +340,7 @@ text["title"].render(
 
 `Text.load` loads both fonts and templates. `Font` is a raylib resource handle
 in `plyunit.handler`, not a config loader. `TemplateText` and `ShapedText` data
-classes live in `plyunit.services.text.shape`; the `Text` service and helpers
+classes live in `plyunit.services.text._models`; the `Text` service and helpers
 live in `plyunit.services.text.service`. Keep the text service and its fonts alive until queued
 text has flushed. Font atlas textures are borrowed, not `Assets` entries.
 
@@ -348,9 +348,9 @@ Font entry fields:
 
 | Field | Required | Default |
 | --- | --- | --- |
-| `path` | Yes | Missing entries are skipped |
-| `color_key` | Bitmap font only | `[255, 0, 255, 255]` |
-| `first_char` | Bitmap font only | `32` |
+| `path` | Yes (`vfs://` or `uid://`) | Missing entries are skipped |
+| `color_key` | Required for bitmap (`.png`) fonts | None (raises `ValueError` if missing) |
+| `first_char` | Required for bitmap (`.png`) fonts | None (raises `ValueError` if missing) |
 
 Template fields default to `font: "default"`, `spacing: 0`, and `size: 16`.
 The logical font name `default` is reserved for the backend default font.
@@ -474,12 +474,12 @@ Supported layer encodings:
 The sample object above demonstrates the shapes; actual chunk `layers` values
 must use the encoding selected by the map or chunk.
 
-`render_mode` has explicit behavior for `"baked"` and `"tiles"`; `"auto"` and
-unknown values use automatic behavior because unknown values are not rejected.
-For layers other than `"1"`, `y_sort_enabled: true` forces per-tile rendering;
-layer `"1"` does not apply this override. `visible`, `opacity`, and
-`physics_enabled` are currently parsed metadata but are not applied. Physics is
-generated for any chunk layer containing GIDs with `tileset.physics` data.
+`render_mode` supports `"baked"`, `"tiles"`, and `"auto"` (which currently
+behaves identically to `"tiles"`). For all layers (including layer `"1"`),
+`y_sort_enabled: true` forces per-tile rendering. `visible` hides the layer
+(skipping baking and submission), `opacity` scales sprite alpha clamped to
+`[0.0, 1.0]`, and `physics_enabled: false` skips physics baking and static
+body spawning for that layer.
 
 ### Tile physics shapes
 
@@ -572,14 +572,14 @@ Place this object in a chunk alongside `chunk_x`, `chunk_y`, and `layers`.
 
 ```python
 audio = self.one("@Audio", scope="global")
-bank_id = audio.load_bank("main-bank.json")
+bank_id = audio.load_bank("vfs://audio/main-bank.json")
 ```
 
 Bank defaults:
 
 | Field | Default |
 | --- | --- |
-| Root `id` | JSON filename stem |
+| Root `id` | Extensionless POSIX path relative to `vfs://` root |
 | `base_path` | `"."` |
 | `entries` | `[]` |
 | Entry `kind` | `"sound"` |
@@ -588,8 +588,9 @@ Bank defaults:
 | Entry `group` | `null` |
 
 Every entry requires non-empty `id` and `path`. `kind` accepts only `"sound"`
-or `"music"`. Paths are resolved under `AudioConfig.assets_path`; traversal
-outside that directory is rejected.
+or `"music"`. Duplicate `(kind, id)` entries fail fast with
+`DuplicateAssetError`. Paths are resolved under `AppConfig.assets_path` via
+`vfs://` (or `uid://`); traversal outside the VFS root is rejected.
 
 ## Autotile configuration
 

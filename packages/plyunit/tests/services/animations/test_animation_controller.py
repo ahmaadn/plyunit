@@ -26,10 +26,10 @@ class SpriteStub:
         self.texture_calls: list[tuple[object | None, object | None]] = []
         self.rect_calls: list[tuple[float, float, float, float] | None] = []
 
-    def set_texture(self, *, asset_key=None, texture=None) -> None:
-        if asset_key == "hero":
+    def set_texture(self, *, asset_id=None, texture=None) -> None:
+        if asset_id == "hero":
             texture = "hero-texture"
-        self.texture_calls.append((asset_key, texture))
+        self.texture_calls.append((asset_id, texture))
 
     def set_source_rect(self, rect=None) -> None:
         self.rect_calls.append(rect)
@@ -82,9 +82,7 @@ def test_sprite_renderer_render_submit_and_flips(
 
     texture = SimpleNamespace(width=10, height=20, source_rect=(0.0, 0.0, 10.0, 20.0))
     sprite = SpriteRenderer(
-        "",
-        # pyrefly: ignore [bad-argument-type]
-        texture=texture,
+        texture=texture,  # pyrefly: ignore [bad-argument-type]
         flip_x=True,
         flip_y=False,
         use_interpolation=False,
@@ -111,7 +109,7 @@ def test_sprite_renderer_render_submit_and_flips(
 
     empty_texture = SimpleNamespace(width=0, height=0, source_rect=(0.0, 0.0, 0.0, 0.0))
     # pyrefly: ignore [bad-argument-type]
-    sprite_empty = SpriteRenderer("", texture=empty_texture)
+    sprite_empty = SpriteRenderer(texture=empty_texture)  # pyrefly: ignore [bad-argument-type]
     assert sprite_empty._compute_flipped_source_rect() == (0.0, 0.0, 0.0, 0.0)
 
 
@@ -142,7 +140,7 @@ def test_sprite_renderer_uses_asset_region_without_flip() -> None:
 def test_sprite_renderer_uses_render_context_transform() -> None:
     texture = SimpleNamespace(width=10, height=20, source_rect=(0.0, 0.0, 10.0, 20.0))
     # pyrefly: ignore [bad-argument-type]
-    sprite = SpriteRenderer("", texture=texture, use_interpolation=True)
+    sprite = SpriteRenderer(texture=texture, use_interpolation=True)  # pyrefly: ignore [bad-argument-type]
     node = pu.NodeUnit("Hero")
     node.transform.world.position = (1.0, 2.0)
     sprite.unit = node
@@ -171,18 +169,18 @@ def test_sprite_renderer_uses_render_context_transform() -> None:
 def test_sprite_renderer_setters_and_errors() -> None:
     texture = SimpleNamespace(width=5, height=6)
     # pyrefly: ignore [bad-argument-type]
-    sprite = SpriteRenderer("", texture=texture)
+    sprite = SpriteRenderer(texture=texture)  # pyrefly: ignore [bad-argument-type]
 
     # pyrefly: ignore [bad-argument-type]
     sprite.set_texture(texture=SimpleNamespace(width=7, height=8))
     # pyrefly: ignore [missing-attribute]
     assert sprite._texture.width == 7
 
-    sprite.set_texture(asset_key="hero")
-    assert sprite._asset_key == "hero"
+    sprite.set_texture(asset_id="hero")
+    assert sprite._asset_id == "hero"
 
     with pytest.raises(
-        ValueError, match="Either asset_key or texture must be provided"
+        ValueError, match="Either asset_id or texture must be provided"
     ):
         sprite.set_texture()
 

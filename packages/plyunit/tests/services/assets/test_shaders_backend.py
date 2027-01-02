@@ -35,7 +35,19 @@ def env(monkeypatch: pytest.MonkeyPatch):
             new=Mock(side_effect=lambda kind, values: (kind, values)),
         ),
     )
-    monkeypatch.setattr(shader_mod, "read_text", lambda path, **_: str(path))
+    monkeypatch.setattr(
+        shader_mod,
+        "resolve_asset_uri",
+        lambda uri: (uri.removeprefix("vfs://").removeprefix("uid://"), None, None),
+    )
+    monkeypatch.setattr(
+        shader_mod,
+        "read_bytes_with_hash",
+        lambda uri: (
+            uri.removeprefix("vfs://").encode("utf-8"),
+            shader_mod.compute_content_hash(uri.removeprefix("vfs://").encode("utf-8")),
+        ),
+    )
     monkeypatch.setattr(shader_mod, "rl", fake_rl)
     service = Shaders(tags={"custom"})
     yield SimpleNamespace(
@@ -57,7 +69,7 @@ def test_shader_service_constructs_without_loading_backend_resources(env) -> Non
 
 def test_load_uses_concrete_shader_handle_and_uniform_buffer(env) -> None:
     service = env.service
-    handle = service.load("a.vs", "b.fs")
+    handle = service.load("vfs://a.vs", "vfs://b.fs")
     assert isinstance(handle, Shader)
     assert handle.raw_shader is env.memory
     assert service.get_shader(handle) is handle
@@ -91,7 +103,7 @@ def test_load_from_memory_wraps_its_own_shader(env) -> None:
 
 @pytest.mark.parametrize("vertex", [None, ""])
 def test_omitted_stage_is_passed_as_null_not_empty_filename(env, vertex) -> None:
-    env.service.load(vertex, Path("sprite.fs"))
+    env.service.load(vertex, "vfs://sprite.fs")
     env.rl.LoadShaderFromMemory.assert_called_once_with(None, b"sprite.fs")
 
 
