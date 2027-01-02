@@ -14,6 +14,7 @@ from scripts.canvases.map_canvas._chunk_cache import (
 )
 from scripts.canvases.map_canvas._grid import EditorGrid
 from scripts.core import events
+from scripts.core.models.document import CameraState
 from scripts.core.models.map_document import ChunkModel, MapDocument
 from scripts.utils.map_io import tile_is_oversized, tile_overhang
 
@@ -22,6 +23,7 @@ if TYPE_CHECKING:
     from scripts.services.assets import AssetService
     from scripts.services.editor_camera import CameraCanvas2D
     from scripts.services.history import HistoryService
+    from scripts.services.metadata import MetadataService
     from scripts.services.project import ProjectService
     from scripts.utils.viewport import ViewportProvider
 
@@ -37,6 +39,7 @@ class MapCanvas(plyunit.ServiceUnit):
         self,
         *,
         project: ProjectService,
+        metadata: MetadataService,
         history: HistoryService,
         camera: CameraCanvas2D,
         bus: plyunit.EventBus,
@@ -90,6 +93,7 @@ class MapCanvas(plyunit.ServiceUnit):
         self._obj_drag_origins: dict[int, tuple[float, float]] = {}
 
         self.project: ProjectService = project
+        self.metadata: MetadataService = metadata
         self.history: HistoryService = history
         self.camera: CameraCanvas2D = camera
         self.bus: plyunit.EventBus = bus
@@ -109,7 +113,8 @@ class MapCanvas(plyunit.ServiceUnit):
         return self.editor_state.active_tool
 
     def _grid_toggles(self):
-        return self.project.editor.grid
+        doc = self.document
+        return doc.grid if doc is not None else None
 
     def sync_from_document(self, doc: MapDocument) -> None:
         self.grid.cell_size = (
@@ -201,6 +206,12 @@ class MapCanvas(plyunit.ServiceUnit):
         doc = self.document
         if doc is not None:
             doc.inspector_context = context  # type: ignore[assignment]
+            self.metadata.update_map_state(
+                doc.file_path,
+                session_id=doc.session_id,
+                selected_tileset_gid=doc.active_gid,
+                inspector_context=doc.inspector_context,
+            )
         self.bus.publish(events.MAP_SELECTION_CHANGED, context)
 
     def update(self, dt: float) -> None:
@@ -209,8 +220,26 @@ class MapCanvas(plyunit.ServiceUnit):
         if doc is None:
             return
         self.sync_from_document(doc)
+        prev_cam = (
+            float(self.camera.pos[0]),
+            float(self.camera.pos[1]),
+            float(self.camera.zoom),
+        )
         self._handle_zoom()
         self._handle_pan()
+        next_cam = (
+            float(self.camera.pos[0]),
+            float(self.camera.pos[1]),
+            float(self.camera.zoom),
+        )
+        if next_cam != prev_cam:
+            doc.camera.x, doc.camera.y, doc.camera.zoom = next_cam
+            self.metadata.update_map_camera(
+                doc.file_path,
+                CameraState(x=next_cam[0], y=next_cam[1], zoom=next_cam[2]),
+                session_id=doc.session_id,
+                immediate=False,
+            )
 
         space_down = self.input.is_down("space")
 

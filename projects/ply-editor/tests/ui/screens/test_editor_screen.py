@@ -101,7 +101,7 @@ def test_editor_screen_empty_image_anim_and_map_modes(tmp_path: Path) -> None:
             map_doc = MapDocument.new_empty()
             proj.workspace.add(map_doc)
             screen.show_console = True
-            proj.editor.map_assets_visible = True
+            map_doc.map_assets_visible = True
             _draw(screen)
         finally:
             jobs.shutdown(wait=False)

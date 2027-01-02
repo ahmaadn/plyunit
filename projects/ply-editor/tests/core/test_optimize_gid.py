@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sys
 from pathlib import Path
+from unittest.mock import MagicMock
 
 EDITOR_ROOT = Path(__file__).resolve().parent.parent.parent
 if str(EDITOR_ROOT) not in sys.path:
@@ -208,6 +209,7 @@ def test_optimize_gid_already_optimal_sets_status_without_undo_entry(tmp_path: P
     history = HistoryService(project=proj)
     insp = MapInspectorPanel(
         project=proj,
+        metadata=MagicMock(),
         history=history,
         assets=_FakeAssets(),  # type: ignore[arg-type]
         clipboard=ClipboardService(),
@@ -244,6 +246,7 @@ def test_map_inspector_renders_optimize_gid_button_and_modal(tmp_path: Path) -> 
         history = HistoryService(project=proj)
         insp = MapInspectorPanel(
             project=proj,
+            metadata=MagicMock(),
             history=history,
             assets=_FakeAssets(),  # type: ignore[arg-type]
             clipboard=ClipboardService(),

@@ -5,6 +5,8 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
+from unittest.mock import MagicMock
+
 from imgui_bundle import imgui
 
 EDITOR_ROOT = Path(__file__).resolve().parent.parent
@@ -157,24 +159,35 @@ def test_map_panels_and_physics_shape_editor_render_all_modes_headlessly(tmp_pat
         ft = FileTree()
         layout = DockLayout()
 
-        layers_p = MapLayersPanel(project=proj, history=hist, bus=bus)
+        layers_p = MapLayersPanel(
+            project=proj, metadata=MagicMock(), history=hist, bus=bus
+        )
         palette_p = TilesetPalettePanel(
             project=proj,
+            metadata=MagicMock(),
             assets=assets,  # type: ignore[arg-type]
             history=hist,
             bus=bus,
             editor_state=estate,
         )
-        from unittest.mock import MagicMock
-        objects_p = MapObjectsPanel(project=proj, history=hist, bus=bus, camera=MagicMock())
+        objects_p = MapObjectsPanel(
+            project=proj,
+            metadata=MagicMock(),
+            history=hist,
+            bus=bus,
+            camera=MagicMock(),
+        )
         insp_p = MapInspectorPanel(
             project=proj,
+            metadata=MagicMock(),
             history=hist,
             assets=assets,  # type: ignore[arg-type]
             clipboard=cb,
             editor_state=estate,
         )
-        vp_p = ViewportPanel(project=proj, bus=bus, editor_state=estate)
+        vp_p = ViewportPanel(
+            project=proj, metadata=MagicMock(), bus=bus, editor_state=estate
+        )
         ab_p = AssetBrowserPanel(project=proj, bus=bus, file_tree=ft)
         from scripts.services.logs import LogService
         from scripts.services.play import PlayService
@@ -203,7 +216,7 @@ def test_map_panels_and_physics_shape_editor_render_all_modes_headlessly(tmp_pat
                 sb.draw()
                 if imgui.begin_main_menu_bar():
                     draw_edit_menu(hist, bus=bus, clipboard=cb, active_map=doc)
-                    draw_view_menu(proj, bus, layout)
+                    draw_view_menu(proj, bus, layout, metadata=MagicMock())
                     imgui.end_main_menu_bar()
                 imgui.render()
 
@@ -328,6 +341,7 @@ def test_map_inspector_enters_form_rows_for_all_sections(tmp_path: Path) -> None
 
         insp = MapInspectorPanel(
             project=proj,
+            metadata=MagicMock(),
             history=HistoryService(project=proj),
             assets=_FakeAssets(),  # type: ignore[arg-type]
             clipboard=ClipboardService(),
@@ -384,7 +398,7 @@ def test_map_inspector_empty_chunk_controls_render_with_empty_chunks(tmp_path: P
         proj.workspace.add(doc)
 
         hist = HistoryService(project=proj)
-        insp = MapInspectorPanel(project=proj, history=hist, assets=_FakeAssets(), clipboard=ClipboardService(), editor_state=EditorStateService())  # type: ignore[arg-type]
+        insp = MapInspectorPanel(project=proj, metadata=MagicMock(), history=hist, assets=_FakeAssets(), clipboard=ClipboardService(), editor_state=EditorStateService())  # type: ignore[arg-type]
 
         imgui.new_frame()
         imgui.begin("insp_empty")

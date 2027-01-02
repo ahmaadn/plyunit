@@ -15,6 +15,9 @@ EDITOR_CONFIG_NAME: Final[str] = "editor.json"
 AUTOTILE_DIR_NAME: Final[str] = "autotiles"
 METADATA_DIR_NAME: Final[str] = "metadata"
 METADATA_ANIMATIONS_DIR_NAME: Final[str] = "animations"
+METADATA_ASSETS_DIR_NAME: Final[str] = "assets"
+METADATA_MAPS_DIR_NAME: Final[str] = "maps"
+METADATA_DEBOUNCE_SECONDS: Final[float] = 0.5
 
 # Limits
 MAX_RECENT_PROJECTS: Final[int] = 20

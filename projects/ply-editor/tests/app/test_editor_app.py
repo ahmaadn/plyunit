@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -25,6 +26,7 @@ def _make_wired_app(tmp_path: Path) -> EditorApp:
     app.project_service = MagicMock()
     app.project_service.project_active = True
     app.project_service.project_root = tmp_path
+    app.metadata = MagicMock()
     app.project_service.project = SimpleNamespace(name="demo")
     app.project_service.project_created_at = None
     app.project_service.excludes = MagicMock()
@@ -396,29 +398,39 @@ def test_on_load_wires_services_hotkeys_and_subscriptions() -> None:
     fake_ui = MagicMock()
     app.one = MagicMock(return_value=fake_ui)  # type: ignore[method-assign]
 
-    with (
-        patch("scripts.app.editor_app.ProjectService") as proj_cls,
-        patch("scripts.app.editor_app.plyunit.EventBus", return_value=plyunit.EventBus()),
-        patch("scripts.app.editor_app.plyunit.Mouse"),
-        patch("scripts.app.editor_app.plyunit.Input") as input_cls,
-        patch("scripts.app.editor_app.CameraCanvas2D"),
-        patch("scripts.app.editor_app.apply_theme") as apply_theme_mock,
-        patch("scripts.app.editor_app.LogService"),
-        patch("scripts.app.editor_app.HistoryService"),
-        patch("scripts.app.editor_app.ClipboardService"),
-        patch("scripts.app.editor_app.PlayService"),
-        patch("scripts.app.editor_app.JobService"),
-        patch("scripts.app.editor_app.FileTree"),
-        patch("scripts.app.editor_app.ScanWorker"),
-        patch("scripts.app.editor_app.StartScreen"),
-        patch("scripts.app.editor_app.AssetsRootModal"),
-        patch("scripts.app.editor_app.EditorScreen"),
-        patch("scripts.app.editor_app.RegionOverlay"),
-        patch("scripts.app.editor_app.ImageCanvas"),
-        patch("scripts.app.editor_app.AnimationCanvas"),
-        patch("scripts.app.editor_app.MapCanvas"),
-        patch("scripts.app.editor_app.DocumentService"),
-    ):
+    with contextlib.ExitStack() as stack:
+        proj_cls = stack.enter_context(patch("scripts.app.editor_app.ProjectService"))
+        stack.enter_context(patch("scripts.app.editor_app.MetadataService"))
+        stack.enter_context(
+            patch(
+                "scripts.app.editor_app.plyunit.EventBus",
+                return_value=plyunit.EventBus(),
+            )
+        )
+        stack.enter_context(patch("scripts.app.editor_app.plyunit.Mouse"))
+        input_cls = stack.enter_context(patch("scripts.app.editor_app.plyunit.Input"))
+        stack.enter_context(patch("scripts.app.editor_app.CameraCanvas2D"))
+        apply_theme_mock = stack.enter_context(
+            patch("scripts.app.editor_app.apply_theme")
+        )
+        for target in (
+            "scripts.app.editor_app.LogService",
+            "scripts.app.editor_app.HistoryService",
+            "scripts.app.editor_app.ClipboardService",
+            "scripts.app.editor_app.PlayService",
+            "scripts.app.editor_app.JobService",
+            "scripts.app.editor_app.FileTree",
+            "scripts.app.editor_app.ScanWorker",
+            "scripts.app.editor_app.StartScreen",
+            "scripts.app.editor_app.AssetsRootModal",
+            "scripts.app.editor_app.EditorScreen",
+            "scripts.app.editor_app.RegionOverlay",
+            "scripts.app.editor_app.ImageCanvas",
+            "scripts.app.editor_app.AnimationCanvas",
+            "scripts.app.editor_app.MapCanvas",
+            "scripts.app.editor_app.DocumentService",
+        ):
+            stack.enter_context(patch(target))
         proj_cls.return_value.global_.last_project = None
         proj_cls.return_value.global_.is_dark_theme = True
         app.on_load()

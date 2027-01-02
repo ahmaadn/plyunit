@@ -13,6 +13,7 @@ from scripts.ui.framework import icons
 
 if TYPE_CHECKING:
     import plyunit
+    from scripts.services.metadata import MetadataService
     from scripts.services.project import ProjectService
     from scripts.ui.framework.layout import DockLayout
 
@@ -24,6 +25,7 @@ def draw_view_menu(
     bus: plyunit.EventBus,
     layout: DockLayout,
     *,
+    metadata: MetadataService,
     show_console: bool = False,
 ) -> None:
     with widgets.menu("View") as view_open:
@@ -48,12 +50,12 @@ def draw_view_menu(
         if isinstance(doc, MapDocument):
             imgui.separator()
             clicked, _val = widgets.menu_toggle(
-                "Map Assets Panel", project.editor.map_assets_visible
+                "Map Assets Panel", doc.map_assets_visible
             )
             if clicked:
                 bus.publish(events.MAP_ASSETS_PANEL_TOGGLE)
             imgui.separator()
-            grid = project.editor.grid
+            grid = doc.grid
             for label, attr in (
                 ("Tile Grid", "tile"),
                 ("Chunk Grid", "chunk"),
@@ -64,6 +66,11 @@ def draw_view_menu(
                 clicked, val = widgets.menu_toggle(label, bool(getattr(grid, attr)))
                 if clicked:
                     setattr(grid, attr, val)
+                    metadata.update_map_state(
+                        doc.file_path,
+                        session_id=doc.session_id,
+                        grid=grid,
+                    )
                     bus.publish(events.MAP_GRID_TOGGLED, attr, val)
             if widgets.menu_item("Fit Map", shortcut="F", icon=icons.CROSSHAIR):
                 bus.publish(events.MAP_FIT_REQUESTED)

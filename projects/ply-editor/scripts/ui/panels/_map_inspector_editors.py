@@ -188,6 +188,8 @@ def _draw_tile_physics_section(panel: MapInspectorPanel, doc: MapDocument) -> No
         physics=phys,
         tile_size=(tw, th),
         texture=tex,
+        snap_px=panel._editor_state.physics_snap_px,
+        on_snap_change=lambda step: panel._set_physics_snap_px(doc, step),
     )
     if edited_shape is not None:
         new_phys = phys.clone()
@@ -386,8 +388,14 @@ def _draw_pending_tile_section(panel: MapInspectorPanel, doc: MapDocument) -> No
             "physics before drawing"
         ),
     ):
-        register_asset_to_tileset(
+        gid = register_asset_to_tileset(
             doc, pending_id, history=panel._history, editor_state=panel._editor_state
+        )
+        panel._metadata.update_map_state(
+            doc.file_path,
+            session_id=doc.session_id,
+            selected_tileset_gid=gid,
+            inspector_context="tile",
         )
 
 

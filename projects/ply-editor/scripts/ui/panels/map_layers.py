@@ -21,6 +21,7 @@ from scripts.ui.panels.base import DockPanel
 if TYPE_CHECKING:
     import plyunit
     from scripts.services.history import HistoryService
+    from scripts.services.metadata import MetadataService
     from scripts.services.project import ProjectService
 
 __all__ = ("MapLayersPanel",)
@@ -35,11 +36,13 @@ class MapLayersPanel(DockPanel):
         self,
         *,
         project: ProjectService,
+        metadata: MetadataService,
         history: HistoryService,
         bus: plyunit.EventBus,
     ) -> None:
         super().__init__()
         self._project: ProjectService = project
+        self._metadata: MetadataService = metadata
         self._history: HistoryService = history
         self._bus: plyunit.EventBus = bus
         self._rename = widgets.InlineRename()
@@ -111,6 +114,12 @@ class MapLayersPanel(DockPanel):
 
     def _notify_layer_context(self, doc: MapDocument) -> None:
         doc.inspector_context = "layer"
+        self._metadata.update_map_state(
+            doc.file_path,
+            session_id=doc.session_id,
+            active_layer=doc.active_layer_id,
+            inspector_context="layer",
+        )
         self._bus.publish(events.MAP_SELECTION_CHANGED, "layer")
 
     def _draw_layer_row(

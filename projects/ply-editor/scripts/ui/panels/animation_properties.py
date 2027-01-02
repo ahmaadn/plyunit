@@ -35,6 +35,7 @@ if TYPE_CHECKING:
     import plyunit
     from scripts.services.assets import AssetService
     from scripts.services.history import HistoryService
+    from scripts.services.metadata import MetadataService
     from scripts.services.project import ProjectService
 
 __all__ = ("AnimationProperties",)
@@ -103,10 +104,12 @@ class AnimationProperties(Panel):
         ctx: ProjectService,
         bus: plyunit.EventBus,
         *,
+        metadata: MetadataService,
         assets: AssetService,
         history: HistoryService,
     ) -> None:
         super().__init__(ctx, bus)
+        self._metadata: MetadataService = metadata
         self._assets: AssetService = assets
         self._history: HistoryService = history
         self._confirm = widgets.ConfirmModal("anim_confirm_modal")
@@ -481,7 +484,7 @@ class AnimationProperties(Panel):
                 ),
             ):
                 saved_grid = (
-                    self.ctx.get_animation_asset_grid(
+                    self._metadata.get_animation_asset_grid(
                         doc.file_path, frame.asset_id, session_id=doc.session_id
                     )
                     or GridParams()
@@ -500,7 +503,7 @@ class AnimationProperties(Panel):
                         and active.selected_frame is not None
                         and rects
                     ):
-                        self.ctx.set_animation_asset_grid(
+                        self._metadata.set_animation_asset_grid(
                             active.file_path,
                             chosen_asset_id,
                             grid,

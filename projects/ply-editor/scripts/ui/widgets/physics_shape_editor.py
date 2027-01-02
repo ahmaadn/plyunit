@@ -17,6 +17,7 @@ from __future__ import annotations
 
 import copy
 import math
+from collections.abc import Callable
 from typing import Any
 
 from imgui_bundle import imgui
@@ -133,10 +134,15 @@ class PhysicsShapeEditor:
         physics: TilePhysicsModel,
         tile_size: tuple[int, int],
         texture: object | None,
+        snap_px: int | None = None,
+        on_snap_change: Callable[[int], None] | None = None,
     ) -> dict[str, Any] | None:
         """Draw editor widget; return committed new shape dict when edited."""
         tw = max(1, tile_size[0])
         th = max(1, tile_size[1])
+
+        if snap_px is not None:
+            self.snap_px = max(0, snap_px)
 
         if self._drag_gid is not None and self._drag_gid != gid:
             self.cancel()
@@ -158,6 +164,8 @@ class PhysicsShapeEditor:
                 transparent=not selected,
             ):
                 self.snap_px = step
+                if on_snap_change is not None:
+                    on_snap_change(step)
 
         committed: dict[str, Any] | None = None
         active_shape = (

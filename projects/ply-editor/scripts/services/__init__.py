@@ -12,6 +12,7 @@ if TYPE_CHECKING:
     from .history import HistoryService as HistoryService
     from .jobs import JobService as JobService
     from .logs import LogService as LogService
+    from .metadata import MetadataService as MetadataService
     from .play import PlayService as PlayService
     from .project import ProjectService as ProjectService
     from .region_overlay import RegionOverlay as RegionOverlay
@@ -24,6 +25,7 @@ __all__ = (
     "HistoryService",
     "JobService",
     "LogService",
+    "MetadataService",
     "PlayService",
     "ProjectService",
     "RegionOverlay",
@@ -37,6 +39,7 @@ _LAZY_EXPORTS: dict[str, str] = {
     "HistoryService": f"{__name__}.history",
     "JobService": f"{__name__}.jobs",
     "LogService": f"{__name__}.logs",
+    "MetadataService": f"{__name__}.metadata",
     "PlayService": f"{__name__}.play",
     "ProjectService": f"{__name__}.project",
     "RegionOverlay": f"{__name__}.region_overlay",

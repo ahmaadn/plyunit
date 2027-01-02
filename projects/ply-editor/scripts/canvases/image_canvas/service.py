@@ -16,6 +16,7 @@ from scripts.core.commands.asset_commands import (
 )
 from scripts.core.commands.region_commands import AddRegionCommand
 from scripts.core.models.asset_document import GridParams, ImageDocument
+from scripts.core.models.document import CameraState
 from scripts.core.models.texture_params import TextureParams
 from scripts.core.models.ui import StatusType
 from scripts.services.region_overlay import RegionOverlay
@@ -26,6 +27,7 @@ if TYPE_CHECKING:
     from scripts.services.assets import AssetService
     from scripts.services.editor_camera import CameraCanvas2D
     from scripts.services.history import HistoryService
+    from scripts.services.metadata import MetadataService
     from scripts.services.project import ProjectService
     from scripts.utils.viewport import ViewportProvider
 
@@ -56,6 +58,7 @@ class ImageCanvas(plyunit.ServiceUnit):
         region_overlay: RegionOverlay,
         *,
         project: ProjectService,
+        metadata: MetadataService,
         history: HistoryService,
         camera: CameraCanvas2D,
         bus: plyunit.EventBus,
@@ -78,6 +81,7 @@ class ImageCanvas(plyunit.ServiceUnit):
 
         self.region_overlay: RegionOverlay = region_overlay
         self.project: ProjectService = project
+        self.metadata: MetadataService = metadata
         self.history: HistoryService = history
         self.camera: CameraCanvas2D = camera
         self.bus: plyunit.EventBus = bus
@@ -122,10 +126,29 @@ class ImageCanvas(plyunit.ServiceUnit):
         )
 
     def update(self, dt: float) -> None:
-        if self.project.workspace.active is None:
+        doc = self.document
+        if doc is None:
             return
+        prev_cam = (
+            float(self.camera.pos[0]),
+            float(self.camera.pos[1]),
+            float(self.camera.zoom),
+        )
         self._handle_zoom()
         self._handle_pan()
+        next_cam = (
+            float(self.camera.pos[0]),
+            float(self.camera.pos[1]),
+            float(self.camera.zoom),
+        )
+        if next_cam != prev_cam:
+            doc.camera.x, doc.camera.y, doc.camera.zoom = next_cam
+            self.metadata.update_asset_camera(
+                doc.image_path,
+                CameraState(x=next_cam[0], y=next_cam[1], zoom=next_cam[2]),
+                session_id=doc.session_id,
+                immediate=False,
+            )
 
         space_down = self.input.is_down("space")
         overlay = self.region_overlay
@@ -175,6 +198,18 @@ class ImageCanvas(plyunit.ServiceUnit):
             modifier_down=space,
         )
 
+    def _persist_selected_region(self, doc: ImageDocument) -> None:
+        selected_name = (
+            doc.regions[doc.selected_region].texture_id
+            if 0 <= doc.selected_region < len(doc.regions)
+            else None
+        )
+        self.metadata.update_asset_state(
+            doc.image_path,
+            session_id=doc.session_id,
+            selected_region_name=selected_name,
+        )
+
     def _handle_pick(self) -> None:
         if self.imgui_wants_mouse or self._panning:
             return
@@ -195,10 +230,11 @@ class ImageCanvas(plyunit.ServiceUnit):
             if cell is not None:
                 cmd = AddRegionCommand(doc, cell[0], cell[1])
                 self.history.execute(cmd)
-                index = doc.selected_region
+                self._persist_selected_region(doc)
                 return
 
         doc.selected_region = index if index >= 0 else -1
+        self._persist_selected_region(doc)
 
     def render_submit(self, renderer: plyunit.Renderer) -> None:
         doc = self.document
@@ -232,7 +268,7 @@ class ImageCanvas(plyunit.ServiceUnit):
             layer=200,
             screen_space=False,
         )
-        if doc.regions:
+        if doc.regions and doc.show_region_labels:
             renderer.render_custom(
                 draw_func=self._draw_region_labels,
                 pass_name="ui",
@@ -272,7 +308,7 @@ class ImageCanvas(plyunit.ServiceUnit):
         zoom = max(0.001, self.camera.effective_zoom())
         thickness = max(0.02, 1.0 / zoom)
 
-        if doc.is_spritesheet:
+        if doc.is_spritesheet and doc.show_grid:
             self._draw_grid(doc, width, height, thickness)
         self._draw_regions(doc, thickness)
 
@@ -443,6 +479,11 @@ class ImageCanvas(plyunit.ServiceUnit):
         if doc is None or grid == doc.grid:
             return
         self.history.execute(SetGridCommand(doc, doc.grid, grid))
+        self.metadata.update_asset_state(
+            doc.image_path,
+            session_id=doc.session_id,
+            grid=doc.grid,
+        )
 
     @staticmethod
     def _requires_texture_reupload(
@@ -552,6 +593,7 @@ class ImageCanvas(plyunit.ServiceUnit):
         if doc is None:
             return
         doc.selected_region = index
+        self._persist_selected_region(doc)
         if doc.error_message is not None and doc.error_message.strip():
             self.project.ui.set_status(doc.error_message, StatusType.ERROR)
             doc.error_message = None

@@ -11,6 +11,7 @@ from imgui_bundle import imgui
 from scripts.core import events
 from scripts.core.commands.animation_commands import DeleteFrameCommand
 from scripts.core.models.animation_document import AnimationDocument
+from scripts.core.models.asset_document import ImageDocument
 from scripts.core.models.document import DocumentKind
 from scripts.core.models.map_document import MapDocument, MapTool
 from scripts.core.models.tab_actions import TabAction, TabActionKind
@@ -43,6 +44,7 @@ if TYPE_CHECKING:
     from scripts.services.history import HistoryService
     from scripts.services.jobs import JobService
     from scripts.services.logs import LogService
+    from scripts.services.metadata import MetadataService
     from scripts.services.play import PlayService
     from scripts.services.project import ProjectService
     from scripts.utils.clipboard import ClipboardService
@@ -71,6 +73,7 @@ class EditorScreen(Panel):
         ctx: ProjectService,
         bus: plyunit.EventBus,
         *,
+        metadata: MetadataService,
         assets: AssetService,
         history: HistoryService,
         clipboard: ClipboardService,
@@ -83,6 +86,7 @@ class EditorScreen(Panel):
         on_delete_map_confirmed: object = None,
     ) -> None:
         super().__init__(ctx, bus)
+        self._metadata = metadata
         self._assets = assets
         self._history = history
         self._clipboard = clipboard
@@ -99,6 +103,7 @@ class EditorScreen(Panel):
             ctx,
             bus,
             self.layout,
+            metadata=metadata,
             history=history,
             clipboard=clipboard,
             play_service=play_service,
@@ -111,10 +116,10 @@ class EditorScreen(Panel):
 
         self.asset_property = AssetProperties(ctx, bus, assets=assets, history=history)
         self.animation_properties = AnimationProperties(
-            ctx, bus, assets=assets, history=history
+            ctx, bus, metadata=metadata, assets=assets, history=history
         )
         self.animation_timeline = AnimationTimeline(
-            ctx, bus, assets=assets, history=history
+            ctx, bus, metadata=metadata, assets=assets, history=history
         )
 
         self.asset_browser_panel = AssetBrowserPanel(
@@ -125,17 +130,21 @@ class EditorScreen(Panel):
         self.settings_panel = SettingsPanel(project=ctx, history=history)
         self.viewport_panel = ViewportPanel(
             project=ctx,
+            metadata=metadata,
             bus=bus,
             editor_state=editor_state,
         )
         self.console_panel = ConsolePanel(log_service=log_service)
 
-        self.map_layers_panel = MapLayersPanel(project=ctx, history=history, bus=bus)
+        self.map_layers_panel = MapLayersPanel(
+            project=ctx, metadata=metadata, history=history, bus=bus
+        )
         self.map_objects_panel = MapObjectsPanel(
-            project=ctx, history=history, bus=bus, camera=camera
+            project=ctx, metadata=metadata, history=history, bus=bus, camera=camera
         )
         self.map_inspector_panel = MapInspectorPanel(
             project=ctx,
+            metadata=metadata,
             history=history,
             assets=assets,
             clipboard=clipboard,
@@ -143,6 +152,7 @@ class EditorScreen(Panel):
         )
         self.tileset_palette_panel = TilesetPalettePanel(
             project=ctx,
+            metadata=metadata,
             assets=assets,
             history=history,
             bus=bus,
@@ -150,6 +160,7 @@ class EditorScreen(Panel):
         )
         self.map_assets_panel = MapAssetsPanel(
             project=ctx,
+            metadata=metadata,
             assets=assets,
             history=history,
             bus=bus,
@@ -173,19 +184,26 @@ class EditorScreen(Panel):
 
     def _on_console_toggle(self) -> None:
         self.show_console = not self.show_console
+        active_doc = self.ctx.workspace.active
         if (
             self.show_console
-            and isinstance(self.ctx.workspace.active, MapDocument)
-            and self.ctx.editor.map_assets_visible
+            and isinstance(active_doc, MapDocument)
+            and active_doc.map_assets_visible
         ):
             self._pending_bottom_tab = "Console"
 
     def _on_map_assets_panel_toggle(self) -> None:
-        self.ctx.editor.map_assets_visible = not self.ctx.editor.map_assets_visible
-        if self.ctx.editor.map_assets_visible and self.show_console:
+        active_doc = self.ctx.workspace.active
+        if not isinstance(active_doc, MapDocument):
+            return
+        active_doc.map_assets_visible = not active_doc.map_assets_visible
+        if active_doc.map_assets_visible and self.show_console:
             self._pending_bottom_tab = "Assets"
-        if self.ctx.project_active:
-            self.ctx.save_editor_config()
+        self._metadata.update_map_state(
+            active_doc.file_path,
+            session_id=active_doc.session_id,
+            map_assets_visible=active_doc.map_assets_visible,
+        )
 
     def _on_delete_map_requested(self, path: Path) -> None:
         target = Path(path)
@@ -214,7 +232,7 @@ class EditorScreen(Panel):
         active_doc = self.ctx.workspace.active
         is_anim = active_doc is not None and active_doc.kind is DocumentKind.ANIMATION
         show_map_assets = (
-            isinstance(active_doc, MapDocument) and self.ctx.editor.map_assets_visible
+            isinstance(active_doc, MapDocument) and active_doc.map_assets_visible
         )
         show_bottom = is_anim or show_map_assets or self.show_console
         self.layout.show_bottom = show_bottom
@@ -499,6 +517,39 @@ class EditorScreen(Panel):
                 imgui.same_line()
                 if widgets.button("1:1", tooltip="Zoom to 100%"):
                     self.bus.publish(events.ASSET_ZOOM_ACTUAL_REQUESTED)
+                if isinstance(doc, ImageDocument):
+                    imgui.same_line()
+                    if widgets.toggle_icon_button(
+                        doc.show_grid,
+                        icon_active=icons.GRID,
+                        icon_inactive=icons.GRID,
+                        id_suffix="vp_asset_grid",
+                        tooltip_active="Grid: ON",
+                        tooltip_inactive="Grid: OFF",
+                        transparent=not doc.show_grid,
+                    ):
+                        doc.show_grid = not doc.show_grid
+                        self._metadata.update_asset_state(
+                            doc.image_path,
+                            session_id=doc.session_id,
+                            show_grid=doc.show_grid,
+                        )
+                    imgui.same_line()
+                    if widgets.toggle_icon_button(
+                        doc.show_region_labels,
+                        icon_active=icons.TAG,
+                        icon_inactive=icons.TAG,
+                        id_suffix="vp_asset_labels",
+                        tooltip_active="Region Labels: ON",
+                        tooltip_inactive="Region Labels: OFF",
+                        transparent=not doc.show_region_labels,
+                    ):
+                        doc.show_region_labels = not doc.show_region_labels
+                        self._metadata.update_asset_state(
+                            doc.image_path,
+                            session_id=doc.session_id,
+                            show_region_labels=doc.show_region_labels,
+                        )
                 imgui.same_line()
                 imgui.text_disabled(icons.INFO)
                 text_utils.set_tooltip(
@@ -558,6 +609,11 @@ class EditorScreen(Panel):
             for key, tool_id in _TOOL_KEYS:
                 if imgui.is_key_pressed(key, repeat=False):
                     self._editor_state.active_tool = tool_id
+                    self._metadata.update_map_state(
+                        doc.file_path,
+                        session_id=doc.session_id,
+                        active_tool=tool_id,
+                    )
                     self.bus.publish(events.MAP_TOOL_CHANGED, tool_id)
                     break
 

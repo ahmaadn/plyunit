@@ -75,7 +75,8 @@ class StatusBar(Panel):
                 else "Console"
             )
             btn_w = widgets.button_width(right_label) + 12.0
-            is_map = isinstance(self.ctx.workspace.active, MapDocument)
+            active_doc = self.ctx.workspace.active
+            is_map = isinstance(active_doc, MapDocument)
             assets_label = "Assets"
             assets_w = (widgets.button_width(assets_label) + 12.0) if is_map else 0.0
             assets_cluster_w = (assets_w + item_gap) if is_map else 0.0
@@ -112,7 +113,10 @@ class StatusBar(Panel):
                         pad_y - 1.0,
                     )
                 )
-                if self.ctx.editor.map_assets_visible:
+                if (
+                    isinstance(active_doc, MapDocument)
+                    and active_doc.map_assets_visible
+                ):
                     accent = imgui.get_style().color_(imgui.Col_.check_mark)
                     with theme.style_color(text=accent):
                         if widgets.button(assets_label, small=True, transparent=True):

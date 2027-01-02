@@ -17,6 +17,7 @@ from typing import Any, Literal
 from scripts.core import limits
 from scripts.core.models.color import ColorU8
 from scripts.core.models.document import Document, DocumentKind
+from scripts.core.models.metadatas.map import MAP_ASSETS_THUMB_DEFAULT, GridToggles
 from scripts.core.models.project import MapDefaults
 
 __all__ = (
@@ -431,6 +432,9 @@ class MapDocument(Document):
     selected_object_indices: list[int] = field(default_factory=list)
     selected_tiles_rect: tuple[int, int, int, int] | None = None
     inspector_context: Literal["settings", "layer", "tile", "object"] = "settings"
+    grid: GridToggles = field(default_factory=GridToggles)
+    map_assets_visible: bool = True
+    map_assets_thumb_size: float = MAP_ASSETS_THUMB_DEFAULT
     is_baking: bool = False
     revision: int = 0
     error_message: str | None = None

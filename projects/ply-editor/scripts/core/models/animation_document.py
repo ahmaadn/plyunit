@@ -6,7 +6,6 @@ import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Final
-from uuid import uuid4
 
 from scripts.core.models.document import Document, DocumentKind
 from scripts.core.serialization.json_io import read_json_safe, write_json_atomic
@@ -166,7 +165,6 @@ class AnimationDocument(Document):
     show_checkerboard: bool = True
     show_origin: bool = True
     timeline_zoom: float = 1.0
-    session_id: str = field(default_factory=lambda: uuid4().hex, init=False)
 
     def __post_init__(self) -> None:
         self._ensure_valid_selection()

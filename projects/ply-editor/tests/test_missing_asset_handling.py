@@ -247,13 +247,14 @@ def test_imgui_panels_and_picker_render_missing_asset_without_spam(
         estate = EditorStateService()
         palette = TilesetPalettePanel(
             project=proj,
+            metadata=MagicMock(),
             assets=assets,
             history=history,
             bus=bus,
             editor_state=estate,
         )
         from scripts.utils.clipboard import ClipboardService
-        inspector = MapInspectorPanel(project=proj, history=history, assets=assets, clipboard=ClipboardService(), editor_state=EditorStateService())
+        inspector = MapInspectorPanel(project=proj, metadata=MagicMock(), history=history, assets=assets, clipboard=ClipboardService(), editor_state=EditorStateService())
         picker = AssetPickerModal("MissingPicker", assets=assets)
 
         caplog.set_level("WARNING")
@@ -321,12 +322,13 @@ def test_map_inspector_warns_missing_asset_even_without_physics(
 
         history = HistoryService(project=proj)
         from scripts.utils.clipboard import ClipboardService
-        inspector = MapInspectorPanel(project=proj, history=history, assets=assets, clipboard=ClipboardService(), editor_state=EditorStateService())
+        inspector = MapInspectorPanel(project=proj, metadata=MagicMock(), history=history, assets=assets, clipboard=ClipboardService(), editor_state=EditorStateService())
 
         # Unbound palette must not falsely render missing-asset warning/badge
         # Unbound/empty AssetService must not falsely render missing-asset warning/badge
         unbound_palette = TilesetPalettePanel(
             project=proj,
+            metadata=MagicMock(),
             assets=AssetService(tmp_path),
             history=history,
             bus=plyunit.EventBus(),
@@ -400,8 +402,12 @@ def test_animation_panels_render_missing_frames_without_spam(
         )
         proj.workspace.add(doc)
 
-        timeline = AnimationTimeline(proj, bus, assets=assets, history=history)
-        props = AnimationProperties(proj, bus, assets=assets, history=history)
+        timeline = AnimationTimeline(
+            proj, bus, metadata=MagicMock(), assets=assets, history=history
+        )
+        props = AnimationProperties(
+            proj, bus, metadata=MagicMock(), assets=assets, history=history
+        )
 
         caplog.set_level("WARNING")
         for _ in range(3):

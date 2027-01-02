@@ -18,6 +18,7 @@ from scripts.ui.panels.base import Panel
 if TYPE_CHECKING:
     import plyunit
     from scripts.services.history import HistoryService
+    from scripts.services.metadata import MetadataService
     from scripts.services.play import PlayService
     from scripts.services.project import ProjectService
     from scripts.ui.framework.layout import DockLayout
@@ -35,12 +36,14 @@ class MainMenuBar(Panel):
         bus: plyunit.EventBus,
         layout: DockLayout,
         *,
+        metadata: MetadataService,
         history: HistoryService,
         clipboard: ClipboardService,
         play_service: PlayService,
     ) -> None:
         super().__init__(ctx, bus)
         self._layout = layout
+        self._metadata: MetadataService = metadata
         self._history: HistoryService = history
         self._clipboard: ClipboardService = clipboard
         self._play_service: PlayService = play_service
@@ -61,7 +64,11 @@ class MainMenuBar(Panel):
                 active_map=active_map,
             )
             draw_view_menu(
-                self.ctx, self.bus, self._layout, show_console=self.show_console
+                self.ctx,
+                self.bus,
+                self._layout,
+                metadata=self._metadata,
+                show_console=self.show_console,
             )
 
             name = (

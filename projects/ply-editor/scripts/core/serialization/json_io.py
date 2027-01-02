@@ -52,6 +52,18 @@ def read_json_safe(path: Path) -> dict[str, Any] | None:
     return raw
 
 
+def delete_file_safe(path: Path) -> bool:
+    """Delete ``path`` if it exists; return ``True`` when removed."""
+    if not path.exists():
+        return False
+    try:
+        path.unlink()
+        return True
+    except OSError:
+        logger.warning("Failed to delete %s", path, exc_info=True)
+        return False
+
+
 def _backup_corrupt(path: Path) -> None:
     """Copy a corrupt file aside so the user can inspect it later."""
     try:

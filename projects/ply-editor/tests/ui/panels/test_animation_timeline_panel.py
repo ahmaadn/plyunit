@@ -22,6 +22,7 @@ from scripts.core.models.animation_document import (  # noqa: E402
     AnimationFrameEntry,
 )
 from scripts.services.history import HistoryService  # noqa: E402
+from scripts.services.metadata import MetadataService  # noqa: E402
 from scripts.services.project import ProjectService  # noqa: E402
 from scripts.ui.panels.animation_timeline import (  # noqa: E402
     AnimationTimeline,
@@ -102,7 +103,13 @@ def test_timeline_empty_and_no_clip_states(tmp_path: Path) -> None:
     hist = HistoryService(project=proj)
     assets = MagicMock()
     assets.try_get_asset.return_value = None
-    panel = AnimationTimeline(proj, plyunit.EventBus(), assets=assets, history=hist)
+    panel = AnimationTimeline(
+        proj,
+        plyunit.EventBus(),
+        metadata=MetadataService(project=proj),
+        assets=assets,
+        history=hist,
+    )
 
     ctx = _new_ctx()
     try:
@@ -140,7 +147,13 @@ def test_timeline_transport_controls_and_frame_actions(tmp_path: Path) -> None:
     ):
         bus.subscribe(ev, lambda *a, _ev=ev: emitted.append((_ev, a[0] if a else None)))
 
-    panel = AnimationTimeline(proj, bus, assets=assets, history=hist)
+    panel = AnimationTimeline(
+        proj,
+        bus,
+        metadata=MetadataService(project=proj),
+        assets=assets,
+        history=hist,
+    )
     ctx = _new_ctx()
     try:
         # Transport buttons publish expected events
@@ -254,7 +267,10 @@ def test_timeline_thumbnail_uvs_and_grid_confirm_metadata(tmp_path: Path) -> Non
     hist = HistoryService(project=proj)
     assets = MagicMock()
     assets.try_get_asset.return_value = FakeTexture(width=96, height=16)
-    panel = AnimationTimeline(proj, plyunit.EventBus(), assets=assets, history=hist)
+    meta = MetadataService(project=proj)
+    panel = AnimationTimeline(
+        proj, plyunit.EventBus(), metadata=meta, assets=assets, history=hist
+    )
 
     ctx = _new_ctx()
     try:
@@ -304,7 +320,7 @@ def test_timeline_thumbnail_uvs_and_grid_confirm_metadata(tmp_path: Path) -> Non
         assert clip.frames[1].source_rect == (16, 0, 16, 16)
         assert clip.frames[2].source_rect == (32, 0, 16, 16)
         assert (
-            proj.get_animation_asset_grid(
+            meta.get_animation_asset_grid(
                 anim_path, "front_arm_flash_burst", session_id=doc.session_id
             )
             is not None

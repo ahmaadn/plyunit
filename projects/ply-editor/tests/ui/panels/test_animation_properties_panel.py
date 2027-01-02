@@ -21,6 +21,7 @@ from scripts.core.models.animation_document import (  # noqa: E402
     AnimationFrameEntry,
 )
 from scripts.services.history import HistoryService  # noqa: E402
+from scripts.services.metadata import MetadataService  # noqa: E402
 from scripts.services.project import ProjectService  # noqa: E402
 from scripts.ui.panels.animation_properties import (  # noqa: E402
     AnimationProperties,
@@ -85,7 +86,13 @@ def test_animation_properties_empty_and_non_anim_doc(tmp_path: Path) -> None:
     hist = HistoryService(project=proj)
     assets = MagicMock()
     assets.try_get_asset.return_value = None
-    panel = AnimationProperties(proj, plyunit.EventBus(), assets=assets, history=hist)
+    panel = AnimationProperties(
+        proj,
+        plyunit.EventBus(),
+        metadata=MetadataService(project=proj),
+        assets=assets,
+        history=hist,
+    )
 
     ctx = _new_ctx()
     try:
@@ -102,7 +109,13 @@ def test_animation_file_group_and_clip_crud(tmp_path: Path) -> None:
     hist = HistoryService(project=proj)
     assets = MagicMock()
     assets.try_get_asset.return_value = FakeTexture(width=64, height=32, source_rect=(0, 0, 16, 16))
-    panel = AnimationProperties(proj, plyunit.EventBus(), assets=assets, history=hist)
+    panel = AnimationProperties(
+        proj,
+        plyunit.EventBus(),
+        metadata=MetadataService(project=proj),
+        assets=assets,
+        history=hist,
+    )
 
     ctx = _new_ctx()
     try:
@@ -171,7 +184,13 @@ def test_clip_and_frame_property_editing(tmp_path: Path) -> None:
     hist = HistoryService(project=proj)
     assets = MagicMock()
     assets.try_get_asset.return_value = FakeTexture(width=64, height=32, source_rect=(4, 4, 16, 16))
-    panel = AnimationProperties(proj, plyunit.EventBus(), assets=assets, history=hist)
+    panel = AnimationProperties(
+        proj,
+        plyunit.EventBus(),
+        metadata=MetadataService(project=proj),
+        assets=assets,
+        history=hist,
+    )
 
     ctx = _new_ctx()
     try:
@@ -257,7 +276,10 @@ def test_animation_properties_grid_button_single_mode(tmp_path: Path) -> None:
     hist = HistoryService(project=proj)
     assets = MagicMock()
     assets.try_get_asset.return_value = FakeTexture(width=96, height=16)
-    panel = AnimationProperties(proj, plyunit.EventBus(), assets=assets, history=hist)
+    meta = MetadataService(project=proj)
+    panel = AnimationProperties(
+        proj, plyunit.EventBus(), metadata=meta, assets=assets, history=hist
+    )
 
     ctx = _new_ctx()
     try:
@@ -279,7 +301,7 @@ def test_animation_properties_grid_button_single_mode(tmp_path: Path) -> None:
         )
         assert clip.frames[0].source_rect == (32, 0, 16, 16)
         assert (
-            proj.get_animation_asset_grid(
+            meta.get_animation_asset_grid(
                 anim_path, "hero:idle_0", session_id=doc.session_id
             )
             is not None

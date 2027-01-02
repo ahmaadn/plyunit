@@ -29,6 +29,7 @@ from scripts.utils.file_tree import FileTree  # noqa: E402
 from scripts.services.history import HistoryService  # noqa: E402
 from scripts.services.jobs import JobService  # noqa: E402
 from scripts.services.logs import LogService  # noqa: E402
+from scripts.services.metadata import MetadataService  # noqa: E402
 from scripts.services.play import PlayService  # noqa: E402
 from scripts.services.project import ProjectService  # noqa: E402
 from scripts.ui.screens.editor_screen import EditorScreen  # noqa: E402
@@ -80,9 +81,21 @@ def make_project_service(tmp_path: Path) -> ProjectService:
     return ProjectService(global_config_path=tmp_path / "settings.json")
 
 
+def make_metadata_service(
+    project: ProjectService | None = None,
+    *,
+    tmp_path: Path | None = None,
+    debounce_seconds: float = 0.5,
+) -> MetadataService:
+    """Helper to create a ``MetadataService`` bound to ``project``."""
+    proj = project if project is not None else make_project_service(tmp_path or Path())
+    return MetadataService(project=proj, debounce_seconds=debounce_seconds)
+
+
 def make_map_canvas(
     *,
     project: Any = None,
+    metadata: Any = None,
     history: Any = None,
     camera: Any = None,
     bus: Any = None,
@@ -95,8 +108,11 @@ def make_map_canvas(
     chunk_cache: MapChunkCache | None = None,
 ) -> MapCanvas:
     """Build a ``MapCanvas`` with explicit test collaborators."""
+    proj = project if project is not None else MagicMock()
+    meta = metadata if metadata is not None else MagicMock()
     return MapCanvas(
-        project=project if project is not None else MagicMock(),
+        project=proj,
+        metadata=meta,
         history=history if history is not None else MagicMock(),
         camera=camera if camera is not None else MagicMock(),
         bus=bus if bus is not None else plyunit.EventBus(),
@@ -114,6 +130,7 @@ def make_image_canvas(
     region_overlay: RegionOverlay | None = None,
     *,
     project: Any = None,
+    metadata: Any = None,
     history: Any = None,
     camera: Any = None,
     bus: Any = None,
@@ -124,6 +141,7 @@ def make_image_canvas(
 ) -> ImageCanvas:
     """Build an ``ImageCanvas`` with explicit test collaborators."""
     proj = project if project is not None else MagicMock()
+    meta = metadata if metadata is not None else MagicMock()
     hist = history if history is not None else MagicMock()
     cam = camera if camera is not None else MagicMock()
     m = mouse if mouse is not None else MagicMock()
@@ -135,6 +153,7 @@ def make_image_canvas(
     return ImageCanvas(
         overlay,
         project=proj,
+        metadata=meta,
         history=hist,
         camera=cam,
         bus=bus if bus is not None else plyunit.EventBus(),
@@ -171,6 +190,7 @@ def make_document_service(
     *,
     project: Any,
     bus: plyunit.EventBus,
+    metadata: Any = None,
     assets: Any = None,
     camera: Any = None,
     image_canvas: Any = None,
@@ -179,8 +199,20 @@ def make_document_service(
     jobs: Any = None,
 ) -> DocumentService:
     """Build a ``DocumentService`` with explicit test collaborators."""
+    meta = (
+        metadata
+        if metadata is not None
+        else (
+            MetadataService(project=project)
+            if isinstance(project, ProjectService)
+            else MagicMock()
+        )
+    )
+    default_map_canvas = MagicMock()
+    default_map_canvas.editor_state = EditorStateService()
     return DocumentService(
         project=project,
+        metadata=meta,
         assets=assets if assets is not None else MagicMock(),
         bus=bus,
         camera=camera if camera is not None else MagicMock(),
@@ -188,7 +220,7 @@ def make_document_service(
         animation_canvas=(
             animation_canvas if animation_canvas is not None else MagicMock()
         ),
-        map_canvas=map_canvas if map_canvas is not None else MagicMock(),
+        map_canvas=map_canvas if map_canvas is not None else default_map_canvas,
         jobs=jobs if jobs is not None else JobService(),
     )
 
@@ -197,6 +229,7 @@ def make_editor_screen(
     project: ProjectService,
     bus: plyunit.EventBus,
     *,
+    metadata: MetadataService | None = None,
     assets: Any = None,
     history: HistoryService | None = None,
     clipboard: ClipboardService | None = None,
@@ -210,9 +243,11 @@ def make_editor_screen(
 ) -> EditorScreen:
     """Build an ``EditorScreen`` with explicit test collaborators."""
     log = log_service if log_service is not None else LogService()
+    meta = metadata if metadata is not None else MetadataService(project=project)
     return EditorScreen(
         project,
         bus,
+        metadata=meta,
         assets=assets if assets is not None else MagicMock(),
         history=history if history is not None else HistoryService(project),
         clipboard=clipboard if clipboard is not None else ClipboardService(),
@@ -236,6 +271,7 @@ __all__ = (
     "make_editor_screen",
     "make_image_canvas",
     "make_map_canvas",
+    "make_metadata_service",
     "make_project_service",
     "project_service",
 )

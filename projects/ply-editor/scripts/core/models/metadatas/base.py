@@ -1,4 +1,4 @@
-"""Pure editor metadata models persisted under ``.ply-editor/metadata/``."""
+"""Shared envelope, path resolution, and grid helpers for editor metadata."""
 
 from __future__ import annotations
 
@@ -12,7 +12,6 @@ from scripts.core.models.asset_document import GridParams
 
 __all__ = (
     "METADATA_KIND_DIRS",
-    "AnimationMetadata",
     "MetadataEnvelope",
     "MetadataKind",
     "grid_params_from_metadata_dict",
@@ -25,8 +24,8 @@ MetadataKind = Literal["animation", "asset", "map"]
 
 METADATA_KIND_DIRS: Final[dict[MetadataKind, str]] = {
     "animation": limits.METADATA_ANIMATIONS_DIR_NAME,
-    "asset": "assets",
-    "map": "maps",
+    "asset": limits.METADATA_ASSETS_DIR_NAME,
+    "map": limits.METADATA_MAPS_DIR_NAME,
 }
 
 _ENVELOPE_KNOWN_KEYS: Final[frozenset[str]] = frozenset({
@@ -34,10 +33,6 @@ _ENVELOPE_KNOWN_KEYS: Final[frozenset[str]] = frozenset({
     "kind",
     "target",
     "data",
-})
-
-_ANIMATION_DATA_KNOWN_KEYS: Final[frozenset[str]] = frozenset({
-    "asset_grids",
 })
 
 
@@ -117,46 +112,6 @@ class MetadataEnvelope:
         )
 
 
-@dataclass(slots=True)
-class AnimationMetadata:
-    """Editor-only metadata for a single animation JSON file."""
-
-    asset_grids: dict[str, GridParams] = field(default_factory=dict)
-    extra: dict[str, Any] = field(default_factory=dict)
-
-    @property
-    def is_empty(self) -> bool:
-        return not self.asset_grids and not self.extra
-
-    def clone(self) -> AnimationMetadata:
-        return AnimationMetadata(
-            asset_grids={
-                aid: grid.with_updates(width=0, height=0)
-                for aid, grid in self.asset_grids.items()
-            },
-            extra=dict(self.extra),
-        )
-
-    def to_dict(self) -> dict[str, Any]:
-        out: dict[str, Any] = dict(self.extra)
-        out["asset_grids"] = {
-            aid: grid_params_to_metadata_dict(self.asset_grids[aid])
-            for aid in sorted(self.asset_grids)
-        }
-        return out
-
-    @classmethod
-    def from_dict(cls, raw: dict[str, Any]) -> Self:
-        asset_grids: dict[str, GridParams] = {}
-        raw_grids = raw.get("asset_grids")
-        if isinstance(raw_grids, dict):
-            for aid, grid_raw in raw_grids.items():
-                if isinstance(aid, str) and aid.strip() and isinstance(grid_raw, dict):
-                    asset_grids[aid] = grid_params_from_metadata_dict(grid_raw)
-        extra = {k: v for k, v in raw.items() if k not in _ANIMATION_DATA_KNOWN_KEYS}
-        return cls(asset_grids=asset_grids, extra=extra)
-
-
 def resolve_target_key(file_path: Path, project_root: Path) -> str | None:
     """Return a project-relative POSIX path key, or ``None`` if outside project."""
     try:
@@ -175,7 +130,7 @@ def metadata_file_path(
     kind: MetadataKind,
     target_rel_posix: str,
 ) -> Path | None:
-    """Resolve ``<project_dir>/metadata/<kind_dir>/<target_rel_posix>`` safely."""
+    """Resolve ``<project_dir>/metadata/<kind_dir>/<target_rel>[.json]`` safely."""
     normalized = target_rel_posix.replace("\\", "/").strip()
     if not normalized:
         return None
@@ -186,10 +141,16 @@ def metadata_file_path(
     if posix.parts and ":" in posix.parts[0]:
         return None
 
+    # Append .json only for non-JSON targets (e.g. hero.png -> hero.png.json).
+    target_posix = (
+        posix
+        if posix.suffix.lower() == ".json"
+        else posix.with_name(f"{posix.name}.json")
+    )
     kind_root = (
         project_dir / limits.METADATA_DIR_NAME / METADATA_KIND_DIRS[kind]
     ).resolve()
-    candidate = (kind_root / Path(*posix.parts)).resolve()
+    candidate = (kind_root / Path(*target_posix.parts)).resolve()
     if not candidate.is_relative_to(kind_root) or candidate == kind_root:
         return None
     return candidate

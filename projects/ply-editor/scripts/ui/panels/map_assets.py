@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from scripts.core.models.editor_state import EditorStateService
     from scripts.services.assets import AssetService
     from scripts.services.history import HistoryService
+    from scripts.services.metadata import MetadataService
     from scripts.services.project import ProjectService
 
 __all__ = ("MapAssetsPanel", "register_asset_to_tileset")
@@ -159,6 +160,7 @@ class MapAssetsPanel(DockPanel):
         self,
         *,
         project: ProjectService,
+        metadata: MetadataService,
         assets: AssetService,
         history: HistoryService,
         bus: plyunit.EventBus,
@@ -166,6 +168,7 @@ class MapAssetsPanel(DockPanel):
     ) -> None:
         super().__init__()
         self._project: ProjectService = project
+        self._metadata: MetadataService = metadata
         self._assets: AssetService = assets
         self._history: HistoryService = history
         self._bus: plyunit.EventBus = bus
@@ -186,6 +189,12 @@ class MapAssetsPanel(DockPanel):
             doc.pending_asset_id = asset_id
             self._editor_state.editing_physics_gid = None
         doc.inspector_context = "tile"
+        self._metadata.update_map_state(
+            doc.file_path,
+            session_id=doc.session_id,
+            selected_tileset_gid=doc.active_gid,
+            inspector_context="tile",
+        )
         self._bus.publish(events.MAP_SELECTION_CHANGED, "tile")
 
     def add_asset_to_tileset(self, doc: MapDocument, asset_id: str) -> int:
@@ -195,6 +204,12 @@ class MapAssetsPanel(DockPanel):
             asset_id,
             history=self._history,
             editor_state=self._editor_state,
+        )
+        self._metadata.update_map_state(
+            doc.file_path,
+            session_id=doc.session_id,
+            selected_tileset_gid=gid,
+            inspector_context="tile",
         )
         self._bus.publish(events.MAP_SELECTION_CHANGED, "tile")
         return gid
@@ -223,6 +238,7 @@ class MapAssetsPanel(DockPanel):
         unused_count = len(all_ids) - in_count
 
         self._draw_toolbar(
+            doc,
             in_count=in_count,
             unused_count=unused_count,
             sheet_options=sheet_options,
@@ -259,7 +275,7 @@ class MapAssetsPanel(DockPanel):
 
         thumb_size = max(
             _THUMB_MIN,
-            min(_THUMB_MAX, float(self._project.editor.map_assets_thumb_size)),
+            min(_THUMB_MAX, float(doc.map_assets_thumb_size)),
         )
         card_w = thumb_size + _CARD_PAD * 2.0
         card_h = thumb_size + imgui.get_text_line_height() + _CARD_PAD * 2.0 + 2.0
@@ -290,6 +306,7 @@ class MapAssetsPanel(DockPanel):
 
     def _draw_toolbar(
         self,
+        doc: MapDocument,
         *,
         in_count: int,
         unused_count: int,
@@ -346,7 +363,7 @@ class MapAssetsPanel(DockPanel):
         imgui.set_next_item_width(slider_w)
         cur_size = max(
             _THUMB_MIN,
-            min(_THUMB_MAX, float(self._project.editor.map_assets_thumb_size)),
+            min(_THUMB_MAX, float(doc.map_assets_thumb_size)),
         )
         sz_changed, next_size = imgui.slider_float(
             "##map_assets_thumb_size",
@@ -356,12 +373,16 @@ class MapAssetsPanel(DockPanel):
             "%.0f px",
         )
         if sz_changed:
-            self._project.editor.map_assets_thumb_size = max(
+            doc.map_assets_thumb_size = max(
                 _THUMB_MIN, min(_THUMB_MAX, float(next_size))
             )
         if imgui.is_item_deactivated_after_edit() and self._project.project_active:
-            self._project.save_editor_config()
-        text_utils.set_tooltip("Thumbnail size (saved per project in editor.json)")
+            self._metadata.update_map_state(
+                doc.file_path,
+                session_id=doc.session_id,
+                map_assets_thumb_size=doc.map_assets_thumb_size,
+            )
+        text_utils.set_tooltip("Thumbnail size (saved per map in metadata)")
 
     def _draw_status_pill(self, label: str, target: StatusFilter) -> None:
         is_active = self._status_filter == target

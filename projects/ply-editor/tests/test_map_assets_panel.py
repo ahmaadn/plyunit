@@ -26,7 +26,9 @@ from scripts.core.models.map_document import (  # noqa: E402
     TilesetEntryModel,
     default_box_shape,
 )
+from scripts.core.models.metadatas import MapMetadata  # noqa: E402
 from scripts.core.models.project import EditorConfig  # noqa: E402
+from scripts.services.metadata import MetadataService  # noqa: E402
 from tests.conftest import make_editor_screen, make_map_canvas  # noqa: E402
 from scripts.utils.clipboard import ClipboardService  # noqa: E402
 from scripts.core.models.editor_state import EditorStateService  # noqa: E402
@@ -156,51 +158,78 @@ def _new_imgui_ctx(width: float = 1280.0, height: float = 720.0):
 
 
 def test_editor_config_map_assets_persistence_and_clamping(tmp_path: Path) -> None:
-    # Backward compatibility: legacy editor.json without new keys
-    legacy = EditorConfig.from_dict({"version": 1, "active_layer": "1"})
-    assert legacy.map_assets_visible is True
-    assert legacy.map_assets_thumb_size == 52.0
+    # Legacy editor.json strips map-scoped fields
+    legacy = EditorConfig.from_dict(
+        {
+            "version": 1,
+            "active_layer": "1",
+            "map_assets_visible": False,
+            "map_assets_thumb_size": 76.5,
+        }
+    )
+    legacy_out = legacy.to_dict()
+    assert "active_layer" not in legacy_out
+    assert "map_assets_visible" not in legacy_out
+    assert "map_assets_thumb_size" not in legacy_out
 
-    # Clamping bounds and invalid inputs
-    assert EditorConfig.from_dict({"map_assets_thumb_size": 4}).map_assets_thumb_size == 32.0
-    assert EditorConfig.from_dict({"map_assets_thumb_size": 999}).map_assets_thumb_size == 128.0
+    # Clamping bounds and invalid inputs live in MapMetadata
+    assert MapMetadata.from_dict({"map_assets_thumb_size": 4}).map_assets_thumb_size == 32.0
     assert (
-        EditorConfig.from_dict({"map_assets_thumb_size": float("nan")}).map_assets_thumb_size
+        MapMetadata.from_dict({"map_assets_thumb_size": 999}).map_assets_thumb_size
+        == 128.0
+    )
+    assert (
+        MapMetadata.from_dict(
+            {"map_assets_thumb_size": float("nan")}
+        ).map_assets_thumb_size
         == 52.0
     )
     assert (
-        EditorConfig.from_dict({"map_assets_thumb_size": float("inf")}).map_assets_thumb_size
+        MapMetadata.from_dict(
+            {"map_assets_thumb_size": float("inf")}
+        ).map_assets_thumb_size
         == 52.0
     )
     assert (
-        EditorConfig.from_dict({"map_assets_thumb_size": "bad"}).map_assets_thumb_size
+        MapMetadata.from_dict({"map_assets_thumb_size": "bad"}).map_assets_thumb_size
         == 52.0
     )
     assert (
-        EditorConfig.from_dict({"map_assets_thumb_size": True}).map_assets_thumb_size
+        MapMetadata.from_dict({"map_assets_thumb_size": True}).map_assets_thumb_size
         == 52.0
     )
     assert (
-        EditorConfig.from_dict({"map_assets_thumb_size": False}).map_assets_thumb_size
+        MapMetadata.from_dict({"map_assets_thumb_size": False}).map_assets_thumb_size
         == 52.0
     )
-    assert EditorConfig.from_dict({"map_assets_visible": False}).map_assets_visible is False
+    assert MapMetadata.from_dict({"map_assets_visible": False}).map_assets_visible is False
 
-    # Round-trip through ProjectService editor.json on disk
+    # Round-trip through MetadataService map metadata JSON on disk
     proj = ProjectService(global_config_path=tmp_path / "settings.json")
     proj.open_project(tmp_path)
-    proj.editor.map_assets_visible = False
-    proj.editor.map_assets_thumb_size = 76.5
-    assert proj.save_editor_config() is True
+    meta_svc = MetadataService(project=proj)
+    map_path = tmp_path / "maps" / "demo.json"
+    map_path.parent.mkdir(parents=True)
+    map_path.write_text("{}", encoding="utf-8")
+    assert (
+        meta_svc.update_map_state(
+            map_path,
+            session_id="s1",
+            map_assets_visible=False,
+            map_assets_thumb_size=76.5,
+        )
+        is True
+    )
+    meta_file = (
+        proj.project_dir / "metadata" / "maps" / "maps" / "demo.json"
+    )
+    raw = json.loads(meta_file.read_text(encoding="utf-8"))
+    assert raw["data"]["map_assets_visible"] is False
+    assert raw["data"]["map_assets_thumb_size"] == 76.5
 
-    raw = json.loads((proj.project_dir / "editor.json").read_text(encoding="utf-8"))
-    assert raw["map_assets_visible"] is False
-    assert raw["map_assets_thumb_size"] == 76.5
-
-    reloaded = ProjectService(global_config_path=tmp_path / "settings.json")
-    reloaded.open_project(tmp_path)
-    assert reloaded.editor.map_assets_visible is False
-    assert reloaded.editor.map_assets_thumb_size == 76.5
+    reloaded_meta = MetadataService(project=proj).load_map(map_path, session_id="s2")
+    assert reloaded_meta.map_assets_visible is False
+    assert reloaded_meta.map_assets_thumb_size == 76.5
 
 
 # ── 2. MapDocument Lookup Helpers ───────────────────────────────────────────
@@ -237,6 +266,7 @@ def test_lazy_registration_paint_atomic_undo_redo_and_second_stroke(tmp_path: Pa
 
     panel = MapAssetsPanel(
         project=proj,
+        metadata=MetadataService(project=proj),
         assets=_FakeAssets(),  # type: ignore[arg-type]
         history=hist,
         bus=bus,
@@ -422,6 +452,7 @@ def test_map_assets_toolbar_never_overflows_narrow_widths(tmp_path: Path) -> Non
         proj.workspace.add(doc)
         panel = MapAssetsPanel(
             project=proj,
+            metadata=MetadataService(project=proj),
             assets=_FakeAssets(),  # type: ignore[arg-type]
             history=HistoryService(project=proj),
             bus=plyunit.EventBus(),
@@ -436,6 +467,7 @@ def test_map_assets_toolbar_never_overflows_narrow_widths(tmp_path: Path) -> Non
                 imgui.get_cursor_screen_pos().x + imgui.get_content_region_avail().x
             )
             panel._draw_toolbar(
+                doc,
                 in_count=4,
                 unused_count=12,
                 sheet_options=["All", "Standalone", "player"],
@@ -461,19 +493,21 @@ def test_map_assets_panel_light_theme_and_slider_persistence(tmp_path: Path) -> 
 
         proj = ProjectService(global_config_path=tmp_path / "settings.json")
         proj.open_project(tmp_path)
-        doc = MapDocument.new_empty()
+        doc = MapDocument.new_empty(path=tmp_path / "maps" / "light.json")
         doc.tilesets[1] = TilesetEntryModel(gid=1, asset_id="player:run_0")
         doc.active_gid = 1
         proj.workspace.add(doc)
 
+        meta_svc = MetadataService(project=proj)
         panel = MapAssetsPanel(
             project=proj,
+            metadata=meta_svc,
             assets=_FakeAssets(),  # type: ignore[arg-type]
             history=HistoryService(project=proj),
             bus=plyunit.EventBus(),
             editor_state=EditorStateService(),
         )
-        # Render light theme cards & verify slider deactivation persists editor.json
+        # Render light theme cards & verify slider deactivation persists MapMetadata
         with (
             patch("scripts.ui.panels.map_assets.imgui.slider_float", return_value=(True, 84.0)),
             patch(
@@ -488,11 +522,13 @@ def test_map_assets_panel_light_theme_and_slider_persistence(tmp_path: Path) -> 
             imgui.end()
             imgui.render()
 
-        assert proj.editor.map_assets_thumb_size == 84.0
+        assert doc.map_assets_thumb_size == 84.0
         saved = json.loads(
-            (proj.project_dir / "editor.json").read_text(encoding="utf-8")
+            (proj.project_dir / "metadata" / "maps" / "maps" / "light.json").read_text(
+                encoding="utf-8"
+            )
         )
-        assert saved["map_assets_thumb_size"] == 84.0
+        assert saved["data"]["map_assets_thumb_size"] == 84.0
     finally:
         imgui.destroy_context(ctx)
 
@@ -544,6 +580,7 @@ def test_lazy_registration_history_none_and_existing_gid_and_clearing(tmp_path: 
     # TilesetPalettePanel.add_asset_ids clears pending_asset_id
     palette = TilesetPalettePanel(
         project=proj,
+        metadata=MetadataService(project=proj),
         assets=_FakeAssets(),  # type: ignore[arg-type]
         history=hist,
         bus=plyunit.EventBus(),
@@ -558,6 +595,7 @@ def test_lazy_registration_history_none_and_existing_gid_and_clearing(tmp_path: 
     # MapAssetsPanel.select_asset clears pending on registered and clears active on unused
     assets_panel = MapAssetsPanel(
         project=proj,
+        metadata=MetadataService(project=proj),
         assets=_FakeAssets(),  # type: ignore[arg-type]
         history=hist,
         bus=plyunit.EventBus(),
@@ -626,6 +664,7 @@ def test_map_assets_panel_renders_all_filters_states_and_missing_assets(tmp_path
 
         panel = MapAssetsPanel(
             project=proj,
+            metadata=MetadataService(project=proj),
             assets=_FakeAssets(),  # type: ignore[arg-type]
             history=HistoryService(project=proj),
             bus=plyunit.EventBus(),
@@ -668,6 +707,7 @@ def test_map_assets_panel_renders_all_filters_states_and_missing_assets(tmp_path
         proj.workspace.add(doc)
         panel = MapAssetsPanel(
             project=proj,
+            metadata=MetadataService(project=proj),
             assets=_FakeAssets(textures={}, sheets={}),  # type: ignore[arg-type]
             history=HistoryService(project=proj),
             bus=plyunit.EventBus(),
@@ -689,7 +729,7 @@ def test_editor_screen_bottom_drawer_modes_and_toggle_persistence(
     try:
         proj = ProjectService(global_config_path=tmp_path / "settings.json")
         proj.open_project(tmp_path)
-        doc = MapDocument.new_empty()
+        doc = MapDocument.new_empty(path=tmp_path / "maps" / "drawer.json")
         proj.workspace.add(doc)
 
         bus = plyunit.EventBus()
@@ -700,6 +740,7 @@ def test_editor_screen_bottom_drawer_modes_and_toggle_persistence(
         screen = make_editor_screen(
             proj,
             bus,
+            metadata=MetadataService(project=proj),
             assets=_FakeAssets(),  # type: ignore[arg-type]
             history=hist,
             clipboard=ClipboardService(),
@@ -717,7 +758,7 @@ def test_editor_screen_bottom_drawer_modes_and_toggle_persistence(
                 (False, False, False), # Hidden
             )
             for assets_vis, console_vis, expected_bottom in modes:
-                proj.editor.map_assets_visible = assets_vis
+                doc.map_assets_visible = assets_vis
                 screen.show_console = console_vis
                 imgui.new_frame()
                 screen.draw()
@@ -728,19 +769,21 @@ def test_editor_screen_bottom_drawer_modes_and_toggle_persistence(
                 else:
                     assert screen.layout.bottom_rect.height == 0.0
 
-            # Toggle event flips visibility and persists editor.json
-            proj.editor.map_assets_visible = True
+            # Toggle event flips visibility and persists MapMetadata JSON
+            doc.map_assets_visible = True
             screen.show_console = True
             bus.publish(events.MAP_ASSETS_PANEL_TOGGLE)
-            assert proj.editor.map_assets_visible is False
+            assert doc.map_assets_visible is False
             saved = json.loads(
-                (proj.project_dir / "editor.json").read_text(encoding="utf-8")
+                (
+                    proj.project_dir / "metadata" / "maps" / "maps" / "drawer.json"
+                ).read_text(encoding="utf-8")
             )
-            assert saved["map_assets_visible"] is False
+            assert saved["data"]["map_assets_visible"] is False
 
             # Turning Assets back ON while Console is open requests Assets tab
             bus.publish(events.MAP_ASSETS_PANEL_TOGGLE)
-            assert proj.editor.map_assets_visible is True
+            assert doc.map_assets_visible is True
             assert screen._pending_bottom_tab == "Assets"
             imgui.new_frame()
             screen.draw()
@@ -768,7 +811,13 @@ def test_editor_screen_bottom_drawer_modes_and_toggle_persistence(
             imgui.new_frame()
             sb.draw()
             if imgui.begin_main_menu_bar():
-                draw_view_menu(proj, bus, layout, show_console=True)
+                draw_view_menu(
+                    proj,
+                    bus,
+                    layout,
+                    metadata=MetadataService(project=proj),
+                    show_console=True,
+                )
                 imgui.end_main_menu_bar()
             imgui.render()
         finally:
@@ -806,6 +855,7 @@ def test_map_inspector_pending_section_and_non_clipping_settings(tmp_path: Path)
         hist = HistoryService(project=proj)
         insp = MapInspectorPanel(
             project=proj,
+            metadata=MetadataService(project=proj),
             history=hist,
             assets=_FakeAssets(),  # type: ignore[arg-type]
             clipboard=ClipboardService(),

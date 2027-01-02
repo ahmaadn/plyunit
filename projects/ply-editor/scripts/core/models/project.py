@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import contextlib
 import logging
-import math
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Self
@@ -12,12 +11,9 @@ from typing import Any, Self
 from scripts.core import limits
 from scripts.core.exclude import normalize_patterns
 from scripts.core.models.color import ColorU8
-from scripts.core.models.document import CameraState
 
 __all__ = (
-    "CameraState",
     "EditorConfig",
-    "GridToggles",
     "MapDefaults",
     "ProjectConfig",
     "normalize_assets_root",
@@ -164,60 +160,21 @@ class ProjectConfig:
         return out
 
 
-@dataclass(slots=True)
-class GridToggles:
-    """Canvas overlay toggles."""
-
-    tile: bool = True
-    chunk: bool = True
-    origin: bool = True
-    collision: bool = False
-    objects: bool = True
-
-    def to_dict(self) -> dict[str, Any]:
-        return {
-            "tile": self.tile,
-            "chunk": self.chunk,
-            "origin": self.origin,
-            "collision": self.collision,
-            "objects": self.objects,
-        }
-
-    @classmethod
-    def from_dict(cls, data: dict[str, Any]) -> Self:
-        out = cls()
-        for attr in ("tile", "chunk", "origin", "collision", "objects"):
-            if attr in data:
-                setattr(out, attr, bool(data[attr]))
-        return out
-
-
 _EDITOR_KNOWN = frozenset({
     "version",
     "last_open",
     "open_list",
-    "camera",
-    "grid",
-    "active_layer",
     "explorer_relevant_only",
-    "map_assets_visible",
-    "map_assets_thumb_size",
     "panels",
     "sidebar",
 })
-
-
-def _clamp_thumb_size(value: object, default: float = 52.0) -> float:
-    """Parse and clamp ``map_assets_thumb_size`` into ``[32.0, 128.0]``."""
-    if isinstance(value, bool):
-        return default
-    try:
-        parsed = float(value)  # type: ignore[arg-type]
-    except (TypeError, ValueError):
-        return default
-    if not math.isfinite(parsed):
-        return default
-    return max(32.0, min(128.0, parsed))
+_EDITOR_LEGACY_MAP_KEYS = frozenset({
+    "camera",
+    "grid",
+    "active_layer",
+    "map_assets_visible",
+    "map_assets_thumb_size",
+})
 
 
 @dataclass(slots=True)
@@ -227,12 +184,7 @@ class EditorConfig:
     version: int = limits.EDITOR_CONFIG_VERSION
     last_open: str | None = None
     open_list: list[str] = field(default_factory=list)
-    camera: CameraState = field(default_factory=CameraState)
-    grid: GridToggles = field(default_factory=GridToggles)
-    active_layer: str = limits.LAYER_BASE
     explorer_relevant_only: bool = False
-    map_assets_visible: bool = True
-    map_assets_thumb_size: float = 52.0
     panels: dict[str, bool] = field(default_factory=dict)
     sidebar: dict[str, float] = field(default_factory=dict)
     extra: dict[str, Any] = field(default_factory=dict)
@@ -243,12 +195,7 @@ class EditorConfig:
             "version": limits.EDITOR_CONFIG_VERSION,
             "last_open": self.last_open,
             "open_list": list(self.open_list),
-            "camera": self.camera.to_dict(),
-            "grid": self.grid.to_dict(),
-            "active_layer": self.active_layer,
             "explorer_relevant_only": self.explorer_relevant_only,
-            "map_assets_visible": self.map_assets_visible,
-            "map_assets_thumb_size": _clamp_thumb_size(self.map_assets_thumb_size),
             "panels": dict(self.panels),
             "sidebar": dict(self.sidebar),
         })
@@ -270,21 +217,8 @@ class EditorConfig:
                 for item in raw_open
                 if isinstance(item, str) and item.strip()
             ]
-        raw_camera = data.get("camera")
-        if isinstance(raw_camera, dict):
-            out.camera = CameraState.from_dict(raw_camera)
-        raw_grid = data.get("grid")
-        if isinstance(raw_grid, dict):
-            out.grid = GridToggles.from_dict(raw_grid)
-        layer = data.get("active_layer")
-        if isinstance(layer, str) and layer.strip():
-            out.active_layer = layer.strip()
         if "explorer_relevant_only" in data:
             out.explorer_relevant_only = bool(data["explorer_relevant_only"])
-        if "map_assets_visible" in data:
-            out.map_assets_visible = bool(data["map_assets_visible"])
-        if "map_assets_thumb_size" in data:
-            out.map_assets_thumb_size = _clamp_thumb_size(data["map_assets_thumb_size"])
         raw_panels = data.get("panels")
         if isinstance(raw_panels, dict):
             out.panels = {
@@ -296,5 +230,6 @@ class EditorConfig:
                 with contextlib.suppress(TypeError, ValueError):
                     if key in raw_sidebar:
                         out.sidebar[key] = float(raw_sidebar[key])
-        out.extra = {k: v for k, v in data.items() if k not in _EDITOR_KNOWN}
+        excluded = _EDITOR_KNOWN | _EDITOR_LEGACY_MAP_KEYS
+        out.extra = {k: v for k, v in data.items() if k not in excluded}
         return out

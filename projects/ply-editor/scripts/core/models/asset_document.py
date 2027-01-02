@@ -188,6 +188,8 @@ class ImageDocument(Document):
     _texture_data: Any = field(default=None, init=False)
 
     selected_region: int = field(default=-1, init=False)
+    show_grid: bool = field(default=True, init=False)
+    show_region_labels: bool = field(default=True, init=False)
     error_message: str | None = field(init=False, default=None)
 
     def bind_textures(self, texture_data: Any, regions: list[Any]) -> None:

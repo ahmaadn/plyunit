@@ -52,6 +52,7 @@ def _make_panel(tmp_path: Path, *, tex: FakeTexture | None = None) -> tuple[MapI
     assets.try_get_asset.return_value = tex
     panel = MapInspectorPanel(
         project=proj,
+        metadata=MagicMock(),
         history=hist,
         assets=assets,
         clipboard=ClipboardService(),

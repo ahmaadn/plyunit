@@ -32,6 +32,7 @@ from scripts.services.editor_camera import CameraCanvas2D
 from scripts.services.history import HistoryService
 from scripts.services.jobs import JobService
 from scripts.services.logs import LogService
+from scripts.services.metadata import MetadataService
 from scripts.services.play import PlayService
 from scripts.services.project import ProjectService
 from scripts.services.region_overlay import RegionOverlay
@@ -83,6 +84,7 @@ class EditorApp(plyunit.App):
         self.project_service.load_global_config()
         self.project_service.global_.prune_missing()
         self.project_service.save_global_config()
+        self.metadata = MetadataService(project=self.project_service)
 
         self.bus = plyunit.EventBus()
         self.mouse = plyunit.Mouse()
@@ -145,6 +147,7 @@ class EditorApp(plyunit.App):
         self.editor_screen = EditorScreen(
             self.project_service,
             self.bus,
+            metadata=self.metadata,
             assets=self.assets,
             history=self.history,
             clipboard=self.clipboard,
@@ -170,6 +173,7 @@ class EditorApp(plyunit.App):
         self.image_canvas = ImageCanvas(
             self.region_overlay,
             project=self.project_service,
+            metadata=self.metadata,
             history=self.history,
             camera=self.camera,
             bus=self.bus,
@@ -190,6 +194,7 @@ class EditorApp(plyunit.App):
         self.map_canvas = MapCanvas(
             grid=EditorGrid(),
             project=self.project_service,
+            metadata=self.metadata,
             history=self.history,
             camera=self.camera,
             bus=self.bus,
@@ -201,6 +206,7 @@ class EditorApp(plyunit.App):
         )
         self.documents = DocumentService(
             project=self.project_service,
+            metadata=self.metadata,
             assets=self.assets,
             bus=self.bus,
             camera=self.camera,
@@ -292,6 +298,7 @@ class EditorApp(plyunit.App):
             self.documents.update(
                 dt, imgui_wants_mouse=wants_mouse, imgui_wants_keyboard=wants_keyboard
             )
+            self.metadata.flush_due()
 
         self.documents.render_submit(self.renderer)
         self.renderer.flush_all(camera=self.camera)
@@ -342,6 +349,8 @@ class EditorApp(plyunit.App):
         self.log_service.detach_logger()
         self.project_service.save_global_config()
         if self.project_service.project_active:
+            self.documents.store_active_camera(immediate=True)
+            self.metadata.flush_all()
             self.project_service.save()
 
     def _finish_open_project(
@@ -404,6 +413,8 @@ class EditorApp(plyunit.App):
         if not self.project_service.project_active:
             return
         has_active = self.project_service.workspace.active is not None
+        self.documents.store_active_camera(immediate=True)
+        self.metadata.flush_all()
         saved_doc = self.documents.save_active()
         self.project_service.save()
         if has_active and not saved_doc:
@@ -447,6 +458,7 @@ class EditorApp(plyunit.App):
                 f"Delete failed: {exc}", StatusType.ERROR
             )
             return
+        self.metadata.delete_map(target, session_id="")
         self.project_service.ui.set_status(f"Deleted {target.name}.", StatusType.INFO)
         self.on_refresh_assets()
 
@@ -640,7 +652,11 @@ class EditorApp(plyunit.App):
     ) -> None:
         self.play_service.stop()
         self.scanner.cancel()
+        if self.project_service.project_active:
+            self.documents.store_active_camera(immediate=True)
+            self.metadata.flush_all()
         self.project_service.open_project(path, initial_assets_root=initial_assets_root)
+        self.metadata.clear_caches()
         root = self.project_service.project_root
 
         self.image_canvas.clear_preview()
@@ -658,7 +674,11 @@ class EditorApp(plyunit.App):
 
     def on_close_project(self) -> None:
         self.play_service.stop()
+        if self.project_service.project_active:
+            self.documents.store_active_camera(immediate=True)
+            self.metadata.flush_all()
         self.project_service.close_project()
+        self.metadata.clear_caches()
         self.scanner.cancel()
         self.image_canvas.clear_preview()
         self.map_canvas.chunk_cache.dispose()

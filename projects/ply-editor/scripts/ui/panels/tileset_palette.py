@@ -24,6 +24,7 @@ if TYPE_CHECKING:
     from scripts.core.models.editor_state import EditorStateService
     from scripts.services.assets import AssetService
     from scripts.services.history import HistoryService
+    from scripts.services.metadata import MetadataService
     from scripts.services.project import ProjectService
 
 __all__ = ("TilesetPalettePanel",)
@@ -43,6 +44,7 @@ class TilesetPalettePanel(DockPanel):
         self,
         *,
         project: ProjectService,
+        metadata: MetadataService,
         assets: AssetService,
         history: HistoryService,
         bus: plyunit.EventBus,
@@ -50,6 +52,7 @@ class TilesetPalettePanel(DockPanel):
     ) -> None:
         super().__init__()
         self._project: ProjectService = project
+        self._metadata: MetadataService = metadata
         self._assets: AssetService = assets
         self._history: HistoryService = history
         self._bus: plyunit.EventBus = bus
@@ -79,6 +82,12 @@ class TilesetPalettePanel(DockPanel):
             )
             self._editor_state.editing_physics_gid = new_entries[0].gid
             doc.inspector_context = "tile"
+            self._metadata.update_map_state(
+                doc.file_path,
+                session_id=doc.session_id,
+                selected_tileset_gid=doc.active_gid,
+                inspector_context="tile",
+            )
             self._bus.publish(events.MAP_SELECTION_CHANGED, "tile")
 
     def draw_content(self) -> None:
@@ -218,6 +227,12 @@ class TilesetPalettePanel(DockPanel):
             doc.active_gid = entry.gid
             self._editor_state.editing_physics_gid = entry.gid
             doc.inspector_context = "tile"
+            self._metadata.update_map_state(
+                doc.file_path,
+                session_id=doc.session_id,
+                selected_tileset_gid=entry.gid,
+                inspector_context="tile",
+            )
             self._bus.publish(events.MAP_SELECTION_CHANGED, "tile")
 
         if hovered:
@@ -240,6 +255,12 @@ class TilesetPalettePanel(DockPanel):
                     doc.active_gid = entry.gid
                     self._editor_state.editing_physics_gid = entry.gid
                     doc.inspector_context = "tile"
+                    self._metadata.update_map_state(
+                        doc.file_path,
+                        session_id=doc.session_id,
+                        selected_tileset_gid=entry.gid,
+                        inspector_context="tile",
+                    )
                     self._bus.publish(events.MAP_SELECTION_CHANGED, "tile")
                 if entry.physics is not None and widgets.menu_item(
                     "Clear Physics", icon_slot=False

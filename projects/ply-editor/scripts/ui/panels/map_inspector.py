@@ -32,6 +32,7 @@ if TYPE_CHECKING:
     from scripts.core.models.editor_state import EditorStateService
     from scripts.services.assets import AssetService
     from scripts.services.history import HistoryService
+    from scripts.services.metadata import MetadataService
     from scripts.services.project import ProjectService
     from scripts.utils.clipboard import ClipboardService
 
@@ -57,6 +58,7 @@ class MapInspectorPanel(DockPanel):
         self,
         *,
         project: ProjectService,
+        metadata: MetadataService,
         history: HistoryService,
         assets: AssetService,
         clipboard: ClipboardService,
@@ -64,6 +66,7 @@ class MapInspectorPanel(DockPanel):
     ) -> None:
         super().__init__()
         self._project: ProjectService = project
+        self._metadata: MetadataService = metadata
         self._history: HistoryService = history
         self._assets: AssetService = assets
         self._clipboard: ClipboardService = clipboard
@@ -377,6 +380,15 @@ class MapInspectorPanel(DockPanel):
         )
 
     # ── 3. Tile Physics ──────────────────────────────────────────────────
+
+    def _set_physics_snap_px(self, doc: MapDocument, snap_px: int) -> None:
+        clamped = max(0, snap_px)
+        self._editor_state.physics_snap_px = clamped
+        self._metadata.update_map_state(
+            doc.file_path,
+            session_id=doc.session_id,
+            physics_snap_px=clamped,
+        )
 
     def _draw_tile_physics_section(self, doc: MapDocument) -> None:
         _map_inspector_editors._draw_tile_physics_section(self, doc)

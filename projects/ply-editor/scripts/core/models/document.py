@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 from pathlib import Path
 from typing import Any, Protocol, Self
+from uuid import uuid4
 
 __all__ = ("CameraState", "Document", "DocumentKind", "TextureHandlePort")
 
@@ -70,6 +71,7 @@ class Document(ABC):
     camera: CameraState = field(default_factory=CameraState)
     pending_close: bool = field(default=False)
     is_dirty: bool = field(default=False, init=False)
+    session_id: str = field(default_factory=lambda: uuid4().hex, init=False)
 
     def mark_dirty(self) -> None:
         """Mark that there are unsaved changes."""

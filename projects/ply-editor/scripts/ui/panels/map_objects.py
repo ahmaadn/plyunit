@@ -21,6 +21,7 @@ if TYPE_CHECKING:
     import plyunit
     from scripts.services.editor_camera import CameraCanvas2D
     from scripts.services.history import HistoryService
+    from scripts.services.metadata import MetadataService
     from scripts.services.project import ProjectService
 
 __all__ = ("MapObjectsPanel",)
@@ -35,12 +36,14 @@ class MapObjectsPanel(DockPanel):
         self,
         *,
         project: ProjectService,
+        metadata: MetadataService,
         history: HistoryService,
         bus: plyunit.EventBus,
         camera: CameraCanvas2D,
     ) -> None:
         super().__init__()
         self._project: ProjectService = project
+        self._metadata: MetadataService = metadata
         self._history: HistoryService = history
         self._bus: plyunit.EventBus = bus
         self._camera: CameraCanvas2D = camera
@@ -134,4 +137,9 @@ class MapObjectsPanel(DockPanel):
 
     def _notify_object_context(self, doc: MapDocument) -> None:
         doc.inspector_context = "object"
+        self._metadata.update_map_state(
+            doc.file_path,
+            session_id=doc.session_id,
+            inspector_context="object",
+        )
         self._bus.publish(events.MAP_SELECTION_CHANGED, "object")

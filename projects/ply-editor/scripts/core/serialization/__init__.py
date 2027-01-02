@@ -7,16 +7,19 @@ from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
     from scripts.core.serialization.json_io import (
+        delete_file_safe as delete_file_safe,
         read_json_safe as read_json_safe,
         write_json_atomic as write_json_atomic,
     )
 
 __all__ = (
+    "delete_file_safe",
     "read_json_safe",
     "write_json_atomic",
 )
 
 _LAZY_EXPORTS: dict[str, str] = {
+    "delete_file_safe": f"{__name__}.json_io",
     "read_json_safe": f"{__name__}.json_io",
     "write_json_atomic": f"{__name__}.json_io",
 }

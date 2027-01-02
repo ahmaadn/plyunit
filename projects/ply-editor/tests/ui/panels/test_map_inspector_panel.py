@@ -44,6 +44,7 @@ def _make_panel(tmp_path: Path):
     estate = EditorStateService()
     panel = MapInspectorPanel(
         project=proj,
+        metadata=MagicMock(),
         history=hist,
         assets=assets,
         clipboard=cb,

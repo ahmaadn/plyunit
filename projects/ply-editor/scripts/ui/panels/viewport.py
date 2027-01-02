@@ -15,6 +15,7 @@ from scripts.ui.panels.base import DockPanel
 if TYPE_CHECKING:
     import plyunit
     from scripts.core.models.editor_state import EditorStateService
+    from scripts.services.metadata import MetadataService
     from scripts.services.project import ProjectService
 
 __all__ = ("ViewportPanel",)
@@ -39,11 +40,13 @@ class ViewportPanel(DockPanel):
         self,
         *,
         project: ProjectService,
+        metadata: MetadataService,
         bus: plyunit.EventBus,
         editor_state: EditorStateService,
     ) -> None:
         super().__init__()
         self._project: ProjectService = project
+        self._metadata: MetadataService = metadata
         self._bus: plyunit.EventBus = bus
         self._editor_state: EditorStateService = editor_state
 
@@ -68,6 +71,11 @@ class ViewportPanel(DockPanel):
                 transparent=not is_active,
             ):
                 self._editor_state.active_tool = tool_id
+                self._metadata.update_map_state(
+                    doc.file_path,
+                    session_id=doc.session_id,
+                    active_tool=tool_id,
+                )
                 self._bus.publish(events.MAP_TOOL_CHANGED, tool_id)
             imgui.same_line()
 
@@ -82,8 +90,8 @@ class ViewportPanel(DockPanel):
             self._bus.publish(events.MAP_ZOOM_ACTUAL_REQUESTED)
         imgui.same_line()
 
-        # Grid toggles persisted in project.editor.grid
-        grid = self._project.editor.grid
+        # Grid toggles persisted per map in MapMetadata
+        grid = doc.grid
         grid_items = (
             ("tile", icons.GRID, "Tile grid"),
             ("chunk", icons.CHECKERBOARD, "Chunk grid"),
@@ -103,6 +111,11 @@ class ViewportPanel(DockPanel):
                 transparent=not enabled,
             ):
                 setattr(grid, field_name, not enabled)
+                self._metadata.update_map_state(
+                    doc.file_path,
+                    session_id=doc.session_id,
+                    grid=grid,
+                )
                 self._bus.publish(events.MAP_GRID_TOGGLED, field_name, not enabled)
             imgui.same_line()
 
@@ -112,6 +125,11 @@ class ViewportPanel(DockPanel):
             tooltip="Toggle object grid snapping",
         ):
             self._editor_state.snap_enabled = not self._editor_state.snap_enabled
+            self._metadata.update_map_state(
+                doc.file_path,
+                session_id=doc.session_id,
+                snap_enabled=self._editor_state.snap_enabled,
+            )
         imgui.same_line()
 
         imgui.text_disabled(icons.INFO)
