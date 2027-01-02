@@ -16,6 +16,14 @@ import plyunit
 from scripts.core import limits
 from scripts.core.errors import ProjectError
 from scripts.core.exclude import ExcludeRules, resolve_excludes
+from scripts.core.models.asset_document import GridParams
+from scripts.core.models.metadata import (
+    AnimationMetadata,
+    MetadataEnvelope,
+    MetadataKind,
+    metadata_file_path,
+    resolve_target_key,
+)
 from scripts.core.models.project import EditorConfig, ProjectConfig
 from scripts.core.models.settings import GlobalConfig
 from scripts.core.models.ui import UIState
@@ -77,6 +85,7 @@ class ProjectService(plyunit.ServiceUnit):
             workspace if workspace is not None else WorkspaceState()
         )
         self.ui: UIState = ui if ui is not None else UIState()
+        self._animation_metadata_cache: dict[str, AnimationMetadata] = {}
 
     @property
     def global_config_path(self) -> Path:
@@ -86,6 +95,133 @@ class ProjectService(plyunit.ServiceUnit):
     def project_dir(self) -> Path:
         """Directory holding ``.ply-editor`` metadata for the open project."""
         return self.project_root / limits.PROJECT_DIR_NAME
+
+    @property
+    def metadata_dir(self) -> Path:
+        """Directory holding domain-partitioned editor metadata JSON files."""
+        return self.project_dir / limits.METADATA_DIR_NAME
+
+    def load_metadata_envelope(
+        self, kind: MetadataKind, target_rel: str
+    ) -> MetadataEnvelope | None:
+        """Read a metadata envelope from ``.ply-editor/metadata/<kind>/<target>``."""
+        if not self.project_active:
+            return None
+        path = metadata_file_path(self.project_dir, kind, target_rel)
+        if path is None:
+            return None
+        raw = read_json_safe(path)
+        if raw is None:
+            return None
+        return MetadataEnvelope.from_dict(
+            raw, expected_kind=kind, fallback_target=target_rel
+        )
+
+    def save_metadata_envelope(self, envelope: MetadataEnvelope) -> bool:
+        """Persist a metadata envelope atomically under ``.ply-editor/metadata/``."""
+        if not self.project_active:
+            return False
+        path = metadata_file_path(self.project_dir, envelope.kind, envelope.target)
+        if path is None:
+            logger.warning(
+                "Refusing to write metadata outside %s: kind=%s target=%r",
+                limits.METADATA_DIR_NAME,
+                envelope.kind,
+                envelope.target,
+            )
+            return False
+        return write_json_atomic(path, envelope.to_dict())
+
+    def _animation_meta_key(
+        self, doc_path: Path | None, *, session_id: str
+    ) -> tuple[str, str | None]:
+        if doc_path is not None and self.project_active:
+            rel = resolve_target_key(doc_path, self.project_root)
+            if rel is not None:
+                return rel, rel
+        return f"__unsaved__:{session_id}", None
+
+    def load_animation_metadata(
+        self, doc_path: Path | None, *, session_id: str
+    ) -> AnimationMetadata:
+        """Return cached or persisted editor metadata for an animation file."""
+        cache_key, target_rel = self._animation_meta_key(
+            doc_path, session_id=session_id
+        )
+        cached = self._animation_metadata_cache.get(cache_key)
+        if cached is not None:
+            return cached
+
+        meta = AnimationMetadata()
+        if target_rel is not None:
+            envelope = self.load_metadata_envelope("animation", target_rel)
+            if envelope is not None:
+                meta = AnimationMetadata.from_dict(envelope.data)
+        self._animation_metadata_cache[cache_key] = meta
+        return meta
+
+    def get_animation_asset_grid(
+        self, doc_path: Path | None, asset_id: str, *, session_id: str
+    ) -> GridParams | None:
+        """Return saved grid settings for ``asset_id`` in an animation file."""
+        meta = self.load_animation_metadata(doc_path, session_id=session_id)
+        grid = meta.asset_grids.get(asset_id)
+        return grid.with_updates(width=0, height=0) if grid is not None else None
+
+    def set_animation_asset_grid(
+        self,
+        doc_path: Path | None,
+        asset_id: str,
+        grid: GridParams,
+        *,
+        session_id: str,
+    ) -> bool:
+        """Update and persist grid settings for ``asset_id`` without dirtying doc."""
+        cache_key, target_rel = self._animation_meta_key(
+            doc_path, session_id=session_id
+        )
+        meta = self.load_animation_metadata(doc_path, session_id=session_id)
+        meta.asset_grids[asset_id] = grid.with_updates(width=0, height=0)
+        self._animation_metadata_cache[cache_key] = meta
+        if target_rel is None or not self.project_active:
+            return False
+        envelope = MetadataEnvelope(
+            kind="animation",
+            target=target_rel,
+            data=meta.to_dict(),
+        )
+        return self.save_metadata_envelope(envelope)
+
+    def migrate_animation_metadata(
+        self,
+        old_path: Path | None,
+        new_path: Path,
+        *,
+        session_id: str,
+    ) -> bool:
+        """Copy/move cached animation metadata when saved to a new path."""
+        old_key, old_rel = self._animation_meta_key(old_path, session_id=session_id)
+        new_key, new_rel = self._animation_meta_key(new_path, session_id=session_id)
+        if old_key == new_key:
+            return False
+
+        source_meta = self._animation_metadata_cache.get(old_key)
+        if source_meta is None and old_rel is not None:
+            loaded = self.load_animation_metadata(old_path, session_id=session_id)
+            if not loaded.is_empty:
+                source_meta = loaded
+        if source_meta is None or source_meta.is_empty:
+            return False
+
+        cloned = source_meta.clone()
+        if old_rel is None:
+            self._animation_metadata_cache.pop(old_key, None)
+        self._animation_metadata_cache[new_key] = cloned
+        if new_rel is None or not self.project_active:
+            return False
+        return self.save_metadata_envelope(
+            MetadataEnvelope(kind="animation", target=new_rel, data=cloned.to_dict())
+        )
 
     def mark_dirty(self) -> None:
         """Mark the project session as having unsaved edits."""
@@ -193,6 +329,7 @@ class ProjectService(plyunit.ServiceUnit):
         self.project_created_at = created
         self.project_active = True
         self.dirty = False
+        self._animation_metadata_cache.clear()
         self.global_.touch_project(self.project_root, self.project.name)
         return created
 
@@ -203,6 +340,7 @@ class ProjectService(plyunit.ServiceUnit):
         self.project_active = False
         self.project_created_at = False
         self.dirty = False
+        self._animation_metadata_cache.clear()
         self.global_.last_project = None
 
     def save(self) -> None:

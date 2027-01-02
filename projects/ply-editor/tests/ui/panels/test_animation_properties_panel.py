@@ -13,6 +13,7 @@ if str(EDITOR_ROOT) not in sys.path:
     sys.path.insert(0, str(EDITOR_ROOT))
 
 import plyunit  # noqa: E402
+from scripts.core.models.asset_document import GridParams  # noqa: E402
 from scripts.core.models.document import DocumentKind  # noqa: E402
 from scripts.core.models.animation_document import (  # noqa: E402
     AnimationClipEntry,
@@ -237,5 +238,53 @@ def test_clip_and_frame_property_editing(tmp_path: Path) -> None:
         assert hist.in_gesture
         panel._end_gesture()
         assert not hist.in_gesture
+    finally:
+        imgui.destroy_context(ctx)
+
+
+def test_animation_properties_grid_button_single_mode(tmp_path: Path) -> None:
+    proj_root = tmp_path / "proj"
+    proj_root.mkdir()
+    anim_path = proj_root / "data" / "animations" / "hand.json"
+    anim_path.parent.mkdir(parents=True)
+    anim_path.write_text("{}", encoding="utf-8")
+
+    proj = ProjectService(global_config_path=tmp_path / "settings.json")
+    proj.open_project(proj_root)
+    doc = _make_doc()
+    doc.file_path = anim_path
+    proj.workspace.add(doc)
+    hist = HistoryService(project=proj)
+    assets = MagicMock()
+    assets.try_get_asset.return_value = FakeTexture(width=96, height=16)
+    panel = AnimationProperties(proj, plyunit.EventBus(), assets=assets, history=hist)
+
+    ctx = _new_ctx()
+    try:
+        clip = doc.active_clip
+        assert clip is not None
+        with patch(
+            "scripts.ui.panels.animation_properties.widgets.button",
+            side_effect=lambda lbl, **_kw: "Grid..." in lbl,
+        ):
+            _draw_panel(panel)
+
+        assert panel._grid_picker._on_confirm is not None
+        cb = panel._grid_picker._on_confirm
+        cb(
+            "hero:idle_0",
+            [(32, 0, 16, 16)],
+            GridParams(cell_width=16, cell_height=16),
+            None,
+        )
+        assert clip.frames[0].source_rect == (32, 0, 16, 16)
+        assert (
+            proj.get_animation_asset_grid(
+                anim_path, "hero:idle_0", session_id=doc.session_id
+            )
+            is not None
+        )
+        hist.undo()
+        assert clip.frames[0].source_rect is None
     finally:
         imgui.destroy_context(ctx)

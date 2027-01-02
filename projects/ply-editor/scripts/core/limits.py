@@ -13,6 +13,8 @@ PROJECT_DIR_NAME: Final[str] = ".ply-editor"
 PROJECT_CONFIG_NAME: Final[str] = "project.json"
 EDITOR_CONFIG_NAME: Final[str] = "editor.json"
 AUTOTILE_DIR_NAME: Final[str] = "autotiles"
+METADATA_DIR_NAME: Final[str] = "metadata"
+METADATA_ANIMATIONS_DIR_NAME: Final[str] = "animations"
 
 # Limits
 MAX_RECENT_PROJECTS: Final[int] = 20
@@ -26,6 +28,7 @@ MIN_REGION_SIZE: Final[int] = 4
 PROJECT_CONFIG_VERSION: Final[int] = 1
 EDITOR_CONFIG_VERSION: Final[int] = 1
 GLOBAL_CONFIG_VERSION: Final[int] = 1
+METADATA_SCHEMA_VERSION: Final[int] = 1
 
 # Camera / viewport defaults
 CAMERA_VIRTUAL_WIDTH: Final[int] = 640
