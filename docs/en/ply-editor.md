@@ -141,6 +141,9 @@ Menu labels currently display `F5` (`File > Rescan Folder`), `Ctrl+B` (`View > L
 | `projects/ply-editor/data/settings.json` | Global | Recent projects, `last_project`, window size/maximized state, `theme`, global `exclude_folders`, and UI font/spacing/color settings |
 | `<project>/.ply-editor/project.json` | Per project | Project metadata, map defaults, and exclude overrides |
 | `<project>/.ply-editor/editor.json` | Per project | UI state such as active camera, grid toggles, sidebar widths, `map_assets_visible`, and last opened file |
+| `<project>/.ply-editor/metadata/<kind>/<relative-path>.json` | Per project | Editor-only per-file state (never read by game runtime), using a shared envelope (`schema_version`, `kind`, `target`, `data`). Currently used by `animations/` to persist per-asset `asset_grids` slicing settings (saved automatically on confirm in the Grid Frame Picker); `assets/` and `maps/` follow the same convention for future state |
+
+In the animation timeline, clicking `+ Add Frames...` opens the asset picker with two actions: `Add Selected (N)` to append chosen assets as-is, and `Grid Frames...` (enabled when exactly 1 asset or region is selected) to slice cells into explicit per-frame `source_rect` entries without creating asset regions. The Frame Inspector also provides a `Grid...` button beside `Override source_rect` to pick a single cell for the selected frame.
 
 All config writes use atomic file replacement. Corrupt config files fall back to defaults. The scanner always excludes `.ply-editor` and `.git` alongside any patterns configured in `exclude_folders`.
 

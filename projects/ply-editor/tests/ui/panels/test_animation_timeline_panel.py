@@ -14,6 +14,7 @@ if str(EDITOR_ROOT) not in sys.path:
 
 import plyunit  # noqa: E402
 from scripts.core import events  # noqa: E402
+from scripts.core.models.asset_document import GridParams  # noqa: E402
 from scripts.core.models.document import DocumentKind  # noqa: E402
 from scripts.core.models.animation_document import (  # noqa: E402
     AnimationClipEntry,
@@ -219,5 +220,96 @@ def test_timeline_transport_controls_and_frame_actions(tmp_path: Path) -> None:
         # Missing texture frame block renders missing style
         assets.try_get_asset.return_value = None
         _draw(panel)
+    finally:
+        imgui.destroy_context(ctx)
+
+
+def test_timeline_thumbnail_uvs_and_grid_confirm_metadata(tmp_path: Path) -> None:
+    proj_root = tmp_path / "proj"
+    proj_root.mkdir()
+    anim_path = proj_root / "data" / "animations" / "hand-animations.json"
+    anim_path.parent.mkdir(parents=True)
+    anim_path.write_text("{}", encoding="utf-8")
+
+    proj = ProjectService(global_config_path=tmp_path / "settings.json")
+    proj.open_project(proj_root)
+    clip = AnimationClipEntry(
+        name="hand-flash",
+        default_duration=0.1,
+        frames=[
+            AnimationFrameEntry(
+                asset_id="front_arm_flash_burst",
+                source_rect=(0, 0, 16, 16),
+            )
+        ],
+    )
+    doc = AnimationDocument(
+        kind=DocumentKind.ANIMATION,
+        file_path=anim_path,
+        clips={"hand-flash": clip},
+        active_clip_name="hand-flash",
+        selected_frame_index=0,
+    )
+    proj.workspace.add(doc)
+    hist = HistoryService(project=proj)
+    assets = MagicMock()
+    assets.try_get_asset.return_value = FakeTexture(width=96, height=16)
+    panel = AnimationTimeline(proj, plyunit.EventBus(), assets=assets, history=hist)
+
+    ctx = _new_ctx()
+    try:
+        captured_uvs: list[tuple[tuple[float, float], tuple[float, float]]] = []
+        orig_get_dl = imgui.get_window_draw_list
+
+        class _DrawListSpy:
+            def __init__(self, inner) -> None:
+                self._inner = inner
+
+            def add_image(self, tex_ref, p_min, p_max, uv0, uv1) -> None:
+                captured_uvs.append(((uv0.x, uv0.y), (uv1.x, uv1.y)))
+                self._inner.add_image(tex_ref, p_min, p_max, uv0, uv1)
+
+            def __getattr__(self, name: str):
+                return getattr(self._inner, name)
+
+        with patch(
+            "scripts.ui.panels.animation_timeline.imgui.get_window_draw_list",
+            side_effect=lambda: _DrawListSpy(orig_get_dl()),
+        ):
+            _draw(panel)
+
+        assert captured_uvs
+        uv0, uv1 = captured_uvs[0]
+        assert abs(uv0[0] - 0.0) < 1e-5
+        assert abs(uv0[1] - 0.0) < 1e-5
+        assert abs(uv1[0] - (16.0 / 96.0)) < 1e-5
+        assert abs(uv1[1] - 1.0) < 1e-5
+
+        # Grid picker confirmation saves metadata and appends explicit source_rect frames
+        panel.open_add_frames_picker()
+        assert panel._picker._on_grid_request is not None
+        panel._picker._on_grid_request("front_arm_flash_burst")
+        assert panel._grid_picker._on_confirm is not None
+        confirm_cb = panel._grid_picker._on_confirm
+        grid_cfg = GridParams(cell_width=16, cell_height=16)
+        confirm_cb(
+            "front_arm_flash_burst",
+            [(16, 0, 16, 16), (32, 0, 16, 16)],
+            grid_cfg,
+            None,
+        )
+
+        assert len(clip.frames) == 3
+        assert clip.default_source_rect is None
+        assert clip.frames[1].source_rect == (16, 0, 16, 16)
+        assert clip.frames[2].source_rect == (32, 0, 16, 16)
+        assert (
+            proj.get_animation_asset_grid(
+                anim_path, "front_arm_flash_burst", session_id=doc.session_id
+            )
+            is not None
+        )
+        hist.undo()
+        assert len(clip.frames) == 1
     finally:
         imgui.destroy_context(ctx)

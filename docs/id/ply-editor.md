@@ -141,6 +141,9 @@ Label menu saat ini menampilkan `F5` (`File > Rescan Folder`), `Ctrl+B` (`View >
 | `projects/ply-editor/data/settings.json` | Global | Daftar proyek terbaru, `last_project`, ukuran/status maximized jendela, `theme`, `exclude_folders` global, serta pengaturan font, spacing, dan warna UI |
 | `<project>/.ply-editor/project.json` | Per proyek | Metadata proyek, nilai default map, dan override daftar exclude |
 | `<project>/.ply-editor/editor.json` | Per proyek | Status UI seperti kamera aktif, toggle grid, lebar sidebar, `map_assets_visible`, dan file terakhir yang dibuka |
+| `<project>/.ply-editor/metadata/<kind>/<relative-path>.json` | Per proyek | State khusus editor per file (tidak dipakai runtime game), memakai envelope bersama (`schema_version`, `kind`, `target`, `data`). Saat ini dipakai oleh `animations/` untuk menyimpan pengaturan grid `asset_grids` per asset (disimpan otomatis saat konfirmasi di Grid Frame Picker); `assets/` dan `maps/` mengikuti format yang sama untuk kebutuhan berikutnya |
+
+Di timeline animasi, tombol `+ Add Frames...` membuka pemilih asset dengan dua aksi: `Add Selected (N)` untuk menambahkan asset terpilih apa adanya, dan `Grid Frames...` (aktif saat tepat 1 asset atau region dipilih) untuk memotong sel grid menjadi `source_rect` eksplisit per frame tanpa membuat region asset. Frame Inspector juga menyediakan tombol `Grid...` di sebelah `Override source_rect` untuk memilih 1 sel pada frame yang sedang dipilih.
 
 Semua penulisan file konfigurasi memakai metode penggantian atomik. File konfigurasi yang rusak akan kembali ke nilai default. Pemindai folder selalu mengecualikan `.ply-editor` dan `.git` selain pola yang tertulis di `exclude_folders`.
 

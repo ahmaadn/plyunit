@@ -441,6 +441,7 @@ class DocumentService(plyunit.ServiceUnit):
         if chosen is None:
             return False
 
+        old_path = doc.path
         try:
             saved_path = (
                 self.save_map_sync(doc, chosen)
@@ -451,6 +452,11 @@ class DocumentService(plyunit.ServiceUnit):
             logger.exception("Failed to save document %s to %s", doc.title, chosen)
             self.project.ui.set_status(f"Save As failed: {exc}", StatusType.ERROR)
             return False
+
+        if isinstance(doc, AnimationDocument):
+            self.project.migrate_animation_metadata(
+                old_path, saved_path, session_id=doc.session_id
+            )
 
         self.bus.publish(events.APP_REFRESH_ASSETS)
         self.project.ui.set_status(f"Saved as {saved_path.name}", StatusType.INFO)

@@ -14,6 +14,7 @@ from scripts.core.models.animation_document import (
 
 __all__ = (
     "AddClipCommand",
+    "AddFrameEntriesCommand",
     "AddFramesCommand",
     "DeleteClipCommand",
     "DeleteFrameCommand",
@@ -285,6 +286,56 @@ class AddFramesCommand(Command):
         if clip is None or not self.asset_ids:
             return
         del clip.frames[self._insert_pos : self._insert_pos + len(self.asset_ids)]
+        self.doc.selected_frame_index = self._prev_selected
+        self.doc.sync_playhead_to_selected_frame()
+        self.doc.mark_dirty()
+
+
+@dataclass
+class AddFrameEntriesCommand(Command):
+    """Append or insert explicit frame entries (preserving source_rect/duration)."""
+
+    doc: AnimationDocument
+    clip_name: str
+    entries: list[AnimationFrameEntry]
+    insert_after: int | None = None
+    label: str = "Add Frames"
+    _insert_pos: int = field(default=0, init=False)
+    _prev_selected: int = field(default=-1, init=False)
+    _did_execute: bool = field(default=False, init=False)
+
+    def __post_init__(self) -> None:
+        self.entries = [entry.clone() for entry in self.entries]
+
+    def execute(self) -> None:
+        clip = self.doc.clips.get(self.clip_name)
+        if clip is None or not self.entries:
+            self._did_execute = False
+            return
+        self._did_execute = True
+        self._prev_selected = self.doc.selected_frame_index
+        if self.insert_after is None:
+            pos = (
+                self.doc.selected_frame_index + 1
+                if 0 <= self.doc.selected_frame_index < len(clip.frames)
+                else len(clip.frames)
+            )
+        else:
+            pos = max(0, min(self.insert_after + 1, len(clip.frames)))
+        self._insert_pos = pos
+        clones = [entry.clone() for entry in self.entries]
+        clip.frames[pos:pos] = clones
+        self.doc.selected_frame_index = pos + len(clones) - 1
+        self.doc.sync_playhead_to_selected_frame()
+        self.doc.mark_dirty()
+
+    def undo(self) -> None:
+        if not self._did_execute:
+            return
+        clip = self.doc.clips.get(self.clip_name)
+        if clip is None or not self.entries:
+            return
+        del clip.frames[self._insert_pos : self._insert_pos + len(self.entries)]
         self.doc.selected_frame_index = self._prev_selected
         self.doc.sync_playhead_to_selected_frame()
         self.doc.mark_dirty()

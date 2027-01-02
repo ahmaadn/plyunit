@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING, Final, Literal
 from imgui_bundle import imgui
 
 from scripts.ui import widgets
-from scripts.ui.framework import imgui_ctx, text_utils, theme
+from scripts.ui.framework import icons, imgui_ctx, text_utils, theme
 
 if TYPE_CHECKING:
     from scripts.services.assets import AssetService
@@ -59,6 +59,7 @@ class AssetPickerModal:
         self._assets: AssetService = assets
         self._mode: Literal["single", "multi"] = "multi"
         self._on_confirm: Callable[[list[str]], None] | None = None
+        self._on_grid_request: Callable[[str], None] | None = None
         self._should_open: bool = False
         self._search: str = ""
         self._sheet_filter: str = "All"
@@ -70,9 +71,11 @@ class AssetPickerModal:
         on_confirm: Callable[[list[str]], None],
         *,
         initial_asset_id: str | None = None,
+        on_grid_request: Callable[[str], None] | None = None,
     ) -> None:
         self._mode = mode
         self._on_confirm = on_confirm
+        self._on_grid_request = on_grid_request
         self._should_open = True
         self._search = ""
         self._sheet_filter = "All"
@@ -95,11 +98,13 @@ class AssetPickerModal:
         )
 
         invoke_callback: tuple[Callable[[list[str]], None], list[str]] | None = None
+        invoke_grid: tuple[Callable[[str], None], str] | None = None
         with imgui_ctx.popup_modal(self._modal_id, True) as (opened, visible):
             if not opened:
                 return
             if not visible:
                 self._on_confirm = None
+                self._on_grid_request = None
                 imgui.close_current_popup()
                 return
 
@@ -191,6 +196,10 @@ class AssetPickerModal:
                     self._selected.clear()
                 imgui.same_line()
 
+            spacing_x = imgui.get_style().item_spacing.x
+            show_grid_btn = self._mode == "multi" and self._on_grid_request is not None
+            grid_label = f"{icons.GRID} Grid Frames..."
+            grid_w = max(120.0, widgets.button_width(grid_label))
             confirm_label = (
                 f"Add Selected ({len(self._selected)})"
                 if self._mode == "multi"
@@ -199,8 +208,21 @@ class AssetPickerModal:
             cancel_label = "Cancel"
             btn_w = max(120.0, widgets.button_width(confirm_label))
             cancel_w = widgets.button_width(cancel_label)
-            right_total = btn_w + cancel_w + imgui.get_style().item_spacing.x
+            right_total = btn_w + cancel_w + spacing_x
+            if show_grid_btn:
+                right_total += grid_w + spacing_x
             widgets.align_right(right_total, same_line=self._mode == "multi")
+
+            grid_clicked = False
+            can_grid = show_grid_btn and len(self._selected) == 1
+            if show_grid_btn:
+                with theme.disabled(not can_grid):
+                    grid_clicked = imgui.button(grid_label, imgui.ImVec2(grid_w, 0.0))
+                text_utils.set_tooltip(
+                    "Slice the selected asset or region into grid frames "
+                    "(select exactly 1 item)"
+                )
+                imgui.same_line()
 
             can_confirm = bool(self._selected)
             with theme.disabled(not can_confirm):
@@ -208,22 +230,34 @@ class AssetPickerModal:
             imgui.same_line()
             cancelled = imgui.button(cancel_label, imgui.ImVec2(cancel_w, 0.0)) or (
                 imgui.is_key_pressed(imgui.Key.escape)
+                and not imgui.is_any_item_active()
             )
 
             if double_clicked_confirm and can_confirm:
                 confirmed = True
 
             callback = self._on_confirm
+            grid_callback = self._on_grid_request
             chosen = list(self._selected)
-            if confirmed and can_confirm:
+            if grid_clicked and can_grid and grid_callback is not None:
                 self._on_confirm = None
+                self._on_grid_request = None
+                imgui.close_current_popup()
+                invoke_grid = (grid_callback, chosen[0])
+            elif confirmed and can_confirm:
+                self._on_confirm = None
+                self._on_grid_request = None
                 imgui.close_current_popup()
                 invoke_callback = (callback, chosen)
             elif cancelled:
                 self._on_confirm = None
+                self._on_grid_request = None
                 imgui.close_current_popup()
 
-        if invoke_callback is not None:
+        if invoke_grid is not None:
+            grid_cb, selected_id = invoke_grid
+            grid_cb(selected_id)
+        elif invoke_callback is not None:
             cb, selected = invoke_callback
             cb(selected)
 

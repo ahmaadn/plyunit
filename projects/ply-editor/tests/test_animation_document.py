@@ -11,6 +11,7 @@ if str(EDITOR_ROOT) not in sys.path:
     sys.path.insert(0, str(EDITOR_ROOT))
 
 import plyunit  # noqa: E402
+from scripts.core.commands.animation_commands import AddFrameEntriesCommand  # noqa: E402
 from scripts.core.models.animation_document import (  # noqa: E402
     AnimationClipEntry,
     AnimationDocument,
@@ -18,7 +19,10 @@ from scripts.core.models.animation_document import (  # noqa: E402
     effective_frame_duration,
     effective_source_rect,
 )
+from scripts.core.models.document import DocumentKind  # noqa: E402
 from scripts.core.models.scan_types import JSON_KIND_ANIMATION  # noqa: E402
+from scripts.services.history import HistoryService  # noqa: E402
+from scripts.services.project import ProjectService  # noqa: E402
 from scripts.services.scan import classify_json  # noqa: E402
 
 
@@ -305,3 +309,49 @@ def test_animation_document_selection_playhead_and_frame_ops(tmp_path: Path) -> 
     ):
         with pytest.raises(OSError, match="Failed to write animation file"):
             parsed.save()
+
+
+def test_add_frame_entries_command_preserves_rects_and_clones(tmp_path: Path) -> None:
+    proj = ProjectService(global_config_path=tmp_path / "settings.json")
+    hist = HistoryService(project=proj)
+    clip = AnimationClipEntry(
+        name="flash",
+        default_duration=0.1,
+        frames=[AnimationFrameEntry(asset_id="base", source_rect=(0, 0, 16, 16))],
+    )
+    doc = AnimationDocument(
+        kind=DocumentKind.ANIMATION,
+        clips={"flash": clip},
+        active_clip_name="flash",
+        selected_frame_index=0,
+    )
+    assert "session_id" not in doc.to_dict()
+
+    source_entry = AnimationFrameEntry(
+        asset_id="front_arm_flash_burst",
+        duration=0.05,
+        source_rect=(16, 0, 16, 16),
+    )
+    second_entry = AnimationFrameEntry(
+        asset_id="front_arm_flash_burst",
+        source_rect=(32, 0, 16, 16),
+    )
+    cmd = AddFrameEntriesCommand(doc, "flash", [source_entry, second_entry])
+    hist.execute(cmd)
+
+    # Mutating original input object must not affect stored frame entries
+    source_entry.source_rect = (99, 99, 1, 1)
+    assert len(clip.frames) == 3
+    assert clip.frames[1].source_rect == (16, 0, 16, 16)
+    assert clip.frames[1].duration == 0.05
+    assert clip.frames[2].source_rect == (32, 0, 16, 16)
+    assert clip.frames[2].duration is None
+    assert doc.selected_frame_index == 2
+
+    hist.undo()
+    assert len(clip.frames) == 1
+    assert doc.selected_frame_index == 0
+
+    hist.redo()
+    assert len(clip.frames) == 3
+    assert clip.frames[1].source_rect == (16, 0, 16, 16)

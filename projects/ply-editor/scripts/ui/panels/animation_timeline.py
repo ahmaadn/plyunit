@@ -9,6 +9,7 @@ from imgui_bundle import imgui
 
 from scripts.core import events
 from scripts.core.commands.animation_commands import (
+    AddFrameEntriesCommand,
     AddFramesCommand,
     DeleteFrameCommand,
     DuplicateFrameCommand,
@@ -18,14 +19,18 @@ from scripts.core.commands.animation_commands import (
 from scripts.core.models.animation_document import (
     AnimationClipEntry,
     AnimationDocument,
+    AnimationFrameEntry,
+    Rect4i,
     clip_total_duration,
     effective_frame_duration,
     effective_source_rect,
     proportional_block_width,
 )
+from scripts.core.models.asset_document import GridParams
 from scripts.ui import widgets
 from scripts.ui.framework import icons, imgui_ctx, text_utils, theme
 from scripts.ui.modals.asset_picker import AssetPickerModal, compute_texture_uvs
+from scripts.ui.modals.grid_frame_picker import GridFramePickerModal
 from scripts.ui.panels.base import Panel
 
 if TYPE_CHECKING:
@@ -156,7 +161,69 @@ class AnimationTimeline(Panel):
         self._assets: AssetService = assets
         self._history: HistoryService = history
         self._picker = AssetPickerModal("##timeline_asset_picker", assets=assets)
+        self._grid_picker = GridFramePickerModal(
+            "##timeline_grid_frame_picker",
+            assets=assets,
+            project=ctx,
+        )
         self._scrubbing: bool = False
+
+    def _open_change_asset_for_grid(self, current_asset_id: str) -> None:
+        def _on_pick_single(selected_ids: list[str]) -> None:
+            if selected_ids:
+                self._open_grid_picker_for_asset(selected_ids[0])
+
+        self._picker.open("single", _on_pick_single, initial_asset_id=current_asset_id)
+
+    def _open_grid_picker_for_asset(self, asset_id: str) -> None:
+        active = self.ctx.workspace.active
+        if not isinstance(active, AnimationDocument) or active.active_clip is None:
+            return
+        saved_grid = (
+            self.ctx.get_animation_asset_grid(
+                active.file_path, asset_id, session_id=active.session_id
+            )
+            or GridParams()
+        )
+
+        def _on_grid_confirm(
+            chosen_asset_id: str,
+            rects: list[Rect4i],
+            grid: GridParams,
+            duration_override: float | None,
+        ) -> None:
+            doc = self.ctx.workspace.active
+            if not isinstance(doc, AnimationDocument) or not rects:
+                return
+            self.ctx.set_animation_asset_grid(
+                doc.file_path,
+                chosen_asset_id,
+                grid,
+                session_id=doc.session_id,
+            )
+            entries = [
+                AnimationFrameEntry(
+                    asset_id=chosen_asset_id,
+                    duration=duration_override,
+                    source_rect=rect,
+                )
+                for rect in rects
+            ]
+            if doc.active_clip_name is not None:
+                self._history.execute(
+                    AddFrameEntriesCommand(doc, doc.active_clip_name, entries)
+                )
+            else:
+                doc.add_frame_entries(entries)
+
+        self._grid_picker.open(
+            "multi",
+            asset_id=asset_id,
+            initial_grid=saved_grid,
+            default_duration=active.active_clip.default_duration,
+            on_confirm=_on_grid_confirm,
+            on_change_asset=self._open_change_asset_for_grid,
+        )
 
     def open_add_frames_picker(self) -> None:
         doc = self.ctx.workspace.active
@@ -173,7 +240,11 @@ class AnimationTimeline(Panel):
                 else:
                     active.add_frames(selected_ids)
 
-        self._picker.open("multi", _on_pick)
+        self._picker.open(
+            "multi",
+            _on_pick,
+            on_grid_request=self._open_grid_picker_for_asset,
+        )
 
     def draw(self) -> None:
         doc = self.ctx.workspace.active
@@ -194,6 +265,7 @@ class AnimationTimeline(Panel):
             self._draw_ruler_and_track(doc, clip)
 
         self._picker.draw()
+        self._grid_picker.draw()
 
     def _draw_transport_bar(
         self, doc: AnimationDocument, clip: AnimationClipEntry
@@ -322,7 +394,8 @@ class AnimationTimeline(Panel):
             widgets.align_right(right_w, same_line=True)
 
         if widgets.button(
-            add_label, tooltip="Pick textures to append frames (multi-select)"
+            add_label,
+            tooltip="Pick textures or slice a single spritesheet into grid frames",
         ):
             self.open_add_frames_picker()
 

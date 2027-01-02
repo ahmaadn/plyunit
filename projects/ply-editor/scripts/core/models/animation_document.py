@@ -6,6 +6,7 @@ import logging
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Final
+from uuid import uuid4
 
 from scripts.core.models.document import Document, DocumentKind
 from scripts.core.serialization.json_io import read_json_safe, write_json_atomic
@@ -165,6 +166,7 @@ class AnimationDocument(Document):
     show_checkerboard: bool = True
     show_origin: bool = True
     timeline_zoom: float = 1.0
+    session_id: str = field(default_factory=lambda: uuid4().hex, init=False)
 
     def __post_init__(self) -> None:
         self._ensure_valid_selection()
@@ -317,11 +319,14 @@ class AnimationDocument(Document):
         self.mark_dirty()
         return True
 
-    def add_frames(
-        self, asset_ids: list[str], *, insert_after: int | None = None
+    def add_frame_entries(
+        self,
+        entries: list[AnimationFrameEntry],
+        *,
+        insert_after: int | None = None,
     ) -> int:
         clip = self.active_clip
-        if clip is None or not asset_ids:
+        if clip is None or not entries:
             return 0
         if insert_after is None:
             pos = (
@@ -332,12 +337,20 @@ class AnimationDocument(Document):
         else:
             pos = max(0, min(insert_after + 1, len(clip.frames)))
 
-        new_entries = [AnimationFrameEntry(asset_id=aid) for aid in asset_ids]
+        new_entries = [entry.clone() for entry in entries]
         clip.frames[pos:pos] = new_entries
         self.selected_frame_index = pos + len(new_entries) - 1
         self.sync_playhead_to_selected_frame()
         self.mark_dirty()
         return len(new_entries)
+
+    def add_frames(
+        self, asset_ids: list[str], *, insert_after: int | None = None
+    ) -> int:
+        return self.add_frame_entries(
+            [AnimationFrameEntry(asset_id=aid) for aid in asset_ids],
+            insert_after=insert_after,
+        )
 
     def duplicate_frame(self, index: int) -> bool:
         clip = self.active_clip

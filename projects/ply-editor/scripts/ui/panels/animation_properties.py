@@ -24,9 +24,11 @@ from scripts.core.models.animation_document import (
     effective_frame_duration,
     effective_source_rect,
 )
+from scripts.core.models.asset_document import GridParams
 from scripts.ui import widgets
-from scripts.ui.framework import icons, theme
+from scripts.ui.framework import icons, text_utils, theme
 from scripts.ui.modals.asset_picker import AssetPickerModal
+from scripts.ui.modals.grid_frame_picker import GridFramePickerModal
 from scripts.ui.panels.base import Panel
 
 if TYPE_CHECKING:
@@ -110,6 +112,11 @@ class AnimationProperties(Panel):
         self._confirm = widgets.ConfirmModal("anim_confirm_modal")
         self._rename = widgets.InlineRename("anim_clip_rename")
         self._picker = AssetPickerModal("##prop_asset_picker", assets=assets)
+        self._grid_picker = GridFramePickerModal(
+            "##prop_grid_frame_picker",
+            assets=assets,
+            project=ctx,
+        )
         self._last_doc_id: int | None = None
 
     def _begin_gesture(self) -> None:
@@ -146,6 +153,7 @@ class AnimationProperties(Panel):
 
         self._confirm.draw()
         self._picker.draw()
+        self._grid_picker.draw()
 
     def _draw_file_section(self, doc: AnimationDocument) -> None:
         if not imgui.collapsing_header(
@@ -438,6 +446,9 @@ class AnimationProperties(Panel):
             if imgui.is_item_deactivated():
                 self._end_gesture()
 
+        assets = self._assets
+        tex = assets.try_get_asset(frame.asset_id) if assets is not None else None
+
         has_rect = frame.source_rect is not None
         c_ovr_rect, v_ovr_rect = imgui.checkbox(
             "Override source_rect##frame_ovr_rect", has_rect
@@ -450,6 +461,69 @@ class AnimationProperties(Panel):
                 "source_rect",
                 self._default_frame_rect(clip, frame) if v_ovr_rect else None,
             )
+
+        grid_btn_label = f"{icons.GRID} Grid...##frame_pick_grid"
+        grid_btn_w = widgets.button_width(f"{icons.GRID} Grid...")
+        remaining_on_row = (
+            imgui.get_content_region_avail().x
+            - imgui.get_item_rect_size().x
+            - imgui.get_style().item_spacing.x
+        )
+        if remaining_on_row > grid_btn_w + 4.0:
+            widgets.align_right(grid_btn_w, same_line=True)
+        with theme.disabled(tex is None):
+            if widgets.button(
+                grid_btn_label,
+                tooltip=(
+                    "Pick source_rect from a spritesheet grid"
+                    if tex is not None
+                    else "Asset texture is not loaded"
+                ),
+            ):
+                saved_grid = (
+                    self.ctx.get_animation_asset_grid(
+                        doc.file_path, frame.asset_id, session_id=doc.session_id
+                    )
+                    or GridParams()
+                )
+
+                def _on_single_grid_confirm(
+                    chosen_asset_id: str,
+                    rects: list[Rect4i],
+                    grid: GridParams,
+                    _duration: float | None,
+                ) -> None:
+                    active = self.ctx.workspace.active
+                    if (
+                        isinstance(active, AnimationDocument)
+                        and active.active_clip is not None
+                        and active.selected_frame is not None
+                        and rects
+                    ):
+                        self.ctx.set_animation_asset_grid(
+                            active.file_path,
+                            chosen_asset_id,
+                            grid,
+                            session_id=active.session_id,
+                        )
+                        self._set_frame_field(
+                            active,
+                            active.active_clip,
+                            active.selected_frame_index,
+                            "source_rect",
+                            rects[0],
+                        )
+
+                self._grid_picker.open(
+                    "single",
+                    asset_id=frame.asset_id,
+                    initial_grid=saved_grid,
+                    default_duration=effective_frame_duration(clip, frame),
+                    initial_source_rect=effective_source_rect(clip, frame),
+                    on_confirm=_on_single_grid_confirm,
+                )
+        if tex is None:
+            text_utils.set_tooltip("Asset texture is not loaded")
 
         if frame.source_rect is not None:
             r_changed, new_rect, r_act, r_deact = _rect4i_editor(
@@ -464,8 +538,6 @@ class AnimationProperties(Panel):
             if r_deact:
                 self._end_gesture()
 
-        assets = self._assets
-        tex = assets.try_get_asset(frame.asset_id) if assets is not None else None
         if tex is None:
             with theme.error_text():
                 imgui.text_wrapped(f"Missing asset_id: '{frame.asset_id}'")
