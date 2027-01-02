@@ -1,4 +1,4 @@
-"""Generic per-domain typed asset registry with dedup, refcounting, and fragments."""
+"""Per-domain runtime resource store with dedup, refcounting, and fragments."""
 
 from __future__ import annotations
 
@@ -10,12 +10,12 @@ from typing import Any, Protocol
 from plyunit.utils.exceptions import AssetNotFoundError, DuplicateAssetError
 from plyunit.utils.vfs_uri import validate_asset_id
 
-__all__ = ("AssetHandleProtocol", "AssetRegistry", "DedupKey")
+__all__ = ("DedupKey", "ResourceHandleProtocol", "ResourceStore")
 
 type DedupKey = tuple[str, tuple[tuple[str, Any], ...]]
 
 
-class AssetHandleProtocol(Protocol):
+class ResourceHandleProtocol(Protocol):
     """Uniform thin contract implemented by all per-type resource handles."""
 
     @property
@@ -38,8 +38,8 @@ class _ResourceSlot[R]:
     primary_path: str | None
 
 
-class AssetRegistry[R, H]:
-    """Per-domain registry enforcing strict IDs, dedup sharing, and refcounting.
+class ResourceStore[R, H]:
+    """Per-domain runtime resource store enforcing strict IDs, dedup, and refcounting.
 
     - Root aliases (``asset_id``) live separately from ``(root_id, sub_id)``
       sub-assets so a root registration can never overwrite or detach a region.

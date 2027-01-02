@@ -18,7 +18,6 @@ from plyunit.handler import Image, Texture2D
 from plyunit.services.assets._atlas import pack_shelf
 from plyunit.services.assets.schemas import TextureProperty, _coerce_enum_int
 from plyunit.utils import ffi, full_rect, iter_region_rects, shift_rect
-from plyunit.utils.asset_registry import AssetRegistry, DedupKey
 from plyunit.utils.exceptions import DuplicateAssetError
 from plyunit.utils.io import (
     glob,
@@ -30,6 +29,7 @@ from plyunit.utils.io import (
     resolve_asset_uri,
 )
 from plyunit.utils.meta_registry import META_FILENAME
+from plyunit.utils.resource_store import DedupKey, ResourceStore
 from plyunit.utils.vfs_uri import (
     ASSET_SCHEME,
     compute_content_hash,
@@ -98,7 +98,7 @@ class Assets(ServiceUnit):
     ) -> None:
         """Initialize the asset manager."""
         super().__init__(name="Assets", tags={"service", "asset_manager", "assets"})
-        self._registry: AssetRegistry[_TextureSlot, Texture2D] = AssetRegistry(
+        self._registry: ResourceStore[_TextureSlot, Texture2D] = ResourceStore(
             "texture"
         )
         self._texture_owners: dict[int, str] = {}

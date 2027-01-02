@@ -15,10 +15,10 @@ from plyunit.core.units.service_unit import ServiceUnit
 from plyunit.services.audio._spatial import compute_spatial
 from plyunit.services.audio._types import VoiceId
 from plyunit.services.audio.handles import Music, Sound
-from plyunit.utils.asset_registry import AssetRegistry
 from plyunit.utils.exceptions import DuplicateAssetError
 from plyunit.utils.io import is_file, read_bytes_with_hash, read_json, resolve_asset_uri
 from plyunit.utils.math import clamp, finite_float
+from plyunit.utils.resource_store import ResourceStore
 from plyunit.utils.text import bstr
 from plyunit.utils.vfs_uri import (
     ASSET_SCHEME,
@@ -177,8 +177,8 @@ class Audio(ServiceUnit):
             raise ValueError("max_voices must be a positive integer")
         self._max_voices = max_voices
 
-        self._sounds: AssetRegistry[_Sound, Sound] = AssetRegistry("sound")
-        self._music: AssetRegistry[_Music, Music] = AssetRegistry("music")
+        self._sounds: ResourceStore[_Sound, Sound] = ResourceStore("sound")
+        self._music: ResourceStore[_Music, Music] = ResourceStore("music")
         self._pending_resources: list[_Sound | _Music] = []
         self._voices: dict[VoiceId, _Voice] = {}
         self._voice_order: list[VoiceId] = []

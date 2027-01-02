@@ -15,8 +15,8 @@ from plyunit.services.shaders._uniform import (
     uniform_components,
     uniform_storage_type,
 )
-from plyunit.utils.asset_registry import AssetRegistry
 from plyunit.utils.io import read_bytes_with_hash, resolve_asset_uri
+from plyunit.utils.resource_store import ResourceStore
 from plyunit.utils.text import bstr
 from plyunit.utils.vfs_uri import compute_content_hash, default_asset_id_from_path
 
@@ -58,7 +58,7 @@ class Shaders(ServiceUnit):
     def __init__(self, tags: set[str] | None = None) -> None:
         """Initialize the shader service without requiring a graphics context."""
         super().__init__(name="Shaders", tags={"service", "shaders"} | (tags or set()))
-        self._registry: AssetRegistry[rl.Shader, Shader] = AssetRegistry("shader")
+        self._registry: ResourceStore[rl.Shader, Shader] = ResourceStore("shader")
         self._borrowed: dict[int, Shader] = {}
 
     def _dispose_raw(self, raw: rl.Shader) -> None:

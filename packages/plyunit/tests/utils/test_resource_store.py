@@ -1,4 +1,4 @@
-"""Tests for generic AssetRegistry dedup, refcounting, fragments, and case checks."""
+"""Tests for generic ResourceStore dedup, refcounting, fragments, and case checks."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ from dataclasses import dataclass
 
 import pytest
 
-from plyunit.utils.asset_registry import AssetRegistry
+from plyunit.utils.resource_store import ResourceStore
 from plyunit.utils.exceptions import AssetNotFoundError, DuplicateAssetError
 
 
@@ -19,7 +19,7 @@ class _FakeHandle:
 
 
 def test_registry_dedup_refcount_and_dispose_at_zero() -> None:
-    reg: AssetRegistry[str, _FakeHandle] = AssetRegistry("texture")
+    reg: ResourceStore[str, _FakeHandle] = ResourceStore("texture")
     created: list[str] = []
     disposed: list[str] = []
 
@@ -76,7 +76,7 @@ def test_registry_dedup_refcount_and_dispose_at_zero() -> None:
 
 
 def test_registry_fail_fast_case_collision_and_disjoint_fragments() -> None:
-    reg: AssetRegistry[str, _FakeHandle] = AssetRegistry("texture")
+    reg: ResourceStore[str, _FakeHandle] = ResourceStore("texture")
     disposed: list[str] = []
 
     root = reg.register(

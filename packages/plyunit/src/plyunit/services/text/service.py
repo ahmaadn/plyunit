@@ -14,8 +14,8 @@ from plyunit.core.types import ColorType
 from plyunit.core.units.service_unit import ServiceUnit
 from plyunit.handler import Font, Image
 from plyunit.native import load_buffer
-from plyunit.utils.asset_registry import AssetRegistry, DedupKey
 from plyunit.utils.io import read_bytes_with_hash, read_json, resolve_asset_uri
+from plyunit.utils.resource_store import DedupKey, ResourceStore
 from plyunit.utils.text import bstr
 from plyunit.utils.vfs_uri import default_asset_id_from_path
 
@@ -196,11 +196,11 @@ class Text(ServiceUnit):
     ) -> None:
         super().__init__("Text", tags={"service", "text"} | (tags or set()))
         self._config_reader = config_reader
-        self._registry: AssetRegistry[rl.Font, Font] = AssetRegistry("font")
+        self._registry: ResourceStore[rl.Font, Font] = ResourceStore("font")
         self._default_handle: Font | None = None
         self._default_generation = 0
         self._glyph_index_caches: dict[str, dict[int, int]] = {}
-        self._templates: AssetRegistry[TemplateText, TemplateText] = AssetRegistry(
+        self._templates: ResourceStore[TemplateText, TemplateText] = ResourceStore(
             "template"
         )
         self._selected_template_name: str | None = None

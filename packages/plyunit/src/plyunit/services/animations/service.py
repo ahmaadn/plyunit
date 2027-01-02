@@ -1,4 +1,4 @@
-"""Core animation management service backed by vfs:// and typed AssetRegistry."""
+"""Core animation management service backed by vfs:// and typed ResourceStore."""
 
 from __future__ import annotations
 
@@ -7,8 +7,8 @@ from types import MappingProxyType
 from typing import Any
 
 from plyunit.core.units.service_unit import ServiceUnit
-from plyunit.utils.asset_registry import AssetRegistry
 from plyunit.utils.io import read_json, resolve_asset_uri
+from plyunit.utils.resource_store import ResourceStore
 from plyunit.utils.vfs_uri import default_asset_id_from_path, validate_asset_id
 
 from ._models import AnimationClip, AnimationFrame
@@ -24,7 +24,7 @@ class Animations(ServiceUnit):
     def __init__(self) -> None:
         """Initialize the animation manager with empty storage."""
         super().__init__("Animations", tags={"service", "animations"})
-        self._registry: AssetRegistry[AnimationClip, AnimationClip] = AssetRegistry(
+        self._registry: ResourceStore[AnimationClip, AnimationClip] = ResourceStore(
             "animation"
         )
         self.groups: dict[str, set[str]] = defaultdict(set)
