@@ -293,7 +293,7 @@ class AssetService(plyunit.Assets):
         self._missing_logged.discard(cleaned)
         self.generation += 1
 
-        logger.info("Renamed asset ID '%s' -> '%s'", old_id, cleaned)
+        logger.debug("Renamed asset ID '%s' -> '%s'", old_id, cleaned)
 
     def reload_asset_texture(
         self, asset_id: str, texture: TextureParams | TextureProperty
@@ -351,7 +351,7 @@ class AssetService(plyunit.Assets):
         self._missing_ids.discard(asset_id)
         self._missing_logged.discard(asset_id)
         self.generation += 1
-        logger.info("Reloaded texture for asset '%s'", asset_id)
+        logger.debug("Reloaded texture for asset '%s'", asset_id)
         return new_root
 
     def load_asset_preview_image(self, asset_id: str) -> Image:
@@ -439,7 +439,7 @@ class AssetService(plyunit.Assets):
             loaded_image_paths=loaded_image_paths,
         )
         self.generation += 1
-        logger.info(
+        logger.debug(
             "Folder processed (%d config assets, %d standalone images)",
             len(loaded_image_paths),
             standalone_count,
