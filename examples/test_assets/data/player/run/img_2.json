@@ -1,5 +1,5 @@
 {
-  "id": "player:run_2",
+  "id": "player/run_2",
   "type": "image",
   "name": "player/run/img_2",
   "image_path": "player/run/img_2.png",

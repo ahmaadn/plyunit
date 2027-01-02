@@ -27,12 +27,25 @@ MAP_DICT = {
 }
 
 
+from plyunit.utils.io import reset_io_state, set_asset_root
+
+
 def _write_map(tmp_path, payload=None):
     p = tmp_path / "map.json"
     p.write_text(
         json.dumps(payload if payload is not None else MAP_DICT), encoding="utf-8"
     )
-    return p
+    set_asset_root(tmp_path)
+    return "vfs://map.json"
+
+
+import pytest
+
+
+@pytest.fixture(autouse=True)
+def _clean_io_state():
+    yield
+    reset_io_state()
 
 
 class TestParseMapObjects:

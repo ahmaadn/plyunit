@@ -94,8 +94,8 @@ def test_nine_patch_renderer_lifecycle_bounds_and_submit() -> None:
     rbounds = comp.get_render_bounds()
     assert rbounds is not None and rbounds[2] > 120.0
 
-    # Asset key branch
-    comp.set_texture(asset_key="panel")
+    # Asset id branch
+    comp.set_texture(asset_id="panel")
     node.one = MagicMock(return_value=SimpleNamespace(get_asset=lambda k: fake_tex))  # type: ignore[method-assign]
     assert comp.texture() is fake_tex
 
@@ -124,11 +124,11 @@ def test_nine_patch_renderer_lifecycle_bounds_and_submit() -> None:
 def test_nine_patch_renderer_errors() -> None:
     info = NPatchInfo(source=(0.0, 0.0, 16.0, 16.0), left=4, top=4, right=4, bottom=4)
     comp = NinePatchRenderer(size=(32.0, 32.0), npatch_info=info)
-    with pytest.raises(ValueError, match="asset_key or texture"):
+    with pytest.raises(ValueError, match="asset_id or texture"):
         comp.on_start()
-    with pytest.raises(RuntimeError, match="asset_key or texture"):
+    with pytest.raises(RuntimeError, match="asset_id or texture"):
         comp.texture()
-    with pytest.raises(ValueError, match="asset_key or texture"):
+    with pytest.raises(ValueError, match="asset_id or texture"):
         comp.set_texture()
 
 

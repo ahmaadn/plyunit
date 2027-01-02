@@ -18,6 +18,7 @@ from plyunit_build.config import (
     validate_config,
 )
 from plyunit_build.exceptions import BuildError
+from plyunit_build.meta import audit_assets_dir, prune_meta_dir, sync_meta_dir
 from plyunit_build.nuitka import run_build
 from plyunit_build.packer import inspect_pak, pack_directory
 
@@ -103,9 +104,15 @@ def cmd_build(
     else:
         click.echo(
             f"Packed {pack_result.entry_count} entries "
-            f"({pack_result.raw_bytes} -> {pack_result.stored_bytes} bytes): "
+            f"({pack_result.blob_count} blobs, {pack_result.deduped_entries} deduped, "
+            f"{pack_result.raw_bytes} -> {pack_result.stored_bytes} bytes): "
             f"{pack_result.output_path}"
         )
+        if pack_result.duplicate_groups:
+            click.echo(
+                f"Warning: {len(pack_result.duplicate_groups)} duplicate-content "
+                "group(s) automatically deduplicated in .pak."
+            )
     if dry_run:
         click.echo("Nuitka command (dry-run):")
         click.echo("  " + " ".join(cmd))
@@ -155,8 +162,14 @@ def cmd_pack(
         raise click.ClickException(str(exc)) from exc
     click.echo(
         f"Packed {res.entry_count} entries "
-        f"({res.raw_bytes} -> {res.stored_bytes} bytes): {res.output_path}"
+        f"({res.blob_count} blobs, {res.deduped_entries} deduped, "
+        f"{res.raw_bytes} -> {res.stored_bytes} bytes): {res.output_path}"
     )
+    if res.duplicate_groups:
+        click.echo(
+            f"Warning: {len(res.duplicate_groups)} duplicate-content group(s) "
+            "automatically deduplicated in .pak."
+        )
 
 
 @main.command("inspect", help="List and optionally verify a .pak archive.")
@@ -176,10 +189,92 @@ def cmd_inspect(pak: Path, key_file: Path | None, verify: bool) -> None:
         raise click.ClickException(str(exc)) from exc
     for item in entries:
         click.echo(
-            f"{item['path']}  raw={item['raw_size']}  "
-            f"stored={item['stored_size']}  codec={item['codec']}  crc={item['crc32']}"
+            f"{item['path']}  blob={item['blob_id']}  raw={item['raw_size']}  "
+            f"stored={item['stored_size']}  codec={item['codec']}  "
+            f"crc={item['crc32']}  sha256={item['content_hash']}"
         )
     click.echo(f"Total entries: {len(entries)}")
+
+
+@main.group("meta", help="Manage and audit centralized .meta.json registries.")
+def cmd_meta() -> None:
+    pass
+
+
+def _resolve_assets_dir(project: Path) -> Path:
+    project_dir = project.resolve()
+    cfg_path = project_dir / "plyunit-build.json"
+    if cfg_path.is_file():
+        cfg = load_config(project_dir)
+        return (project_dir / cfg.assets_dir).resolve()
+    return project_dir
+
+
+@cmd_meta.command("sync", help="Create or update .meta.json for an assets directory.")
+@click.argument(
+    "project",
+    default=".",
+    type=click.Path(exists=True, file_okay=False, path_type=Path),
+)
+def cmd_meta_sync(project: Path) -> None:
+    try:
+        assets_dir = _resolve_assets_dir(project)
+        entries, wrote, added, relinked = sync_meta_dir(assets_dir)
+    except (BuildError, VFSError, FileNotFoundError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    state = "updated" if wrote else "unchanged"
+    click.echo(
+        f".meta.json {state}: {len(entries)} entries "
+        f"(+{added} added, {relinked} relinked) in {assets_dir}"
+    )
+
+
+@cmd_meta.command("prune", help="Remove missing entries from .meta.json.")
+@click.argument(
+    "project",
+    default=".",
+    type=click.Path(exists=True, file_okay=False, path_type=Path),
+)
+def cmd_meta_prune(project: Path) -> None:
+    try:
+        assets_dir = _resolve_assets_dir(project)
+        removed = prune_meta_dir(assets_dir)
+    except (BuildError, VFSError, FileNotFoundError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(f"Pruned {len(removed)} missing entries from .meta.json")
+
+
+@cmd_meta.command("audit", help="Audit .meta.json, duplicates, and dangling refs.")
+@click.argument(
+    "project",
+    default=".",
+    type=click.Path(exists=True, file_okay=False, path_type=Path),
+)
+def cmd_meta_audit(project: Path) -> None:
+    try:
+        assets_dir = _resolve_assets_dir(project)
+        report = audit_assets_dir(assets_dir)
+    except (BuildError, VFSError, FileNotFoundError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(f"Files scanned: {report.entry_count}")
+    if report.duplicate_hash_groups:
+        click.echo(f"Duplicate content groups: {len(report.duplicate_hash_groups)}")
+        for group in report.duplicate_hash_groups:
+            click.echo(f"  - {', '.join(group)}")
+    if report.untracked_paths:
+        click.echo(f"Untracked files: {', '.join(report.untracked_paths)}")
+    if report.missing_paths:
+        click.echo(f"Missing tracked files: {', '.join(report.missing_paths)}")
+    if report.dangling_refs:
+        click.echo("Dangling references:")
+        for ref in report.dangling_refs:
+            click.echo(f"  - {ref}")
+    if report.errors:
+        click.echo("Errors:")
+        for err in report.errors:
+            click.echo(f"  - {err}")
+    if report.errors or report.missing_paths or report.dangling_refs:
+        raise click.ClickException("Asset audit failed.")
 
 
 if __name__ == "__main__":

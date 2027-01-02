@@ -49,6 +49,24 @@ class ChunkRT:
     decoded: bool = False
 
 
+@dataclass(slots=True, eq=False)
+class TileMapHandle:
+    """Thin handle describing a loaded tilemap owned by a ``TileMapNode``."""
+
+    asset_id: str
+    uid: str | None = None
+    generation: int = 0
+    width_tiles: int = 0
+    height_tiles: int = 0
+    tile_size: tuple[int, int] = (0, 0)
+    _valid: bool = field(default=True, repr=False)
+
+    @property
+    def is_valid(self) -> bool:
+        """Return True while this tilemap handle remains active."""
+        return self._valid
+
+
 @dataclass(kw_only=True)
 class MapConfig:
     """A map parsed into strongly-typed objects."""

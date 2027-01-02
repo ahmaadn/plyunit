@@ -71,11 +71,17 @@ def test_tilemap_service_load_map(tilemap_service, tmp_path):
         },
     }
 
+    from plyunit.utils.io import reset_io_state, set_asset_root
+
     config_file = tmp_path / "map.json"
     with open(config_file, "w") as f:
         json.dump(map_config, f)
 
-    tilemap_service.load_map(config_file)
+    set_asset_root(tmp_path)
+    try:
+        tilemap_service.load_map("vfs://map.json")
+    finally:
+        reset_io_state()
 
     assert tilemap_service.tile_size == 16
     assert tilemap_service.chunk_size == 8

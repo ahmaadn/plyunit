@@ -159,6 +159,9 @@ def test_node_enforces_visible_opacity_physics_enabled_and_nonsquare() -> None:
     node._baked_render[("0,0", "3")] = FakeRenderTexture(make_texture("b", 32, 48))
 
     queue = MagicMock()
+    node.one = MagicMock(
+        return_value=MagicMock(get_asset=MagicMock(side_effect=KeyError("missing")))
+    )
     node.one_or_none = MagicMock(return_value=None)
     node.render_submit(queue)
 

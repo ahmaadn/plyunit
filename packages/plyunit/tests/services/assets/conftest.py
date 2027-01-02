@@ -37,4 +37,9 @@ def images(monkeypatch: pytest.MonkeyPatch) -> FakeImages:
 
 @pytest.fixture
 def manager(tmp_path, gpu: FakeGPU, images: FakeImages) -> Assets:
-    return Assets(tmp_path)
+    from plyunit.utils.io import reset_io_state, set_asset_root
+
+    set_asset_root(tmp_path)
+    mgr = Assets()
+    yield mgr
+    reset_io_state()

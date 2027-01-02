@@ -41,7 +41,24 @@ uv run plyunit-build pack projects/mygame/data -o projects/mygame/dist/data.pak 
 
 # List and verify entries inside a .pak archive
 uv run plyunit-build inspect projects/mygame/dist/data.pak --verify
+
+# Manage and audit centralized .meta.json registry
+uv run plyunit-build meta sync projects/mygame
+uv run plyunit-build meta prune projects/mygame
+uv run plyunit-build meta audit projects/mygame
 ```
+
+`PLYP` archives use **format version 2** with a content-addressable blob table:
+identical files at different paths share one physical blob inside `.pak` (with
+`AES-256-GCM` AEAD AAD bound to the blob's 32-byte SHA-256 `content_hash` so
+shared encrypted blobs decrypt cleanly under every alias). Version 1 archives
+are rejected.
+
+During `pack`/`build`, `plyunit-build` validates `<assets_dir>/.meta.json`
+(duplicate JSON keys, duplicate `uid`, duplicate `(domain, asset_id)`, missing
+files) and dangling `image_path`/bank `path` references, refuses excluding
+`.meta.json`, and reports duplicate-content source groups auto-deduplicated in
+`.pak`.
 
 ## `plyunit-build.json`
 

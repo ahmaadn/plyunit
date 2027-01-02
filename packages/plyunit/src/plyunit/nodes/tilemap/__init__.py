@@ -9,6 +9,7 @@ from plyunit._lazy import create_lazy_loader
 if TYPE_CHECKING:
     from ._autotile import AutotileProcessor
     from ._constants import MAP_TYPE_ORTHOGONAL
+    from ._models import TileMapHandle
     from ._physics_baker import (
         bake_all_chunks,
         bake_chunk_physics,
@@ -84,6 +85,7 @@ __all__ = (
     "RenderMode",
     "TileEncodingError",
     "TileMapError",
+    "TileMapHandle",
     "TileMapNode",
     "TileMapPhysicsBridge",
     "TileMapShapeError",
@@ -115,6 +117,7 @@ __getattr__, __dir__ = create_lazy_loader(
         "MAP_TYPE_ORTHOGONAL": "plyunit.nodes.tilemap._constants",
         "AutotileProcessor": "plyunit.nodes.tilemap._autotile",
         "TileMapNode": "plyunit.nodes.tilemap.node",
+        "TileMapHandle": "plyunit.nodes.tilemap._models",
         "TileMapPhysicsBridge": "plyunit.nodes.tilemap._physics_bridge",
         "TileMapError": "plyunit.nodes.tilemap.exceptions",
         "TileEncodingError": "plyunit.nodes.tilemap.exceptions",

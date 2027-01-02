@@ -62,6 +62,7 @@ class TextRenderer(Component):
         self.layer: int | None = layer
         self.z_index: int | None = z_index
         self._shaped: ShapedText | None = None
+        self._shaped_font_key: tuple[str, int] | None = None
         self._dirty: bool = True
 
     @property
@@ -135,11 +136,28 @@ class TextRenderer(Component):
     def _ensure_shaped(self) -> ShapedText | None:
         if not self._text:
             self._shaped = None
+            self._shaped_font_key = None
             self._dirty = False
             return None
-        if not self._dirty and self._shaped is not None:
-            return self._shaped
         text_svc: Text = self.unit.one("@Text")
+        current_key: tuple[str, int] | None = None
+        if self._font is not None:
+            current_key = (self._font.asset_id, self._font.generation)
+        elif self._font_name is not None:
+            font = text_svc.get_font(self._font_name)
+            current_key = (font.asset_id, font.generation)
+        elif self._template_name is not None:
+            tpl = text_svc.get_template(self._template_name)
+            font = text_svc.get_font(tpl.font_name)
+            current_key = (font.asset_id, font.generation)
+
+        if (
+            not self._dirty
+            and self._shaped is not None
+            and current_key == self._shaped_font_key
+        ):
+            return self._shaped
+
         shaped = text_svc.shape_for(
             self._text,
             template_name=self._template_name,
@@ -149,6 +167,7 @@ class TextRenderer(Component):
             spacing=self._spacing,
         )
         self._shaped = shaped
+        self._shaped_font_key = current_key
         self._dirty = False
         return shaped
 

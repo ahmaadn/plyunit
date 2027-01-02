@@ -41,7 +41,22 @@ uv run plyunit-build pack projects/mygame/data -o projects/mygame/dist/data.pak 
 
 # Lihat dan verifikasi isi arsip .pak
 uv run plyunit-build inspect projects/mygame/dist/data.pak --verify
+
+# Kelola dan audit registry terpusat .meta.json
+uv run plyunit-build meta sync projects/mygame
+uv run plyunit-build meta prune projects/mygame
+uv run plyunit-build meta audit projects/mygame
 ```
+
+Arsip `PLYP` memakai **format versi 2** dengan tabel blob content-addressable:
+file identik di path berbeda berbagi satu blob fisik di dalam `.pak` (dengan AAD
+`AES-256-GCM` terikat ke `content_hash` SHA-256 32 byte milik blob sehingga blob
+terenkripsi dapat didekripsi valid di semua alias path). Arsip versi 1 ditolak.
+
+Saat `pack`/`build`, `plyunit-build` memvalidasi `<assets_dir>/.meta.json`
+(duplikat key JSON, duplikat `uid`, duplikat `(domain, asset_id)`, file hilang)
+dan referensi rusak `image_path`/bank `path`, menolak pengecualian `.meta.json`,
+serta melaporkan grup file duplikat yang otomatis dideduplikasi di `.pak`.
 
 ## `plyunit-build.json`
 

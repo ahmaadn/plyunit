@@ -10,10 +10,14 @@ from dataclasses import dataclass
 from plyunit_vfs.exceptions import PakIntegrityError, PathTraversalError
 
 MAGIC = b"PLYP"
-FORMAT_VERSION = 1
+FORMAT_VERSION = 2
 
-HEADER_STRUCT = struct.Struct("<4sHHIQQI")  # 32 bytes
-ENTRY_FIXED_STRUCT = struct.Struct("<QQQBI")  # offset, stored, raw, codec, crc32
+CONTENT_HASH_SIZE = 32  # SHA-256 digest
+HEADER_STRUCT = struct.Struct("<4sHHIIQQI")  # 36 bytes
+BLOB_RECORD_STRUCT = struct.Struct(
+    "<QQQBI32s"
+)  # offset, stored, raw, codec, crc32, content_hash
+ENTRY_FIXED_STRUCT = struct.Struct("<I")  # blob_id
 PATH_LEN_STRUCT = struct.Struct("<H")
 TOC_DIGEST_SIZE = 32  # SHA-256 / HMAC-SHA256
 
@@ -52,15 +56,30 @@ SKIP_COMPRESS_EXTS = frozenset({
 
 
 @dataclass(frozen=True, slots=True)
-class PakEntry:
-    """Metadata for a single entry stored in a .pak archive."""
+class PakBlob:
+    """Physical payload stored once in a PLYP v2 .pak archive."""
 
-    path: str
+    blob_id: int
     offset: int
     stored_size: int
     raw_size: int
     codec: int
     crc32: int
+    content_hash: bytes
+
+
+@dataclass(frozen=True, slots=True)
+class PakEntry:
+    """Metadata for a logical entry pointing at a shared blob in a .pak archive."""
+
+    path: str
+    blob_id: int
+    offset: int
+    stored_size: int
+    raw_size: int
+    codec: int
+    crc32: int
+    content_hash: bytes
 
 
 def normalize_vfs_path(path: str, /, *, allow_empty: bool = False) -> str:

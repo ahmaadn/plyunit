@@ -99,7 +99,7 @@ def test_mesh2d_create_update_bounds_and_submit() -> None:
     assert comp._resolve_texture() is fake_tex
     comp.set_texture()
     assert comp._resolve_texture() is None
-    comp.set_texture(asset_key="hero")
+    comp.set_texture(asset_id="hero")
     node.one = MagicMock(return_value=SimpleNamespace(get_asset=lambda k: fake_tex))  # type: ignore[method-assign]
     assert comp._resolve_texture() is fake_tex
 

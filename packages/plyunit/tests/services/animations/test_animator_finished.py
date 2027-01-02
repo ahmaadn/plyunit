@@ -9,7 +9,7 @@ from plyunit.events.event_bus import EventBus
 
 
 class SpriteStub:
-    def set_texture(self, *, asset_key=None, texture=None) -> None:
+    def set_texture(self, *, asset_id=None, texture=None) -> None:
         pass
 
     def set_source_rect(self, rect=None) -> None:

@@ -40,7 +40,7 @@ def test_store_texture_overwrites_existing_id(manager: Assets, gpu: FakeGPU) -> 
     old = gpu.texture("old", 8, 8)
     new = gpu.texture("new", 16, 16)
     manager.store_texture("shared", old)
-    manager.store_texture("shared", new)
+    manager.store_texture("shared", new, replace=True)
     assert manager.get_asset("shared").raw_texture is new.raw_texture
     assert gpu.unloaded == [old.raw_texture]
 
@@ -49,7 +49,7 @@ def test_store_same_texture_is_idempotent(manager: Assets, gpu: FakeGPU) -> None
     manager.store_texture("shared", gpu.texture("shared", 8, 8))
     first = manager["shared"]
     wrapped_again = replace(first, raw_texture=replace(first.raw_texture))
-    manager.store_texture("shared", wrapped_again)
+    manager.store_texture("shared", wrapped_again, replace=True)
     assert manager.is_valid("shared")
     assert gpu.unloaded == []
     manager.clear_all()
@@ -116,7 +116,7 @@ def test_store_invalid_texture_preserves_old(manager: Assets, gpu: FakeGPU) -> N
     invalid = gpu.texture("invalid", 0, 0)
     invalid.raw_texture.valid = False
     with pytest.raises(ValueError, match="invalid"):
-        manager.store_texture("asset", invalid)
+        manager.store_texture("asset", invalid, replace=True)
     assert manager["asset"] is old
     assert gpu.unloaded == []
 
@@ -157,7 +157,7 @@ def test_owner_index_tracks_replacement_and_reused_native_ids(
     new = gpu.texture("new", 16, 16)
     old_id, new_id = old.raw_texture.id, new.raw_texture.id
     manager.store_texture("shared", old)
-    manager.store_texture("shared", new)
+    manager.store_texture("shared", new, replace=True)
 
     assert manager._texture_owners == {new_id: "shared"}
     reused = gpu.texture("reused", 8, 8)
@@ -180,7 +180,7 @@ def test_owner_index_rejects_duplicate_without_replacing_an_existing_asset(
     manager.store_texture("second", second)
 
     with pytest.raises(ValueError, match="already owned"):
-        manager.store_texture("first", second)
+        manager.store_texture("first", second, replace=True)
 
     assert manager["first"].raw_texture is first.raw_texture
     assert manager["second"].raw_texture is second.raw_texture
@@ -202,7 +202,7 @@ def test_owner_index_is_updated_after_atlas_repacking(
     assert manager._texture_owners == {page_id: "atlas"}
     replacement = gpu.texture("reused", 8, 8)
     replacement.raw_texture.id = textures["a"].raw_texture.id
-    manager.store_texture("a", replacement)
+    manager.store_texture("a", replacement, replace=True)
     assert manager._texture_owners == {
         page_id: "atlas",
         replacement.raw_texture.id: "a",

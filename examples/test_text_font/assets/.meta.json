@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "entries": {
+    "11ncoqrw3mp1w": {
+      "path": "IBM_Plex_Mono/OFL.txt",
+      "content_hash": "0fc74640fdcd67c036e1fced58d7e4478897a333cd92b981115a3e324337577f",
+      "domain": null,
+      "asset_id": null
+    },
+    "2f0hm1bwoll9e": {
+      "path": "IBM_Plex_Mono/IBMPlexMono-Bold.ttf",
+      "content_hash": "dbd2a2fb024579438d6400a84e57579bfd2dbe67c306c8fd9fde92a61e4f2eea",
+      "domain": null,
+      "asset_id": null
+    },
+    "2vbh0qu6790ob": {
+      "path": "IBM_Plex_Mono/IBMPlexMono-Italic.ttf",
+      "content_hash": "359ada4ec72185c9dde7841675a585e9fe6dcb272be526c11ff370aee4198fb8",
+      "domain": null,
+      "asset_id": null
+    },
+    "3ml8hafug88jk": {
+      "path": "IBM_Plex_Mono/IBMPlexMono-Regular.ttf",
+      "content_hash": "ab08018ccd276b79fb2c636bb95b9c543598f9d50505fe92506fcb4dae7810cd",
+      "domain": null,
+      "asset_id": null
+    }
+  }
+}

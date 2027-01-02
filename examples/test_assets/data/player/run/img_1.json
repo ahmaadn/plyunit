@@ -1,5 +1,5 @@
 {
-    "id": "player:run_1",
+    "id": "player/run_1",
     "image_path": "player/run/img_1.png",
     "texture": {
         "filter": "point",

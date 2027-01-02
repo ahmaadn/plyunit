@@ -30,7 +30,6 @@ cfg = pu.AppConfig(
         master_volume=1.0,
         sfx_volume=1.0,
         music_volume=0.8,
-        assets_path="./data/audio",
         max_voices=32,
         spatial_min_distance=50.0,
         spatial_max_distance=800.0,
@@ -46,11 +45,11 @@ Query the service with `self.one("@Audio", scope="global")`.
 
 ```python
 audio: pu.Audio = self.one("@Audio", scope="global")
-audio.load_sound("sfx/jump.wav", sound_id="jump")
-audio.load_music("music/title.ogg", music_id="bgm")
+jump = audio.load_sound("vfs://audio/sfx/jump.wav", asset_id="jump")
+bgm = audio.load_music("vfs://audio/music/title.ogg", asset_id="bgm")
 
-audio.play_sound("jump", volume=0.9)
-audio.play_music("bgm", loop=True)
+audio.play_sound(jump, volume=0.9)
+audio.play_music(bgm, loop=True)
 ```
 
 ### 2D spatial audio
@@ -91,10 +90,10 @@ Music streams update once per wall-clock frame (`on_start_frame`).
 ```
 
 ```python
-audio.load_bank("bank.json")
+audio.load_bank("vfs://audio/bank.json")
 ```
 
-A bank's `base_path` is resolved relative to `AudioConfig.assets_path` and stays sandboxed within it. Supported formats depend on the raylib build (typically `.wav` and `.ogg`, and `.mp3` where enabled). See [configuration-schemas.md](configuration-schemas.md#audio-bank-configuration) for the full bank schema.
+A bank's `base_path` is resolved relative to `AppConfig.assets_path` under the `vfs://` root (and entries may use explicit `vfs://` or `uid://` URIs). Supported formats depend on the raylib build (typically `.wav` and `.ogg`, and `.mp3` where enabled). See [configuration-schemas.md](configuration-schemas.md#audio-bank-configuration) for the full bank schema.
 
 ## Volume buses
 

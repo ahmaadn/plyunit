@@ -202,9 +202,9 @@ def test_texture_validation_uses_raylib_enums_and_ints(
 def test_file_loading_prepares_and_releases_cpu_image(
     manager: Assets, images: FakeImages, tmp_path: Path
 ) -> None:
-    (tmp_path / "hero.png").touch()
+    (tmp_path / "hero.png").write_bytes(b"PNG")
     manager.set_default_texture(TextureProperty(premultiply_alpha=True))
-    manager.load_asset("hero.png")
+    manager.load_asset("vfs://hero.png")
     assert images.filters == [{"replace_color": ((0, 0, 0, 255), (0, 0, 0, 0))}]
     assert images.alpha == [{"premultiply": True}]
     assert len(images.unloaded) == 1
@@ -252,9 +252,9 @@ def test_failed_decode_preserves_previous_asset(
     manager.store_texture("hero", gpu.texture("old", 8, 8))
     old = manager["hero"]
     images.decode_valid = False
-    (tmp_path / "hero.png").touch()
+    (tmp_path / "hero.png").write_bytes(b"BAD")
     with pytest.raises(ValueError):
-        manager.load_asset("hero.png")
+        manager.load_asset("vfs://hero.png", replace=True)
     assert manager["hero"] is old
     assert gpu.unloaded == []
     assert len(images.unloaded) == 1
@@ -285,16 +285,21 @@ def test_copy_and_update_region_keep_dedicated_handles(
     manager: Assets, images: FakeImages, gpu: FakeGPU
 ) -> None:
     manager.store_texture("sheet", gpu.texture("sheet", 16, 16))
-    manager._put(
+    manager._registry.register_sub_asset(
+        "sheet",
+        "tile",
         manager["sheet"].derive(
-            texture_id="tile", parent_id="sheet", source_rect=(4.0, 4.0, 8.0, 8.0)
-        )
+            texture_id="sheet#tile",
+            parent_id="sheet",
+            source_rect=(4.0, 4.0, 8.0, 8.0),
+            sub_asset="tile",
+        ),
     )
-    image = manager.copy_image("tile")
+    image = manager.copy_image("sheet#tile")
     assert isinstance(image, Image)
     assert (image.width, image.height) == (8, 8)
     assert not image.raw_image.unloaded
-    manager.update_from_image("tile", image)
+    manager.update_from_image("sheet#tile", image)
     call = gpu.calls[-1]
     assert call[0] == "update"
     assert call[1] is manager["sheet"].raw_texture
@@ -309,15 +314,20 @@ def test_failed_readback_releases_cpu_image(
     manager: Assets, images: FakeImages, gpu: FakeGPU, mode: str
 ) -> None:
     manager.store_texture("sheet", gpu.texture("sheet", 16, 16))
-    manager._put(
+    manager._registry.register_sub_asset(
+        "sheet",
+        "tile",
         manager["sheet"].derive(
-            texture_id="tile", parent_id="sheet", source_rect=(4.0, 4.0, 8.0, 8.0)
-        )
+            texture_id="sheet#tile",
+            parent_id="sheet",
+            source_rect=(4.0, 4.0, 8.0, 8.0),
+            sub_asset="tile",
+        ),
     )
     images.crop_error = mode == "crop"
     images.readback_valid = mode != "invalid"
     with pytest.raises((RuntimeError, ValueError)):
-        manager.copy_image("tile")
+        manager.copy_image("sheet#tile")
     assert images.created[-1].unloaded
 
 
@@ -515,10 +525,10 @@ def test_image_rejects_invalid_dimensions_and_resize_mode(
 def test_put_failure_unloads_uploaded_texture(
     manager: Assets, images: FakeImages, gpu: FakeGPU, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    def _boom(_handle: Texture2D) -> None:
+    def _boom(*_args, **_kwargs) -> Texture2D:
         raise RuntimeError("cache insert failed")
 
-    monkeypatch.setattr(manager, "_put", _boom)
+    monkeypatch.setattr(manager, "_make_handle", _boom)
 
     with pytest.raises(RuntimeError, match="cache insert failed"):
         manager.load_from_memory("mem_fail", b"png", ".png")
@@ -528,7 +538,7 @@ def test_put_failure_unloads_uploaded_texture(
         manager.load_from_image("img_fail", Image(RawImage(4, 4)), take_ownership=True)
     assert len(gpu.unloaded) == 2
 
-    (tmp_path / "file_fail.png").touch()
+    (tmp_path / "file_fail.png").write_bytes(b"FILEPNG")
     with pytest.raises(RuntimeError, match="cache insert failed"):
-        manager.load_asset("file_fail.png")
+        manager.load_asset("vfs://file_fail.png")
     assert len(gpu.unloaded) == 3

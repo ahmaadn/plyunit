@@ -15,6 +15,7 @@ from plyunit.core.units.unit_registry import UnitRegistry
 from plyunit.events.signal import Signal
 from plyunit.services.audio import VoiceId
 from plyunit.services.audio.service import Audio
+from plyunit.utils.io import reset_io_state, set_asset_root
 
 
 @pytest.fixture(autouse=True)
@@ -36,16 +37,11 @@ def isolated_registry(monkeypatch: pytest.MonkeyPatch) -> UnitRegistry:
 
 @pytest.fixture
 def audio_dir(tmp_path: Path) -> Path:
-    """Create paths accepted by the mocked native loaders.
-
-    Args:
-        tmp_path: Test temporary directory.
-
-    Returns:
-        The audio asset directory.
-    """
+    """Create paths accepted by the mocked native loaders."""
     (tmp_path / "a.wav").write_bytes(b"RIFF")
+    (tmp_path / "a2.wav").write_bytes(b"RIFF2")
     (tmp_path / "m.ogg").write_bytes(b"OggS")
+    (tmp_path / "m2.ogg").write_bytes(b"OggS2")
     return tmp_path
 
 
@@ -67,17 +63,9 @@ def raylib(monkeypatch: pytest.MonkeyPatch) -> FakeRaylib:
 
 @pytest.fixture
 def svc(audio_dir: Path, raylib: FakeRaylib) -> Iterator[tuple[Audio, FakeRaylib]]:
-    """Create an attached audio service with guaranteed teardown.
-
-    Args:
-        audio_dir: Audio asset directory.
-        raylib: Native call test double.
-
-    Yields:
-        The audio service and native call test double.
-    """
+    """Create an attached audio service with guaranteed teardown."""
+    set_asset_root(audio_dir)
     service = Audio(
-        assets_path=audio_dir,
         max_voices=4,
         spatial_min_distance=50.0,
         spatial_max_distance=800.0,
@@ -85,22 +73,25 @@ def svc(audio_dir: Path, raylib: FakeRaylib) -> Iterator[tuple[Audio, FakeRaylib
     )
     app = SimpleNamespace(on_start_frame=Signal("on_start_frame"))
     service.on_attach(app)
-    yield service, raylib
-    service.on_detach(app)
+    try:
+        yield service, raylib
+    finally:
+        service.on_detach(app)
+        reset_io_state()
 
 
 def test_reload_sound_unloads_previous(svc: tuple[Audio, FakeRaylib]) -> None:
-    """Reload stops/unloads all old aliases before freeing their samples."""
+    """Reload with new content stops/unloads old aliases before freeing samples."""
     service, native = svc
-    service.load_sound("a.wav", sound_id="a")
-    old = service._sounds["a"].raw
+    service.load_sound("vfs://a.wav", asset_id="a")
+    old = service._sounds.get_resource("a").raw
     voice = service.play_sound("a")
     alias = native.aliases[-1]
-    service.load_sound("a.wav", sound_id="a")
+    service.load_sound("vfs://a2.wav", asset_id="a", replace=True)
     assert alias.unloaded
     assert old.unloaded
     assert not service.is_voice_playing(voice)
-    assert service._sounds["a"].raw is not old
+    assert service._sounds.get_resource("a").raw is not old
     assert native.calls.index(("UnloadSoundAlias", alias)) < native.calls.index((
         "UnloadSound",
         old,
@@ -110,13 +101,13 @@ def test_reload_sound_unloads_previous(svc: tuple[Audio, FakeRaylib]) -> None:
 def test_failed_sound_reload_preserves_previous(svc: tuple[Audio, FakeRaylib]) -> None:
     """An invalid replacement does not destroy the usable loaded sound."""
     service, native = svc
-    service.load_sound("a.wav", sound_id="a")
-    old = service._sounds["a"].raw
+    service.load_sound("vfs://a.wav", asset_id="a")
+    old = service._sounds.get_resource("a").raw
     voice = service.play_sound("a")
     native.invalid_sound = True
     with pytest.raises(RuntimeError, match="load sound"):
-        service.load_sound("a.wav", sound_id="a")
-    assert service._sounds["a"].raw is old
+        service.load_sound("vfs://a2.wav", asset_id="a", replace=True)
+    assert service._sounds.get_resource("a").raw is old
     assert service.is_voice_playing(voice)
     assert not old.unloaded
 
@@ -124,8 +115,8 @@ def test_failed_sound_reload_preserves_previous(svc: tuple[Audio, FakeRaylib]) -
 def test_unload_music_while_playing(svc: tuple[Audio, FakeRaylib]) -> None:
     """Unloading active music stops its decoder and invalidates ownership."""
     service, native = svc
-    service.load_music("m.ogg", music_id="m")
-    raw = service._music["m"].raw
+    service.load_music("vfs://m.ogg", asset_id="m")
+    raw = service._music.get_resource("m").raw
     generation = service.play_music("m")
     service.unload_music("m")
     service.unload_music("m")
@@ -138,9 +129,9 @@ def test_unload_music_while_playing(svc: tuple[Audio, FakeRaylib]) -> None:
 def test_pause_resume_music_preserves_ownership(svc: tuple[Audio, FakeRaylib]) -> None:
     """Paused streams retain ownership and are not mistaken for completion."""
     service, native = svc
-    service.load_music("m.ogg", music_id="m")
+    service.load_music("vfs://m.ogg", asset_id="m")
     generation = service.play_music("m")
-    raw = service._music["m"].raw
+    raw = service._music.get_resource("m").raw
     service.pause_music()
     service.pause_music()
     assert not service.is_music_playing()
@@ -163,7 +154,7 @@ def test_music_completion_relinquishes_generation(
 ) -> None:
     """Natural non-looping completion invalidates tokens and stops pumping."""
     service, native = svc
-    service.load_music("m.ogg", music_id="m", default_loop=False)
+    service.load_music("vfs://m.ogg", asset_id="m", default_loop=False)
     generation = service.play_music("m")
     native.finish_music_on_update = True
     service._on_start_frame()
@@ -179,7 +170,7 @@ def test_same_music_replay_invalidates_old_generation(
 ) -> None:
     """Replaying the same asset is a distinct music ownership generation."""
     service, _ = svc
-    service.load_music("m.ogg", music_id="m")
+    service.load_music("vfs://m.ogg", asset_id="m")
     old = service.play_music("m")
     new = service.play_music("m")
     assert new > old
@@ -191,9 +182,9 @@ def test_same_music_replay_invalidates_old_generation(
 def test_second_music_stops_first(svc: tuple[Audio, FakeRaylib]) -> None:
     """Switching tracks stops the previous stream and changes ownership."""
     service, _ = svc
-    service.load_music("m.ogg", music_id="first")
-    service.load_music("m.ogg", music_id="second")
-    raw = service._music["first"].raw
+    service.load_music("vfs://m.ogg", asset_id="first")
+    service.load_music("vfs://m2.ogg", asset_id="second")
+    raw = service._music.get_resource("first").raw
     first = service.play_music("first")
     second = service.play_music("second")
     assert not raw.playing
@@ -201,10 +192,19 @@ def test_second_music_stops_first(svc: tuple[Audio, FakeRaylib]) -> None:
     assert service.owns_music(second, "second")
 
 
+def test_identical_music_aliases_share_stream(svc: tuple[Audio, FakeRaylib]) -> None:
+    """Two music aliases pointing at identical bytes share one decoded stream."""
+    service, _ = svc
+    service.load_music("vfs://m.ogg", asset_id="first")
+    service.load_music("vfs://m.ogg", asset_id="second")
+    assert service._music.get_resource("first") is service._music.get_resource("second")
+    assert service._music.slot_count == 1
+
+
 def test_set_sfx_volume_updates_all_voice_modes(svc: tuple[Audio, FakeRaylib]) -> None:
     """Bus changes preserve tracked and frozen spatial attenuation."""
     service, native = svc
-    service.load_sound("a.wav", sound_id="a")
+    service.load_sound("vfs://a.wav", asset_id="a")
     service.play_sound("a")
     service.play_sound_at("a", 425.0, 0.0, track=True)
     service.play_sound_at("a", 425.0, 0.0, track=False)
@@ -235,7 +235,7 @@ def test_bus_getters_and_clamping(svc: tuple[Audio, FakeRaylib]) -> None:
 def test_listener_follow_updates_spatial_pan(svc: tuple[Audio, FakeRaylib]) -> None:
     """Moving the listener updates tracked aliases each frame."""
     service, native = svc
-    service.load_sound("a.wav", sound_id="a")
+    service.load_sound("vfs://a.wav", asset_id="a")
     node = make_listener(10.0, 20.0)
     service.set_listener(node)
     assert service.listener == (10.0, 20.0)
@@ -305,7 +305,7 @@ def test_spatial_parameter_change_refreshes_tracked(
 ) -> None:
     """Changing global attenuation updates live tracked voices immediately."""
     service, native = svc
-    service.load_sound("a.wav", sound_id="a", default_volume=0.5)
+    service.load_sound("vfs://a.wav", asset_id="a", default_volume=0.5)
     service.play_sound_at("a", 50.0, 0.0, track=True)
     service.set_spatial_params(0.0, 100.0, 2.0)
     assert native.aliases[-1].volume == pytest.approx(0.125)
@@ -314,7 +314,7 @@ def test_spatial_parameter_change_refreshes_tracked(
 def test_unknown_or_untracked_position_is_noop(svc: tuple[Audio, FakeRaylib]) -> None:
     """Only tracked tokens accept position updates."""
     service, native = svc
-    service.load_sound("a.wav", sound_id="a")
+    service.load_sound("vfs://a.wav", asset_id="a")
     voice = service.play_sound("a")
     before = list(native.calls)
     service.set_voice_position(voice, 10.0, 20.0)
@@ -325,8 +325,8 @@ def test_unknown_or_untracked_position_is_noop(svc: tuple[Audio, FakeRaylib]) ->
 def test_clear_all(svc: tuple[Audio, FakeRaylib]) -> None:
     """Clearing all resources retains the live device and is idempotent."""
     service, native = svc
-    service.load_sound("a.wav", sound_id="a")
-    service.load_music("m.ogg", music_id="m")
+    service.load_sound("vfs://a.wav", asset_id="a")
+    service.load_music("vfs://m.ogg", asset_id="m")
     service.play_sound("a")
     service.play_music("m")
     service.clear_all()
@@ -334,8 +334,8 @@ def test_clear_all(svc: tuple[Audio, FakeRaylib]) -> None:
     service.clear_all()
     assert native.calls == before
     assert service.active
-    assert service._sounds == {}
-    assert service._music == {}
+    assert service._sounds.slot_count == 0
+    assert service._music.slot_count == 0
     assert service._voices == {}
 
 
@@ -352,15 +352,18 @@ def test_bank_invalid_entry(
         json.dumps({"entries": [entry]}), encoding="utf-8"
     )
     with pytest.raises(ValueError, match=message):
-        service.load_bank("bad.json")
+        service.load_bank("vfs://bad.json")
 
 
-def test_set_assets_path(svc: tuple[Audio, FakeRaylib], tmp_path: Path) -> None:
-    """Subsequent loads use the new asset directory."""
+def test_set_asset_root_switches_vfs_source(
+    svc: tuple[Audio, FakeRaylib], tmp_path: Path
+) -> None:
+    """Subsequent vfs:// loads read from the updated global asset root."""
     service, native = svc
     other = tmp_path / "other"
     other.mkdir()
-    (other / "b.wav").write_bytes(b"RIFF")
-    service.set_assets_path(other)
-    assert service.load_sound("b.wav") == "b"
+    (other / "b.wav").write_bytes(b"RIFF_OTHER")
+    set_asset_root(other)
+    handle = service.load_sound("vfs://b.wav")
+    assert handle.asset_id == "b"
     assert len(native.sounds) == 1

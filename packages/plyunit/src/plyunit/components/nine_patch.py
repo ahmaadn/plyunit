@@ -28,7 +28,7 @@ class NinePatchRenderer(Component):
         *,
         size: SizeType,
         npatch_info: NPatchInfo,
-        asset_key: str | None = None,
+        asset_id: str | None = None,
         texture: Texture2D | None = None,
         pivot: Vec2Type = (0.0, 0.0),
         tint: ColorType = (255, 255, 255, 255),
@@ -39,12 +39,16 @@ class NinePatchRenderer(Component):
         name: str | None = None,
     ) -> None:
         super().__init__(name=name)
+        if asset_id is not None and texture is not None:
+            raise ValueError("Provide either asset_id or texture, not both")
+        if asset_id is not None and not asset_id.strip():
+            raise ValueError("asset_id must be a non-empty string")
         self.size: SizeType = (
             finite_float(size[0], "size[0]"),
             finite_float(size[1], "size[1]"),
         )
         self.npatch_info: NPatchInfo = npatch_info
-        self._asset_key: str | None = asset_key
+        self._asset_id: str | None = asset_id
         self._texture: Texture2D | None = texture
         self.pivot: Vec2Type = pivot
         self.tint: ColorType = tint
@@ -54,32 +58,36 @@ class NinePatchRenderer(Component):
         self.z_index: int | None = z_index
 
     def on_start(self) -> None:
-        if self._asset_key is None and self._texture is None:
-            raise ValueError("Either asset_key or texture must be provided")
+        if self._asset_id is None and self._texture is None:
+            raise ValueError("Either asset_id or texture must be provided")
 
     def texture(self) -> Texture2D:
-        if self._asset_key is not None:
-            return self.unit.one("@Assets").get_asset(self._asset_key)
+        if self._asset_id is not None:
+            return self.unit.one("@Assets").get_asset(self._asset_id)
         if self._texture is None:
             raise RuntimeError(
-                "NinePatchRenderer requires an asset_key or texture handle"
+                "NinePatchRenderer requires an asset_id or texture handle"
             )
         return self._texture
 
     def set_texture(
         self,
         *,
-        asset_key: str | None = None,
+        asset_id: str | None = None,
         texture: Texture2D | None = None,
     ) -> None:
-        if asset_key is not None:
-            self._asset_key = asset_key
+        if asset_id is not None and texture is not None:
+            raise ValueError("Provide either asset_id or texture, not both")
+        if asset_id is not None:
+            if not asset_id.strip():
+                raise ValueError("asset_id must be a non-empty string")
+            self._asset_id = asset_id
             self._texture = None
         elif texture is not None:
             self._texture = texture
-            self._asset_key = None
+            self._asset_id = None
         else:
-            raise ValueError("Either asset_key or texture must be provided")
+            raise ValueError("Either asset_id or texture must be provided")
 
     def set_size(self, width: float, height: float) -> None:
         self.size = (finite_float(width, "width"), finite_float(height, "height"))

@@ -42,7 +42,19 @@ def env(monkeypatch: pytest.MonkeyPatch):
             new=Mock(side_effect=lambda kind, values: (kind, values)),
         ),
     )
-    monkeypatch.setattr(shader_mod, "read_text", lambda path, **_: str(path))
+    monkeypatch.setattr(
+        shader_mod,
+        "resolve_asset_uri",
+        lambda uri: (uri.removeprefix("vfs://").removeprefix("uid://"), None, None),
+    )
+    monkeypatch.setattr(
+        shader_mod,
+        "read_bytes_with_hash",
+        lambda uri: (
+            uri.encode("utf-8"),
+            shader_mod.compute_content_hash(uri.encode("utf-8")),
+        ),
+    )
     monkeypatch.setattr(shader_mod, "rl", fake_rl)
     service = Shaders()
     yield SimpleNamespace(service=service, rl=fake_rl, registry=registry)
@@ -53,7 +65,7 @@ def env(monkeypatch: pytest.MonkeyPatch):
 
 @pytest.mark.parametrize("name, location", [("time", 3), ("zero", 0)])
 def test_uniform_location_is_cached_including_zero(env, name, location) -> None:
-    handle = env.service.load("v", "f")
+    handle = env.service.load("vfs://v.vs", "vfs://f.fs")
     raw = handle.raw_shader
     env.service.set_value(handle, name, 1.5, ShaderUniformDataType.SHADER_UNIFORM_FLOAT)
     env.service.set_value(handle, name, 2.0, ShaderUniformDataType.SHADER_UNIFORM_FLOAT)
@@ -66,7 +78,7 @@ def test_uniform_location_is_cached_including_zero(env, name, location) -> None:
 
 
 def test_missing_location_is_cached_and_never_updated(env) -> None:
-    handle = env.service.load("v", "f")
+    handle = env.service.load("vfs://v.vs", "vfs://f.fs")
     env.service.set_value(
         handle, "missing", 1.5, ShaderUniformDataType.SHADER_UNIFORM_FLOAT
     )
@@ -80,8 +92,8 @@ def test_missing_location_is_cached_and_never_updated(env) -> None:
 
 
 def test_location_caches_are_per_handle(env) -> None:
-    first = env.service.load("v", "f")
-    second = env.service.load_from_memory("v", "f")
+    first = env.service.load("vfs://v.vs", "vfs://f.fs")
+    second = env.service.load_from_memory("v_mem", "f_mem")
     env.service.set_value(first, "time", 1, ShaderUniformDataType.SHADER_UNIFORM_FLOAT)
     env.service.set_value(second, "time", 2, ShaderUniformDataType.SHADER_UNIFORM_FLOAT)
     assert first.locations is not second.locations
@@ -89,7 +101,7 @@ def test_location_caches_are_per_handle(env) -> None:
 
 
 def test_unload_is_idempotent_and_does_not_modify_raw_struct(env) -> None:
-    handle = env.service.load("v", "f")
+    handle = env.service.load("vfs://v.vs", "vfs://f.fs")
     raw = handle.raw_shader
     raw_id, raw_locs = raw.id, raw.locs
     env.service.set_value(handle, "time", 1, ShaderUniformDataType.SHADER_UNIFORM_FLOAT)
@@ -115,7 +127,7 @@ def test_unload_is_idempotent_and_does_not_modify_raw_struct(env) -> None:
 
 
 def test_validity_checks_handle_state_and_backend_result(env) -> None:
-    handle = env.service.load("v", "f")
+    handle = env.service.load("vfs://v.vs", "vfs://f.fs")
     handle._valid = False
     assert not env.service.is_valid(handle)
     handle._valid = True
@@ -128,7 +140,7 @@ def test_validity_checks_handle_state_and_backend_result(env) -> None:
 
 def test_foreign_handles_are_not_valid_updated_or_unloaded(env) -> None:
     owner = Shaders()
-    foreign = owner.load("v", "f")
+    foreign = owner.load("vfs://v.vs", "vfs://f.fs")
     unregistered = Shader.from_raw(SimpleNamespace(id=40, locs=object()))
     for handle in (foreign, unregistered):
         assert not env.service.is_valid(handle)
@@ -144,18 +156,21 @@ def test_foreign_handles_are_not_valid_updated_or_unloaded(env) -> None:
 
 
 def test_service_strongly_retains_handles_until_teardown(env) -> None:
-    handle = env.service.load("v", "f")
-    identity, raw = id(handle), handle.raw_shader
+    handle = env.service.load("vfs://v.vs", "vfs://f.fs")
+    asset_id, raw = handle.asset_id, handle.raw_shader
     del handle
     gc.collect()
-    assert env.service._handles[identity].raw_shader is raw
+    assert env.service.get_by_id(asset_id).raw_shader is raw
     env.service.unload_all()
-    assert env.service._handles == {}
+    assert env.service._registry.slot_count == 0
     env.rl.UnloadShader.assert_called_once_with(raw)
 
 
 def test_destroy_without_an_app_unloads_every_shader_and_unregisters(env) -> None:
-    handles = [env.service.load("v", "f"), env.service.load_from_memory("v", "f")]
+    handles = [
+        env.service.load("vfs://v.vs", "vfs://f.fs"),
+        env.service.load_from_memory("v_mem", "f_mem"),
+    ]
     env.service.destroy()
     assert all(handle.raw_shader is None and not handle._valid for handle in handles)
     assert env.rl.UnloadShader.call_count == 2
@@ -167,7 +182,7 @@ def test_destroy_without_an_app_unloads_every_shader_and_unregisters(env) -> Non
 def test_registry_detach_releases_resources_before_forgetting_service(env) -> None:
     app = ServiceUnit(name="TestApp")
     env.registry.activate_app(app)
-    handle = env.service.load("v", "f")
+    handle = env.service.load("vfs://v.vs", "vfs://f.fs")
     env.registry.unregister(env.service)
     assert handle.raw_shader is None
     assert not handle._valid
@@ -175,7 +190,7 @@ def test_registry_detach_releases_resources_before_forgetting_service(env) -> No
 
 
 def test_unload_error_preserves_handle_and_cache_for_retry(env) -> None:
-    handle = env.service.load("v", "f")
+    handle = env.service.load("vfs://v.vs", "vfs://f.fs")
     raw = handle.raw_shader
     handle.locations["time"] = 3
     env.rl.UnloadShader.side_effect = RuntimeError("GPU release failed")
@@ -191,8 +206,8 @@ def test_unload_error_preserves_handle_and_cache_for_retry(env) -> None:
 
 
 def test_unload_all_attempts_later_handles_after_an_error(env) -> None:
-    first = env.service.load("v", "f")
-    second = env.service.load("v", "f")
+    first = env.service.load("vfs://v1.vs", "vfs://f1.fs")
+    second = env.service.load("vfs://v2.vs", "vfs://f2.fs")
     first_raw = first.raw_shader
 
     def unload(raw):

@@ -27,6 +27,16 @@ class FakeTexture2D:
     parent_id: str
     metadata: TextureProperty = field(default_factory=TextureProperty)
     format_id: int = 0
+    generation: int = 0
+    uid: str | None = None
+
+    @property
+    def asset_id(self) -> str:
+        return self.texture_id
+
+    @property
+    def is_valid(self) -> bool:
+        return True
 
     @property
     def raw_texture(self) -> object:
